@@ -24,6 +24,7 @@ export const CONFIG = {
     ACCESS_TOKEN: 'plane_access_token',
     REFRESH_TOKEN: 'plane_refresh_token',
     THEME: 'plane_theme',
+    PREFERENCES: 'plane_preferences',
   },
 
   // Timeouts (ms)

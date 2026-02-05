@@ -6,8 +6,8 @@
 import { memo } from 'react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { ThemeToggle } from '@/components/theme-toggle'
 import { Logo, SparkIcon, ShareIcon, ChevronLeftIcon, ChevronRightIcon } from '@/components/icons'
+import { ProfileDropdown } from '@/components/profile-dropdown'
 
 // =============================================================================
 // PROPS
@@ -61,7 +61,6 @@ export const PlanHeader = memo(function PlanHeader({
       </div>
 
       <nav className="flex items-center gap-2" aria-label="Plan controls">
-        <ThemeToggle />
         <Button
           variant={showInsights ? 'secondary' : 'ghost'}
           size="sm"
@@ -89,6 +88,7 @@ export const PlanHeader = memo(function PlanHeader({
           <ShareIcon size={14} aria-hidden="true" />
           Share
         </Button>
+        <ProfileDropdown />
       </nav>
     </header>
   )

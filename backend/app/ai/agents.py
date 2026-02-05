@@ -534,7 +534,7 @@ class SurgeonAgent:
             system=system,
             user=f"Apply change: {instruction}",
             output_model=SurgeonUpdateOutput,
-            max_tokens=16384,
+            max_tokens=8192,
             temperature=0.4,
         )
 

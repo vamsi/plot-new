@@ -18,6 +18,8 @@ export interface LayoutProps {
   onCardClick: (cardId: string) => void
   /** Optional: Display cards in compact mode */
   compactMode?: boolean
+  /** Optional: Card ID to highlight with glow effect */
+  highlightedCardId?: string | null
 }
 
 /**

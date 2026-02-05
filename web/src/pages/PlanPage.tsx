@@ -24,6 +24,7 @@ import {
 import { cn } from '@/lib/utils'
 import { AGENT_PANEL, INSIGHTS_PANEL } from '@/constants'
 import { usePlanStore } from '@/stores/plan-store'
+import { usePreferencesStore } from '@/stores/preferences-store'
 import { DEMO_PHASES, DEMO_BUDGET_ITEMS, DEMO_RISKS, DEMO_TOTAL_BUDGET } from '@/data'
 import type { LayoutType } from '@/types'
 
@@ -56,6 +57,7 @@ export function PlanPage() {
   const error = usePlanStore((state) => state.error)
   const fetchPlan = usePlanStore((state) => state.fetchPlan)
   const clearCurrentPlan = usePlanStore((state) => state.clearCurrentPlan)
+  const agentPosition = usePreferencesStore((state) => state.agentPosition)
 
   // Ref to track the current planId being fetched (prevents duplicate calls)
   const fetchedPlanIdRef = useRef<string | null>(null)
@@ -112,6 +114,7 @@ export function PlanPage() {
   const [showShareDialog, setShowShareDialog] = useState(false)
   const [agentWidth, setAgentWidth] = useState<number>(AGENT_PANEL.DEFAULT_WIDTH)
   const [isResizing, setIsResizing] = useState(false)
+  const [highlightedCardId, setHighlightedCardId] = useState<string | null>(null)
 
   // Select a view
   const handleViewSelect = useCallback((viewId: string) => {
@@ -172,7 +175,9 @@ export function PlanPage() {
     if (!isResizing) return
 
     const handleMouseMove = (e: MouseEvent) => {
-      const newWidth = window.innerWidth - e.clientX
+      const newWidth = agentPosition === 'right'
+        ? window.innerWidth - e.clientX
+        : e.clientX
       setAgentWidth(Math.min(AGENT_PANEL.MAX_WIDTH, Math.max(AGENT_PANEL.MIN_WIDTH, newWidth)))
     }
 
@@ -184,7 +189,7 @@ export function PlanPage() {
       document.removeEventListener('mousemove', handleMouseMove)
       document.removeEventListener('mouseup', handleMouseUp)
     }
-  }, [isResizing])
+  }, [isResizing, agentPosition])
 
   // Handlers
   const handleCardClick = useCallback(
@@ -263,6 +268,7 @@ export function PlanPage() {
     cards: sortedCards,
     onCardClick: handleCardClick,
     compactMode: activeView?.config.settings.compactMode ?? false,
+    highlightedCardId,
   }
 
   return (
@@ -298,6 +304,29 @@ export function PlanPage() {
 
       {/* Main Content */}
       <div className="flex-1 overflow-hidden flex">
+        {/* Agent Panel (Left) */}
+        {showAgent && agentPosition === 'left' && (
+          <aside style={{ width: agentWidth }} className="flex-shrink-0 relative">
+            {/* Resize Handle */}
+            <div
+              onMouseDown={() => setIsResizing(true)}
+              className={cn(
+                'absolute right-0 top-0 bottom-0 w-1 cursor-col-resize z-10',
+                'hover:bg-primary/40 transition-colors',
+                isResizing && 'bg-primary/40'
+              )}
+            />
+            <AgentSidecar
+              onClose={() => setShowAgent(false)}
+              planName={plan.name}
+              planId={plan.id}
+              onHighlightCard={setHighlightedCardId}
+              onCardClick={handleCardClick}
+              position="left"
+            />
+          </aside>
+        )}
+
         {/* Main View Area */}
         <div className="flex-1 flex flex-col overflow-hidden min-w-0">
           {/* View Tabs */}
@@ -343,8 +372,8 @@ export function PlanPage() {
           </aside>
         )}
 
-        {/* Agent Panel */}
-        {showAgent && (
+        {/* Agent Panel (Right) */}
+        {showAgent && agentPosition === 'right' && (
           <aside style={{ width: agentWidth }} className="flex-shrink-0 relative">
             {/* Resize Handle */}
             <div
@@ -355,7 +384,14 @@ export function PlanPage() {
                 isResizing && 'bg-primary/40'
               )}
             />
-            <AgentSidecar onClose={() => setShowAgent(false)} planName={plan.name} />
+            <AgentSidecar
+              onClose={() => setShowAgent(false)}
+              planName={plan.name}
+              planId={plan.id}
+              onHighlightCard={setHighlightedCardId}
+              onCardClick={handleCardClick}
+              position="right"
+            />
           </aside>
         )}
       </div>

@@ -51,18 +51,20 @@ interface TaskCardProps {
   onClick: () => void
   onUpdate: (updates: Partial<Card>) => void
   isDragging?: boolean
+  isHighlighted?: boolean
 }
 
-function TaskCard({ card, onClick, onUpdate, isDragging }: TaskCardProps) {
+function TaskCard({ card, onClick, onUpdate, isDragging, isHighlighted }: TaskCardProps) {
   const isDone = card.status === 'done'
 
   return (
     <div
       onClick={onClick}
       className={cn(
-        'task-card cursor-pointer',
+        'task-card cursor-pointer transition-all duration-300',
         isDragging && 'shadow-lg scale-[1.02] border-border-hover',
-        isDone && 'opacity-60'
+        isDone && 'opacity-60',
+        isHighlighted && 'ring-2 ring-primary shadow-lg shadow-primary/30 scale-[1.02] z-10 animate-pulse'
       )}
     >
       {/* Header: Title + Budget */}
@@ -106,7 +108,7 @@ function TaskCard({ card, onClick, onUpdate, isDragging }: TaskCardProps) {
 // Adds drag-and-drop capabilities to TaskCard
 // =============================================================================
 
-function SortableCard({ card, onClick, onUpdate }: Omit<TaskCardProps, 'isDragging'>) {
+function SortableCard({ card, onClick, onUpdate, isHighlighted }: Omit<TaskCardProps, 'isDragging'>) {
   const {
     attributes,
     listeners,
@@ -124,7 +126,7 @@ function SortableCard({ card, onClick, onUpdate }: Omit<TaskCardProps, 'isDraggi
 
   return (
     <div ref={setNodeRef} style={style} {...attributes} {...listeners}>
-      <TaskCard card={card} onClick={onClick} onUpdate={onUpdate} isDragging={isDragging} />
+      <TaskCard card={card} onClick={onClick} onUpdate={onUpdate} isDragging={isDragging} isHighlighted={isHighlighted} />
     </div>
   )
 }
@@ -139,9 +141,10 @@ interface PhaseColumnProps {
   cards: Card[]
   onCardClick: (cardId: string) => void
   onCardUpdate: (cardId: string, updates: Partial<Card>) => void
+  highlightedCardId?: string | null
 }
 
-function PhaseColumn({ phase, cards, onCardClick, onCardUpdate }: PhaseColumnProps) {
+function PhaseColumn({ phase, cards, onCardClick, onCardUpdate, highlightedCardId }: PhaseColumnProps) {
   const { setNodeRef, isOver } = useDroppable({
     id: `phase:${phase.id}`,
     data: { type: 'phase', phaseId: phase.id },
@@ -174,6 +177,7 @@ function PhaseColumn({ phase, cards, onCardClick, onCardUpdate }: PhaseColumnPro
                 card={card}
                 onClick={() => onCardClick(card.id)}
                 onUpdate={updates => onCardUpdate(card.id, updates)}
+                isHighlighted={highlightedCardId === card.id}
               />
             ))}
           </div>
@@ -203,7 +207,7 @@ function PhaseColumn({ phase, cards, onCardClick, onCardUpdate }: PhaseColumnPro
 // BOARD VIEW (Main Export)
 // =============================================================================
 
-export function BoardView({ phases, cards, onCardClick }: LayoutProps) {
+export function BoardView({ phases, cards, onCardClick, highlightedCardId }: LayoutProps) {
   const [localCards, setLocalCards] = useState(cards)
   const [activeId, setActiveId] = useState<string | null>(null)
 
@@ -311,6 +315,7 @@ export function BoardView({ phases, cards, onCardClick }: LayoutProps) {
                 cards={localCards.filter(c => c.phase === phase.id)}
                 onCardClick={onCardClick}
                 onCardUpdate={handleCardUpdate}
+                highlightedCardId={highlightedCardId}
               />
             ))}
           </div>

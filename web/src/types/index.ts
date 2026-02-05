@@ -223,12 +223,20 @@ export interface AIUpdatePlanRequest {
   instruction: string
 }
 
+export interface CardChange {
+  id: string
+  title: string
+}
+
 export interface AIUpdatePlanResponse {
   change_type: string
   added_count: number
   removed_count: number
   modified_count: number
   preserved_count: number
+  added_cards: CardChange[]
+  modified_cards: CardChange[]
+  removed_cards: CardChange[]
 }
 
 export interface AIGenerateArtifactRequest {

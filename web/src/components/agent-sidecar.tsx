@@ -5,6 +5,7 @@ import {
   SparkIcon,
   SendIcon,
   ChevronRightIcon,
+  ChevronLeftIcon,
   ChevronUpIcon,
   ChevronDownIcon,
   ListIcon,
@@ -13,7 +14,8 @@ import {
 import { cn } from '@/lib/utils'
 import { useWorkspace } from '@/providers/workspace-provider'
 import { api } from '@/lib/api'
-import type { Thread, Message as APIMessage } from '@/types'
+import { usePlanStore } from '@/stores/plan-store'
+import type { Thread, Message as APIMessage, CardChange } from '@/types'
 
 // =============================================================================
 // TYPES
@@ -23,6 +25,11 @@ interface Message {
   id: string
   role: 'user' | 'assistant'
   content: string
+  cardChanges?: {
+    added: CardChange[]
+    modified: CardChange[]
+    removed: CardChange[]
+  }
 }
 
 interface AgentTask {
@@ -34,7 +41,11 @@ interface AgentTask {
 interface AgentSidecarProps {
   onClose: () => void
   planName?: string
+  planId?: string
   cardId?: string
+  onHighlightCard?: (cardId: string | null) => void
+  onCardClick?: (cardId: string) => void
+  position?: 'left' | 'right'
 }
 
 // =============================================================================
@@ -49,11 +60,59 @@ const QUICK_ACTIONS = [
 ] as const
 
 // =============================================================================
+// CARD CHANGE CHIP
+// =============================================================================
+
+interface CardChangeChipProps {
+  card: CardChange
+  type: 'added' | 'modified' | 'removed'
+  onHover: (cardId: string | null) => void
+  onClick: (cardId: string) => void
+}
+
+function CardChangeChip({ card, type, onHover, onClick }: CardChangeChipProps) {
+  const colors = {
+    added: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30',
+    modified: 'bg-amber-500/20 text-amber-400 border-amber-500/30',
+    removed: 'bg-red-500/20 text-red-400 border-red-500/30 line-through',
+  }
+  const icons = { added: '+', modified: '~', removed: '−' }
+
+  return (
+    <button
+      className={cn(
+        'inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs border',
+        'transition-all duration-150 cursor-pointer',
+        'hover:scale-105 hover:shadow-lg',
+        colors[type]
+      )}
+      onMouseEnter={() => type !== 'removed' && onHover(card.id)}
+      onMouseLeave={() => onHover(null)}
+      onClick={() => type !== 'removed' && onClick(card.id)}
+    >
+      <span className="font-mono">{icons[type]}</span>
+      <span className="truncate max-w-[120px]">{card.title}</span>
+    </button>
+  )
+}
+
+// =============================================================================
 // MESSAGE BUBBLE
 // =============================================================================
 
-function MessageBubble({ message }: { message: Message }) {
+interface MessageBubbleProps {
+  message: Message
+  onHighlightCard?: (cardId: string | null) => void
+  onCardClick?: (cardId: string) => void
+}
+
+function MessageBubble({ message, onHighlightCard, onCardClick }: MessageBubbleProps) {
   const isUser = message.role === 'user'
+  const hasChanges = message.cardChanges && (
+    message.cardChanges.added.length > 0 ||
+    message.cardChanges.modified.length > 0 ||
+    message.cardChanges.removed.length > 0
+  )
 
   return (
     <div className={cn('flex gap-3', isUser ? 'flex-row-reverse' : 'flex-row')}>
@@ -69,6 +128,39 @@ function MessageBubble({ message }: { message: Message }) {
         )}
       >
         <p className="text-sm leading-relaxed whitespace-pre-line">{message.content}</p>
+
+        {/* Card change chips */}
+        {hasChanges && message.cardChanges && (
+          <div className="mt-3 pt-3 border-t border-border/50 flex flex-wrap gap-1.5">
+            {message.cardChanges.added.map(card => (
+              <CardChangeChip
+                key={card.id}
+                card={card}
+                type="added"
+                onHover={onHighlightCard || (() => {})}
+                onClick={onCardClick || (() => {})}
+              />
+            ))}
+            {message.cardChanges.modified.map(card => (
+              <CardChangeChip
+                key={card.id}
+                card={card}
+                type="modified"
+                onHover={onHighlightCard || (() => {})}
+                onClick={onCardClick || (() => {})}
+              />
+            ))}
+            {message.cardChanges.removed.map(card => (
+              <CardChangeChip
+                key={card.id}
+                card={card}
+                type="removed"
+                onHover={onHighlightCard || (() => {})}
+                onClick={onCardClick || (() => {})}
+              />
+            ))}
+          </div>
+        )}
       </div>
     </div>
   )
@@ -85,10 +177,13 @@ function TypingIndicator() {
         <SparkIcon size={14} className="text-muted-foreground" />
       </div>
       <div className="bg-secondary rounded-xl px-4 py-3">
-        <div className="flex items-center gap-1.5">
-          <span className="w-1.5 h-1.5 bg-muted-foreground rounded-full animate-bounce [animation-delay:-0.3s]" />
-          <span className="w-1.5 h-1.5 bg-muted-foreground rounded-full animate-bounce [animation-delay:-0.15s]" />
-          <span className="w-1.5 h-1.5 bg-muted-foreground rounded-full animate-bounce" />
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-muted-foreground">Analyzing plan changes</span>
+          <div className="flex items-center gap-1">
+            <span className="w-1.5 h-1.5 bg-muted-foreground rounded-full animate-bounce [animation-delay:-0.3s]" />
+            <span className="w-1.5 h-1.5 bg-muted-foreground rounded-full animate-bounce [animation-delay:-0.15s]" />
+            <span className="w-1.5 h-1.5 bg-muted-foreground rounded-full animate-bounce" />
+          </div>
         </div>
       </div>
     </div>
@@ -191,11 +286,22 @@ function TaskPanel({ tasks, onToggleTask }: TaskPanelProps) {
 // AGENT SIDECAR (Main Export)
 // =============================================================================
 
-export function AgentSidecar({ onClose, planName = 'Your Plan', cardId }: AgentSidecarProps) {
+export function AgentSidecar({ onClose, planName = 'Your Plan', planId, cardId, onHighlightCard, onCardClick, position = 'right' }: AgentSidecarProps) {
   const { workspaceSlug } = useWorkspace()
-  const [messages, setMessages] = useState<Message[]>([
-    { id: '1', role: 'assistant', content: 'How can I help with your plan?' },
-  ])
+  const updatePlanWithAI = usePlanStore((state) => state.updatePlanWithAI)
+
+  // Initial message depends on mode: card-level vs plan-level
+  const getInitialMessage = useCallback(() => {
+    if (cardId) {
+      return { id: '1', role: 'assistant' as const, content: 'How can I help with this task?' }
+    }
+    if (planId) {
+      return { id: '1', role: 'assistant' as const, content: 'How would you like me to modify this plan? I can add, remove, or update cards.' }
+    }
+    return { id: '1', role: 'assistant' as const, content: 'Please select a plan or card to get AI assistance.' }
+  }, [cardId, planId])
+
+  const [messages, setMessages] = useState<Message[]>([getInitialMessage()])
   const [input, setInput] = useState('')
   const [isTyping, setIsTyping] = useState(false)
   const [tasks, setTasks] = useState<AgentTask[]>([])
@@ -253,6 +359,11 @@ export function AgentSidecar({ onClose, planName = 'Your Plan', cardId }: AgentS
         }
       } catch (err) {
         console.error('Failed to load thread:', err)
+        setMessages([{
+          id: 'error',
+          role: 'assistant',
+          content: 'Failed to connect to AI. Please check your connection and try again.'
+        }])
       } finally {
         setIsLoadingThread(false)
       }
@@ -272,8 +383,8 @@ export function AgentSidecar({ onClose, planName = 'Your Plan', cardId }: AgentS
     setIsTyping(true)
 
     try {
-      if (thread && workspaceSlug) {
-        // Real API call when thread exists
+      if (thread && workspaceSlug && cardId) {
+        // Card-level chat - use existing thread
         const response = await api.chatAI(workspaceSlug, thread.id, { message: content })
         const aiMessage: Message = {
           id: response.id,
@@ -281,15 +392,41 @@ export function AgentSidecar({ onClose, planName = 'Your Plan', cardId }: AgentS
           content: response.content,
         }
         setMessages(prev => [...prev, aiMessage])
+      } else if (!cardId && planId && workspaceSlug) {
+        // Plan-level update - modify the plan
+        const result = await updatePlanWithAI(workspaceSlug, planId, content)
+
+        if (result) {
+          const parts: string[] = ["I've updated the plan:"]
+          if (result.added_count > 0) parts.push(`• Added ${result.added_count} card${result.added_count > 1 ? 's' : ''}`)
+          if (result.modified_count > 0) parts.push(`• Modified ${result.modified_count} card${result.modified_count > 1 ? 's' : ''}`)
+          if (result.removed_count > 0) parts.push(`• Removed ${result.removed_count} card${result.removed_count > 1 ? 's' : ''}`)
+
+          setMessages(prev => [...prev, {
+            id: `ai-${Date.now()}`,
+            role: 'assistant',
+            content: parts.join('\n'),
+            cardChanges: {
+              added: result.added_cards || [],
+              modified: result.modified_cards || [],
+              removed: result.removed_cards || [],
+            }
+          }])
+        } else {
+          setMessages(prev => [...prev, {
+            id: `error-${Date.now()}`,
+            role: 'assistant',
+            content: 'Failed to update the plan. Please try again.'
+          }])
+        }
       } else {
-        // Fallback for when no card is selected - provide helpful guidance
-        await new Promise(resolve => setTimeout(resolve, 800))
-        const aiMessage: Message = {
+        // Fallback - no plan or card context
+        await new Promise(resolve => setTimeout(resolve, 400))
+        setMessages(prev => [...prev, {
           id: `ai-${Date.now()}`,
           role: 'assistant',
-          content: 'To get AI assistance for specific tasks, please select a card from the plan. I can then help you with that specific task, including breaking it down, identifying risks, and suggesting best practices.',
-        }
-        setMessages(prev => [...prev, aiMessage])
+          content: 'Please select a plan or card to get AI assistance.'
+        }])
       }
     } catch (err) {
       console.error('Chat error:', err)
@@ -302,7 +439,7 @@ export function AgentSidecar({ onClose, planName = 'Your Plan', cardId }: AgentS
     } finally {
       setIsTyping(false)
     }
-  }, [input, isTyping, thread, workspaceSlug])
+  }, [input, isTyping, thread, workspaceSlug, cardId, planId, updatePlanWithAI])
 
   const handleToggleTask = (taskId: string) => {
     setTasks(prev => prev.map(t => t.id === taskId ? { ...t, completed: !t.completed } : t))
@@ -316,7 +453,7 @@ export function AgentSidecar({ onClose, planName = 'Your Plan', cardId }: AgentS
   }
 
   return (
-    <div className="h-full flex flex-col bg-background border-l border-border">
+    <div className={cn('h-full flex flex-col bg-background border-border', position === 'left' ? 'border-r' : 'border-l')}>
       {/* Header */}
       <header className="flex items-center justify-between px-4 py-4 border-b border-border flex-shrink-0">
         <div className="flex items-center gap-3">
@@ -329,7 +466,7 @@ export function AgentSidecar({ onClose, planName = 'Your Plan', cardId }: AgentS
           </div>
         </div>
         <Button variant="ghost" size="icon-sm" onClick={onClose}>
-          <ChevronRightIcon size={16} />
+          {position === 'left' ? <ChevronLeftIcon size={16} /> : <ChevronRightIcon size={16} />}
         </Button>
       </header>
 
@@ -365,7 +502,12 @@ export function AgentSidecar({ onClose, planName = 'Your Plan', cardId }: AgentS
           ) : (
             <>
               {messages.map(message => (
-                <MessageBubble key={message.id} message={message} />
+                <MessageBubble
+                  key={message.id}
+                  message={message}
+                  onHighlightCard={onHighlightCard}
+                  onCardClick={onCardClick}
+                />
               ))}
               {isTyping && <TypingIndicator />}
             </>
@@ -386,7 +528,7 @@ export function AgentSidecar({ onClose, planName = 'Your Plan', cardId }: AgentS
             value={input}
             onChange={e => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder={cardId ? "Ask anything about this task..." : "Select a card to chat..."}
+            placeholder={cardId ? "Ask anything about this task..." : planId ? "Tell me how to modify the plan..." : "Select a card to chat..."}
             disabled={isTyping || isLoadingThread}
             className={cn(
               'flex-1 h-10 px-4 rounded-lg',

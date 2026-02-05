@@ -2,7 +2,6 @@ import { memo } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -13,6 +12,7 @@ import {
 import { Logo, ChevronDownIcon } from '@/components/icons'
 import { useAuthStore } from '@/stores/auth-store'
 import { ThemeToggle } from '@/components/theme-toggle'
+import { ProfileDropdown } from '@/components/profile-dropdown'
 import { Plus, Check } from 'lucide-react'
 
 // =============================================================================
@@ -90,18 +90,11 @@ function LoggedOutHeader() {
 function LoggedInHeader() {
   const navigate = useNavigate()
   const {
-    user,
     workspaces,
     currentWorkspace,
     credits,
-    logout,
     setCurrentWorkspace,
   } = useAuthStore()
-
-  const handleLogout = async () => {
-    await logout()
-    navigate('/')
-  }
 
   const handleSwitchWorkspace = (slug: string) => {
     setCurrentWorkspace(slug)
@@ -168,35 +161,7 @@ function LoggedInHeader() {
           <CreditIcon size={14} />
           {credits.toFixed(2)}
         </Button>
-        <ThemeToggle />
-
-        {/* Profile Dropdown */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button className="ml-1" aria-label={`User menu for ${user?.name || 'user'}`}>
-              <Avatar className="h-8 w-8">
-                <AvatarImage src={user?.avatar} alt="" />
-                <AvatarFallback className="text-xs" aria-hidden="true">
-                  {user?.name?.charAt(0).toUpperCase() || 'U'}
-                </AvatarFallback>
-              </Avatar>
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
-            <div className="px-2 py-1.5">
-              <div className="text-sm font-medium">{user?.name}</div>
-              <div className="text-xs text-muted-foreground">{user?.email}</div>
-            </div>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem>Profile</DropdownMenuItem>
-            <DropdownMenuItem>Settings</DropdownMenuItem>
-            <DropdownMenuItem>Billing</DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={handleLogout} className="text-destructive">
-              Sign out
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <ProfileDropdown />
       </div>
     </header>
   )

@@ -309,11 +309,17 @@ class DecompositionEngine:
         # Apply changes to DB
         title_to_card = {c.title.lower().strip(): c for c in cards}
 
+        # Track changes for response
+        added_cards = []
+        modified_cards = []
+        removed_cards = []
+
         # Remove cards
         removed_count = 0
         for title in surgeon_result["removed_titles"]:
             card = title_to_card.get(title.lower().strip())
             if card:
+                removed_cards.append({"id": str(card.id), "title": card.title})
                 await db.delete(card)
                 removed_count += 1
 
@@ -330,6 +336,7 @@ class DecompositionEngine:
                 suggestions["checklist"] = [item.model_dump() for item in mod.checklist]
                 suggestions["acceptance_criteria"] = mod.acceptance_criteria
                 card.ai_suggestions = suggestions
+                modified_cards.append({"id": str(card.id), "title": card.title})
                 modified_count += 1
 
         # Add new cards
@@ -357,10 +364,20 @@ class DecompositionEngine:
                 created_by_id=plan.created_by_id,
             )
             db.add(new_card)
+            added_cards.append({"card": new_card, "title": nc.title})
             added_count += 1
 
         # Update plan card count
         plan.total_cards = (plan.total_cards or 0) - removed_count + added_count
+
+        # Flush to get IDs for new cards
+        await db.flush()
+
+        # Build added_cards list with IDs now available
+        added_cards_result = [
+            {"id": str(item["card"].id), "title": item["title"]}
+            for item in added_cards
+        ]
 
         await db.commit()
 
@@ -376,6 +393,9 @@ class DecompositionEngine:
             "modified_count": modified_count,
             "preserved_count": len(surgeon_result["preserved_titles"]),
             "change_type": surgeon_result["change_type"],
+            "added_cards": added_cards_result,
+            "modified_cards": modified_cards,
+            "removed_cards": removed_cards,
         }
 
     # =========================================================================

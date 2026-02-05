@@ -418,27 +418,27 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
   },
 
   updatePlanWithAI: async (workspaceSlug: string, planId: string, instruction: string) => {
-    set({ isLoading: true, error: null })
+    // Note: Don't set isLoading here - the AgentSidecar handles its own loading state
+    // Setting isLoading would trigger the full-page "Loading plan..." spinner
+    set({ error: null })
 
     try {
       const result = await api.updatePlanAI(workspaceSlug, planId, { instruction })
 
-      // Refresh the current plan and cards
+      // Refresh the current plan and cards silently
       const { currentPlan } = get()
       if (currentPlan?.id === planId) {
         const [plan, cards] = await Promise.all([
           api.getPlan(workspaceSlug, planId),
           api.getCards(workspaceSlug, planId),
         ])
-        set({ currentPlan: plan, cards, isLoading: false })
-      } else {
-        set({ isLoading: false })
+        set({ currentPlan: plan, cards })
       }
 
       return result
     } catch (err) {
       const message = err instanceof ApiError ? err.message : 'AI update failed'
-      set({ error: message, isLoading: false })
+      set({ error: message })
       return null
     }
   },

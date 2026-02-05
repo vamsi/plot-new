@@ -81,12 +81,19 @@ class PlanGenerationResult(BaseModel):
     groups: list[str]
 
 
+class CardChange(BaseModel):
+    id: str
+    title: str
+
 class UpdateResult(BaseModel):
     change_type: str
     added_count: int
     removed_count: int
     modified_count: int
     preserved_count: int
+    added_cards: list[CardChange] = []
+    modified_cards: list[CardChange] = []
+    removed_cards: list[CardChange] = []
 
 
 # =============================================================================

@@ -33,11 +33,14 @@ class LLMClient:
         generate_stream()     → Async text stream
     """
 
-    def __init__(self, model: str | None = None, max_retries: int = 2):
+    def __init__(self, model: str | None = None, max_retries: int = 2, timeout: float = 60.0):
         api_key = settings.ANTHROPIC_API_KEY
         if not api_key:
             logger.warning("ANTHROPIC_API_KEY not set — AI features will fail")
-        self.client = anthropic.AsyncAnthropic(api_key=api_key or "missing")
+        self.client = anthropic.AsyncAnthropic(
+            api_key=api_key or "missing",
+            timeout=timeout,  # Prevent hanging on slow LLM responses
+        )
         self.model = model or DEFAULT_MODEL
         self.max_retries = max_retries
 
