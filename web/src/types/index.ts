@@ -1,0 +1,257 @@
+// Core types for the application
+
+export type CardStatus = 'todo' | 'in_progress' | 'done' | 'blocked' | 'cancelled'
+export type CardPriority = 'critical' | 'high' | 'medium' | 'low'
+export type ArtifactType = 'spreadsheet' | 'document' | 'checklist' | 'email' | 'visual' | 'code' | 'custom'
+export type MessageRole = 'user' | 'assistant' | 'system'
+
+export interface User {
+  id: string
+  email: string
+  username: string
+  full_name?: string
+  avatar_url?: string
+}
+
+export interface Workspace {
+  id: string
+  name: string
+  slug: string
+  description?: string
+  logo_url?: string
+  is_public: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface PhaseConfig {
+  name: string
+  slug: string
+  color?: string
+  order: number
+  description?: string
+  weeks_label?: string
+}
+
+export interface Risk {
+  level: 'high' | 'medium' | 'low'
+  text: string
+  phase?: string
+}
+
+export interface Plan {
+  id: string
+  name: string
+  slug: string
+  description?: string
+  goal?: string
+  cover_image_url?: string
+  total_budget?: number
+  currency: string
+  start_date?: string
+  end_date?: string
+  duration_days?: number
+  plan_score?: number
+  ai_insights: Record<string, unknown>
+  risks: Risk[]
+  phases: PhaseConfig[]
+  is_public: boolean
+  is_template: boolean
+  tags: string[]
+  total_cards: number
+  completed_cards: number
+  workspace_id: string
+  forked_from_id?: string
+  created_at: string
+  updated_at: string
+}
+
+export interface Card {
+  id: string
+  title: string
+  description?: string
+  status: CardStatus
+  priority: CardPriority
+  phase?: string
+  order: number
+  start_day?: number
+  end_day?: number
+  due_date?: string
+  budget?: number
+  actual_cost?: number
+  ai_generated: boolean
+  ai_suggestions: Record<string, unknown>
+  tags: string[]
+  plan_id: string
+  assigned_to_id?: string
+  parent_card_id?: string
+  dependency_ids: string[]
+  created_at: string
+  updated_at: string
+}
+
+export interface Thread {
+  id: string
+  title?: string
+  is_active: boolean
+  is_primary: boolean
+  model: string
+  card_id: string
+  created_by_id?: string
+  message_count: number
+  created_at: string
+  updated_at: string
+}
+
+export interface Message {
+  id: string
+  content: string
+  role: MessageRole
+  model?: string
+  tokens_used?: { input: number; output: number }
+  artifact_ids: string[]
+  metadata: Record<string, unknown>
+  thread_id: string
+  user_id?: string
+  created_at: string
+}
+
+export interface Artifact {
+  id: string
+  title: string
+  description?: string
+  artifact_type: ArtifactType
+  content: Record<string, unknown>
+  preview_content?: Record<string, unknown>
+  type_label?: string
+  type_color?: string
+  icon?: string
+  is_generated: boolean
+  is_suggested: boolean
+  metadata: Record<string, unknown>
+  card_id: string
+  created_by_id?: string
+  generated_by_message_id?: string
+  created_at: string
+  updated_at: string
+}
+
+// Layout types for the plan workspace (how data is displayed)
+export type LayoutType = 'board' | 'list' | 'calendar' | 'timeline' | 'grid'
+
+// Alias for backward compatibility
+export type PlanView = LayoutType
+
+// =============================================================================
+// AI TYPES
+// =============================================================================
+
+export interface AIGeneratePlanRequest {
+  prompt: string
+  team_size?: number
+  target_date?: string
+  budget?: number
+  currency?: string
+  stream?: boolean
+  // Optional pre-selected values to skip Router agent
+  complexity?: 'simple' | 'medium' | 'complex' | 'massive'
+  domain?: string
+  card_target?: number
+}
+
+export interface AIClassification {
+  domain: string
+  complexity: string
+  title: string
+  summary: string
+  card_target: number
+  group_target: number
+  assumptions: string[]
+}
+
+export interface AIPhase {
+  name: string
+  slug: string
+  color: string
+}
+
+export interface AICard {
+  title: string
+  phase: string
+  priority: CardPriority
+  status: CardStatus
+  estimate_hours: number
+  tags: string[]
+}
+
+export interface AIDependency {
+  from_id: string
+  to_id: string
+}
+
+export interface AIGenerationComplete {
+  plan_id: string
+  title: string
+  description?: string
+  total_cards: number
+  total_hours: number
+  duration_days: number
+  start_date?: string
+  end_date?: string
+  score: number
+  groups: string[]
+  warnings: string[]
+  risks: string[]
+}
+
+export type AISSEEventType =
+  | 'status'
+  | 'classification'
+  | 'phase'
+  | 'card'
+  | 'dependency'
+  | 'complete'
+  | 'error'
+
+export interface AISSEEvent {
+  type: AISSEEventType
+  message?: string
+  data?: AIClassification | AIPhase | AICard | AIDependency | AIGenerationComplete
+}
+
+export interface AIUpdatePlanRequest {
+  instruction: string
+}
+
+export interface AIUpdatePlanResponse {
+  change_type: string
+  added_count: number
+  removed_count: number
+  modified_count: number
+  preserved_count: number
+}
+
+export interface AIGenerateArtifactRequest {
+  artifact_type: ArtifactType
+  title: string
+}
+
+export interface AIChatRequest {
+  message: string
+}
+
+export interface AIChatResponse {
+  id: string
+  role: 'assistant'
+  content: string
+  model?: string
+  created_at?: string
+}
+
+export interface AIProgress {
+  status: string
+  classification?: AIClassification
+  phases: AIPhase[]
+  cards: AICard[]
+  dependencies: AIDependency[]
+}

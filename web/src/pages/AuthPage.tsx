@@ -1,0 +1,253 @@
+// =============================================================================
+// AUTH PAGE - Passwordless Authentication
+// =============================================================================
+
+import { useState, useEffect, useRef } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { useAuthStore } from '@/stores/auth-store'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { AlertCircle, Loader2, ArrowLeft, Mail } from 'lucide-react'
+
+export function AuthPage() {
+  const navigate = useNavigate()
+  const {
+    authStep,
+    pendingEmail,
+    isLoading,
+    error,
+    rateLimitRetryAfter,
+    isAuthenticated,
+    sendCode,
+    verifyCode,
+    resetAuthFlow,
+    clearError,
+  } = useAuthStore()
+
+  const [email, setEmail] = useState('')
+  const [code, setCode] = useState('')
+  const [countdown, setCountdown] = useState<number | null>(null)
+  const codeInputRef = useRef<HTMLInputElement>(null)
+
+  // Redirect if already authenticated
+  useEffect(() => {
+    if (isAuthenticated) {
+      navigate('/')
+    }
+  }, [isAuthenticated, navigate])
+
+  // Handle rate limit countdown
+  useEffect(() => {
+    if (rateLimitRetryAfter && rateLimitRetryAfter > 0) {
+      setCountdown(rateLimitRetryAfter)
+      const interval = setInterval(() => {
+        setCountdown((prev) => {
+          if (prev === null || prev <= 1) {
+            clearInterval(interval)
+            return null
+          }
+          return prev - 1
+        })
+      }, 1000)
+      return () => clearInterval(interval)
+    }
+  }, [rateLimitRetryAfter])
+
+  // Clear error when inputs change
+  useEffect(() => {
+    if (error) {
+      clearError()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only trigger on input changes, not on error/clearError changes
+  }, [email, code])
+
+  // Focus code input when step changes
+  useEffect(() => {
+    if (authStep === 'code' && codeInputRef.current) {
+      codeInputRef.current.focus()
+    }
+  }, [authStep])
+
+  const handleSendCode = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (countdown && countdown > 0) return
+    await sendCode(email)
+  }
+
+  const handleVerifyCode = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (countdown && countdown > 0) return
+    const success = await verifyCode(code)
+    if (success) {
+      // Get fresh state after verification
+      const { user, currentWorkspace } = useAuthStore.getState()
+      // Redirect to onboarding if new user, otherwise workspace
+      if (user && !user.isOnboarded) {
+        navigate('/onboarding')
+      } else if (currentWorkspace) {
+        navigate(`/${currentWorkspace.slug}`)
+      } else {
+        navigate('/')
+      }
+    }
+  }
+
+  const handleBack = () => {
+    resetAuthFlow()
+    setCode('')
+  }
+
+  const handleResendCode = async () => {
+    if (pendingEmail) {
+      setCode('')
+      await sendCode(pendingEmail)
+    }
+  }
+
+  const isDisabled = isLoading || (countdown !== null && countdown > 0)
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-background px-4">
+      <div className="w-full max-w-sm">
+        {/* Logo/Header */}
+        <div className="text-center mb-8">
+          <Link to="/" className="inline-flex items-center gap-2 text-2xl font-semibold">
+            <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center">
+              <span className="text-primary-foreground font-bold">P</span>
+            </div>
+            Plane
+          </Link>
+        </div>
+
+        {authStep === 'email' ? (
+          // Step 1: Email Input
+          <div>
+            <h1 className="text-xl font-semibold text-center">Sign in or create account</h1>
+            <p className="mt-2 text-sm text-muted-foreground text-center">
+              Enter your email and we'll send you a code
+            </p>
+
+            <form onSubmit={handleSendCode} className="mt-6 space-y-4">
+              {error && (
+                <div className="flex items-start gap-3 p-3 rounded-lg bg-destructive/10 text-destructive text-sm">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{error}</span>
+                </div>
+              )}
+
+              <Input
+                type="email"
+                placeholder="you@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                disabled={isDisabled}
+                required
+                autoComplete="email"
+                autoFocus
+                className="h-11"
+              />
+
+              <Button type="submit" className="w-full h-11" disabled={isDisabled || !email}>
+                {isLoading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Sending code...
+                  </>
+                ) : countdown !== null && countdown > 0 ? (
+                  `Wait ${countdown}s`
+                ) : (
+                  <>
+                    <Mail className="w-4 h-4 mr-2" />
+                    Continue with email
+                  </>
+                )}
+              </Button>
+            </form>
+          </div>
+        ) : (
+          // Step 2: Code Verification
+          <div>
+            <button
+              onClick={handleBack}
+              className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground mb-6"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Back
+            </button>
+
+            <h1 className="text-xl font-semibold">Check your email</h1>
+            <p className="mt-2 text-sm text-muted-foreground">
+              We sent a code to <span className="font-medium text-foreground">{pendingEmail}</span>
+            </p>
+
+            <form onSubmit={handleVerifyCode} className="mt-6 space-y-4">
+              {error && (
+                <div className="flex items-start gap-3 p-3 rounded-lg bg-destructive/10 text-destructive text-sm">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{error}</span>
+                </div>
+              )}
+
+              <div>
+                <Input
+                  ref={codeInputRef}
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  placeholder="000000"
+                  value={code}
+                  onChange={(e) => {
+                    const value = e.target.value.replace(/\D/g, '').slice(0, 6)
+                    setCode(value)
+                  }}
+                  disabled={isDisabled}
+                  required
+                  maxLength={6}
+                  autoComplete="one-time-code"
+                  className="h-11 text-center text-lg tracking-widest font-mono"
+                />
+                <p className="mt-2 text-xs text-muted-foreground text-center">
+                  Enter the 6-digit code
+                </p>
+              </div>
+
+              <Button
+                type="submit"
+                className="w-full h-11"
+                disabled={isDisabled || code.length !== 6}
+              >
+                {isLoading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Verifying...
+                  </>
+                ) : countdown !== null && countdown > 0 ? (
+                  `Wait ${countdown}s`
+                ) : (
+                  'Verify code'
+                )}
+              </Button>
+
+              <p className="text-center text-sm text-muted-foreground">
+                Didn't receive the code?{' '}
+                <button
+                  type="button"
+                  onClick={handleResendCode}
+                  disabled={isDisabled}
+                  className="font-medium text-primary hover:underline disabled:opacity-50"
+                >
+                  Resend
+                </button>
+              </p>
+            </form>
+          </div>
+        )}
+
+        {/* Footer */}
+        <p className="mt-8 text-center text-xs text-muted-foreground">
+          By continuing, you agree to our Terms of Service and Privacy Policy
+        </p>
+      </div>
+    </div>
+  )
+}

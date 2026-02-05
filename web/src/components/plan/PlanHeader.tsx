@@ -1,0 +1,95 @@
+// =============================================================================
+// PLAN HEADER COMPONENT
+// Top header bar for the plan workspace
+// =============================================================================
+
+import { memo } from 'react'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { ThemeToggle } from '@/components/theme-toggle'
+import { Logo, SparkIcon, ShareIcon, ChevronLeftIcon, ChevronRightIcon } from '@/components/icons'
+
+// =============================================================================
+// PROPS
+// =============================================================================
+
+interface PlanHeaderProps {
+  planName: string
+  tasksComplete: number
+  totalTasks: number
+  showInsights: boolean
+  showAgent: boolean
+  onLogoClick: () => void
+  onInsightsToggle: () => void
+  onAgentToggle: () => void
+  onShare?: () => void
+}
+
+// =============================================================================
+// COMPONENT
+// =============================================================================
+
+export const PlanHeader = memo(function PlanHeader({
+  planName,
+  tasksComplete,
+  totalTasks,
+  showInsights,
+  showAgent,
+  onLogoClick,
+  onInsightsToggle,
+  onAgentToggle,
+  onShare,
+}: PlanHeaderProps) {
+  return (
+    <header className="h-14 border-b border-border flex items-center px-5 gap-4 flex-shrink-0" role="banner">
+      <button
+        onClick={onLogoClick}
+        className="flex items-center gap-2.5 hover:opacity-80 transition-opacity"
+        aria-label="Go to home"
+      >
+        <Logo size={22} />
+        <span className="text-sm font-semibold text-foreground">Plane</span>
+      </button>
+
+      <div className="w-px h-6 bg-border" aria-hidden="true" />
+
+      <div className="flex items-center gap-3 flex-1 min-w-0">
+        <h1 className="text-sm font-medium text-foreground truncate">{planName}</h1>
+        <Badge variant="muted" aria-label={`${tasksComplete} of ${totalTasks} tasks complete`}>
+          {tasksComplete}/{totalTasks}
+        </Badge>
+      </div>
+
+      <nav className="flex items-center gap-2" aria-label="Plan controls">
+        <ThemeToggle />
+        <Button
+          variant={showInsights ? 'secondary' : 'ghost'}
+          size="sm"
+          className="gap-2"
+          onClick={onInsightsToggle}
+          aria-pressed={showInsights}
+          aria-label={showInsights ? 'Hide insights panel' : 'Show insights panel'}
+        >
+          <SparkIcon size={14} aria-hidden="true" />
+          Insights
+        </Button>
+        <Button
+          variant={showAgent ? 'secondary' : 'ghost'}
+          size="sm"
+          className="gap-2"
+          onClick={onAgentToggle}
+          aria-pressed={showAgent}
+          aria-label={showAgent ? 'Hide AI agent panel' : 'Show AI agent panel'}
+        >
+          <SparkIcon size={14} aria-hidden="true" />
+          Agent
+          {showAgent ? <ChevronRightIcon size={12} aria-hidden="true" /> : <ChevronLeftIcon size={12} aria-hidden="true" />}
+        </Button>
+        <Button variant="ghost" size="sm" className="gap-2" onClick={onShare} aria-label="Share plan">
+          <ShareIcon size={14} aria-hidden="true" />
+          Share
+        </Button>
+      </nav>
+    </header>
+  )
+})

@@ -1,0 +1,105 @@
+"""Plan schemas."""
+from typing import Optional, List
+from decimal import Decimal
+from uuid import UUID
+from pydantic import Field
+from app.schemas.base import BaseSchema, BaseResponseSchema
+
+
+class PhaseConfig(BaseSchema):
+    """Phase configuration."""
+
+    name: str
+    slug: str
+    color: Optional[str] = None
+    order: int = 0
+    description: Optional[str] = None
+    weeks_label: Optional[str] = None
+
+
+class RiskItem(BaseSchema):
+    """Risk item in a plan."""
+
+    level: str  # high, medium, low
+    text: str
+    phase: Optional[str] = None
+
+
+class PlanCreate(BaseSchema):
+    """Schema for creating a plan."""
+
+    name: str = Field(..., min_length=1, max_length=255)
+    slug: Optional[str] = Field(None, min_length=1, max_length=100, pattern=r"^[a-z0-9-]+$")
+    description: Optional[str] = None
+    goal: Optional[str] = None  # AI generation prompt
+    total_budget: Optional[Decimal] = None
+    currency: str = "USD"
+    start_date: Optional[str] = None
+    end_date: Optional[str] = None
+    phases: Optional[List[PhaseConfig]] = None
+    is_public: bool = False
+    is_template: bool = False
+    tags: Optional[List[str]] = None
+
+
+class PlanGenerateRequest(BaseSchema):
+    """Schema for AI plan generation."""
+
+    goal: str = Field(..., min_length=10, max_length=2000)
+    budget: Optional[Decimal] = None
+    currency: str = "USD"
+    duration_hint: Optional[str] = None  # e.g., "6 months", "1 year"
+
+
+class PlanUpdate(BaseSchema):
+    """Schema for updating a plan."""
+
+    name: Optional[str] = Field(None, min_length=1, max_length=255)
+    description: Optional[str] = None
+    total_budget: Optional[Decimal] = None
+    start_date: Optional[str] = None
+    end_date: Optional[str] = None
+    phases: Optional[List[PhaseConfig]] = None
+    is_public: Optional[bool] = None
+    tags: Optional[List[str]] = None
+    settings: Optional[dict] = None
+
+
+class PlanResponse(BaseResponseSchema):
+    """Plan response schema."""
+
+    name: str
+    slug: str
+    description: Optional[str]
+    goal: Optional[str]
+    cover_image_url: Optional[str]
+    total_budget: Optional[Decimal]
+    currency: str
+    start_date: Optional[str]
+    end_date: Optional[str]
+    duration_days: Optional[int]
+    plan_score: Optional[int]
+    ai_insights: dict
+    risks: List[RiskItem]
+    phases: List[PhaseConfig]
+    is_public: bool
+    is_template: bool
+    tags: List[str]
+    total_cards: int
+    completed_cards: int
+    workspace_id: UUID
+    forked_from_id: Optional[UUID]
+
+
+class PlanListResponse(BaseResponseSchema):
+    """Plan list item response."""
+
+    name: str
+    slug: str
+    description: Optional[str]
+    cover_image_url: Optional[str]
+    total_budget: Optional[Decimal]
+    plan_score: Optional[int]
+    is_public: bool
+    total_cards: int
+    completed_cards: int

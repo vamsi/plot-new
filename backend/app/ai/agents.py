@@ -1,0 +1,667 @@
+"""
+Agents
+======
+All decomposition agents. Each takes typed input, calls the LLM,
+returns typed output aligned with your existing DB models.
+"""
+
+import asyncio
+import logging
+from datetime import date
+
+from app.ai.client import LLMClient, llm
+from app.ai.schemas import (
+    Classification,
+    ArchitectOutput,
+    EnrichedCard,
+    EnricherOutput,
+    ValidationResult,
+    ChangeClassification,
+    SurgeonAssessmentOutput,
+    SurgeonUpdateOutput,
+    ChatResponse,
+)
+from app.ai.prompts import (
+    ROUTER_SYSTEM,
+    ARCHITECT_SYSTEM,
+    ENRICHER_SYSTEM,
+    SURGEON_CLASSIFY_SYSTEM,
+    SURGEON_IDENTIFY_SYSTEM,
+    SURGEON_UPDATE_SYSTEM,
+    ARTIFACT_SYSTEM,
+    CHAT_SYSTEM,
+)
+from app.ai.domains import get_domain_adapter
+from app.ai.graph import build_dag, topological_schedule, critical_path, validate_dag
+
+logger = logging.getLogger("app.ai.agents")
+
+
+# =============================================================================
+# AGENT 0: ROUTER
+# =============================================================================
+
+class RouterAgent:
+    """Classify the prompt → domain, complexity, card targets."""
+
+    def __init__(self, client: LLMClient | None = None):
+        self.llm = client or llm
+
+    async def run(
+        self,
+        prompt: str,
+        team_size: int | None = None,
+        target_date: str | None = None,
+    ) -> Classification:
+        user_msg = f"Classify this plan:\n\n{prompt}"
+        if team_size:
+            user_msg += f"\n\nTeam size: {team_size}"
+        if target_date:
+            user_msg += f"\n\nTarget completion date: {target_date}"
+
+        result = await self.llm.generate_structured(
+            system=ROUTER_SYSTEM,
+            user=user_msg,
+            output_model=Classification,
+            temperature=0.3,
+        )
+        logger.info(
+            f"[Router] domain={result.domain} complexity={result.complexity} "
+            f"cards={result.card_target} groups={result.group_target}"
+        )
+        return result
+
+
+# =============================================================================
+# AGENT 1: ARCHITECT
+# =============================================================================
+
+class ArchitectAgent:
+    """Generate plan skeleton: phases + card titles + ordering."""
+
+    def __init__(self, client: LLMClient | None = None):
+        self.llm = client or llm
+
+    async def run(
+        self,
+        prompt: str,
+        classification: Classification,
+    ) -> ArchitectOutput:
+        adapter = get_domain_adapter(classification.domain)
+        domain_block = adapter.to_prompt_block() if adapter else "No domain-specific knowledge available."
+        assumptions_block = ""
+        if classification.assumptions:
+            assumptions_block = "ASSUMPTIONS BEING MADE:\n" + "\n".join(
+                f"- {a}" for a in classification.assumptions
+            )
+
+        system = ARCHITECT_SYSTEM.format(
+            prompt=prompt,
+            domain=classification.domain,
+            complexity=classification.complexity,
+            card_target=classification.card_target,
+            group_target=classification.group_target,
+            time_horizon_days=classification.time_horizon_days,
+            domain_knowledge=domain_block,
+            assumptions_block=assumptions_block,
+        )
+
+        result = await self.llm.generate_structured(
+            system=system,
+            user=f"Generate the plan structure for: {prompt}",
+            output_model=ArchitectOutput,
+            temperature=0.6,
+        )
+
+        # Validate: retry if too few cards
+        if len(result.cards) < classification.card_target * 0.4:
+            logger.warning(
+                f"[Architect] Only {len(result.cards)} cards, target {classification.card_target}. Retrying."
+            )
+            result = await self.llm.generate_structured(
+                system=system,
+                user=(
+                    f"Generate the plan structure for: {prompt}\n\n"
+                    f"IMPORTANT: Generate at least {classification.card_target} cards. "
+                    f"You only generated {len(result.cards)} last time."
+                ),
+                output_model=ArchitectOutput,
+                temperature=0.7,
+            )
+
+        logger.info(f"[Architect] {len(result.phases)} phases, {len(result.cards)} cards")
+        return result
+
+
+# =============================================================================
+# AGENT 2: ENRICHER (Parallelized)
+# =============================================================================
+
+class EnricherAgent:
+    """
+    Add full details to card skeletons.
+
+    Uses parallel processing to enrich multiple batches simultaneously,
+    dramatically reducing total time for plan generation.
+    """
+
+    # Optimal batch size for parallel processing (2-4 cards per batch)
+    BATCH_SIZE = 3
+    # Max concurrent API calls (Anthropic rate limit friendly)
+    MAX_CONCURRENT = 5
+
+    def __init__(self, client: LLMClient | None = None, fast_model: str | None = None):
+        self.llm = client or llm
+        # Optional faster model for enrichment (e.g., claude-3-5-haiku)
+        self.fast_model = fast_model
+
+    async def run(
+        self,
+        prompt: str,
+        classification: Classification,
+        skeletons: list[dict],
+    ) -> EnricherOutput:
+        adapter = get_domain_adapter(classification.domain)
+        domain_block = adapter.to_prompt_block() if adapter else ""
+
+        skeleton_list = "\n".join(
+            f"{s['order']}. [{s['phase_slug']}] {s['title']}" for s in skeletons
+        )
+
+        system = ENRICHER_SYSTEM.format(
+            prompt=prompt,
+            domain=classification.domain,
+            team_size=classification.card_target,
+            time_horizon_days=classification.time_horizon_days,
+            is_work=classification.is_work,
+            skeleton_list=skeleton_list,
+            domain_knowledge=domain_block,
+        )
+
+        # Always use parallel processing for speed
+        all_titles = [s["title"] for s in skeletons]
+
+        # Create batches
+        batches = []
+        for i in range(0, len(skeletons), self.BATCH_SIZE):
+            batches.append(skeletons[i:i + self.BATCH_SIZE])
+
+        logger.info(f"[Enricher] Processing {len(skeletons)} cards in {len(batches)} parallel batches")
+
+        # Process batches in parallel with concurrency limit
+        semaphore = asyncio.Semaphore(self.MAX_CONCURRENT)
+
+        async def enrich_batch(batch_idx: int, batch: list[dict]) -> list[EnrichedCard]:
+            async with semaphore:
+                return await self._enrich_single_batch(
+                    system, prompt, batch, all_titles, batch_idx
+                )
+
+        # Run all batches in parallel
+        tasks = [
+            enrich_batch(idx, batch)
+            for idx, batch in enumerate(batches)
+        ]
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+
+        # Collect results, handling any errors
+        all_cards = []
+        for idx, result in enumerate(results):
+            if isinstance(result, Exception):
+                logger.error(f"[Enricher] Batch {idx + 1} failed: {result}")
+                # Continue with other batches
+            else:
+                all_cards.extend(result)
+
+        logger.info(f"[Enricher] {len(all_cards)} cards enriched in parallel")
+        return EnricherOutput(cards=all_cards)
+
+    async def _enrich_single_batch(
+        self,
+        system: str,
+        prompt: str,
+        batch: list[dict],
+        all_titles: list[str],
+        batch_idx: int,
+    ) -> list[EnrichedCard]:
+        """Enrich a single batch of cards."""
+        batch_titles = {s["title"] for s in batch}
+        other_titles = [t for t in all_titles if t not in batch_titles]
+
+        user_msg = (
+            f"Enrich ONLY these {len(batch)} cards:\n"
+            + "\n".join(f"- [{s['phase_slug']}] {s['title']}" for s in batch)
+            + "\n\nOther cards in the plan (for dependency context):\n"
+            + "\n".join(f"- {t}" for t in other_titles[:15])
+            + f"\n\nProject: {prompt}"
+        )
+
+        # Use fast model if configured
+        client = self.llm
+        if self.fast_model:
+            client = LLMClient(model=self.fast_model)
+
+        result = await client.generate_structured(
+            system=system,
+            user=user_msg,
+            output_model=EnricherOutput,
+            max_tokens=8192,  # Reduced for smaller batches
+            temperature=0.5,
+        )
+
+        logger.info(f"[Enricher] Batch {batch_idx + 1}: {len(result.cards)} cards")
+        return result.cards
+
+
+# =============================================================================
+# AGENT 3: SCHEDULER
+# =============================================================================
+
+class SchedulerAgent:
+    """Assign dates using dependency graph. Mostly algorithmic, no LLM."""
+
+    async def run(
+        self,
+        card_ids: list[str],
+        estimates: dict[str, float],
+        dependencies: list[tuple[str, str]],
+        plan_start: date | None = None,
+        is_work: bool = True,
+    ) -> dict:
+        """
+        Returns:
+            {
+                "schedule": {card_id: {"start_day", "end_day", "due_date"}},
+                "critical_path": [card_ids],
+                "duration_days": int,
+                "end_date": str,
+                "dag_issues": [str],
+            }
+        """
+        start = plan_start or date.today()
+
+        # Build and validate DAG
+        G = build_dag(card_ids, dependencies)
+        dag_issues = validate_dag(G)
+        if dag_issues:
+            logger.warning(f"[Scheduler] DAG issues: {dag_issues}")
+
+        # Schedule
+        schedule = topological_schedule(
+            G, estimates, start, skip_weekends=is_work
+        )
+
+        # Critical path
+        cp = critical_path(G, estimates)
+
+        # Plan end date
+        if schedule:
+            max_end_day = max(s["end_day"] for s in schedule.values())
+            end_date = schedule[
+                max(schedule, key=lambda cid: schedule[cid]["end_day"])
+            ]["due_date"]
+        else:
+            max_end_day = 0
+            end_date = start.isoformat()
+
+        logger.info(f"[Scheduler] {len(schedule)} cards scheduled, {max_end_day} days, critical path={len(cp)} cards")
+
+        return {
+            "schedule": schedule,
+            "critical_path": cp,
+            "duration_days": max_end_day,
+            "start_date": start.isoformat(),
+            "end_date": end_date,
+            "dag_issues": dag_issues,
+        }
+
+
+# =============================================================================
+# AGENT 4: VALIDATOR
+# =============================================================================
+
+class ValidatorAgent:
+    """Quality gates. No LLM — pure rule-based."""
+
+    async def run(
+        self,
+        cards: list[dict],
+        phases: list[dict],
+        classification: Classification,
+        dag_issues: list[str],
+    ) -> ValidationResult:
+        failures = []
+        warnings = []
+        risks = []
+
+        # Card count
+        target = classification.card_target
+        count = len(cards)
+        if count < target * 0.4:
+            failures.append(f"Too few cards: {count} (target: {target})")
+        elif count < target * 0.6:
+            warnings.append(f"Fewer cards than expected: {count} (target: {target})")
+
+        # Titles
+        titles = [c.get("title", "") for c in cards]
+        if len(set(t.lower() for t in titles)) != len(titles):
+            warnings.append("Duplicate card titles detected")
+
+        # Phases
+        phase_counts: dict[str, int] = {}
+        for c in cards:
+            p = c.get("phase", "unknown")
+            phase_counts[p] = phase_counts.get(p, 0) + 1
+
+        single = [p for p, n in phase_counts.items() if n == 1]
+        if single:
+            warnings.append(f"Phases with only 1 card: {single}")
+
+        giant = [p for p, n in phase_counts.items() if n > 15]
+        if giant:
+            warnings.append(f"Phases with 15+ cards: {giant}")
+
+        # DAG issues
+        for issue in dag_issues:
+            failures.append(f"Dependency issue: {issue}")
+
+        # Dates
+        undated = [c for c in cards if not c.get("due_date")]
+        if undated:
+            warnings.append(f"{len(undated)} cards missing due dates")
+
+        # Estimates
+        unestimated = [c for c in cards if not c.get("estimate_hours")]
+        if unestimated:
+            warnings.append(f"{len(unestimated)} cards without time estimates")
+
+        huge = [c for c in cards if (c.get("estimate_hours") or 0) > 80]
+        if huge:
+            warnings.append(f"{len(huge)} cards with estimates >80h (should be split)")
+
+        # Priority distribution
+        priorities = [c.get("priority") for c in cards]
+        if len(set(priorities)) <= 1:
+            warnings.append("All cards have the same priority — should be distributed")
+
+        # Risks from domain
+        total_hours = sum(c.get("estimate_hours", 0) for c in cards)
+        if classification.time_horizon_days and total_hours:
+            hours_per_day = total_hours / max(1, classification.time_horizon_days)
+            if hours_per_day > 8:
+                risks.append(
+                    f"Plan requires {hours_per_day:.1f} hours/day — may be unrealistic for timeline"
+                )
+
+        # Score
+        total_checks = 10
+        passed = total_checks - len(failures)
+        score = max(0, min(100, int((passed / total_checks) * 100)))
+
+        # Adjust score based on warnings
+        score = max(0, score - len(warnings) * 3)
+
+        insights = {
+            "total_cards": count,
+            "total_hours": round(total_hours, 1),
+            "phases": len(phase_counts),
+            "cards_per_phase": {p: n for p, n in phase_counts.items()},
+        }
+
+        logger.info(f"[Validator] score={score}, failures={len(failures)}, warnings={len(warnings)}")
+
+        return ValidationResult(
+            passed=len(failures) == 0,
+            score=score,
+            failures=failures,
+            warnings=warnings,
+            risks=risks,
+            insights=insights,
+        )
+
+
+# =============================================================================
+# AGENT 5: SURGEON
+# =============================================================================
+
+class SurgeonAgent:
+    """Handle incremental plan updates. Three-phase LLM pipeline."""
+
+    def __init__(self, client: LLMClient | None = None):
+        self.llm = client or llm
+
+    async def run(
+        self,
+        plan_title: str,
+        phase_names: list[str],
+        existing_cards: list[dict],
+        instruction: str,
+    ) -> dict:
+        """
+        Returns:
+            {
+                "change_type": str,
+                "removed_titles": [str],
+                "modified": [ModifiedCard],
+                "new_cards": [NewCard],
+                "preserved_titles": [str],
+            }
+        """
+        # Phase 1: Classify the change
+        change = await self._classify(plan_title, phase_names, existing_cards, instruction)
+        logger.info(f"[Surgeon] Change type: {change.change_type}, est. affected: {change.estimated_affected_count}")
+
+        # Phase 2: Identify affected cards
+        assessments = await self._identify(instruction, change, existing_cards)
+
+        removed_titles = [a.title for a in assessments.assessments if a.action == "remove"]
+        modify_titles = [a.title for a in assessments.assessments if a.action == "modify"]
+        preserved_titles = [a.title for a in assessments.assessments if a.action == "keep"]
+
+        logger.info(
+            f"[Surgeon] remove={len(removed_titles)}, modify={len(modify_titles)}, "
+            f"keep={len(preserved_titles)}"
+        )
+
+        # Phase 3: Generate updates
+        updates = await self._update(
+            instruction, change, existing_cards,
+            modify_titles, preserved_titles, removed_titles
+        )
+
+        return {
+            "change_type": change.change_type,
+            "removed_titles": removed_titles,
+            "modified": updates.modified_cards,
+            "new_cards": updates.new_cards,
+            "preserved_titles": preserved_titles,
+        }
+
+    async def _classify(self, plan_title, phase_names, cards, instruction):
+        system = SURGEON_CLASSIFY_SYSTEM.format(
+            plan_title=plan_title,
+            total_cards=len(cards),
+            phase_names=", ".join(phase_names),
+            instruction=instruction,
+        )
+        return await self.llm.generate_structured(
+            system=system,
+            user=instruction,
+            output_model=ChangeClassification,
+            temperature=0.3,
+        )
+
+    async def _identify(self, instruction, change, cards):
+        card_list = "\n".join(
+            f"- [{c.get('phase', '?')}] {c['title']}: {(c.get('description', '') or '')[:80]}"
+            for c in cards
+        )
+        system = SURGEON_IDENTIFY_SYSTEM.format(
+            instruction=instruction,
+            change_type=change.change_type,
+            card_list=card_list,
+        )
+        return await self.llm.generate_structured(
+            system=system,
+            user=f"Identify affected cards for: {instruction}",
+            output_model=SurgeonAssessmentOutput,
+            temperature=0.3,
+        )
+
+    async def _update(self, instruction, change, cards, modify_titles, preserved_titles, removed_titles):
+        affected_detail = "\n---\n".join(
+            f"Title: {c['title']}\nPhase: {c.get('phase', '?')}\n"
+            f"Description: {c.get('description', 'N/A')}\nTags: {c.get('tags', [])}"
+            for c in cards if c["title"] in modify_titles
+        )
+        preserved_list = "\n".join(f"- {t}" for t in preserved_titles[:30])
+
+        new_cards_instruction = ""
+        if change.change_type in ("SCOPE_ADD", "PARAMETER_CHANGE"):
+            new_count = max(3, change.estimated_affected_count - len(modify_titles))
+            new_cards_instruction = (
+                f"ALSO GENERATE {new_count} NEW CARDS to cover what the change requires.\n"
+                f"New cards should integrate with the existing plan structure."
+            )
+
+        system = SURGEON_UPDATE_SYSTEM.format(
+            instruction=instruction,
+            affected_cards_detail=affected_detail or "None to modify",
+            preserved_cards_list=preserved_list or "None",
+            new_cards_instruction=new_cards_instruction,
+        )
+        return await self.llm.generate_structured(
+            system=system,
+            user=f"Apply change: {instruction}",
+            output_model=SurgeonUpdateOutput,
+            max_tokens=16384,
+            temperature=0.4,
+        )
+
+
+# =============================================================================
+# AGENT 6: ARTIFACT GENERATOR
+# =============================================================================
+
+class ArtifactGenAgent:
+    """Generate deliverables for individual cards. On-demand."""
+
+    def __init__(self, client: LLMClient | None = None):
+        self.llm = client or llm
+
+    async def run(
+        self,
+        plan_title: str,
+        plan_description: str,
+        card_title: str,
+        card_description: str,
+        acceptance_criteria: list[str],
+        neighbor_cards: list[str],
+        artifact_type: str,
+        artifact_title: str,
+    ) -> dict:
+        """Returns the artifact content as a parsed JSON dict."""
+        system = ARTIFACT_SYSTEM.format(
+            plan_title=plan_title,
+            plan_description=plan_description or "",
+            card_title=card_title,
+            card_description=card_description or "",
+            acceptance_criteria="\n".join(f"- {ac}" for ac in acceptance_criteria) or "None specified",
+            neighbor_cards="\n".join(f"- {n}" for n in neighbor_cards[:10]) or "None",
+            artifact_type=artifact_type,
+            artifact_title=artifact_title,
+        )
+
+        # For artifacts, we want raw structured content
+        raw = await self.llm.generate(
+            system=system,
+            user=f"Generate the {artifact_type}: {artifact_title}",
+            temperature=0.6,
+            max_tokens=4096,
+        )
+
+        # Try to parse as JSON, fall back to wrapping as document
+        import json
+        try:
+            # Strip markdown code fences
+            cleaned = raw.strip()
+            if cleaned.startswith("```"):
+                cleaned = cleaned.split("\n", 1)[1]
+            if cleaned.endswith("```"):
+                cleaned = cleaned.rsplit("```", 1)[0]
+            content = json.loads(cleaned.strip())
+        except (json.JSONDecodeError, IndexError):
+            content = {"content": raw}
+
+        logger.info(f"[ArtifactGen] Generated {artifact_type}: {artifact_title}")
+        return content
+
+
+# =============================================================================
+# AGENT 7: CHAT
+# =============================================================================
+
+class ChatAgent:
+    """Contextual chat within a card thread."""
+
+    def __init__(self, client: LLMClient | None = None):
+        self.llm = client or llm
+
+    async def run(
+        self,
+        plan_title: str,
+        plan_description: str,
+        card_title: str,
+        card_description: str,
+        card_status: str,
+        card_priority: str,
+        card_phase: str,
+        checklist: list[dict],
+        related_cards: list[str],
+        conversation_history: list[dict],
+        user_message: str,
+    ) -> str:
+        checklist_block = ""
+        if checklist:
+            items = "\n".join(
+                f"  [{'x' if item.get('checked') else ' '}] {item.get('title', '')}"
+                for item in checklist
+            )
+            checklist_block = f"CHECKLIST:\n{items}"
+
+        related_block = ""
+        if related_cards:
+            related_block = "RELATED TASKS:\n" + "\n".join(f"- {c}" for c in related_cards[:8])
+
+        system = CHAT_SYSTEM.format(
+            plan_title=plan_title,
+            plan_description=plan_description or "",
+            card_title=card_title,
+            card_description=card_description or "",
+            card_status=card_status,
+            card_priority=card_priority,
+            card_phase=card_phase or "Unassigned",
+            checklist_block=checklist_block,
+            related_cards_block=related_block,
+        )
+
+        # Build messages array with history
+        messages = []
+        for msg in conversation_history[-20:]:  # Last 20 messages for context
+            messages.append({
+                "role": msg["role"],
+                "content": msg["content"],
+            })
+        messages.append({"role": "user", "content": user_message})
+
+        response = await self.llm.client.messages.create(
+            model=self.llm.model,
+            max_tokens=2048,
+            temperature=0.7,
+            system=system,
+            messages=messages,
+        )
+
+        content = response.content[0].text
+        logger.info(f"[Chat] Response generated ({len(content)} chars)")
+        return content

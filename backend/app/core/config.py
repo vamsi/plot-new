@@ -1,0 +1,100 @@
+"""Application configuration."""
+import secrets
+from functools import lru_cache
+from typing import List, Optional
+from pydantic_settings import BaseSettings
+from pydantic import model_validator
+
+
+# Default key for development only - will be rejected in production
+_DEV_SECRET_KEY = "dev-only-secret-key-do-not-use-in-production"
+
+
+class Settings(BaseSettings):
+    """Application settings."""
+
+    # App
+    APP_NAME: str = "Plane API"
+    APP_VERSION: str = "0.1.0"
+    DEBUG: bool = False
+    ENVIRONMENT: str = "development"
+
+    # Server
+    HOST: str = "0.0.0.0"
+    PORT: int = 8000
+    WORKERS: int = 1
+
+    # Database
+    # Use SQLite for development, PostgreSQL for production
+    # SQLite: sqlite+aiosqlite:///./plane.db
+    # PostgreSQL: postgresql+asyncpg://postgres:postgres@localhost:5432/plane
+    DATABASE_URL: str = "sqlite+aiosqlite:///./plane.db"
+    DATABASE_POOL_SIZE: int = 5
+    DATABASE_MAX_OVERFLOW: int = 10
+
+    # Redis
+    REDIS_URL: str = "redis://localhost:6379/0"
+
+    # Security
+    # IMPORTANT: Set SECRET_KEY via environment variable in production
+    # Generate a secure key with: python -c "import secrets; print(secrets.token_urlsafe(32))"
+    SECRET_KEY: str = _DEV_SECRET_KEY
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+    ALGORITHM: str = "HS256"
+
+    @model_validator(mode='after')
+    def validate_secret_key_in_production(self) -> 'Settings':
+        """Ensure SECRET_KEY is set properly in production."""
+        is_production = self.ENVIRONMENT.lower() in ("production", "prod")
+        is_default_key = self.SECRET_KEY == _DEV_SECRET_KEY
+
+        if is_production and is_default_key:
+            raise ValueError(
+                "SECRET_KEY must be set via environment variable in production. "
+                "Generate a secure key with: python -c \"import secrets; print(secrets.token_urlsafe(32))\""
+            )
+
+        if is_default_key and not self.DEBUG:
+            import warnings
+            warnings.warn(
+                "Using default SECRET_KEY. Set SECRET_KEY environment variable for better security.",
+                UserWarning
+            )
+
+        return self
+
+    # CORS
+    CORS_ORIGINS: List[str] = ["http://localhost:3000", "http://localhost:5173"]
+
+    # OpenAI
+    OPENAI_API_KEY: Optional[str] = None
+    OPENAI_MODEL: str = "gpt-4"
+
+    # Anthropic
+    ANTHROPIC_API_KEY: Optional[str] = None
+    ANTHROPIC_MODEL: str = "claude-3-opus-20240229"
+
+    # Storage
+    STORAGE_BACKEND: str = "local"  # local, s3
+    STORAGE_PATH: str = "./uploads"
+    S3_BUCKET: Optional[str] = None
+    S3_REGION: Optional[str] = None
+    AWS_ACCESS_KEY_ID: Optional[str] = None
+    AWS_SECRET_ACCESS_KEY: Optional[str] = None
+
+    # Rate limiting
+    RATE_LIMIT_PER_MINUTE: int = 60
+
+    class Config:
+        env_file = ".env"
+        case_sensitive = True
+
+
+@lru_cache()
+def get_settings() -> Settings:
+    """Get cached settings."""
+    return Settings()
+
+
+settings = get_settings()

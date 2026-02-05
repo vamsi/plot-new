@@ -1,0 +1,91 @@
+import { useEffect, lazy, Suspense } from 'react'
+import { Routes, Route, Navigate } from 'react-router-dom'
+import { CommandMenuProvider } from '@/components/command-menu'
+import { WorkspaceProvider } from '@/providers/workspace-provider'
+import { useAuthStore } from '@/stores/auth-store'
+
+// =============================================================================
+// LAZY-LOADED PAGE COMPONENTS
+// Code splitting - each page is loaded only when navigated to
+// =============================================================================
+
+const WelcomePage = lazy(() => import('@/pages/WelcomePage').then(m => ({ default: m.WelcomePage })))
+const AuthPage = lazy(() => import('@/pages/AuthPage').then(m => ({ default: m.AuthPage })))
+const OnboardingPage = lazy(() => import('@/pages/OnboardingPage').then(m => ({ default: m.OnboardingPage })))
+const CreateWorkspacePage = lazy(() => import('@/pages/CreateWorkspacePage').then(m => ({ default: m.CreateWorkspacePage })))
+const LibraryPage = lazy(() => import('@/pages/LibraryPage').then(m => ({ default: m.LibraryPage })))
+const TemplatesPage = lazy(() => import('@/pages/TemplatesPage').then(m => ({ default: m.TemplatesPage })))
+const NewPlanPage = lazy(() => import('@/pages/NewPlanPage').then(m => ({ default: m.NewPlanPage })))
+const GeneratingPage = lazy(() => import('@/pages/GeneratingPage').then(m => ({ default: m.GeneratingPage })))
+const PlanPage = lazy(() => import('@/pages/PlanPage').then(m => ({ default: m.PlanPage })))
+const CardDetailPage = lazy(() => import('@/pages/CardDetailPage').then(m => ({ default: m.CardDetailPage })))
+
+// Public pages (no auth required) - in pages/public/
+const PublicTemplatesPage = lazy(() => import('@/pages/public/TemplatesPage').then(m => ({ default: m.TemplatesPage })))
+const PricingPage = lazy(() => import('@/pages/public/PricingPage').then(m => ({ default: m.PricingPage })))
+const FaqPage = lazy(() => import('@/pages/public/FaqPage').then(m => ({ default: m.FaqPage })))
+const BlogPage = lazy(() => import('@/pages/public/BlogPage').then(m => ({ default: m.BlogPage })))
+const ChangelogPage = lazy(() => import('@/pages/public/ChangelogPage').then(m => ({ default: m.ChangelogPage })))
+
+// =============================================================================
+// LOADING FALLBACK
+// =============================================================================
+
+function PageLoader() {
+  return (
+    <div className="min-h-screen flex items-center justify-center">
+      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
+    </div>
+  )
+}
+
+function App() {
+  const checkAuth = useAuthStore((state) => state.checkAuth)
+
+  useEffect(() => {
+    checkAuth()
+  }, [checkAuth])
+
+  return (
+    <CommandMenuProvider>
+      <div className="min-h-screen bg-background font-sans antialiased">
+        <Suspense fallback={<PageLoader />}>
+          <Routes>
+          {/* Public routes */}
+          <Route path="/" element={<WelcomePage />} />
+          <Route path="/login" element={<AuthPage />} />
+          <Route path="/register" element={<Navigate to="/login" replace />} />
+          <Route path="/templates" element={<PublicTemplatesPage />} />
+          <Route path="/pricing" element={<PricingPage />} />
+          <Route path="/faq" element={<FaqPage />} />
+          <Route path="/blog" element={<BlogPage />} />
+          <Route path="/changelog" element={<ChangelogPage />} />
+
+          {/* Onboarding & workspace creation */}
+          <Route path="/onboarding" element={<OnboardingPage />} />
+          <Route path="/create-workspace" element={<CreateWorkspacePage />} />
+
+          {/*
+            Workspace routes - ALL wrapped in WorkspaceProvider
+            This ensures workspace context is ALWAYS available
+          */}
+          <Route path="/:workspaceSlug" element={<WorkspaceProvider />}>
+            <Route index element={<Navigate to="new" replace />} />
+            <Route path="library" element={<LibraryPage />} />
+            <Route path="templates" element={<TemplatesPage />} />
+            <Route path="new" element={<NewPlanPage />} />
+            <Route path="generating" element={<GeneratingPage />} />
+            <Route path="plans/:planId" element={<PlanPage />} />
+            <Route path="plans/:planId/cards/:cardId" element={<CardDetailPage />} />
+          </Route>
+
+          {/* Fallback - redirect to home */}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+        </Suspense>
+      </div>
+    </CommandMenuProvider>
+  )
+}
+
+export default App
