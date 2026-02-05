@@ -7,7 +7,6 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from app.core.config import settings
 from app.core.database import init_db, close_db
 from app.endpoints import router as api_router
-from app.middlewares.rate_limit import RateLimitMiddleware
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -69,9 +68,6 @@ def create_app() -> FastAPI:
 
     # Security headers middleware
     app.add_middleware(SecurityHeadersMiddleware)
-
-    # Rate limiting middleware
-    app.add_middleware(RateLimitMiddleware)
 
     # CORS middleware - MUST be last (runs first) to handle preflight requests
     app.add_middleware(

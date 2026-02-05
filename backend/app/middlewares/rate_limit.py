@@ -1,75 +1,55 @@
-"""Rate limiting middleware for brute force protection."""
+"""Rate limiting for auth endpoints via dependency injection."""
 import time
 from collections import defaultdict
 from typing import Dict, Tuple
 from fastapi import Request, HTTPException, status
-from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.core.config import settings
 
 
-class RateLimitMiddleware(BaseHTTPMiddleware):
+class AuthRateLimiter:
     """
-    Simple in-memory rate limiting middleware.
+    Rate limiter for auth endpoints, used as a FastAPI dependency.
 
     For production, use Redis-based rate limiting for distributed systems.
     """
 
-    def __init__(self, app, requests_per_minute: int = None):
-        super().__init__(app)
+    def __init__(self, requests_per_minute: int = None):
         self.requests_per_minute = requests_per_minute or settings.RATE_LIMIT_PER_MINUTE
-        # Store: {ip: [(timestamp, count), ...]}
         self.requests: Dict[str, list] = defaultdict(list)
-        # Store failed login attempts: {ip: [(timestamp, count), ...]}
-        self.failed_logins: Dict[str, list] = defaultdict(list)
 
-    def _clean_old_requests(self, ip: str, storage: Dict, window: int = 60):
+    def _clean_old_requests(self, ip: str, window: int = 60):
         """Remove requests older than the window."""
         current_time = time.time()
-        storage[ip] = [
-            (ts, count) for ts, count in storage[ip]
+        self.requests[ip] = [
+            (ts, count) for ts, count in self.requests[ip]
             if current_time - ts < window
         ]
 
-    def _get_request_count(self, ip: str, storage: Dict, window: int = 60) -> int:
+    def _get_request_count(self, ip: str, window: int = 60) -> int:
         """Get total requests in the window."""
-        self._clean_old_requests(ip, storage, window)
-        return sum(count for _, count in storage[ip])
+        self._clean_old_requests(ip, window)
+        return sum(count for _, count in self.requests[ip])
 
-    def _add_request(self, ip: str, storage: Dict):
+    def _add_request(self, ip: str):
         """Add a request to the counter."""
-        current_time = time.time()
-        storage[ip].append((current_time, 1))
+        self.requests[ip].append((time.time(), 1))
 
-    async def dispatch(self, request: Request, call_next):
-        # Get client IP
+    async def __call__(self, request: Request):
+        """FastAPI dependency that rate-limits by client IP."""
         client_ip = request.client.host if request.client else "unknown"
 
-        # Check general rate limit
-        request_count = self._get_request_count(client_ip, self.requests)
-        if request_count >= self.requests_per_minute:
+        if self._get_request_count(client_ip) >= self.requests_per_minute:
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 detail="Too many requests. Please try again later.",
                 headers={"Retry-After": "60"}
             )
 
-        self._add_request(client_ip, self.requests)
+        self._add_request(client_ip)
 
-        # Process request
-        response = await call_next(request)
 
-        # Track failed login attempts for stricter limiting
-        if request.url.path.endswith("/auth/login") and response.status_code == 401:
-            self._add_request(client_ip, self.failed_logins)
-            failed_count = self._get_request_count(client_ip, self.failed_logins, window=300)  # 5 min window
-
-            # After 5 failed attempts in 5 minutes, add delay
-            if failed_count >= 5:
-                # In production, implement account lockout or CAPTCHA
-                response.headers["X-RateLimit-Warning"] = "Multiple failed login attempts detected"
-
-        return response
+auth_rate_limit = AuthRateLimiter()
 
 
 class LoginRateLimiter:

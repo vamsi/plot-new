@@ -14,9 +14,9 @@ from app.schemas import (
     VerifyCodeResponse,
 )
 from app.services.auth import AuthService
-from app.middlewares.rate_limit import login_rate_limiter
+from app.middlewares.rate_limit import auth_rate_limit, login_rate_limiter
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(auth_rate_limit)])
 
 
 # =============================================================================
