@@ -4,15 +4,17 @@ Plan Endpoints
 All plan operations. Workspace prefix added at registration.
 """
 
+import secrets
 import uuid
 from typing import List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select, or_
 
 from app.core.workspace import WorkspaceContext, require_workspace
 from app.models.plan import Plan
+from app.models.plan_share import PlanShare
 from app.models.card import Card
 from app.endpoints.dependencies import PlanDep, PlanWriteDep
 from app.services.sample_cards import generate_sample_cards
@@ -24,6 +26,7 @@ from app.schemas import (
     PlanListResponse,
     PlanGenerateRequest,
 )
+from app.schemas.public import PlanShareResponse
 
 router = APIRouter()
 
@@ -231,6 +234,101 @@ async def duplicate_plan(
 
 
 # =============================================================================
+# SHARE MANAGEMENT ENDPOINTS
+# =============================================================================
+
+@router.post("/plans/{plan_id}/share", response_model=PlanShareResponse, status_code=201)
+async def create_share(
+    plan: PlanWriteDep,  # Auto-validated + write permission
+    workspace: WorkspaceContext = Depends(require_workspace),
+):
+    """
+    Create a public share link for a plan.
+
+    If a share already exists, returns the existing share.
+    Requires write access to the workspace.
+    """
+    # Check if share already exists
+    result = await workspace.db.execute(
+        select(PlanShare).where(
+            PlanShare.plan_id == plan.id,
+            PlanShare.is_active == True,
+        )
+    )
+    existing_share = result.scalar_one_or_none()
+
+    if existing_share:
+        return _share_response(existing_share)
+
+    # Create new share with 128-bit entropy token
+    share = PlanShare(
+        token=secrets.token_urlsafe(16),  # 22 chars, 128 bits
+        plan_id=plan.id,
+        is_active=True,
+        view_count=0,
+        created_by_id=workspace.user_id,
+    )
+    workspace.db.add(share)
+    await workspace.db.commit()
+    await workspace.db.refresh(share)
+
+    return _share_response(share)
+
+
+@router.get("/plans/{plan_id}/share", response_model=Optional[PlanShareResponse])
+async def get_share(
+    plan: PlanDep,  # Auto-validated
+    workspace: WorkspaceContext = Depends(require_workspace),
+):
+    """
+    Get the current share for a plan.
+
+    Returns null if no active share exists.
+    """
+    result = await workspace.db.execute(
+        select(PlanShare).where(
+            PlanShare.plan_id == plan.id,
+            PlanShare.is_active == True,
+        )
+    )
+    share = result.scalar_one_or_none()
+
+    if not share:
+        return None
+
+    return _share_response(share)
+
+
+@router.delete("/plans/{plan_id}/share", status_code=204)
+async def revoke_share(
+    plan: PlanWriteDep,  # Auto-validated + write permission
+    workspace: WorkspaceContext = Depends(require_workspace),
+):
+    """
+    Revoke the public share link for a plan.
+
+    This deactivates the share - the token will no longer work.
+    Requires write access to the workspace.
+    """
+    result = await workspace.db.execute(
+        select(PlanShare).where(
+            PlanShare.plan_id == plan.id,
+            PlanShare.is_active == True,
+        )
+    )
+    share = result.scalar_one_or_none()
+
+    if not share:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No active share found for this plan",
+        )
+
+    share.is_active = False
+    await workspace.db.commit()
+
+
+# =============================================================================
 # RESPONSE HELPERS
 # =============================================================================
 
@@ -279,4 +377,16 @@ def _plan_response(plan: Plan) -> PlanResponse:
         forked_from_id=plan.forked_from_id,
         created_at=plan.created_at,
         updated_at=plan.updated_at,
+    )
+
+
+def _share_response(share: PlanShare) -> PlanShareResponse:
+    """Convert PlanShare to response."""
+    return PlanShareResponse(
+        id=share.id,
+        token=share.token,
+        is_active=share.is_active,
+        view_count=share.view_count,
+        created_at=share.created_at,
+        updated_at=share.updated_at,
     )

@@ -12,6 +12,7 @@ from app.models.enum import (
 from app.models.user import User, UserWorkspace
 from app.models.workspace import Workspace
 from app.models.plan import Plan, PlanPhaseConfig
+from app.models.plan_share import PlanShare
 from app.models.card import Card, CardDependency, CardActivity
 from app.models.thread import Thread, Message
 from app.models.artifact import Artifact, ArtifactVersion
@@ -37,6 +38,7 @@ __all__ = [
     "Workspace",
     "Plan",
     "PlanPhaseConfig",
+    "PlanShare",
     "Card",
     "CardDependency",
     "CardActivity",

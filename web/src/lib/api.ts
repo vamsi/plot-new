@@ -16,6 +16,9 @@ import type {
   AIGenerateArtifactRequest,
   AIChatRequest,
   AIChatResponse,
+  PlanShare,
+  SharedPlanWithCards,
+  SharedArtifact,
 } from '@/types'
 
 // =============================================================================
@@ -779,6 +782,76 @@ class ApiClient {
       method: 'POST',
       body: JSON.stringify(data),
     })
+  }
+
+  // ---------------------------------------------------------------------------
+  // Share Management (workspace-scoped)
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Create a public share link for a plan.
+   * If a share already exists, returns the existing share.
+   * @param workspaceSlug - Workspace identifier
+   * @param planId - Plan to share
+   * @returns Share object with token for generating the link
+   */
+  async createShare(workspaceSlug: string, planId: string): Promise<PlanShare> {
+    return this.request<PlanShare>(`/workspaces/${workspaceSlug}/plans/${planId}/share`, {
+      method: 'POST',
+    })
+  }
+
+  /**
+   * Get the current share for a plan.
+   * @param workspaceSlug - Workspace identifier
+   * @param planId - Plan ID
+   * @returns Share object or null if no active share exists
+   */
+  async getShare(workspaceSlug: string, planId: string): Promise<PlanShare | null> {
+    return this.request<PlanShare | null>(`/workspaces/${workspaceSlug}/plans/${planId}/share`)
+  }
+
+  /**
+   * Revoke a public share link for a plan.
+   * @param workspaceSlug - Workspace identifier
+   * @param planId - Plan ID
+   */
+  async deleteShare(workspaceSlug: string, planId: string): Promise<void> {
+    return this.request<void>(`/workspaces/${workspaceSlug}/plans/${planId}/share`, {
+      method: 'DELETE',
+    })
+  }
+
+  // ---------------------------------------------------------------------------
+  // Public Share (no auth required)
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Get a shared plan by token (public endpoint - no auth required).
+   * @param token - Share token from the URL
+   * @returns Shared plan with cards
+   */
+  async getSharedPlan(token: string): Promise<SharedPlanWithCards> {
+    return this.request<SharedPlanWithCards>(`/public/share/${token}`)
+  }
+
+  /**
+   * Get all artifacts for a shared plan (public endpoint - no auth required).
+   * @param token - Share token from the URL
+   * @returns List of artifacts
+   */
+  async getSharedArtifacts(token: string): Promise<SharedArtifact[]> {
+    return this.request<SharedArtifact[]>(`/public/share/${token}/artifacts`)
+  }
+
+  /**
+   * Get artifacts for a specific card in a shared plan (public endpoint - no auth required).
+   * @param token - Share token from the URL
+   * @param cardId - Card ID
+   * @returns List of artifacts for the card
+   */
+  async getSharedCardArtifacts(token: string, cardId: string): Promise<SharedArtifact[]> {
+    return this.request<SharedArtifact[]>(`/public/share/${token}/cards/${cardId}/artifacts`)
   }
 }
 

@@ -70,6 +70,7 @@ class Plan(BaseModel):
     created_by = relationship("User", foreign_keys=[created_by_id])
     forked_from = relationship("Plan", remote_side="Plan.id", foreign_keys=[forked_from_id])
     cards = relationship("Card", back_populates="plan", lazy="dynamic", cascade="all, delete-orphan")
+    shares = relationship("PlanShare", back_populates="plan", lazy="dynamic", cascade="all, delete-orphan")
 
 
 class PlanPhaseConfig(BaseModel):

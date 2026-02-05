@@ -9,16 +9,18 @@ from app.endpoints import (
     cards,
     threads,
     artifacts,
+    public,
 )
 from app.ai import endpoints as ai
 
 router = APIRouter()
 
 # =============================================================================
-# PUBLIC / AUTH ROUTES
+# PUBLIC ROUTES (no auth required)
 # =============================================================================
 router.include_router(auth.router, prefix="/auth", tags=["auth"])
 router.include_router(users.router, prefix="/users", tags=["users"])
+router.include_router(public.router, prefix="/public", tags=["public"])
 
 # =============================================================================
 # WORKSPACE MANAGEMENT

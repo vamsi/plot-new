@@ -4,6 +4,7 @@
 
 export { InsightsPanel } from './InsightsPanel'
 export { PlanHeader } from './PlanHeader'
+export { ShareDialog } from './ShareDialog'
 export { ViewTabs } from './ViewTabs'
 export {
   ViewToolbar,

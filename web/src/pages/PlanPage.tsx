@@ -10,6 +10,7 @@ import { AgentSidecar } from '@/components/agent-sidecar'
 import { BoardView, ListView, CalendarView, TimelineView, GridView } from '@/components/plan-views'
 import {
   PlanHeader,
+  ShareDialog,
   ViewTabs,
   InsightsPanel,
   ViewToolbar,
@@ -108,6 +109,7 @@ export function PlanPage() {
   const [isVisible, setIsVisible] = useState(false)
   const [showInsights, setShowInsights] = useState(false)
   const [showAgent, setShowAgent] = useState(true)
+  const [showShareDialog, setShowShareDialog] = useState(false)
   const [agentWidth, setAgentWidth] = useState<number>(AGENT_PANEL.DEFAULT_WIDTH)
   const [isResizing, setIsResizing] = useState(false)
 
@@ -280,7 +282,19 @@ export function PlanPage() {
         onLogoClick={handleLogoClick}
         onInsightsToggle={() => setShowInsights(!showInsights)}
         onAgentToggle={() => setShowAgent(!showAgent)}
+        onShare={() => setShowShareDialog(true)}
       />
+
+      {/* Share Dialog */}
+      {planId && (
+        <ShareDialog
+          open={showShareDialog}
+          onOpenChange={setShowShareDialog}
+          planId={planId}
+          planName={plan.name}
+          workspaceSlug={workspaceSlug}
+        />
+      )}
 
       {/* Main Content */}
       <div className="flex-1 overflow-hidden flex">

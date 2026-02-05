@@ -255,3 +255,77 @@ export interface AIProgress {
   cards: AICard[]
   dependencies: AIDependency[]
 }
+
+// =============================================================================
+// SHARE TYPES
+// =============================================================================
+
+export interface PlanShare {
+  id: string
+  token: string
+  is_active: boolean
+  view_count: number
+  created_at: string
+  updated_at: string
+}
+
+/** Public plan response - excludes sensitive fields like goal, ai_insights */
+export interface SharedPlan {
+  id: string
+  name: string
+  slug: string
+  description?: string
+  cover_image_url?: string
+  total_budget?: number
+  currency: string
+  start_date?: string
+  end_date?: string
+  duration_days?: number
+  phases: PhaseConfig[]
+  is_public: boolean
+  total_cards: number
+  completed_cards: number
+  created_at: string
+  updated_at: string
+}
+
+/** Public card response - excludes ai_suggestions */
+export interface SharedCard {
+  id: string
+  title: string
+  description?: string
+  status: CardStatus
+  priority: CardPriority
+  phase?: string
+  order: number
+  start_day?: number
+  end_day?: number
+  due_date?: string
+  budget?: number
+  tags: string[]
+  plan_id: string
+  parent_card_id?: string
+  created_at: string
+  updated_at: string
+}
+
+/** Public artifact response - excludes created_by_id */
+export interface SharedArtifact {
+  id: string
+  title: string
+  description?: string
+  artifact_type: ArtifactType
+  content: Record<string, unknown>
+  preview_content?: Record<string, unknown>
+  type_label?: string
+  type_color?: string
+  icon?: string
+  card_id: string
+  created_at: string
+  updated_at: string
+}
+
+export interface SharedPlanWithCards {
+  plan: SharedPlan
+  cards: SharedCard[]
+}

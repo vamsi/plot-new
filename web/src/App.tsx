@@ -26,6 +26,7 @@ const PricingPage = lazy(() => import('@/pages/public/PricingPage').then(m => ({
 const FaqPage = lazy(() => import('@/pages/public/FaqPage').then(m => ({ default: m.FaqPage })))
 const BlogPage = lazy(() => import('@/pages/public/BlogPage').then(m => ({ default: m.BlogPage })))
 const ChangelogPage = lazy(() => import('@/pages/public/ChangelogPage').then(m => ({ default: m.ChangelogPage })))
+const SharedPlanPage = lazy(() => import('@/pages/public/SharedPlanPage').then(m => ({ default: m.SharedPlanPage })))
 
 // =============================================================================
 // LOADING FALLBACK
@@ -60,6 +61,7 @@ function App() {
           <Route path="/faq" element={<FaqPage />} />
           <Route path="/blog" element={<BlogPage />} />
           <Route path="/changelog" element={<ChangelogPage />} />
+          <Route path="/share/:shareToken" element={<SharedPlanPage />} />
 
           {/* Onboarding & workspace creation */}
           <Route path="/onboarding" element={<OnboardingPage />} />
