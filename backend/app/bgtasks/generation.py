@@ -141,7 +141,8 @@ async def _run_generation(
         SchedulerAgent,
         ValidatorAgent,
     )
-    from app.ai.client import FAST_MODEL
+    from app.ai.client import LLMClient
+    from app.ai.schemas import EnrichedCard
 
     async with async_session_maker() as db:
         try:
@@ -149,7 +150,6 @@ async def _run_generation(
 
             # ── Step 1: Classify ──
             task.emit({"type": "status", "message": "Understanding your plan..."})
-            await asyncio.sleep(0.05)
 
             if complexity and intent:
                 complexity_targets = {
@@ -195,53 +195,113 @@ async def _run_generation(
                 },
             })
 
-            # ── Step 2: Structure ──
-            task.emit({"type": "status", "message": "Structuring the plan..."})
-            await asyncio.sleep(0.05)
+            # ── Step 2a: Architect (phases + card skeletons, ~5-8s) ──
+            task.emit({"type": "status", "message": "Generating cards..."})
+
+            generation_start = time.monotonic()
 
             architect_agent = ArchitectAgent()
             skeleton = await architect_agent.run(prompt=prompt, classification=classification)
 
+            # Emit phases immediately — columns appear on the board
             for phase in skeleton.phases:
                 task.emit({
                     "type": "phase",
-                    "data": {"name": phase.name, "slug": phase.slug, "color": phase.color},
+                    "data": {
+                        "name": phase.name,
+                        "slug": phase.slug,
+                        "color": phase.color,
+                        "description": phase.description,
+                    },
                 })
-                await asyncio.sleep(0.03)
 
-            # ── Step 3: Enrich ──
-            task.emit({"type": "status", "message": "Adding details to cards..."})
-            await asyncio.sleep(0.05)
-
-            enricher_agent = EnricherAgent(fast_model=FAST_MODEL)
-            skeletons_dicts = [s.model_dump() for s in skeleton.cards]
-            enriched = await enricher_agent.run(
-                prompt=prompt,
-                classification=classification,
-                skeletons=skeletons_dicts,
-            )
-
-            for ec in enriched.cards:
+            # Emit skeleton cards immediately — titles appear on the board
+            for card in skeleton.cards:
                 task.emit({
                     "type": "card",
                     "data": {
-                        "title": ec.title,
-                        "phase": ec.phase_slug,
-                        "priority": ec.priority,
-                        "status": ec.status,
-                        "estimate_hours": ec.estimate_hours,
-                        "tags": ec.tags,
+                        "title": card.title,
+                        "phase": card.phase_slug,
+                        "priority": None,
+                        "status": None,
+                        "estimate_hours": None,
+                        "tags": [],
                     },
                 })
-                await asyncio.sleep(0.04)
 
-            # ── Step 4: Schedule ──
+            # ── Step 2b: Enricher (full card details, ~15-20s) ──
+            task.emit({"type": "status", "message": "Adding details and estimates..."})
+
+            # Run heartbeat concurrently during enrichment
+            heartbeat_stop = asyncio.Event()
+
+            async def _heartbeat():
+                while not heartbeat_stop.is_set():
+                    await asyncio.sleep(3)
+                    if heartbeat_stop.is_set():
+                        break
+                    elapsed = int(time.monotonic() - generation_start)
+                    task.emit({
+                        "type": "heartbeat",
+                        "data": {"elapsed_seconds": elapsed},
+                    })
+
+            heartbeat_task = asyncio.create_task(_heartbeat())
+            try:
+                enricher_agent = EnricherAgent(client=LLMClient(timeout=180.0))
+                # Sequential batches (MAX_CONCURRENT=1) for API stability.
+                # Baseten / single-replica endpoints choke on 5 concurrent calls.
+                enricher_agent.MAX_CONCURRENT = 1
+                enricher_agent.BATCH_SIZE = 5
+                enricher_result = await enricher_agent.run(
+                    prompt=prompt,
+                    classification=classification,
+                    skeletons=[s.model_dump() for s in skeleton.cards],
+                )
+                logger.info(
+                    f"[BG] Enricher returned {len(enricher_result.cards)} cards "
+                    f"(expected {len(skeleton.cards)})"
+                )
+            finally:
+                heartbeat_stop.set()
+                heartbeat_task.cancel()
+                try:
+                    await heartbeat_task
+                except asyncio.CancelledError:
+                    pass
+
+            # Use enriched cards for the rest of the pipeline.
+            # If enrichment failed (partially or fully), fill gaps from skeletons
+            # so the plan still saves with at least titles and phases.
+            enriched_cards = enricher_result.cards
+
+            if len(enriched_cards) < len(skeleton.cards):
+                enriched_titles = {c.title.lower().strip() for c in enriched_cards}
+                for skel in skeleton.cards:
+                    if skel.title.lower().strip() not in enriched_titles:
+                        logger.warning(f"[BG] Enrichment missing card '{skel.title}', using skeleton fallback")
+                        enriched_cards.append(EnrichedCard(
+                            title=skel.title,
+                            description=skel.title,
+                            phase_slug=skel.phase_slug,
+                            order=skel.order,
+                            status="todo",
+                            priority="medium",
+                            tags=[],
+                            estimate_hours=4.0,
+                            blocked_by_titles=[],
+                            checklist=[],
+                            acceptance_criteria=[],
+                            role=None,
+                            artifact_hints=[],
+                        ))
+
+            # ── Step 3: Schedule ──
             task.emit({"type": "status", "message": "Scheduling timeline..."})
-            await asyncio.sleep(0.05)
 
             title_to_id: dict[str, str] = {}
             card_data_list: list[dict] = []
-            for ec in enriched.cards:
+            for ec in enriched_cards:
                 card_id = str(uuid.uuid4())
                 title_to_id[ec.title.lower().strip()] = card_id
                 card_data_list.append({
@@ -278,10 +338,6 @@ async def _run_generation(
                 is_work=classification.is_work,
             )
 
-            task.emit({"type": "status", "message": "Mapping dependencies..."})
-            for card_id, dep_id in dependencies:
-                task.emit({"type": "dependency", "data": {"from_id": dep_id, "to_id": card_id}})
-
             for cd in card_data_list:
                 sched = sched_result["schedule"].get(cd["id"], {})
                 cd["start_day"] = sched.get("start_day")
@@ -293,7 +349,7 @@ async def _run_generation(
                 if cd["id"] in cp_set and "critical-path" not in cd["tags"]:
                     cd["tags"].append("critical-path")
 
-            # ── Step 5: Validate ──
+            # ── Step 4: Validate ──
             task.emit({"type": "status", "message": "Validating plan quality..."})
             validator_agent = ValidatorAgent()
             validation = await validator_agent.run(
@@ -303,7 +359,7 @@ async def _run_generation(
                 dag_issues=sched_result.get("dag_issues", []),
             )
 
-            # ── Step 6: Write to DB ──
+            # ── Step 5: Write to DB ──
             task.emit({"type": "status", "message": "Saving plan..."})
             plan = await engine._write_plan_to_db(
                 db=db,

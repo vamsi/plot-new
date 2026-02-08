@@ -20,15 +20,13 @@ from app.models.enum import CardStatus, CardPriority, ArtifactType, MessageRole
 
 from app.ai.agents import (
     RouterAgent,
-    ArchitectAgent,
-    EnricherAgent,
+    PlannerAgent,
     SchedulerAgent,
     ValidatorAgent,
     SurgeonAgent,
     ArtifactGenAgent,
     ChatAgent,
 )
-from app.ai.client import FAST_MODEL
 from app.ai.schemas import Classification
 
 logger = logging.getLogger("app.ai.engine")
@@ -77,9 +75,7 @@ class DecompositionEngine:
 
     def __init__(self):
         self.router = RouterAgent()
-        self.architect = ArchitectAgent()
-        # Use fast model (Haiku) for parallel enrichment - 3-5x faster
-        self.enricher = EnricherAgent(fast_model=FAST_MODEL)
+        self.planner = PlannerAgent()
         self.scheduler = SchedulerAgent()
         self.validator = ValidatorAgent()
         self.surgeon = SurgeonAgent()
@@ -147,22 +143,14 @@ class DecompositionEngine:
                 target_date=target_date,
             )
 
-        # ── Step 2: Structure ──
-        skeleton = await self.architect.run(prompt=prompt, classification=classification)
-
-        # ── Step 3: Enrich ──
-        skeletons_dicts = [s.model_dump() for s in skeleton.cards]
-        enriched = await self.enricher.run(
-            prompt=prompt,
-            classification=classification,
-            skeletons=skeletons_dicts,
-        )
+        # ── Step 2: Plan (single-pass: phases + detailed cards) ──
+        planner_result = await self.planner.run(prompt=prompt, classification=classification)
 
         # ── Build title→ID map for dependency resolution ──
         title_to_id: dict[str, str] = {}
         card_data_list: list[dict] = []
 
-        for ec in enriched.cards:
+        for ec in planner_result.cards:
             card_id = str(uuid.uuid4())
             title_to_id[ec.title.lower().strip()] = card_id
 
@@ -220,22 +208,22 @@ class DecompositionEngine:
                 if "critical-path" not in cd["tags"]:
                     cd["tags"].append("critical-path")
 
-        # ── Step 5: Validate ──
+        # ── Step 3: Validate ──
         validation = await self.validator.run(
             cards=card_data_list,
-            phases=[p.model_dump() for p in skeleton.phases],
+            phases=[p.model_dump() for p in planner_result.phases],
             classification=classification,
             dag_issues=sched_result.get("dag_issues", []),
         )
 
-        # ── Step 6: Write to Database ──
+        # ── Step 4: Write to Database ──
         plan = await self._write_plan_to_db(
             db=db,
             workspace_id=workspace_id,
             user_id=user_id,
             prompt=prompt,
             classification=classification,
-            phases=skeleton.phases,
+            phases=planner_result.phases,
             card_data_list=card_data_list,
             dependencies=dependencies,
             sched_result=sched_result,
@@ -672,8 +660,8 @@ class DecompositionEngine:
             )
             db.add(phase_config)
 
-        # Create Cards
-        id_map: dict[str, object] = {}  # temp_id → real DB card.id
+        # Create Cards (batch — single flush for all cards)
+        temp_to_card: list[tuple[str, Card]] = []
         for cd in card_data_list:
             card = Card(
                 title=cd["title"],
@@ -699,8 +687,10 @@ class DecompositionEngine:
                 created_by_id=user_id,
             )
             db.add(card)
-            await db.flush()  # Get card.id
-            id_map[cd["id"]] = card.id
+            temp_to_card.append((cd["id"], card))
+
+        await db.flush()  # Single round-trip for all cards
+        id_map: dict[str, object] = {tid: c.id for tid, c in temp_to_card}
 
         # Create CardDependency records
         for card_temp_id, depends_on_temp_id in dependencies:

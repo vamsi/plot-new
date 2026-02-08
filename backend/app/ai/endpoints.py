@@ -16,6 +16,7 @@ from typing import Optional
 from uuid import UUID
 
 import anthropic
+import openai
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -265,8 +266,8 @@ async def update_plan(
             status_code=504,
             detail="AI request timed out. Please try again with a simpler instruction."
         )
-    except anthropic.APIError as e:
-        logger.error(f"[AI] Anthropic API error for plan_id={plan_id}: {e}")
+    except (anthropic.APIError, openai.APIError) as e:
+        logger.error(f"[AI] LLM API error for plan_id={plan_id}: {e}")
         raise HTTPException(
             status_code=502,
             detail=f"AI service error: {e.message if hasattr(e, 'message') else str(e)}"

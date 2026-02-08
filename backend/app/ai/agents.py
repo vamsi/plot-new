@@ -15,6 +15,7 @@ from app.ai.schemas import (
     ArchitectOutput,
     EnrichedCard,
     EnricherOutput,
+    PlannerOutput,
     ValidationResult,
     ChangeClassification,
     SurgeonAssessmentOutput,
@@ -24,6 +25,7 @@ from app.ai.prompts import (
     ROUTER_SYSTEM,
     ARCHITECT_SYSTEM,
     ENRICHER_SYSTEM,
+    PLANNER_SYSTEM,
     SURGEON_CLASSIFY_SYSTEM,
     SURGEON_IDENTIFY_SYSTEM,
     SURGEON_UPDATE_SYSTEM,
@@ -250,6 +252,167 @@ class EnricherAgent:
 
         logger.info(f"[Enricher] Batch {batch_idx + 1}: {len(result.cards)} cards")
         return result.cards
+
+
+# =============================================================================
+# AGENT: PLANNER (Single-pass: phases + full cards)
+# =============================================================================
+
+class PlannerAgent:
+    """
+    Single-pass plan generation: phases + fully-detailed cards in one LLM call.
+
+    For plans ≤40 cards: single Sonnet call (~25-35s).
+    For plans >40 cards: generate phases+titles first, then parallel per-phase enrichment.
+    """
+
+    # Threshold for switching to parallel strategy
+    PARALLEL_THRESHOLD = 40
+
+    def __init__(self, client: LLMClient | None = None):
+        # Use a longer timeout for the Planner — generating 30+ detailed cards
+        # as structured output can take 60-120s depending on model load.
+        self.llm = client or LLMClient(timeout=180.0)
+
+    async def run(
+        self,
+        prompt: str,
+        classification: Classification,
+    ) -> PlannerOutput:
+        if classification.card_target <= self.PARALLEL_THRESHOLD:
+            return await self._run_single(prompt, classification)
+        else:
+            return await self._run_parallel(prompt, classification)
+
+    async def _run_single(
+        self,
+        prompt: str,
+        classification: Classification,
+    ) -> PlannerOutput:
+        """Single LLM call for ≤40 cards."""
+        adapter = get_intent_adapter(classification.intent)
+        intent_block = adapter.to_prompt_block() if adapter else "No domain-specific knowledge available."
+        assumptions_block = ""
+        if classification.assumptions:
+            assumptions_block = "ASSUMPTIONS BEING MADE:\n" + "\n".join(
+                f"- {a}" for a in classification.assumptions
+            )
+
+        system = PLANNER_SYSTEM.format(
+            prompt=prompt,
+            intent=classification.intent,
+            complexity=classification.complexity,
+            card_target=classification.card_target,
+            group_target=classification.group_target,
+            time_horizon_days=classification.time_horizon_days,
+            intent_knowledge=intent_block,
+            assumptions_block=assumptions_block,
+        )
+
+        result = await self.llm.generate_structured(
+            system=system,
+            user=f"Generate the complete plan (phases + detailed cards) for: {prompt}",
+            output_model=PlannerOutput,
+            max_tokens=16384,
+            temperature=0.6,
+        )
+
+        # Validate: retry if too few cards
+        if len(result.cards) < classification.card_target * 0.4:
+            logger.warning(
+                f"[Planner] Only {len(result.cards)} cards, target {classification.card_target}. Retrying."
+            )
+            result = await self.llm.generate_structured(
+                system=system,
+                user=(
+                    f"Generate the complete plan (phases + detailed cards) for: {prompt}\n\n"
+                    f"IMPORTANT: Generate at least {classification.card_target} cards. "
+                    f"You only generated {len(result.cards)} last time."
+                ),
+                output_model=PlannerOutput,
+                max_tokens=16384,
+                temperature=0.7,
+            )
+
+        logger.info(f"[Planner] {len(result.phases)} phases, {len(result.cards)} cards (single pass)")
+        return result
+
+    async def _run_parallel(
+        self,
+        prompt: str,
+        classification: Classification,
+    ) -> PlannerOutput:
+        """Phase-parallel strategy for >40 cards: architect first, then parallel enrichment per phase."""
+        # Step 1: Generate phases + card titles (ArchitectOutput)
+        architect = ArchitectAgent(client=self.llm)
+        skeleton = await architect.run(prompt=prompt, classification=classification)
+
+        # Step 2: Group skeletons by phase for parallel enrichment
+        phase_groups: dict[str, list[dict]] = {}
+        for card in skeleton.cards:
+            phase_groups.setdefault(card.phase_slug, []).append(card.model_dump())
+
+        adapter = get_intent_adapter(classification.intent)
+        intent_block = adapter.to_prompt_block() if adapter else ""
+        all_titles = [s.title for s in skeleton.cards]
+        all_skeleton_lines = "\n".join(
+            f"{s.order}. [{s.phase_slug}] {s.title}" for s in skeleton.cards
+        )
+
+        from app.ai.prompts import ENRICHER_SYSTEM
+
+        enricher_system = ENRICHER_SYSTEM.format(
+            prompt=prompt,
+            intent=classification.intent,
+            team_size=classification.card_target,
+            time_horizon_days=classification.time_horizon_days,
+            is_work=classification.is_work,
+            skeleton_list=all_skeleton_lines,
+            intent_knowledge=intent_block,
+        )
+
+        semaphore = asyncio.Semaphore(5)
+
+        async def enrich_phase(phase_slug: str, skeletons: list[dict]) -> list[EnrichedCard]:
+            async with semaphore:
+                batch_titles = {s["title"] for s in skeletons}
+                other_titles = [t for t in all_titles if t not in batch_titles]
+
+                user_msg = (
+                    f"Enrich ONLY these {len(skeletons)} cards in phase '{phase_slug}':\n"
+                    + "\n".join(f"- [{s['phase_slug']}] {s['title']}" for s in skeletons)
+                    + "\n\nOther cards in the plan (for dependency context):\n"
+                    + "\n".join(f"- {t}" for t in other_titles[:15])
+                    + f"\n\nProject: {prompt}"
+                )
+
+                from app.ai.schemas import EnricherOutput
+                result = await self.llm.generate_structured(
+                    system=enricher_system,
+                    user=user_msg,
+                    output_model=EnricherOutput,
+                    max_tokens=8192,
+                    temperature=0.5,
+                )
+                return result.cards
+
+        # Step 3: Run all phase enrichments in parallel
+        tasks = [
+            enrich_phase(phase_slug, skels)
+            for phase_slug, skels in phase_groups.items()
+        ]
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+
+        # Step 4: Merge into PlannerOutput
+        all_cards = []
+        for idx, result in enumerate(results):
+            if isinstance(result, Exception):
+                logger.error(f"[Planner] Phase enrichment {idx} failed: {result}")
+            else:
+                all_cards.extend(result)
+
+        logger.info(f"[Planner] {len(skeleton.phases)} phases, {len(all_cards)} cards (parallel)")
+        return PlannerOutput(phases=skeleton.phases, cards=all_cards)
 
 
 # =============================================================================
@@ -653,14 +816,11 @@ class ChatAgent:
             })
         messages.append({"role": "user", "content": user_message})
 
-        response = await self.llm.client.messages.create(
-            model=self.llm.model,
-            max_tokens=2048,
-            temperature=0.7,
+        response_text = await self.llm.generate_chat(
             system=system,
             messages=messages,
+            max_tokens=2048,
+            temperature=0.7,
         )
-
-        response_text = response.content[0].text
         logger.info(f"[Chat] Response generated ({len(response_text)} chars)")
         return response_text

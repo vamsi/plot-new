@@ -67,9 +67,13 @@ class Settings(BaseSettings):
     # CORS
     CORS_ORIGINS: List[str] = ["http://localhost:3000", "http://localhost:5173"]
 
+    # LLM Provider: "anthropic" or "openai" (openai covers Baseten, any OpenAI-compatible API)
+    LLM_PROVIDER: str = "anthropic"
+
     # OpenAI
     OPENAI_API_KEY: Optional[str] = None
     OPENAI_MODEL: str = "gpt-4"
+    OPENAI_BASE_URL: Optional[str] = None  # Custom base URL (e.g. https://inference.baseten.co/v1)
 
     # Anthropic
     ANTHROPIC_API_KEY: Optional[str] = None

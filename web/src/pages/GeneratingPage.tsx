@@ -1,12 +1,13 @@
 // =============================================================================
-// GENERATING PAGE - Shows progress while creating plan with AI
+// GENERATING PAGE — Live Kanban board during AI plan generation
 // =============================================================================
 //
-// This page handles AI plan generation with:
-// - SSE streaming for real-time progress
-// - Proper error handling and timeouts
-// - Refresh resilience via early plan ID in URL
-// - Clean state machine for generation status
+// Shows real-time progress as the plan generates:
+//   1. Centered loading with elapsed timer + rotating messages (~0-3s)
+//   2. Skeleton shimmer columns appear (from classification.group_target)
+//   3. Heartbeat events keep elapsed timer ticking during long LLM call
+//   4. Phase columns + cards animate in when Planner completes
+//   5. "Plan ready!" → redirect to full PlanPage
 //
 // Three entry modes:
 //   A) Fresh navigation (from NewPlanPage) — no planId in URL
@@ -22,7 +23,8 @@ import { api } from '@/lib/api'
 import { Logo, SparkIcon, CheckIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { CONFIG } from '@/config'
-import type { AIGeneratePlanRequest } from '@/types'
+import { CARD } from '@/constants'
+import type { AIGeneratePlanRequest, Card, Phase } from '@/types'
 
 // =============================================================================
 // TYPES
@@ -32,10 +34,12 @@ type GenerationStatus = 'idle' | 'generating' | 'polling' | 'complete' | 'error'
 
 interface GenerationState {
   status: GenerationStatus
-  currentStep: string
-  completedSteps: string[]
-  phasesCount: number
-  cardsCount: number
+  phases: Phase[]
+  cards: Card[]
+  skeletonCount: number
+  cardTarget: number
+  planTitle: string
+  statusMessage: string
   planId: string | null
   error: string | null
 }
@@ -49,21 +53,24 @@ interface GenerationParams {
   planId?: string
 }
 
-// Generation steps
-const STEPS = [
-  { id: 'classify', label: 'Understanding your plan' },
-  { id: 'structure', label: 'Structuring phases' },
-  { id: 'enrich', label: 'Adding details to cards' },
-  { id: 'schedule', label: 'Scheduling timeline' },
-  { id: 'validate', label: 'Validating plan' },
-  { id: 'save', label: 'Saving plan' },
-] as const
-
 // Session storage key for generation state
 const STORAGE_KEY = 'plane_generation_state'
 
 // Polling interval for checking plan status on refresh
 const POLL_INTERVAL_MS = 3000
+
+// Rotating messages shown while LLM is working (cycled every 5s)
+const PROGRESS_MESSAGES = [
+  'Building plan structure...',
+  'Detailing cards with priorities and estimates...',
+  'Adding checklists and acceptance criteria...',
+  'Mapping dependencies between tasks...',
+  'Assigning roles and tags...',
+  'Almost there — finalizing card details...',
+  'Generating artifact suggestions...',
+  'This can take 30-60 seconds for detailed plans...',
+  'Still working — large plans take longer...',
+]
 
 // =============================================================================
 // HELPERS
@@ -87,22 +94,118 @@ function clearSession(): void {
   sessionStorage.removeItem(STORAGE_KEY)
 }
 
-function mapStatusToStep(status: string): string {
-  const s = status.toLowerCase()
-  if (s.includes('understanding')) return 'classify'
-  if (s.includes('structuring')) return 'structure'
-  if (s.includes('adding details') || s.includes('enrich')) return 'enrich'
-  if (s.includes('scheduling') || s.includes('timeline')) return 'schedule'
-  if (s.includes('validat')) return 'validate'
-  if (s.includes('saving')) return 'save'
-  if (s.includes('complete')) return 'complete'
-  return 'classify'
+function formatElapsed(seconds: number): string {
+  if (seconds < 60) return `${seconds}s`
+  const m = Math.floor(seconds / 60)
+  const s = seconds % 60
+  return `${m}m ${s}s`
 }
 
-function getCompletedSteps(currentStep: string): string[] {
-  const stepIndex = STEPS.findIndex(s => s.id === currentStep)
-  if (stepIndex <= 0) return []
-  return STEPS.slice(0, stepIndex).map(s => s.id)
+// =============================================================================
+// SKELETON BOARD — Shimmer columns while waiting for Planner
+// =============================================================================
+
+function SkeletonBoard({ columnCount }: { columnCount: number }) {
+  return (
+    <div className="p-5 pb-8 overflow-x-auto">
+      <div className="flex gap-6">
+        {Array.from({ length: columnCount }).map((_, i) => (
+          <div
+            key={i}
+            style={{ width: CARD.COLUMN_WIDTH }}
+            className="flex-shrink-0 flex flex-col animate-pulse"
+          >
+            {/* Column header skeleton */}
+            <div className="flex items-center gap-2 mb-4 px-1">
+              <div className="h-5 w-28 bg-muted rounded" />
+              <div className="h-4 w-4 bg-muted rounded" />
+            </div>
+            {/* Card skeletons */}
+            {Array.from({ length: 3 + (i % 2) }).map((_, j) => (
+              <div
+                key={j}
+                className="mb-2 rounded-lg border border-border bg-card p-4 space-y-3"
+              >
+                <div className="h-4 w-3/4 bg-muted rounded" />
+                <div className="h-3 w-1/2 bg-muted/60 rounded" />
+                <div className="h-3 w-1/3 bg-muted/40 rounded" />
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+// =============================================================================
+// LIVE BOARD — Real columns + animated cards during generation
+// =============================================================================
+
+interface LiveBoardProps {
+  phases: Phase[]
+  cards: Card[]
+}
+
+function LiveBoard({ phases, cards }: LiveBoardProps) {
+  return (
+    <div className="p-5 pb-8 overflow-x-auto h-full">
+      <div className="flex gap-6">
+        {phases.map((phase, idx) => {
+          const phaseCards = cards.filter(c => c.phase === phase.id)
+          return (
+            <div
+              key={phase.id}
+              style={{ width: CARD.COLUMN_WIDTH, animationDelay: `${idx * 60}ms` }}
+              className="flex-shrink-0 flex flex-col animate-in fade-in slide-in-from-bottom-2 duration-300"
+            >
+              {/* Column Header */}
+              <div className="flex items-center gap-2 mb-4 px-1">
+                <span
+                  className="text-xs font-semibold uppercase tracking-wider px-2 py-0.5 rounded"
+                  style={{ color: phase.color, backgroundColor: `${phase.color}15` }}
+                >
+                  {phase.name}
+                </span>
+                <span className="text-sm text-muted-foreground">{phaseCards.length}</span>
+              </div>
+
+              {/* Cards */}
+              <div className="flex-1 space-y-2">
+                {phaseCards.map((card, cardIdx) => (
+                  <div
+                    key={card.id}
+                    style={{ animationDelay: `${cardIdx * 40}ms` }}
+                    className="animate-in fade-in slide-in-from-bottom-1 duration-200 rounded-lg border border-border bg-card p-4 cursor-default"
+                  >
+                    <h4 className="text-sm font-medium text-foreground leading-snug mb-2">
+                      {card.title}
+                    </h4>
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      {card.priority && (
+                        <span className={cn(
+                          'px-1.5 py-0.5 rounded font-medium',
+                          card.priority === 'critical' && 'text-priority-critical bg-priority-critical/10',
+                          card.priority === 'high' && 'text-priority-high bg-priority-high/10',
+                          card.priority === 'medium' && 'text-priority-medium bg-priority-medium/10',
+                          card.priority === 'low' && 'text-priority-low bg-priority-low/10',
+                        )}>
+                          {card.priority}
+                        </span>
+                      )}
+                      {card.tags.length > 0 && (
+                        <span className="truncate">{card.tags[0]}</span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
 }
 
 // =============================================================================
@@ -121,17 +224,63 @@ export function GeneratingPage() {
   // Generation state
   const [state, setState] = useState<GenerationState>({
     status: 'idle',
-    currentStep: 'classify',
-    completedSteps: [],
-    phasesCount: 0,
-    cardsCount: 0,
+    phases: [],
+    cards: [],
+    skeletonCount: 0,
+    cardTarget: 0,
+    planTitle: '',
+    statusMessage: '',
     planId: urlPlanId || null,
     error: null,
   })
 
+  // Elapsed time counter (frontend-side, ticks every second)
+  const [elapsed, setElapsed] = useState(0)
+  const elapsedRef = useRef<ReturnType<typeof setInterval> | null>(null)
+
+  useEffect(() => {
+    if (state.status === 'generating') {
+      elapsedRef.current = setInterval(() => {
+        setElapsed(prev => prev + 1)
+      }, 1000)
+      return () => {
+        if (elapsedRef.current) clearInterval(elapsedRef.current)
+      }
+    } else {
+      if (elapsedRef.current) {
+        clearInterval(elapsedRef.current)
+        elapsedRef.current = null
+      }
+    }
+  }, [state.status])
+
+  // Rotating progress message (changes every 5s during generation)
+  const [messageIndex, setMessageIndex] = useState(0)
+
+  useEffect(() => {
+    if (state.status !== 'generating' || state.phases.length > 0) return
+    const interval = setInterval(() => {
+      setMessageIndex(prev => (prev + 1) % PROGRESS_MESSAGES.length)
+    }, 5000)
+    return () => clearInterval(interval)
+  }, [state.status, state.phases.length])
+
+  // Staggered card animation — reveal cards one-by-one
+  const [visibleCardCount, setVisibleCardCount] = useState(0)
+
+  useEffect(() => {
+    if (state.cards.length > visibleCardCount) {
+      const timer = setTimeout(() => {
+        setVisibleCardCount(prev => prev + 1)
+      }, 80)
+      return () => clearTimeout(timer)
+    }
+  }, [state.cards.length, visibleCardCount])
+
+  const visibleCards = state.cards.slice(0, visibleCardCount)
+
   // Get params from location.state or session storage
   const getParams = useCallback((): GenerationParams | null => {
-    // First try location.state (fresh navigation)
     if (location.state?.prompt) {
       const params: GenerationParams = {
         prompt: location.state.prompt,
@@ -140,11 +289,9 @@ export function GeneratingPage() {
         intent: location.state.intent,
         cardTarget: location.state.cardTarget,
       }
-      // Save to session for refresh resilience
       saveToSession(params)
       return params
     }
-    // Fall back to session storage (page refresh)
     return loadFromSession()
   }, [location.state])
 
@@ -156,7 +303,7 @@ export function GeneratingPage() {
 
   // Poll plan status (for refresh recovery)
   const pollPlanStatus = useCallback(async (planId: string) => {
-    setState(prev => ({ ...prev, status: 'polling', planId }))
+    setState(prev => ({ ...prev, status: 'polling', planId, statusMessage: 'Checking generation progress...' }))
 
     const poll = async () => {
       try {
@@ -167,7 +314,7 @@ export function GeneratingPage() {
             ...prev,
             status: 'complete',
             planId,
-            completedSteps: STEPS.map(s => s.id),
+            statusMessage: 'Plan ready!',
           }))
           clearSession()
           return true
@@ -183,25 +330,20 @@ export function GeneratingPage() {
           return true
         }
 
-        // Still generating — keep polling
         return false
       } catch {
-        // API error — plan may not exist yet or network issue
         return false
       }
     }
 
-    // Initial check
     if (await poll()) return
 
-    // Set up polling interval
     const interval = setInterval(async () => {
       if (await poll()) {
         clearInterval(interval)
       }
     }, POLL_INTERVAL_MS)
 
-    // Safety timeout after 5 minutes
     const timeout = setTimeout(() => {
       clearInterval(interval)
       setState(prev => {
@@ -212,16 +354,16 @@ export function GeneratingPage() {
       })
     }, 5 * 60 * 1000)
 
-    // Cleanup will happen on unmount via the useEffect return
     return () => {
       clearInterval(interval)
       clearTimeout(timeout)
     }
   }, [workspaceSlug])
 
-  // Start generation
+  // Start generation with SSE
   const startGeneration = useCallback(async (params: GenerationParams) => {
-    setState(prev => ({ ...prev, status: 'generating', error: null }))
+    setState(prev => ({ ...prev, status: 'generating', error: null, statusMessage: 'Starting...' }))
+    setElapsed(0)
 
     const request: AIGeneratePlanRequest = {
       prompt: params.prompt,
@@ -272,29 +414,60 @@ export function GeneratingPage() {
             try {
               const event = JSON.parse(line.slice(6))
 
-              // Handle different event types
               if (event.type === 'plan_created') {
                 const newPlanId = event.data?.plan_id
                 if (newPlanId) {
                   setState(prev => ({ ...prev, planId: newPlanId }))
                   updateUrlWithPlanId(newPlanId)
-                  // Save planId to session storage for refresh recovery
                   const sessionParams = loadFromSession()
                   if (sessionParams) {
                     saveToSession({ ...sessionParams, planId: newPlanId })
                   }
                 }
               } else if (event.type === 'status') {
-                const step = mapStatusToStep(event.message || '')
+                setState(prev => ({ ...prev, statusMessage: event.message || '' }))
+              } else if (event.type === 'classification') {
                 setState(prev => ({
                   ...prev,
-                  currentStep: step,
-                  completedSteps: getCompletedSteps(step),
+                  planTitle: event.data?.title || prev.planTitle,
+                  skeletonCount: event.data?.group_target || prev.skeletonCount,
+                  cardTarget: event.data?.card_target || prev.cardTarget,
+                  statusMessage: 'Generating cards...',
                 }))
+              } else if (event.type === 'heartbeat') {
+                // Heartbeat from server — confirms generation is alive.
+                // We track our own elapsed frontend-side, but this is proof
+                // the backend task hasn't crashed.
               } else if (event.type === 'phase') {
-                setState(prev => ({ ...prev, phasesCount: prev.phasesCount + 1 }))
+                setState(prev => ({
+                  ...prev,
+                  phases: [...prev.phases, {
+                    id: event.data.slug,
+                    name: event.data.name,
+                    color: event.data.color || '#3B82F6',
+                    weeks: '',
+                    progress: 0,
+                  }],
+                }))
               } else if (event.type === 'card') {
-                setState(prev => ({ ...prev, cardsCount: prev.cardsCount + 1 }))
+                setState(prev => ({
+                  ...prev,
+                  cards: [...prev.cards, {
+                    id: crypto.randomUUID(),
+                    title: event.data.title,
+                    phase: event.data.phase,
+                    priority: event.data.priority || 'medium',
+                    status: event.data.status || 'todo',
+                    order: prev.cards.length,
+                    tags: event.data.tags || [],
+                    plan_id: prev.planId || '',
+                    ai_generated: true,
+                    ai_suggestions: {},
+                    dependency_ids: [],
+                    created_at: new Date().toISOString(),
+                    updated_at: new Date().toISOString(),
+                  }],
+                }))
               } else if (event.type === 'complete') {
                 const completePlanId = event.data?.plan_id
                 if (completePlanId) {
@@ -302,7 +475,8 @@ export function GeneratingPage() {
                     ...prev,
                     status: 'complete',
                     planId: completePlanId,
-                    completedSteps: STEPS.map(s => s.id),
+                    planTitle: event.data?.title || prev.planTitle,
+                    statusMessage: 'Plan ready!',
                   }))
                   clearSession()
                 } else {
@@ -312,7 +486,6 @@ export function GeneratingPage() {
                 throw new Error(event.message || 'Generation failed')
               }
             } catch (e) {
-              // Only throw if it's our error, not JSON parse error
               if (e instanceof Error && e.message !== 'Unexpected end of JSON input') {
                 throw e
               }
@@ -321,11 +494,10 @@ export function GeneratingPage() {
         }
       }
 
-      // Stream ended - check if we got a complete event
-      // Use setState with callback to check current state (not stale closure)
+      // Stream ended — check if we got a complete event
       setState(prev => {
         if (prev.status === 'complete' || prev.planId) {
-          return prev // Already complete, no change
+          return prev
         }
         return { ...prev, status: 'error', error: 'Generation ended unexpectedly' }
       })
@@ -338,7 +510,6 @@ export function GeneratingPage() {
 
   // Initialize on mount
   useEffect(() => {
-    // Prevent double execution
     if (generationStarted.current) return
     generationStarted.current = true
 
@@ -360,14 +531,11 @@ export function GeneratingPage() {
     // (C) Refresh without planId — check session storage
     const sessionParams = loadFromSession()
     if (sessionParams?.planId) {
-      // We have a planId from a previous generation — poll it
       pollPlanStatus(sessionParams.planId)
       return
     }
 
     if (sessionParams) {
-      // Session has params but no planId — refresh happened before plan_created
-      // Don't restart blindly, redirect to /new
       clearSession()
     }
 
@@ -379,28 +547,14 @@ export function GeneratingPage() {
     if (state.status === 'complete' && state.planId) {
       const timer = setTimeout(() => {
         navigate(`/${workspaceSlug}/plans/${state.planId}`, { replace: true })
-      }, 1500)
+      }, 2000)
       return () => clearTimeout(timer)
     }
   }, [state.status, state.planId, navigate, workspaceSlug])
 
-  // Calculate progress percentage
-  const progress = (() => {
-    if (state.status === 'complete') return 100
-    if (state.status === 'error') return 0
-    if (state.status === 'polling') return 50 // Indeterminate - show halfway
-
-    const stepIndex = STEPS.findIndex(s => s.id === state.currentStep)
-    const stepProgress = ((stepIndex + 1) / STEPS.length) * 70
-    const cardProgress = Math.min((state.cardsCount / 10) * 20, 20)
-    const phaseProgress = Math.min((state.phasesCount / 4) * 10, 10)
-
-    return Math.min(stepProgress + cardProgress + phaseProgress, 95)
-  })()
-
   // Get current params for display
   const params = getParams()
-  const displayPrompt = params?.prompt || 'Your plan'
+  const displayPrompt = state.planTitle || params?.prompt || 'Your plan'
 
   // =============================================================================
   // RENDER: Error State
@@ -411,7 +565,7 @@ export function GeneratingPage() {
       <div className="min-h-screen flex flex-col items-center justify-center px-6 bg-background">
         <div className="text-center max-w-md">
           <div className="w-16 h-16 rounded-2xl bg-destructive/10 border border-destructive/20 flex items-center justify-center mx-auto mb-6">
-            <span className="text-2xl">⚠️</span>
+            <span className="text-2xl text-destructive font-bold">!</span>
           </div>
           <h1 className="text-2xl font-semibold text-foreground mb-2">
             Something went wrong
@@ -434,121 +588,136 @@ export function GeneratingPage() {
   }
 
   // =============================================================================
-  // RENDER: Generation Progress
+  // RENDER: Polling state (refresh recovery) — simple loading
   // =============================================================================
 
-  return (
-    <div className="min-h-screen flex flex-col items-center justify-center px-6 bg-background relative overflow-hidden">
-      {/* Ambient glow */}
-      <div className="absolute top-[30%] left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-gradient-radial from-primary/[0.08] to-transparent rounded-full pointer-events-none animate-pulse-slow" />
-
-      <div className="text-center max-w-md w-full relative z-10">
-        {/* Logo */}
-        <div className="flex items-center justify-center gap-2.5 mb-10">
-          <Logo size={28} />
-          <span className="text-xl font-bold text-foreground">Plane</span>
-        </div>
-
-        {/* Main content */}
-        <div className="mb-8">
-          {state.status !== 'complete' ? (
-            <>
-              <div className="w-16 h-16 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center mx-auto mb-6">
-                <SparkIcon size={28} className="animate-pulse" />
-              </div>
-
-              <h1 className="text-2xl font-semibold text-foreground mb-2">
-                {state.status === 'polling' ? 'Resuming generation' : 'Creating your plan'}
-              </h1>
-              <p className="text-sm text-muted-foreground mb-4 max-w-sm mx-auto">
-                {state.status === 'polling'
-                  ? 'Checking generation progress...'
-                  : displayPrompt.length > 60 ? displayPrompt.slice(0, 60) + '...' : displayPrompt
-                }
-              </p>
-
-              {/* Real-time stats */}
-              {(state.phasesCount > 0 || state.cardsCount > 0) && (
-                <div className="flex items-center justify-center gap-4 text-xs text-muted-foreground mb-4">
-                  {state.phasesCount > 0 && <span>{state.phasesCount} phases</span>}
-                  {state.cardsCount > 0 && <span>{state.cardsCount} cards</span>}
-                </div>
-              )}
-            </>
-          ) : (
-            <>
-              <div className="w-16 h-16 rounded-2xl bg-success/10 border border-success/20 flex items-center justify-center mx-auto mb-6 animate-scale-in">
-                <CheckIcon size={28} className="text-success" />
-              </div>
-
-              <h1 className="text-2xl font-semibold text-foreground mb-2 animate-fade-in">
-                Plan ready!
-              </h1>
-              <p className="text-sm text-muted-foreground mb-4 animate-fade-in">
-                {state.cardsCount > 0 ? `${state.cardsCount} cards generated` : 'Generation complete'}
-              </p>
-              <p className="text-xs text-muted-foreground animate-fade-in">
-                Opening your plan...
-              </p>
-            </>
-          )}
-        </div>
-
-        {/* Progress bar */}
-        <div className="mb-8">
-          <div className="h-1.5 bg-muted rounded-full overflow-hidden mb-4">
-            <div
-              className={cn(
-                'h-full bg-primary transition-all duration-500 ease-out rounded-full',
-                state.status === 'polling' && 'animate-pulse'
-              )}
-              style={{ width: `${progress}%` }}
-            />
+  if (state.status === 'polling') {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center px-6 bg-background">
+        <div className="text-center max-w-md">
+          <div className="w-16 h-16 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center mx-auto mb-6">
+            <SparkIcon size={28} className="animate-pulse" />
           </div>
+          <h1 className="text-2xl font-semibold text-foreground mb-2">
+            Resuming generation
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Checking generation progress...
+          </p>
+        </div>
+      </div>
+    )
+  }
 
-          {/* Steps — only show during active SSE generation */}
-          {state.status !== 'polling' && (
-            <div className="space-y-2.5">
-              {STEPS.map((step) => {
-                const isCompleted = state.completedSteps.includes(step.id)
-                const isCurrent = step.id === state.currentStep && state.status !== 'complete'
+  // =============================================================================
+  // RENDER: Live Kanban Board (or loading state while waiting for cards)
+  // =============================================================================
 
-                return (
-                  <div
-                    key={step.id}
-                    className={cn(
-                      'flex items-center gap-3 text-sm transition-all duration-300',
-                      isCompleted
-                        ? 'text-foreground'
-                        : isCurrent
-                          ? 'text-primary'
-                          : 'text-muted-foreground/50'
-                    )}
-                  >
-                    <div
-                      className={cn(
-                        'w-5 h-5 rounded-full flex items-center justify-center transition-all duration-300',
-                        isCompleted ? 'bg-success/20' : isCurrent ? 'bg-primary/20' : 'bg-muted'
-                      )}
-                    >
-                      {isCompleted ? (
-                        <CheckIcon size={12} className="text-success" />
-                      ) : isCurrent ? (
-                        <div className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-                      ) : (
-                        <div className="w-1.5 h-1.5 rounded-full bg-muted-foreground/30" />
-                      )}
-                    </div>
-                    <span className={cn('transition-all duration-300', isCurrent && 'font-medium')}>
-                      {step.label}
-                      {isCurrent && <span className="ml-1 animate-pulse">...</span>}
-                    </span>
-                  </div>
-                )
-              })}
+  const isComplete = state.status === 'complete'
+  const totalCards = state.cards.length
+  const hasBoard = state.phases.length > 0
+  const isWaitingForPlanner = state.status === 'generating' && !hasBoard && state.skeletonCount > 0
+
+  // The current rotating message (only used during the long LLM wait)
+  const rotatingMessage = PROGRESS_MESSAGES[messageIndex]
+
+  return (
+    <div className="min-h-screen flex flex-col bg-background">
+      {/* Header */}
+      <header className="border-b border-border px-6 py-4 flex items-center justify-between flex-shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <Logo size={24} />
+          <div className="min-w-0">
+            <h1 className="text-lg font-semibold text-foreground truncate">
+              {displayPrompt.length > 80 ? displayPrompt.slice(0, 80) + '...' : displayPrompt}
+            </h1>
+            <div className="flex items-center gap-3 text-sm text-muted-foreground">
+              {isComplete ? (
+                <span>Generation complete</span>
+              ) : (
+                <>
+                  <span>{state.statusMessage}</span>
+                  {totalCards > 0 && (
+                    <span>{totalCards} card{totalCards !== 1 ? 's' : ''}</span>
+                  )}
+                  {state.phases.length > 0 && (
+                    <span>{state.phases.length} phase{state.phases.length !== 1 ? 's' : ''}</span>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+        <div className="flex items-center gap-3">
+          {isComplete ? (
+            <div className="flex items-center gap-2 text-sm text-success animate-in fade-in duration-300">
+              <CheckIcon size={16} />
+              <span className="font-medium">Plan ready!</span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <div className="w-2 h-2 rounded-full bg-primary animate-pulse" />
+              <span className="text-sm text-muted-foreground">
+                Generating {elapsed > 0 && `(${formatElapsed(elapsed)})`}
+              </span>
             </div>
           )}
         </div>
+      </header>
+
+      {/* Board area */}
+      <div className="flex-1 overflow-hidden">
+        {hasBoard ? (
+          /* Real columns + animated cards */
+          <LiveBoard phases={state.phases} cards={visibleCards} />
+        ) : isWaitingForPlanner ? (
+          /* Skeleton columns + overlay with progress info */
+          <div className="relative h-full">
+            <SkeletonBoard columnCount={state.skeletonCount} />
+            {/* Floating progress overlay */}
+            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+              <div className="bg-card/95 backdrop-blur-sm border border-border rounded-2xl p-8 shadow-lg max-w-sm text-center pointer-events-auto">
+                <div className="w-14 h-14 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center mx-auto mb-5">
+                  <SparkIcon size={26} className="animate-pulse" />
+                </div>
+                <h2 className="text-base font-semibold text-foreground mb-1">
+                  Generating your plan
+                </h2>
+                <p className="text-sm text-muted-foreground mb-4">
+                  {rotatingMessage}
+                </p>
+                {/* Progress bar */}
+                <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden mb-3">
+                  <div className="h-full bg-primary rounded-full animate-progress-indeterminate" />
+                </div>
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
+                  <span>{formatElapsed(elapsed)}</span>
+                  {state.cardTarget > 0 && (
+                    <span>~{state.cardTarget} cards</span>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : (
+          /* Before classification arrives */
+          <div className="flex items-center justify-center h-full">
+            <div className="text-center">
+              <div className="w-14 h-14 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center mx-auto mb-5">
+                <SparkIcon size={26} className="animate-pulse" />
+              </div>
+              <h2 className="text-base font-semibold text-foreground mb-1">
+                Analyzing your plan
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                Understanding scope and complexity...
+              </p>
+              {elapsed > 0 && (
+                <p className="text-xs text-muted-foreground mt-3">{formatElapsed(elapsed)}</p>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )

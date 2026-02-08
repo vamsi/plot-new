@@ -128,6 +128,12 @@ class EnricherOutput(BaseModel):
     cards: list[EnrichedCard]
 
 
+class PlannerOutput(BaseModel):
+    """Single-pass output: phases + fully-detailed cards."""
+    phases: list[PhaseDef]
+    cards: list[EnrichedCard]
+
+
 # =============================================================================
 # VALIDATOR OUTPUT
 # =============================================================================
