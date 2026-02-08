@@ -8,8 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import { SparkIcon, AlertIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
-import type { Phase, BudgetItem, Risk } from '@/data'
-import type { Card } from '@/types'
+import type { Card, Phase, BudgetItem, Risk } from '@/types'
 
 // =============================================================================
 // PROPS
@@ -65,7 +64,7 @@ export function InsightsPanel({
               {tasksComplete}/{totalTasks}
             </span>
           </div>
-          <Progress value={(tasksComplete / totalTasks) * 100} className="h-1.5 mb-4" />
+          <Progress value={totalTasks > 0 ? (tasksComplete / totalTasks) * 100 : 0} className="h-1.5 mb-4" />
           <div className="space-y-2.5">
             {phases.slice(0, 4).map((phase) => (
               <div key={phase.id} className="flex items-center gap-3">
@@ -85,7 +84,7 @@ export function InsightsPanel({
               ${(spentBudget / 1000).toFixed(0)}K / ${(totalBudget / 1000).toFixed(0)}K
             </span>
           </div>
-          <Progress value={(spentBudget / totalBudget) * 100} className="h-1.5 mb-4" />
+          <Progress value={totalBudget > 0 ? (spentBudget / totalBudget) * 100 : 0} className="h-1.5 mb-4" />
           <div className="space-y-2.5">
             {budgetItems.map((item) => (
               <div key={item.category} className="flex items-center gap-3">
@@ -106,18 +105,18 @@ export function InsightsPanel({
             </Badge>
           </div>
           <div className="space-y-3">
-            {risks.map((risk) => (
-              <div key={risk.id} className="flex items-start gap-3">
+            {risks.map((risk, i) => (
+              <div key={i} className="flex items-start gap-3">
                 <AlertIcon
                   size={12}
                   className={cn(
                     'mt-0.5 flex-shrink-0',
-                    risk.severity === 'high' && 'text-destructive',
-                    risk.severity === 'medium' && 'text-warning',
-                    risk.severity === 'low' && 'text-muted-foreground'
+                    risk.level === 'high' && 'text-destructive',
+                    risk.level === 'medium' && 'text-warning',
+                    risk.level === 'low' && 'text-muted-foreground'
                   )}
                 />
-                <span className="text-sm text-muted-foreground leading-relaxed">{risk.title}</span>
+                <span className="text-sm text-muted-foreground leading-relaxed">{risk.text}</span>
               </div>
             ))}
           </div>

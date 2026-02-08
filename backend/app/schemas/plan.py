@@ -32,6 +32,7 @@ class PlanCreate(BaseSchema):
     slug: Optional[str] = Field(None, min_length=1, max_length=100, pattern=r"^[a-z0-9-]+$")
     description: Optional[str] = None
     goal: Optional[str] = None  # AI generation prompt
+    intent: Optional[str] = None
     total_budget: Optional[Decimal] = None
     currency: str = "USD"
     start_date: Optional[str] = None
@@ -56,6 +57,7 @@ class PlanUpdate(BaseSchema):
 
     name: Optional[str] = Field(None, min_length=1, max_length=255)
     description: Optional[str] = None
+    intent: Optional[str] = None
     total_budget: Optional[Decimal] = None
     start_date: Optional[str] = None
     end_date: Optional[str] = None
@@ -72,6 +74,8 @@ class PlanResponse(BaseResponseSchema):
     slug: str
     description: Optional[str]
     goal: Optional[str]
+    intent: Optional[str]
+    status: str
     cover_image_url: Optional[str]
     total_budget: Optional[Decimal]
     currency: str
@@ -97,6 +101,8 @@ class PlanListResponse(BaseResponseSchema):
     name: str
     slug: str
     description: Optional[str]
+    intent: Optional[str]
+    status: str
     cover_image_url: Optional[str]
     total_budget: Optional[Decimal]
     plan_score: Optional[int]

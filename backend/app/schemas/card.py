@@ -43,6 +43,7 @@ class CardUpdate(BaseSchema):
     tags: Optional[List[str]] = None
     assigned_to_id: Optional[UUID] = None
     settings: Optional[dict] = None
+    slate: Optional[str] = None
 
 
 class CardResponse(BaseResponseSchema):
@@ -59,6 +60,7 @@ class CardResponse(BaseResponseSchema):
     due_date: Optional[str]
     budget: Optional[Decimal]
     actual_cost: Optional[Decimal]
+    slate: Optional[str]
     ai_generated: bool
     ai_suggestions: dict
     tags: List[str]

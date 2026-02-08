@@ -27,8 +27,7 @@ import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area'
 import { ChevronDownIcon, ChevronUpIcon, GripIcon, DollarIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { PRIORITY_ORDER, STATUS_ORDER } from '@/constants'
-import type { Card } from '@/types'
-import type { Phase } from '@/data'
+import type { Card, Phase } from '@/types'
 
 import {
   type LayoutProps,

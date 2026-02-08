@@ -20,8 +20,7 @@ import { Button } from '@/components/ui/button'
 import { ChevronLeftIcon, ChevronRightIcon, FlagIcon, DollarIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { CALENDAR, DAYS_SHORT, MONTHS } from '@/constants'
-import type { Card } from '@/types'
-import type { Phase } from '@/data'
+import type { Card, Phase } from '@/types'
 
 import {
   type LayoutProps,

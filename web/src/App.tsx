@@ -77,6 +77,7 @@ function App() {
             <Route path="templates" element={<TemplatesPage />} />
             <Route path="new" element={<NewPlanPage />} />
             <Route path="generating" element={<GeneratingPage />} />
+            <Route path="plans/:planId/generating" element={<GeneratingPage />} />
             <Route path="plans/:planId" element={<PlanPage />} />
             <Route path="plans/:planId/cards/:cardId" element={<CardDetailPage />} />
           </Route>

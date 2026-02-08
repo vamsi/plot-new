@@ -27,8 +27,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { ChevronRightIcon, PlusIcon, DollarIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
-import type { Card } from '@/types'
-import type { Phase } from '@/data'
+import type { Card, Phase } from '@/types'
 
 import {
   type LayoutProps,

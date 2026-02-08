@@ -15,6 +15,7 @@ import asyncio
 from typing import Optional
 from uuid import UUID
 
+import anthropic
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -27,14 +28,6 @@ from app.models.thread import Thread, Message
 from app.models.artifact import Artifact
 from app.models.enum import MessageRole
 from app.ai import engine
-from app.ai.client import FAST_MODEL
-from app.ai.agents import (
-    RouterAgent,
-    ArchitectAgent,
-    EnricherAgent,
-    SchedulerAgent,
-    ValidatorAgent,
-)
 
 logger = logging.getLogger("app.ai.endpoints")
 
@@ -54,7 +47,7 @@ class GeneratePlanRequest(BaseModel):
     stream: bool = Field(default=True, description="If true, stream SSE events")
     # Optional pre-selected values to skip Router agent
     complexity: Optional[str] = Field(None, description="Pre-selected complexity: simple, medium, complex, massive")
-    domain: Optional[str] = Field(None, description="Pre-selected domain: engineering, product, marketing, event, etc.")
+    intent: Optional[str] = Field(None, description="Pre-selected intent: build, launch, campaign, pipeline, roadmap, ops, event, create, learn, personal")
     card_target: Optional[int] = Field(None, ge=5, le=100, description="Target number of cards to generate")
 
 
@@ -130,7 +123,7 @@ async def generate_plan(
                 budget=data.budget,
                 currency=data.currency,
                 complexity=data.complexity,
-                domain=data.domain,
+                intent=data.intent,
                 card_target=data.card_target,
             ),
             media_type="text/event-stream",
@@ -152,7 +145,7 @@ async def generate_plan(
             budget=data.budget,
             currency=data.currency,
             complexity=data.complexity,
-            domain=data.domain,
+            intent=data.intent,
             card_target=data.card_target,
         )
         return {"plan_id": str(plan.id), "title": plan.name}
@@ -166,222 +159,75 @@ async def _stream_generation(
     budget: float | None,
     currency: str,
     complexity: str | None = None,
-    domain: str | None = None,
+    intent: str | None = None,
     card_target: int | None = None,
 ):
-    """SSE generator for plan creation — streams progress events."""
+    """
+    SSE generator for plan creation.
+
+    Creates a stub plan, launches generation as a background asyncio task,
+    then streams progress events from the task registry. If the client
+    disconnects, the background task continues to completion.
+    """
     import uuid
-    from datetime import date
-    from app.ai.schemas import Classification
+    from app.bgtasks.generation import start_generation, stream_events
+
+    plan_id = None
 
     try:
-        # ── Step 1: Classify ──
-        yield _sse({"type": "status", "message": "Understanding your plan..."})
-        await asyncio.sleep(0.05)
-
-        # If complexity and domain are pre-selected, skip the Router agent
-        if complexity and domain:
-            # Build a synthetic classification
-            # Determine card/group targets based on complexity
-            complexity_targets = {
-                "simple": (8, 3),
-                "medium": (20, 4),
-                "complex": (45, 6),
-                "massive": (80, 8),
-            }
-            default_cards, default_groups = complexity_targets.get(complexity, (20, 4))
-            final_card_target = card_target or default_cards
-
-            classification = Classification(
-                domain=domain,
-                complexity=complexity,
-                certainty="high",  # User explicitly selected, so high certainty
-                time_horizon_days=30 if complexity == "simple" else 60 if complexity == "medium" else 120,
-                is_work=domain not in ("personal", "event.wedding"),
-                card_target=final_card_target,
-                group_target=default_groups,
-                title=prompt[:100],  # Placeholder - Architect will generate better title
-                summary=prompt[:200],
-                assumptions=[],
-            )
-            logger.info(f"[SSE] Using pre-selected: domain={domain}, complexity={complexity}, cards={final_card_target}")
-        else:
-            # Run the Router agent for classification
-            router_agent = RouterAgent()
-            classification = await router_agent.run(
-                prompt=prompt,
-                team_size=team_size,
-                target_date=target_date,
-            )
-
-        yield _sse({
-            "type": "classification",
-            "data": {
-                "domain": classification.domain,
-                "complexity": classification.complexity,
-                "title": classification.title,
-                "summary": classification.summary,
-                "card_target": classification.card_target,
-                "group_target": classification.group_target,
-                "assumptions": classification.assumptions,
-            },
-        })
-
-        # ── Step 2: Structure ──
-        yield _sse({"type": "status", "message": "Structuring the plan..."})
-        await asyncio.sleep(0.05)
-
-        architect_agent = ArchitectAgent()
-        skeleton = await architect_agent.run(prompt=prompt, classification=classification)
-
-        # Stream phases
-        for phase in skeleton.phases:
-            yield _sse({
-                "type": "phase",
-                "data": {"name": phase.name, "slug": phase.slug, "color": phase.color},
-            })
-            await asyncio.sleep(0.03)
-
-        # ── Step 3: Enrich (Parallelized with fast model) ──
-        yield _sse({"type": "status", "message": "Adding details to cards..."})
-        await asyncio.sleep(0.05)
-
-        # Use fast model (Haiku) for parallel enrichment - 3-5x faster
-        enricher_agent = EnricherAgent(fast_model=FAST_MODEL)
-        skeletons_dicts = [s.model_dump() for s in skeleton.cards]
-        enriched = await enricher_agent.run(
-            prompt=prompt,
-            classification=classification,
-            skeletons=skeletons_dicts,
+        # ── Create stub plan ──
+        stub_plan = Plan(
+            name=prompt[:100],
+            slug=str(uuid.uuid4()),
+            description=None,
+            goal=prompt,
+            status="generating",
+            is_public=False,
+            is_template=False,
+            total_cards=0,
+            completed_cards=0,
+            workspace_id=workspace.workspace_id,
+            created_by_id=workspace.user_id,
         )
+        workspace.db.add(stub_plan)
+        await workspace.db.flush()
+        await workspace.db.commit()
+        plan_id = str(stub_plan.id)
 
-        # Stream cards
-        for ec in enriched.cards:
-            yield _sse({
-                "type": "card",
-                "data": {
-                    "title": ec.title,
-                    "phase": ec.phase_slug,
-                    "priority": ec.priority,
-                    "status": ec.status,
-                    "estimate_hours": ec.estimate_hours,
-                    "tags": ec.tags,
-                },
-            })
-            await asyncio.sleep(0.04)
+        # Emit plan_created immediately so the frontend can update the URL
+        yield _sse({"type": "plan_created", "data": {"plan_id": plan_id}})
 
-        # ── Step 4: Schedule ──
-        yield _sse({"type": "status", "message": "Scheduling timeline..."})
-        await asyncio.sleep(0.05)
-
-        # Build ID map + deps
-        title_to_id = {}
-        card_data_list = []
-        for ec in enriched.cards:
-            card_id = str(uuid.uuid4())
-            title_to_id[ec.title.lower().strip()] = card_id
-            card_data_list.append({
-                "id": card_id,
-                "title": ec.title,
-                "description": ec.description,
-                "phase": ec.phase_slug,
-                "order": ec.order,
-                "status": ec.status,
-                "priority": ec.priority,
-                "tags": ec.tags,
-                "estimate_hours": ec.estimate_hours,
-                "blocked_by_titles": ec.blocked_by_titles,
-                "checklist": [i.model_dump() for i in ec.checklist],
-                "acceptance_criteria": ec.acceptance_criteria,
-                "role": ec.role,
-                "artifact_hints": [h.model_dump() for h in ec.artifact_hints],
-            })
-
-        dependencies = []
-        for cd in card_data_list:
-            for dep_title in cd["blocked_by_titles"]:
-                dep_id = title_to_id.get(dep_title.lower().strip())
-                if dep_id and dep_id != cd["id"]:
-                    dependencies.append((cd["id"], dep_id))
-
-        estimates = {cd["id"]: cd["estimate_hours"] for cd in card_data_list}
-        scheduler_agent = SchedulerAgent()
-        sched_result = await scheduler_agent.run(
-            card_ids=[cd["id"] for cd in card_data_list],
-            estimates=estimates,
-            dependencies=dependencies,
-            plan_start=date.today(),
-            is_work=classification.is_work,
-        )
-
-        # Stream dependencies
-        yield _sse({"type": "status", "message": "Mapping dependencies..."})
-        for card_id, dep_id in dependencies:
-            yield _sse({"type": "dependency", "data": {"from_id": dep_id, "to_id": card_id}})
-
-        # Apply schedule
-        for cd in card_data_list:
-            sched = sched_result["schedule"].get(cd["id"], {})
-            cd["start_day"] = sched.get("start_day")
-            cd["end_day"] = sched.get("end_day")
-            cd["due_date"] = sched.get("due_date")
-
-        cp_set = set(sched_result["critical_path"])
-        for cd in card_data_list:
-            if cd["id"] in cp_set and "critical-path" not in cd["tags"]:
-                cd["tags"].append("critical-path")
-
-        # ── Step 5: Validate ──
-        yield _sse({"type": "status", "message": "Validating plan quality..."})
-        validator_agent = ValidatorAgent()
-        validation = await validator_agent.run(
-            cards=card_data_list,
-            phases=[p.model_dump() for p in skeleton.phases],
-            classification=classification,
-            dag_issues=sched_result.get("dag_issues", []),
-        )
-
-        # ── Step 6: Write to DB ──
-        yield _sse({"type": "status", "message": "Saving plan..."})
-        plan = await engine._write_plan_to_db(
-            db=workspace.db,
+        # Launch background task (runs independently of this HTTP connection)
+        start_generation(
+            plan_id=plan_id,
             workspace_id=workspace.workspace_id,
             user_id=workspace.user_id,
             prompt=prompt,
-            classification=classification,
-            phases=skeleton.phases,
-            card_data_list=card_data_list,
-            dependencies=dependencies,
-            sched_result=sched_result,
-            validation=validation,
+            team_size=team_size,
+            target_date=target_date,
             budget=budget,
             currency=currency,
+            complexity=complexity,
+            intent=intent,
+            card_target=card_target,
         )
 
-        # ── Complete ──
-        total_hours = sum(cd.get("estimate_hours", 0) for cd in card_data_list)
-        phase_names = [p.name for p in skeleton.phases]
-
-        yield _sse({
-            "type": "complete",
-            "data": {
-                "plan_id": str(plan.id),
-                "title": plan.name,
-                "description": plan.description,
-                "total_cards": len(card_data_list),
-                "total_hours": round(total_hours, 1),
-                "duration_days": sched_result.get("duration_days", 0),
-                "start_date": sched_result.get("start_date"),
-                "end_date": sched_result.get("end_date"),
-                "score": validation.score,
-                "groups": phase_names,
-                "warnings": validation.warnings,
-                "risks": validation.risks,
-            },
-        })
+        # Stream events from the background task until it completes.
+        # If the client disconnects, this loop stops but the task keeps running.
+        async for event_str in stream_events(plan_id):
+            yield event_str
 
     except Exception as e:
-        logger.error(f"[SSE] Generation failed: {e}", exc_info=True)
+        logger.error(f"[SSE] Stream setup failed: {e}", exc_info=True)
+        # Mark stub plan as failed (only if error happened before bg task started)
+        if plan_id:
+            try:
+                failed_plan = await workspace.db.get(Plan, plan_id)
+                if failed_plan and failed_plan.status == "generating":
+                    failed_plan.status = "failed"
+                    await workspace.db.commit()
+            except Exception:
+                logger.error(f"[SSE] Failed to mark plan {plan_id} as failed", exc_info=True)
         yield _sse({"type": "error", "message": str(e)})
 
 
@@ -406,12 +252,34 @@ async def update_plan(
     if not plan:
         raise HTTPException(status_code=404, detail="Plan not found")
 
-    diff = await engine.update_plan(
-        db=workspace.db,
-        plan_id=plan_id,
-        instruction=data.instruction,
-    )
-    return UpdateResult(**diff)
+    try:
+        diff = await engine.update_plan(
+            db=workspace.db,
+            plan_id=plan_id,
+            instruction=data.instruction,
+        )
+        return UpdateResult(**diff)
+    except asyncio.TimeoutError:
+        logger.error(f"[AI] Plan update timed out for plan_id={plan_id}")
+        raise HTTPException(
+            status_code=504,
+            detail="AI request timed out. Please try again with a simpler instruction."
+        )
+    except anthropic.APIError as e:
+        logger.error(f"[AI] Anthropic API error for plan_id={plan_id}: {e}")
+        raise HTTPException(
+            status_code=502,
+            detail=f"AI service error: {e.message if hasattr(e, 'message') else str(e)}"
+        )
+    except ValueError as e:
+        logger.error(f"[AI] Validation error for plan_id={plan_id}: {e}")
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        logger.error(f"[AI] Unexpected error for plan_id={plan_id}: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to update plan. Please try again."
+        )
 
 
 # =============================================================================

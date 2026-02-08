@@ -29,8 +29,7 @@ import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area'
 import { DollarIcon, PlusIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { CARD } from '@/constants'
-import type { Card } from '@/types'
-import type { Phase } from '@/data'
+import type { Card, Phase } from '@/types'
 
 import {
   type LayoutProps,

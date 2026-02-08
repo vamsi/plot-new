@@ -42,6 +42,7 @@ def card_to_response(card: Card) -> CardResponse:
         due_date=card.due_date,
         budget=card.budget,
         actual_cost=card.actual_cost,
+        slate=card.slate,
         ai_generated=card.ai_generated or False,
         ai_suggestions=card.ai_suggestions or {},
         tags=card.tags or [],

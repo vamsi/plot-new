@@ -143,6 +143,7 @@ interface CreatePlanData {
   name: string
   description?: string
   goal?: string
+  intent?: string
   total_budget?: number
   currency?: string
   start_date?: string
@@ -167,6 +168,7 @@ interface CreateCardData {
 interface UpdateCardData extends Partial<CreateCardData> {
   order?: number
   dependency_ids?: string[]
+  slate?: string
 }
 
 interface CreateThreadData {
@@ -534,6 +536,10 @@ class ApiClient {
       method: 'PATCH',
       body: JSON.stringify(data),
     })
+  }
+
+  async getPlanStatus(workspaceSlug: string, planId: string): Promise<{ id: string; status: string; name: string }> {
+    return this.request<{ id: string; status: string; name: string }>(`/workspaces/${workspaceSlug}/plans/${planId}/status`)
   }
 
   async deletePlan(workspaceSlug: string, planId: string): Promise<void> {

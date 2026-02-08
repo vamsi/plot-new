@@ -19,7 +19,6 @@ from app.ai.schemas import (
     ChangeClassification,
     SurgeonAssessmentOutput,
     SurgeonUpdateOutput,
-    ChatResponse,
 )
 from app.ai.prompts import (
     ROUTER_SYSTEM,
@@ -31,7 +30,7 @@ from app.ai.prompts import (
     ARTIFACT_SYSTEM,
     CHAT_SYSTEM,
 )
-from app.ai.domains import get_domain_adapter
+from app.ai.domains import get_intent_adapter
 from app.ai.graph import build_dag, topological_schedule, critical_path, validate_dag
 
 logger = logging.getLogger("app.ai.agents")
@@ -66,7 +65,7 @@ class RouterAgent:
             temperature=0.3,
         )
         logger.info(
-            f"[Router] domain={result.domain} complexity={result.complexity} "
+            f"[Router] intent={result.intent} complexity={result.complexity} "
             f"cards={result.card_target} groups={result.group_target}"
         )
         return result
@@ -87,8 +86,8 @@ class ArchitectAgent:
         prompt: str,
         classification: Classification,
     ) -> ArchitectOutput:
-        adapter = get_domain_adapter(classification.domain)
-        domain_block = adapter.to_prompt_block() if adapter else "No domain-specific knowledge available."
+        adapter = get_intent_adapter(classification.intent)
+        intent_block = adapter.to_prompt_block() if adapter else "No domain-specific knowledge available."
         assumptions_block = ""
         if classification.assumptions:
             assumptions_block = "ASSUMPTIONS BEING MADE:\n" + "\n".join(
@@ -97,12 +96,12 @@ class ArchitectAgent:
 
         system = ARCHITECT_SYSTEM.format(
             prompt=prompt,
-            domain=classification.domain,
+            intent=classification.intent,
             complexity=classification.complexity,
             card_target=classification.card_target,
             group_target=classification.group_target,
             time_horizon_days=classification.time_horizon_days,
-            domain_knowledge=domain_block,
+            intent_knowledge=intent_block,
             assumptions_block=assumptions_block,
         )
 
@@ -161,8 +160,8 @@ class EnricherAgent:
         classification: Classification,
         skeletons: list[dict],
     ) -> EnricherOutput:
-        adapter = get_domain_adapter(classification.domain)
-        domain_block = adapter.to_prompt_block() if adapter else ""
+        adapter = get_intent_adapter(classification.intent)
+        intent_block = adapter.to_prompt_block() if adapter else ""
 
         skeleton_list = "\n".join(
             f"{s['order']}. [{s['phase_slug']}] {s['title']}" for s in skeletons
@@ -170,12 +169,12 @@ class EnricherAgent:
 
         system = ENRICHER_SYSTEM.format(
             prompt=prompt,
-            domain=classification.domain,
+            intent=classification.intent,
             team_size=classification.card_target,
             time_horizon_days=classification.time_horizon_days,
             is_work=classification.is_work,
             skeleton_list=skeleton_list,
-            domain_knowledge=domain_block,
+            intent_knowledge=intent_block,
         )
 
         # Always use parallel processing for speed
@@ -647,7 +646,7 @@ class ChatAgent:
 
         # Build messages array with history
         messages = []
-        for msg in conversation_history[-20:]:  # Last 20 messages for context
+        for msg in conversation_history[-20:]:
             messages.append({
                 "role": msg["role"],
                 "content": msg["content"],
@@ -662,6 +661,6 @@ class ChatAgent:
             messages=messages,
         )
 
-        content = response.content[0].text
-        logger.info(f"[Chat] Response generated ({len(content)} chars)")
-        return content
+        response_text = response.content[0].text
+        logger.info(f"[Chat] Response generated ({len(response_text)} chars)")
+        return response_text

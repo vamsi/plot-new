@@ -9,8 +9,7 @@ import { Button } from '@/components/ui/button'
 import { ChevronLeftIcon, ChevronRightIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { TIMELINE_VIEW, TIME } from '@/constants'
-import type { Card } from '@/types'
-import type { Phase } from '@/data'
+import type { Card, Phase } from '@/types'
 
 import { type LayoutProps, calculateProgress, getProgressColorClass } from './shared'
 

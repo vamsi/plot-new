@@ -48,7 +48,10 @@ async def list_plans(
 
     Plans are automatically scoped to the workspace in the URL.
     """
-    query = select(Plan).where(Plan.workspace_id == workspace.workspace_id)
+    query = select(Plan).where(
+        Plan.workspace_id == workspace.workspace_id,
+        Plan.status != "generating",
+    )
 
     if search:
         query = query.where(
@@ -86,6 +89,7 @@ async def create_plan(
         slug=str(uuid.uuid4()),
         description=data.description,
         goal=data.goal,
+        intent=data.intent,
         total_budget=data.total_budget,
         currency=data.currency or "USD",
         start_date=data.start_date,
@@ -162,6 +166,12 @@ async def get_plan(plan: PlanDep):  # Auto-validated
     return _plan_response(plan)
 
 
+@router.get("/plans/{plan_id}/status")
+async def get_plan_status(plan: PlanDep):
+    """Lightweight status check for a plan (used during generation polling)."""
+    return {"id": str(plan.id), "status": plan.status or "active", "name": plan.name}
+
+
 @router.patch("/plans/{plan_id}", response_model=PlanResponse)
 async def update_plan(
     data: PlanUpdate,
@@ -216,6 +226,7 @@ async def duplicate_plan(
         slug=str(uuid.uuid4()),
         description=original.description,
         goal=original.goal,
+        intent=original.intent,
         total_budget=original.total_budget,
         currency=original.currency,
         start_date=original.start_date,
@@ -339,6 +350,8 @@ def _plan_list_response(plan: Plan) -> PlanListResponse:
         name=plan.name,
         slug=plan.slug,
         description=plan.description,
+        intent=plan.intent,
+        status=plan.status or "active",
         cover_image_url=plan.cover_image_url,
         total_budget=plan.total_budget,
         plan_score=plan.plan_score,
@@ -358,6 +371,8 @@ def _plan_response(plan: Plan) -> PlanResponse:
         slug=plan.slug,
         description=plan.description,
         goal=plan.goal,
+        intent=plan.intent,
+        status=plan.status or "active",
         cover_image_url=plan.cover_image_url,
         total_budget=plan.total_budget,
         currency=plan.currency or "USD",

@@ -125,7 +125,7 @@ async def get_shared_plan(
     )
     plan = result.scalar_one_or_none()
 
-    if not plan:
+    if not plan or plan.status in ("generating", "failed"):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Share not found"

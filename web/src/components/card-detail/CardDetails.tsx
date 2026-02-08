@@ -24,7 +24,8 @@ import {
   ChecklistIcon,
 } from '@/components/icons'
 import { cn } from '@/lib/utils'
-import type { CardDetail, ChecklistItem as ChecklistItemType } from '@/data'
+import { MarkdownMessage } from '@/components/card-detail/MarkdownMessage'
+import type { CardDetail, ChecklistItem as ChecklistItemType } from '@/types'
 
 // =============================================================================
 // PROPS
@@ -391,7 +392,7 @@ function EditableDescription({
       }}
       className="text-sm text-muted-foreground leading-relaxed cursor-text hover:bg-muted/30 rounded p-2 -m-2 transition-colors"
     >
-      {value || <span className="italic">Add a description...</span>}
+      {value ? <MarkdownMessage content={value} /> : <span className="italic">Add a description...</span>}
     </div>
   )
 }

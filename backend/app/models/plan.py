@@ -33,6 +33,8 @@ class Plan(BaseModel):
     slug = Column(String(100), nullable=False, index=True)
     description = Column(Text, nullable=True)
     goal = Column(Text, nullable=True)  # Original user prompt for AI-generated plans
+    intent = Column(String(20), nullable=True, index=True)
+    status = Column(String(20), default="active", nullable=False, index=True)
     cover_image_url = Column(String(500), nullable=True)
 
     # Plan metadata

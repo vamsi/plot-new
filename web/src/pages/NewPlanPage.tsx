@@ -9,7 +9,6 @@ import { AppLayout } from '@/components/app-layout'
 import { Button } from '@/components/ui/button'
 import { SparkIcon, ChevronDownIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
-import { VIEWS } from '@/constants'
 import { EXAMPLES } from '@/data'
 
 // =============================================================================
@@ -17,37 +16,40 @@ import { EXAMPLES } from '@/data'
 // =============================================================================
 
 const COMPLEXITY_OPTIONS = [
-  { value: 'auto', label: 'Auto-detect', cards: null, description: 'Let AI determine complexity' },
-  { value: 'simple', label: 'Simple', cards: 8, description: '5-10 cards' },
-  { value: 'medium', label: 'Medium', cards: 20, description: '15-25 cards' },
-  { value: 'complex', label: 'Complex', cards: 45, description: '35-55 cards' },
+  { value: 'auto', label: 'Auto', cards: null },
+  { value: 'simple', label: 'Simple', cards: 8 },
+  { value: 'medium', label: 'Medium', cards: 20 },
+  { value: 'complex', label: 'Complex', cards: 45 },
 ] as const
 
-const DOMAIN_OPTIONS = [
-  { value: 'auto', label: 'Auto-detect', description: 'Let AI determine domain' },
-  { value: 'engineering', label: 'Engineering', description: 'Software development' },
-  { value: 'product', label: 'Product Launch', description: 'Product releases' },
-  { value: 'marketing', label: 'Marketing', description: 'Campaigns & content' },
-  { value: 'event', label: 'Event', description: 'Events & conferences' },
-  { value: 'event.wedding', label: 'Wedding', description: 'Wedding planning' },
-  { value: 'personal', label: 'Personal', description: 'Personal projects' },
+const INTENT_OPTIONS = [
+  { value: 'auto', label: 'Auto', tagline: null },
+  { value: 'build', label: 'Build', tagline: 'Make something new' },
+  { value: 'launch', label: 'Launch', tagline: 'Get it into the world' },
+  { value: 'campaign', label: 'Campaign', tagline: 'Spread a message' },
+  { value: 'pipeline', label: 'Pipeline', tagline: 'Move things through stages' },
+  { value: 'roadmap', label: 'Roadmap', tagline: 'Chart direction' },
+  { value: 'ops', label: 'Ops', tagline: 'Repeatable processes' },
+  { value: 'event', label: 'Event', tagline: 'Coordinate a moment' },
+  { value: 'create', label: 'Create', tagline: 'Produce a body of work' },
+  { value: 'learn', label: 'Learn', tagline: 'Acquire skills' },
+  { value: 'personal', label: 'Personal', tagline: 'Life goals' },
 ] as const
 
 type Complexity = typeof COMPLEXITY_OPTIONS[number]['value']
-type Domain = typeof DOMAIN_OPTIONS[number]['value']
+type Intent = typeof INTENT_OPTIONS[number]['value']
 
 // =============================================================================
 // DROPDOWN COMPONENT
 // =============================================================================
 
 interface DropdownProps {
-  label: string
   value: string
-  options: readonly { value: string; label: string; description: string }[]
+  options: readonly { value: string; label: string }[]
   onChange: (value: string) => void
 }
 
-function Dropdown({ label, value, options, onChange }: DropdownProps) {
+function Dropdown({ value, options, onChange }: DropdownProps) {
   const [isOpen, setIsOpen] = useState(false)
   const selected = options.find(o => o.value === value)
 
@@ -57,13 +59,12 @@ function Dropdown({ label, value, options, onChange }: DropdownProps) {
         type="button"
         onClick={() => setIsOpen(!isOpen)}
         className={cn(
-          'flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs',
+          'flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs',
           'bg-secondary border border-transparent',
           'hover:border-border-hover transition-colors',
           isOpen && 'border-border-hover'
         )}
       >
-        <span className="text-muted-foreground">{label}:</span>
         <span className="text-foreground font-medium">{selected?.label}</span>
         <ChevronDownIcon size={12} className={cn('text-muted-foreground transition-transform', isOpen && 'rotate-180')} />
       </button>
@@ -71,7 +72,7 @@ function Dropdown({ label, value, options, onChange }: DropdownProps) {
       {isOpen && (
         <>
           <div className="fixed inset-0 z-10" onClick={() => setIsOpen(false)} />
-          <div className="absolute top-full left-0 mt-1 z-20 bg-card border border-border rounded-lg shadow-lg py-1 min-w-[180px]">
+          <div className="absolute top-full left-0 mt-1 z-20 bg-card border border-border rounded-lg shadow-lg py-1 min-w-[120px]">
             {options.map((option) => (
               <button
                 key={option.value}
@@ -80,12 +81,11 @@ function Dropdown({ label, value, options, onChange }: DropdownProps) {
                   setIsOpen(false)
                 }}
                 className={cn(
-                  'w-full px-3 py-2 text-left text-xs hover:bg-accent transition-colors',
-                  option.value === value && 'bg-accent'
+                  'w-full px-3 py-1.5 text-left text-xs hover:bg-accent transition-colors',
+                  option.value === value ? 'text-foreground font-medium' : 'text-muted-foreground'
                 )}
               >
-                <div className="font-medium text-foreground">{option.label}</div>
-                <div className="text-muted-foreground">{option.description}</div>
+                {option.label}
               </button>
             ))}
           </div>
@@ -108,8 +108,8 @@ export function NewPlanPage() {
   const templateName = location.state?.templateName as string | undefined
 
   const [value, setValue] = useState(templateName ? `Create a ${templateName}` : '')
-  const [complexity, setComplexity] = useState<Complexity>('simple') // Default to simple for testing
-  const [domain, setDomain] = useState<Domain>('auto')
+  const [complexity, setComplexity] = useState<Complexity>('auto')
+  const [intent, setIntent] = useState<Intent>('auto')
   const [isFocused, setIsFocused] = useState(false)
   const [isVisible, setIsVisible] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -136,7 +136,7 @@ export function NewPlanPage() {
         state: {
           prompt: value,
           complexity: complexity !== 'auto' ? complexity : undefined,
-          domain: domain !== 'auto' ? domain : undefined,
+          intent: intent !== 'auto' ? intent : undefined,
           cardTarget,
         }
       })
@@ -161,10 +161,10 @@ export function NewPlanPage() {
         >
           {/* Headline */}
           <h1 className="text-3xl sm:text-4xl font-semibold text-foreground tracking-tight mb-3">
-            What do you want to create?
+            What do you want to plan?
           </h1>
           <p className="text-sm text-muted-foreground mb-8 max-w-[420px] mx-auto">
-            Ask Plane to build anything - apps, games, dashboards, and more.
+            Describe your goal and Plane will break it into an actionable plan.
           </p>
 
           {/* Input */}
@@ -181,36 +181,50 @@ export function NewPlanPage() {
               onFocus={() => setIsFocused(true)}
               onBlur={() => setIsFocused(false)}
               onKeyDown={handleKeyDown}
-              placeholder="Ask Plane to build..."
+              placeholder="Describe what you want to plan..."
               rows={2}
               className="w-full bg-transparent border-none outline-none text-foreground text-sm leading-relaxed px-4 py-3 resize-none placeholder:text-muted-foreground"
             />
-            <div className="flex justify-between items-center px-3 pb-3 border-t border-border">
-              {/* Configuration dropdowns */}
-              <div className="flex items-center gap-2 pt-2">
-                <Dropdown
-                  label="Size"
-                  value={complexity}
-                  options={COMPLEXITY_OPTIONS}
-                  onChange={(v) => setComplexity(v as Complexity)}
-                />
-                <Dropdown
-                  label="Type"
-                  value={domain}
-                  options={DOMAIN_OPTIONS}
-                  onChange={(v) => setDomain(v as Domain)}
-                />
-              </div>
+            <div className="flex justify-between items-center px-3 pb-3 border-t border-border pt-2">
+              <Dropdown
+                value={complexity}
+                options={COMPLEXITY_OPTIONS}
+                onChange={(v) => setComplexity(v as Complexity)}
+              />
               <Button
                 onClick={handleSubmit}
                 disabled={!value.trim() || isSubmitting}
                 loading={isSubmitting}
                 size="sm"
-                className="gap-1.5 mt-2"
+                className="gap-1.5"
               >
                 <SparkIcon size={12} />
                 Generate
               </Button>
+            </div>
+          </div>
+
+          {/* Intent pill bar */}
+          <div className="mt-4">
+            <div className="flex flex-wrap justify-center gap-1.5">
+              {INTENT_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  onClick={() => setIntent(option.value as Intent)}
+                  className={cn(
+                    'px-3 py-1.5 rounded-full text-xs transition-all duration-150',
+                    'border',
+                    option.value === intent
+                      ? 'bg-foreground text-background border-foreground font-medium'
+                      : 'bg-transparent text-muted-foreground border-border hover:border-border-hover hover:text-foreground'
+                  )}
+                >
+                  {option.value === 'auto' && (
+                    <SparkIcon size={10} className="inline-block mr-1 -mt-px" />
+                  )}
+                  {option.label}
+                </button>
+              ))}
             </div>
           </div>
 

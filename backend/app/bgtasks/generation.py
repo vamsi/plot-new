@@ -1,0 +1,377 @@
+"""
+Background Generation Task
+===========================
+Decouples plan generation from the SSE HTTP connection so it runs as a
+background asyncio task. If the user closes the tab or refreshes, the
+generation continues to completion.
+
+Usage:
+    from app.bgtasks.generation import start_generation, stream_events, get_task
+
+    task = start_generation(plan_id=..., workspace_id=..., ...)
+    async for event_str in stream_events(str(plan_id)):
+        yield event_str
+"""
+
+import asyncio
+import logging
+import time
+import uuid
+from dataclasses import dataclass, field
+from datetime import date
+from typing import AsyncGenerator
+
+from app.core.database import async_session_maker
+from app.models.plan import Plan
+from app.ai.schemas import Classification
+
+logger = logging.getLogger("app.bgtasks.generation")
+
+# In-memory registry of running/completed generation tasks.
+# Keyed by plan_id (str). Cleaned up after tasks are done for > 10 minutes.
+_tasks: dict[str, "GenerationTask"] = {}
+
+# How long (seconds) to keep completed tasks in memory before cleanup
+_CLEANUP_AGE_SECONDS = 600  # 10 minutes
+
+
+@dataclass
+class GenerationTask:
+    plan_id: str
+    events: list[dict] = field(default_factory=list)
+    done: bool = False
+    error: str | None = None
+    _asyncio_task: asyncio.Task | None = field(default=None, repr=False)
+    _done_at: float | None = field(default=None, repr=False)
+
+    def emit(self, event: dict):
+        self.events.append(event)
+
+
+def get_task(plan_id: str) -> GenerationTask | None:
+    return _tasks.get(plan_id)
+
+
+def start_generation(
+    plan_id: str,
+    workspace_id,
+    user_id,
+    prompt: str,
+    team_size: int | None = None,
+    target_date: str | None = None,
+    budget: float | None = None,
+    currency: str = "USD",
+    complexity: str | None = None,
+    intent: str | None = None,
+    card_target: int | None = None,
+) -> GenerationTask:
+    """Launch a background generation task. Returns immediately."""
+    _cleanup_old_tasks()
+
+    task = GenerationTask(plan_id=plan_id)
+    _tasks[plan_id] = task
+    task._asyncio_task = asyncio.create_task(
+        _run_generation(
+            task=task,
+            workspace_id=workspace_id,
+            user_id=user_id,
+            prompt=prompt,
+            team_size=team_size,
+            target_date=target_date,
+            budget=budget,
+            currency=currency,
+            complexity=complexity,
+            intent=intent,
+            card_target=card_target,
+        )
+    )
+    return task
+
+
+async def stream_events(plan_id: str) -> AsyncGenerator[str, None]:
+    """
+    Async generator that yields SSE-formatted strings from a background task.
+
+    Tracks a cursor into task.events and polls for new events every 100ms.
+    Works even if called after the task has already completed (replays all events).
+    """
+    task = _tasks.get(plan_id)
+    if not task:
+        return
+
+    cursor = 0
+    while True:
+        # Yield any new events
+        while cursor < len(task.events):
+            yield _sse(task.events[cursor])
+            cursor += 1
+
+        # If task is done and we've yielded everything, stop
+        if task.done:
+            break
+
+        # Wait for more events
+        await asyncio.sleep(0.1)
+
+
+async def _run_generation(
+    task: GenerationTask,
+    workspace_id,
+    user_id,
+    prompt: str,
+    team_size: int | None,
+    target_date: str | None,
+    budget: float | None,
+    currency: str,
+    complexity: str | None,
+    intent: str | None,
+    card_target: int | None,
+):
+    """
+    Runs the full 6-step generation pipeline in the background.
+
+    Uses its own DB session (independent of the HTTP request lifecycle).
+    Emits events to task.events instead of yielding SSE strings.
+    """
+    from app.ai import engine
+    from app.ai.agents import (
+        RouterAgent,
+        ArchitectAgent,
+        EnricherAgent,
+        SchedulerAgent,
+        ValidatorAgent,
+    )
+    from app.ai.client import FAST_MODEL
+
+    async with async_session_maker() as db:
+        try:
+            plan_id_uuid = task.plan_id
+
+            # ── Step 1: Classify ──
+            task.emit({"type": "status", "message": "Understanding your plan..."})
+            await asyncio.sleep(0.05)
+
+            if complexity and intent:
+                complexity_targets = {
+                    "simple": (8, 3),
+                    "medium": (20, 4),
+                    "complex": (45, 6),
+                    "massive": (80, 8),
+                }
+                default_cards, default_groups = complexity_targets.get(complexity, (20, 4))
+                final_card_target = card_target or default_cards
+
+                classification = Classification(
+                    intent=intent,
+                    complexity=complexity,
+                    certainty="high",
+                    time_horizon_days=30 if complexity == "simple" else 60 if complexity == "medium" else 120,
+                    is_work=intent not in ("personal", "learn"),
+                    card_target=final_card_target,
+                    group_target=default_groups,
+                    title=prompt[:100],
+                    summary=prompt[:200],
+                    assumptions=[],
+                )
+                logger.info(f"[BG] Using pre-selected: intent={intent}, complexity={complexity}, cards={final_card_target}")
+            else:
+                router_agent = RouterAgent()
+                classification = await router_agent.run(
+                    prompt=prompt,
+                    team_size=team_size,
+                    target_date=target_date,
+                )
+
+            task.emit({
+                "type": "classification",
+                "data": {
+                    "intent": classification.intent,
+                    "complexity": classification.complexity,
+                    "title": classification.title,
+                    "summary": classification.summary,
+                    "card_target": classification.card_target,
+                    "group_target": classification.group_target,
+                    "assumptions": classification.assumptions,
+                },
+            })
+
+            # ── Step 2: Structure ──
+            task.emit({"type": "status", "message": "Structuring the plan..."})
+            await asyncio.sleep(0.05)
+
+            architect_agent = ArchitectAgent()
+            skeleton = await architect_agent.run(prompt=prompt, classification=classification)
+
+            for phase in skeleton.phases:
+                task.emit({
+                    "type": "phase",
+                    "data": {"name": phase.name, "slug": phase.slug, "color": phase.color},
+                })
+                await asyncio.sleep(0.03)
+
+            # ── Step 3: Enrich ──
+            task.emit({"type": "status", "message": "Adding details to cards..."})
+            await asyncio.sleep(0.05)
+
+            enricher_agent = EnricherAgent(fast_model=FAST_MODEL)
+            skeletons_dicts = [s.model_dump() for s in skeleton.cards]
+            enriched = await enricher_agent.run(
+                prompt=prompt,
+                classification=classification,
+                skeletons=skeletons_dicts,
+            )
+
+            for ec in enriched.cards:
+                task.emit({
+                    "type": "card",
+                    "data": {
+                        "title": ec.title,
+                        "phase": ec.phase_slug,
+                        "priority": ec.priority,
+                        "status": ec.status,
+                        "estimate_hours": ec.estimate_hours,
+                        "tags": ec.tags,
+                    },
+                })
+                await asyncio.sleep(0.04)
+
+            # ── Step 4: Schedule ──
+            task.emit({"type": "status", "message": "Scheduling timeline..."})
+            await asyncio.sleep(0.05)
+
+            title_to_id: dict[str, str] = {}
+            card_data_list: list[dict] = []
+            for ec in enriched.cards:
+                card_id = str(uuid.uuid4())
+                title_to_id[ec.title.lower().strip()] = card_id
+                card_data_list.append({
+                    "id": card_id,
+                    "title": ec.title,
+                    "description": ec.description,
+                    "phase": ec.phase_slug,
+                    "order": ec.order,
+                    "status": ec.status,
+                    "priority": ec.priority,
+                    "tags": ec.tags,
+                    "estimate_hours": ec.estimate_hours,
+                    "blocked_by_titles": ec.blocked_by_titles,
+                    "checklist": [i.model_dump() for i in ec.checklist],
+                    "acceptance_criteria": ec.acceptance_criteria,
+                    "role": ec.role,
+                    "artifact_hints": [h.model_dump() for h in ec.artifact_hints],
+                })
+
+            dependencies: list[tuple[str, str]] = []
+            for cd in card_data_list:
+                for dep_title in cd["blocked_by_titles"]:
+                    dep_id = title_to_id.get(dep_title.lower().strip())
+                    if dep_id and dep_id != cd["id"]:
+                        dependencies.append((cd["id"], dep_id))
+
+            estimates = {cd["id"]: cd["estimate_hours"] for cd in card_data_list}
+            scheduler_agent = SchedulerAgent()
+            sched_result = await scheduler_agent.run(
+                card_ids=[cd["id"] for cd in card_data_list],
+                estimates=estimates,
+                dependencies=dependencies,
+                plan_start=date.today(),
+                is_work=classification.is_work,
+            )
+
+            task.emit({"type": "status", "message": "Mapping dependencies..."})
+            for card_id, dep_id in dependencies:
+                task.emit({"type": "dependency", "data": {"from_id": dep_id, "to_id": card_id}})
+
+            for cd in card_data_list:
+                sched = sched_result["schedule"].get(cd["id"], {})
+                cd["start_day"] = sched.get("start_day")
+                cd["end_day"] = sched.get("end_day")
+                cd["due_date"] = sched.get("due_date")
+
+            cp_set = set(sched_result["critical_path"])
+            for cd in card_data_list:
+                if cd["id"] in cp_set and "critical-path" not in cd["tags"]:
+                    cd["tags"].append("critical-path")
+
+            # ── Step 5: Validate ──
+            task.emit({"type": "status", "message": "Validating plan quality..."})
+            validator_agent = ValidatorAgent()
+            validation = await validator_agent.run(
+                cards=card_data_list,
+                phases=[p.model_dump() for p in skeleton.phases],
+                classification=classification,
+                dag_issues=sched_result.get("dag_issues", []),
+            )
+
+            # ── Step 6: Write to DB ──
+            task.emit({"type": "status", "message": "Saving plan..."})
+            plan = await engine._write_plan_to_db(
+                db=db,
+                workspace_id=workspace_id,
+                user_id=user_id,
+                prompt=prompt,
+                classification=classification,
+                phases=skeleton.phases,
+                card_data_list=card_data_list,
+                dependencies=dependencies,
+                sched_result=sched_result,
+                validation=validation,
+                budget=budget,
+                currency=currency,
+                existing_plan_id=plan_id_uuid,
+            )
+
+            # ── Complete ──
+            total_hours = sum(cd.get("estimate_hours", 0) for cd in card_data_list)
+            phase_names = [p.name for p in skeleton.phases]
+
+            task.emit({
+                "type": "complete",
+                "data": {
+                    "plan_id": str(plan.id),
+                    "title": plan.name,
+                    "description": plan.description,
+                    "total_cards": len(card_data_list),
+                    "total_hours": round(total_hours, 1),
+                    "duration_days": sched_result.get("duration_days", 0),
+                    "start_date": sched_result.get("start_date"),
+                    "end_date": sched_result.get("end_date"),
+                    "score": validation.score,
+                    "groups": phase_names,
+                    "warnings": validation.warnings,
+                    "risks": validation.risks,
+                },
+            })
+
+        except Exception as e:
+            logger.error(f"[BG] Generation failed for plan {task.plan_id}: {e}", exc_info=True)
+            # Mark plan as failed in the DB
+            try:
+                plan = await db.get(Plan, task.plan_id)
+                if plan and plan.status == "generating":
+                    plan.status = "failed"
+                    await db.commit()
+            except Exception:
+                logger.error(f"[BG] Failed to mark plan {task.plan_id} as failed", exc_info=True)
+            task.emit({"type": "error", "message": str(e)})
+            task.error = str(e)
+        finally:
+            task.done = True
+            task._done_at = time.monotonic()
+
+
+def _cleanup_old_tasks():
+    """Remove completed tasks older than _CLEANUP_AGE_SECONDS from the registry."""
+    now = time.monotonic()
+    stale = [
+        pid for pid, t in _tasks.items()
+        if t.done and t._done_at and (now - t._done_at) > _CLEANUP_AGE_SECONDS
+    ]
+    for pid in stale:
+        del _tasks[pid]
+
+
+def _sse(data: dict) -> str:
+    """Format dict as SSE event string."""
+    import json
+    return f"data: {json.dumps(data)}\n\n"

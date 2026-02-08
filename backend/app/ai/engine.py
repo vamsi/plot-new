@@ -101,7 +101,7 @@ class DecompositionEngine:
         budget: float | None = None,
         currency: str = "USD",
         complexity: str | None = None,
-        domain: str | None = None,
+        intent: str | None = None,
         card_target: int | None = None,
     ) -> Plan:
         """
@@ -109,14 +109,14 @@ class DecompositionEngine:
 
         Pipeline: Router → Architect → Enricher → Scheduler → Validator → DB Write
 
-        If complexity and domain are provided, skips Router agent to save tokens.
+        If complexity and intent are provided, skips Router agent to save tokens.
 
         Returns the created Plan SQLAlchemy object with cards loaded.
         """
         # ── Step 1: Classify ──
         logger.info(f"[Engine] Generating plan for: {prompt[:80]}...")
 
-        if complexity and domain:
+        if complexity and intent:
             # Build synthetic classification from pre-selected values
             complexity_targets = {
                 "simple": (8, 3),
@@ -128,18 +128,18 @@ class DecompositionEngine:
             final_card_target = card_target or default_cards
 
             classification = Classification(
-                domain=domain,
+                intent=intent,
                 complexity=complexity,
                 certainty="high",
                 time_horizon_days=30 if complexity == "simple" else 60 if complexity == "medium" else 120,
-                is_work=domain not in ("personal", "event.wedding"),
+                is_work=intent not in ("personal", "learn"),
                 card_target=final_card_target,
                 group_target=default_groups,
                 title=prompt[:100],
                 summary=prompt[:200],
                 assumptions=[],
             )
-            logger.info(f"[Engine] Using pre-selected: domain={domain}, complexity={complexity}, cards={final_card_target}")
+            logger.info(f"[Engine] Using pre-selected: intent={intent}, complexity={complexity}, cards={final_card_target}")
         else:
             classification = await self.router.run(
                 prompt=prompt,
@@ -552,7 +552,7 @@ class DecompositionEngine:
             thread_id=thread_id,
             role=MessageRole.ASSISTANT,
             content=response_text,
-            model="claude-sonnet-4-5-20250929",
+            model=self.chat_agent.llm.model,
         )
         db.add(assistant_msg)
         await db.commit()
@@ -579,51 +579,86 @@ class DecompositionEngine:
         validation,
         budget: float | None,
         currency: str,
+        existing_plan_id=None,
     ) -> Plan:
-        """Write the complete generated plan to the database."""
-        # Create Plan
-        plan = Plan(
-            name=classification.title,
-            slug=str(uuid.uuid4()),
-            description=classification.summary,
-            goal=prompt,
-            total_budget=budget,
-            currency=currency,
-            start_date=sched_result.get("start_date"),
-            end_date=sched_result.get("end_date"),
-            duration_days=sched_result.get("duration_days"),
-            plan_score=validation.score,
-            ai_insights=validation.insights,
-            risks=validation.risks,
-            phases=[
-                {
-                    "name": p.name,
-                    "slug": p.slug,
-                    "color": p.color,
-                    "order": i,
-                    "description": p.description,
-                }
-                for i, p in enumerate(phases)
-            ],
-            is_public=False,
-            is_template=False,
-            total_cards=len(card_data_list),
-            completed_cards=0,
-            workspace_id=workspace_id,
-            created_by_id=user_id,
-            settings={
-                "classification": {
-                    "domain": classification.domain,
-                    "complexity": classification.complexity,
-                    "certainty": classification.certainty,
-                    "is_work": classification.is_work,
-                },
-                "assumptions": classification.assumptions,
+        """Write the complete generated plan to the database.
+
+        If existing_plan_id is provided (SSE streaming path), updates the stub plan
+        instead of creating a new row.
+        """
+        phases_json = [
+            {
+                "name": p.name,
+                "slug": p.slug,
+                "color": p.color,
+                "order": i,
+                "description": p.description,
+            }
+            for i, p in enumerate(phases)
+        ]
+        settings_json = {
+            "classification": {
+                "intent": classification.intent,
+                "complexity": classification.complexity,
+                "certainty": classification.certainty,
+                "is_work": classification.is_work,
             },
-            tags=[classification.domain, classification.complexity],
-        )
-        db.add(plan)
-        await db.flush()  # Get plan.id
+            "assumptions": classification.assumptions,
+        }
+
+        if existing_plan_id:
+            # Update the stub plan created at SSE start
+            plan = await db.get(Plan, existing_plan_id)
+            if not plan:
+                raise ValueError(f"Stub plan {existing_plan_id} not found")
+            plan.name = classification.title
+            plan.description = classification.summary
+            plan.goal = prompt
+            plan.intent = classification.intent
+            plan.status = "active"
+            plan.total_budget = budget
+            plan.currency = currency
+            plan.start_date = sched_result.get("start_date")
+            plan.end_date = sched_result.get("end_date")
+            plan.duration_days = sched_result.get("duration_days")
+            plan.plan_score = validation.score
+            plan.ai_insights = validation.insights
+            plan.risks = validation.risks
+            plan.phases = phases_json
+            plan.total_cards = len(card_data_list)
+            plan.completed_cards = 0
+            plan.settings = settings_json
+            plan.tags = [classification.intent, classification.complexity]
+            await db.flush()
+        else:
+            # Create new plan (non-streaming path)
+            plan = Plan(
+                name=classification.title,
+                slug=str(uuid.uuid4()),
+                description=classification.summary,
+                goal=prompt,
+                intent=classification.intent,
+                status="active",
+                total_budget=budget,
+                currency=currency,
+                start_date=sched_result.get("start_date"),
+                end_date=sched_result.get("end_date"),
+                duration_days=sched_result.get("duration_days"),
+                plan_score=validation.score,
+                ai_insights=validation.insights,
+                risks=validation.risks,
+                phases=phases_json,
+                is_public=False,
+                is_template=False,
+                total_cards=len(card_data_list),
+                completed_cards=0,
+                workspace_id=workspace_id,
+                created_by_id=user_id,
+                settings=settings_json,
+                tags=[classification.intent, classification.complexity],
+            )
+            db.add(plan)
+            await db.flush()  # Get plan.id
 
         # Create PlanPhaseConfig records
         for i, phase_def in enumerate(phases):

@@ -16,8 +16,8 @@ from pydantic import BaseModel, Field, BeforeValidator
 class Classification(BaseModel):
     """Agent 0 output: classify the prompt."""
 
-    domain: str = Field(
-        description="Domain with optional sub-domain. Examples: 'engineering', 'event.wedding', 'compliance.soc2', 'product', 'marketing', 'personal'"
+    intent: str = Field(
+        description="One of: build, launch, campaign, pipeline, roadmap, ops, event, create, learn, personal"
     )
     complexity: str = Field(
         description="One of: simple, medium, complex, massive"
@@ -207,14 +207,3 @@ class SurgeonUpdateOutput(BaseModel):
     new_cards: list[NewCard] = Field(default_factory=list)
 
 
-# =============================================================================
-# CHAT OUTPUT
-# =============================================================================
-
-class ChatResponse(BaseModel):
-    """Chat agent output."""
-    content: str = Field(description="The assistant's response")
-    suggested_actions: list[str] = Field(
-        default_factory=list,
-        description="Optional suggested follow-up actions"
-    )

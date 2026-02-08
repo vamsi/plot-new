@@ -2,8 +2,7 @@
 // SHARED TYPES FOR LAYOUT COMPONENTS
 // =============================================================================
 
-import type { Card } from '@/types'
-import type { Phase } from '@/data'
+import type { Card, Phase } from '@/types'
 
 /**
  * Common props shared by all layout components.

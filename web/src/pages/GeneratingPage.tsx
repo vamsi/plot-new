@@ -5,14 +5,20 @@
 // This page handles AI plan generation with:
 // - SSE streaming for real-time progress
 // - Proper error handling and timeouts
-// - Session storage to survive refresh
+// - Refresh resilience via early plan ID in URL
 // - Clean state machine for generation status
+//
+// Three entry modes:
+//   A) Fresh navigation (from NewPlanPage) — no planId in URL
+//   B) Refresh with planId in URL — check status, poll or redirect
+//   C) Refresh without planId — check session storage for planId
 //
 // =============================================================================
 
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { useNavigate, useLocation } from 'react-router-dom'
+import { useNavigate, useLocation, useParams } from 'react-router-dom'
 import { useWorkspace } from '@/providers/workspace-provider'
+import { api } from '@/lib/api'
 import { Logo, SparkIcon, CheckIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { CONFIG } from '@/config'
@@ -22,7 +28,7 @@ import type { AIGeneratePlanRequest } from '@/types'
 // TYPES
 // =============================================================================
 
-type GenerationStatus = 'idle' | 'generating' | 'complete' | 'error'
+type GenerationStatus = 'idle' | 'generating' | 'polling' | 'complete' | 'error'
 
 interface GenerationState {
   status: GenerationStatus
@@ -38,8 +44,9 @@ interface GenerationParams {
   prompt: string
   budget?: number
   complexity?: string
-  domain?: string
+  intent?: string
   cardTarget?: number
+  planId?: string
 }
 
 // Generation steps
@@ -54,6 +61,9 @@ const STEPS = [
 
 // Session storage key for generation state
 const STORAGE_KEY = 'plane_generation_state'
+
+// Polling interval for checking plan status on refresh
+const POLL_INTERVAL_MS = 3000
 
 // =============================================================================
 // HELPERS
@@ -102,6 +112,7 @@ function getCompletedSteps(currentStep: string): string[] {
 export function GeneratingPage() {
   const navigate = useNavigate()
   const location = useLocation()
+  const { planId: urlPlanId } = useParams<{ planId?: string }>()
   const { workspaceSlug } = useWorkspace()
 
   // Prevent double generation on React strict mode / fast refresh
@@ -114,7 +125,7 @@ export function GeneratingPage() {
     completedSteps: [],
     phasesCount: 0,
     cardsCount: 0,
-    planId: null,
+    planId: urlPlanId || null,
     error: null,
   })
 
@@ -126,7 +137,7 @@ export function GeneratingPage() {
         prompt: location.state.prompt,
         budget: location.state.budget,
         complexity: location.state.complexity,
-        domain: location.state.domain,
+        intent: location.state.intent,
         cardTarget: location.state.cardTarget,
       }
       // Save to session for refresh resilience
@@ -137,6 +148,77 @@ export function GeneratingPage() {
     return loadFromSession()
   }, [location.state])
 
+  // Update URL to include planId without navigation
+  const updateUrlWithPlanId = useCallback((planId: string) => {
+    const newPath = `/${workspaceSlug}/plans/${planId}/generating`
+    window.history.replaceState(null, '', newPath)
+  }, [workspaceSlug])
+
+  // Poll plan status (for refresh recovery)
+  const pollPlanStatus = useCallback(async (planId: string) => {
+    setState(prev => ({ ...prev, status: 'polling', planId }))
+
+    const poll = async () => {
+      try {
+        const result = await api.getPlanStatus(workspaceSlug, planId)
+
+        if (result.status === 'active') {
+          setState(prev => ({
+            ...prev,
+            status: 'complete',
+            planId,
+            completedSteps: STEPS.map(s => s.id),
+          }))
+          clearSession()
+          return true
+        }
+
+        if (result.status === 'failed') {
+          setState(prev => ({
+            ...prev,
+            status: 'error',
+            error: 'Plan generation failed. Please try again.',
+          }))
+          clearSession()
+          return true
+        }
+
+        // Still generating — keep polling
+        return false
+      } catch {
+        // API error — plan may not exist yet or network issue
+        return false
+      }
+    }
+
+    // Initial check
+    if (await poll()) return
+
+    // Set up polling interval
+    const interval = setInterval(async () => {
+      if (await poll()) {
+        clearInterval(interval)
+      }
+    }, POLL_INTERVAL_MS)
+
+    // Safety timeout after 5 minutes
+    const timeout = setTimeout(() => {
+      clearInterval(interval)
+      setState(prev => {
+        if (prev.status === 'polling') {
+          return { ...prev, status: 'error', error: 'Generation timed out. Please try again.' }
+        }
+        return prev
+      })
+    }, 5 * 60 * 1000)
+
+    // Cleanup will happen on unmount via the useEffect return
+    return () => {
+      clearInterval(interval)
+      clearTimeout(timeout)
+    }
+  }, [workspaceSlug])
+
   // Start generation
   const startGeneration = useCallback(async (params: GenerationParams) => {
     setState(prev => ({ ...prev, status: 'generating', error: null }))
@@ -146,7 +228,7 @@ export function GeneratingPage() {
       budget: params.budget,
       stream: true,
       complexity: params.complexity as AIGeneratePlanRequest['complexity'],
-      domain: params.domain,
+      intent: params.intent as AIGeneratePlanRequest['intent'],
       card_target: params.cardTarget,
     }
 
@@ -191,7 +273,18 @@ export function GeneratingPage() {
               const event = JSON.parse(line.slice(6))
 
               // Handle different event types
-              if (event.type === 'status') {
+              if (event.type === 'plan_created') {
+                const newPlanId = event.data?.plan_id
+                if (newPlanId) {
+                  setState(prev => ({ ...prev, planId: newPlanId }))
+                  updateUrlWithPlanId(newPlanId)
+                  // Save planId to session storage for refresh recovery
+                  const sessionParams = loadFromSession()
+                  if (sessionParams) {
+                    saveToSession({ ...sessionParams, planId: newPlanId })
+                  }
+                }
+              } else if (event.type === 'status') {
                 const step = mapStatusToStep(event.message || '')
                 setState(prev => ({
                   ...prev,
@@ -203,12 +296,12 @@ export function GeneratingPage() {
               } else if (event.type === 'card') {
                 setState(prev => ({ ...prev, cardsCount: prev.cardsCount + 1 }))
               } else if (event.type === 'complete') {
-                const planId = event.data?.plan_id
-                if (planId) {
+                const completePlanId = event.data?.plan_id
+                if (completePlanId) {
                   setState(prev => ({
                     ...prev,
                     status: 'complete',
-                    planId,
+                    planId: completePlanId,
                     completedSteps: STEPS.map(s => s.id),
                   }))
                   clearSession()
@@ -241,25 +334,45 @@ export function GeneratingPage() {
       setState(prev => ({ ...prev, status: 'error', error: message }))
       clearSession()
     }
-  }, [workspaceSlug])
+  }, [workspaceSlug, updateUrlWithPlanId])
 
   // Initialize on mount
   useEffect(() => {
     // Prevent double execution
     if (generationStarted.current) return
+    generationStarted.current = true
 
-    const params = getParams()
-
-    if (!params) {
-      // No params available - redirect to new plan page
-      navigate(`/${workspaceSlug}/new`, { replace: true })
+    // (B) Refresh with planId in URL — check status
+    if (urlPlanId) {
+      pollPlanStatus(urlPlanId)
       return
     }
 
-    // Start generation
-    generationStarted.current = true
-    startGeneration(params)
-  }, [getParams, startGeneration, navigate, workspaceSlug])
+    // (A) Fresh navigation — has location.state with prompt
+    if (location.state?.prompt) {
+      const params = getParams()
+      if (params) {
+        startGeneration(params)
+        return
+      }
+    }
+
+    // (C) Refresh without planId — check session storage
+    const sessionParams = loadFromSession()
+    if (sessionParams?.planId) {
+      // We have a planId from a previous generation — poll it
+      pollPlanStatus(sessionParams.planId)
+      return
+    }
+
+    if (sessionParams) {
+      // Session has params but no planId — refresh happened before plan_created
+      // Don't restart blindly, redirect to /new
+      clearSession()
+    }
+
+    navigate(`/${workspaceSlug}/new`, { replace: true })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Navigate to plan when complete
   useEffect(() => {
@@ -275,6 +388,7 @@ export function GeneratingPage() {
   const progress = (() => {
     if (state.status === 'complete') return 100
     if (state.status === 'error') return 0
+    if (state.status === 'polling') return 50 // Indeterminate - show halfway
 
     const stepIndex = STEPS.findIndex(s => s.id === state.currentStep)
     const stepProgress = ((stepIndex + 1) / STEPS.length) * 70
@@ -344,10 +458,13 @@ export function GeneratingPage() {
               </div>
 
               <h1 className="text-2xl font-semibold text-foreground mb-2">
-                Creating your plan
+                {state.status === 'polling' ? 'Resuming generation' : 'Creating your plan'}
               </h1>
               <p className="text-sm text-muted-foreground mb-4 max-w-sm mx-auto">
-                {displayPrompt.length > 60 ? displayPrompt.slice(0, 60) + '...' : displayPrompt}
+                {state.status === 'polling'
+                  ? 'Checking generation progress...'
+                  : displayPrompt.length > 60 ? displayPrompt.slice(0, 60) + '...' : displayPrompt
+                }
               </p>
 
               {/* Real-time stats */}
@@ -368,7 +485,7 @@ export function GeneratingPage() {
                 Plan ready!
               </h1>
               <p className="text-sm text-muted-foreground mb-4 animate-fade-in">
-                {state.cardsCount} cards generated
+                {state.cardsCount > 0 ? `${state.cardsCount} cards generated` : 'Generation complete'}
               </p>
               <p className="text-xs text-muted-foreground animate-fade-in">
                 Opening your plan...
@@ -381,51 +498,56 @@ export function GeneratingPage() {
         <div className="mb-8">
           <div className="h-1.5 bg-muted rounded-full overflow-hidden mb-4">
             <div
-              className="h-full bg-primary transition-all duration-500 ease-out rounded-full"
+              className={cn(
+                'h-full bg-primary transition-all duration-500 ease-out rounded-full',
+                state.status === 'polling' && 'animate-pulse'
+              )}
               style={{ width: `${progress}%` }}
             />
           </div>
 
-          {/* Steps */}
-          <div className="space-y-2.5">
-            {STEPS.map((step) => {
-              const isCompleted = state.completedSteps.includes(step.id)
-              const isCurrent = step.id === state.currentStep && state.status !== 'complete'
+          {/* Steps — only show during active SSE generation */}
+          {state.status !== 'polling' && (
+            <div className="space-y-2.5">
+              {STEPS.map((step) => {
+                const isCompleted = state.completedSteps.includes(step.id)
+                const isCurrent = step.id === state.currentStep && state.status !== 'complete'
 
-              return (
-                <div
-                  key={step.id}
-                  className={cn(
-                    'flex items-center gap-3 text-sm transition-all duration-300',
-                    isCompleted
-                      ? 'text-foreground'
-                      : isCurrent
-                        ? 'text-primary'
-                        : 'text-muted-foreground/50'
-                  )}
-                >
+                return (
                   <div
+                    key={step.id}
                     className={cn(
-                      'w-5 h-5 rounded-full flex items-center justify-center transition-all duration-300',
-                      isCompleted ? 'bg-success/20' : isCurrent ? 'bg-primary/20' : 'bg-muted'
+                      'flex items-center gap-3 text-sm transition-all duration-300',
+                      isCompleted
+                        ? 'text-foreground'
+                        : isCurrent
+                          ? 'text-primary'
+                          : 'text-muted-foreground/50'
                     )}
                   >
-                    {isCompleted ? (
-                      <CheckIcon size={12} className="text-success" />
-                    ) : isCurrent ? (
-                      <div className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-                    ) : (
-                      <div className="w-1.5 h-1.5 rounded-full bg-muted-foreground/30" />
-                    )}
+                    <div
+                      className={cn(
+                        'w-5 h-5 rounded-full flex items-center justify-center transition-all duration-300',
+                        isCompleted ? 'bg-success/20' : isCurrent ? 'bg-primary/20' : 'bg-muted'
+                      )}
+                    >
+                      {isCompleted ? (
+                        <CheckIcon size={12} className="text-success" />
+                      ) : isCurrent ? (
+                        <div className="w-2 h-2 rounded-full bg-primary animate-pulse" />
+                      ) : (
+                        <div className="w-1.5 h-1.5 rounded-full bg-muted-foreground/30" />
+                      )}
+                    </div>
+                    <span className={cn('transition-all duration-300', isCurrent && 'font-medium')}>
+                      {step.label}
+                      {isCurrent && <span className="ml-1 animate-pulse">...</span>}
+                    </span>
                   </div>
-                  <span className={cn('transition-all duration-300', isCurrent && 'font-medium')}>
-                    {step.label}
-                    {isCurrent && <span className="ml-1 animate-pulse">...</span>}
-                  </span>
-                </div>
-              )
-            })}
-          </div>
+                )
+              })}
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -46,6 +46,9 @@ class Card(BaseModel):
     ai_generated = Column(Boolean, default=False)
     ai_suggestions = Column(json_type, default=dict)
 
+    # Slate (quick notes scratchpad)
+    slate = Column(Text, nullable=True)
+
     # Settings
     settings = Column(json_type, default=dict)
     tags = Column(json_type, default=list)  # Use JSON for both SQLite and PostgreSQL compatibility

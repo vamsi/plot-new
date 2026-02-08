@@ -4,6 +4,7 @@ export type CardStatus = 'todo' | 'in_progress' | 'done' | 'blocked' | 'cancelle
 export type CardPriority = 'critical' | 'high' | 'medium' | 'low'
 export type ArtifactType = 'spreadsheet' | 'document' | 'checklist' | 'email' | 'visual' | 'code' | 'custom'
 export type MessageRole = 'user' | 'assistant' | 'system'
+export type PlanIntent = 'build' | 'launch' | 'campaign' | 'pipeline' | 'roadmap' | 'ops' | 'event' | 'create' | 'learn' | 'personal'
 
 export interface User {
   id: string
@@ -39,12 +40,16 @@ export interface Risk {
   phase?: string
 }
 
+export type PlanStatus = 'generating' | 'active' | 'failed'
+
 export interface Plan {
   id: string
   name: string
   slug: string
   description?: string
   goal?: string
+  intent?: PlanIntent
+  status?: PlanStatus
   cover_image_url?: string
   total_budget?: number
   currency: string
@@ -79,6 +84,7 @@ export interface Card {
   due_date?: string
   budget?: number
   actual_cost?: number
+  slate?: string
   ai_generated: boolean
   ai_suggestions: Record<string, unknown>
   tags: string[]
@@ -136,6 +142,61 @@ export interface Artifact {
   updated_at: string
 }
 
+// =============================================================================
+// FRONTEND DISPLAY TYPES
+// Derived from API types, used by UI components
+// =============================================================================
+
+/** Frontend phase shape (transformed from PhaseConfig by PlanPage) */
+export interface Phase {
+  id: string
+  name: string
+  color: string
+  weeks: string
+  progress: number
+}
+
+export interface BudgetItem {
+  category: string
+  amount: number
+  color: string
+}
+
+export interface Label {
+  id: string
+  name: string
+  color: string
+}
+
+export interface ChecklistItem {
+  id: string
+  text: string
+  checked: boolean
+}
+
+export interface Dependency {
+  id: string
+  title: string
+  done: boolean
+}
+
+export interface CardDetail {
+  id: string
+  title: string
+  phase: string
+  phaseColor: string
+  status: string
+  priority: string
+  budget: number
+  dueDate: string
+  estimatedTime: string
+  description: string
+  labels: Label[]
+  checklist: ChecklistItem[]
+  dependsOn: Dependency[]
+  blocking: Dependency[]
+}
+
 // Layout types for the plan workspace (how data is displayed)
 export type LayoutType = 'board' | 'list' | 'calendar' | 'timeline' | 'grid'
 
@@ -155,12 +216,12 @@ export interface AIGeneratePlanRequest {
   stream?: boolean
   // Optional pre-selected values to skip Router agent
   complexity?: 'simple' | 'medium' | 'complex' | 'massive'
-  domain?: string
+  intent?: PlanIntent
   card_target?: number
 }
 
 export interface AIClassification {
-  domain: string
+  intent: string
   complexity: string
   title: string
   summary: string
@@ -189,6 +250,10 @@ export interface AIDependency {
   to_id: string
 }
 
+export interface AIPlanCreated {
+  plan_id: string
+}
+
 export interface AIGenerationComplete {
   plan_id: string
   title: string
@@ -206,6 +271,7 @@ export interface AIGenerationComplete {
 
 export type AISSEEventType =
   | 'status'
+  | 'plan_created'
   | 'classification'
   | 'phase'
   | 'card'
@@ -216,7 +282,7 @@ export type AISSEEventType =
 export interface AISSEEvent {
   type: AISSEEventType
   message?: string
-  data?: AIClassification | AIPhase | AICard | AIDependency | AIGenerationComplete
+  data?: AIPlanCreated | AIClassification | AIPhase | AICard | AIDependency | AIGenerationComplete
 }
 
 export interface AIUpdatePlanRequest {

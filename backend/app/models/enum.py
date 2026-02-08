@@ -58,6 +58,27 @@ class PlanPhase(str, enum.Enum):
     FINAL = "final"
 
 
+class PlanStatus(str, enum.Enum):
+    """Status of a plan (generation lifecycle)."""
+    GENERATING = "generating"
+    ACTIVE = "active"
+    FAILED = "failed"
+
+
+class PlanIntent(str, enum.Enum):
+    """Intent/type of a plan."""
+    BUILD = "build"
+    LAUNCH = "launch"
+    CAMPAIGN = "campaign"
+    PIPELINE = "pipeline"
+    ROADMAP = "roadmap"
+    OPS = "ops"
+    EVENT = "event"
+    CREATE = "create"
+    LEARN = "learn"
+    PERSONAL = "personal"
+
+
 class WorkspaceRole(str, enum.Enum):
     """User roles within a workspace."""
     OWNER = "owner"

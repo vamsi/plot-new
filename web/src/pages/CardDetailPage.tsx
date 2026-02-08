@@ -12,8 +12,7 @@ import { Logo, SparkIcon, ChevronLeftIcon, MessageIcon } from '@/components/icon
 import { CardDetails, AgentPanel, ArtifactsTray } from '@/components/card-detail'
 import { api } from '@/lib/api'
 import { Loader2 } from 'lucide-react'
-import type { Card, Thread, Artifact } from '@/types'
-import type { CardDetail, Thread as DemoThread, Message as DemoMessage, Artifact as DemoArtifact } from '@/data'
+import type { Card, Artifact, CardDetail } from '@/types'
 
 // =============================================================================
 // HELPERS - Transform API types to component types
@@ -38,31 +37,6 @@ function cardToCardDetail(card: Card, phaseConfig?: { name: string; color: strin
   }
 }
 
-function threadsToDemo(threads: Thread[]): DemoThread[] {
-  return threads.map(t => ({
-    id: t.id,
-    title: t.title || 'Chat',
-    messageCount: t.message_count,
-  }))
-}
-
-function artifactsToDemo(artifacts: Artifact[]): DemoArtifact[] {
-  const typeMap: Record<string, 'Spreadsheet' | 'Email' | 'Checklist' | 'Document'> = {
-    spreadsheet: 'Spreadsheet',
-    email: 'Email',
-    checklist: 'Checklist',
-    document: 'Document',
-  }
-
-  return artifacts.map(a => ({
-    id: a.id,
-    title: a.title,
-    type: typeMap[a.artifact_type] || 'Document',
-    color: a.type_color || '#6B7280',
-    preview: a.preview_content as DemoArtifact['preview'],
-  }))
-}
-
 // =============================================================================
 // COMPONENT
 // =============================================================================
@@ -78,7 +52,6 @@ export function CardDetailPage() {
 
   // Data state
   const [card, setCard] = useState<Card | null>(null)
-  const [threads, setThreads] = useState<Thread[]>([])
   const [artifacts, setArtifacts] = useState<Artifact[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -97,14 +70,12 @@ export function CardDetailPage() {
       setError(null)
 
       try {
-        const [cardData, threadsData, artifactsData] = await Promise.all([
+        const [cardData, artifactsData] = await Promise.all([
           api.getCard(workspaceSlug, cardId),
-          api.getThreads(workspaceSlug, cardId),
           api.getArtifacts(workspaceSlug, cardId),
         ])
 
         setCard(cardData)
-        setThreads(threadsData)
         setArtifacts(artifactsData)
 
         if (artifactsData.length > 0) {
@@ -164,11 +135,6 @@ export function CardDetailPage() {
 
   // Transform data for components
   const cardDetail = cardToCardDetail(card)
-  const demoThreads = threadsToDemo(threads)
-  const demoArtifacts = artifactsToDemo(artifacts)
-
-  // Messages - for now empty, would need to fetch per thread
-  const messages: Record<string, DemoMessage[]> = {}
 
   return (
     <div className="h-screen flex flex-col bg-background">
@@ -215,21 +181,33 @@ export function CardDetailPage() {
 
           {/* Agent Panel */}
           <AgentPanel
-            threads={demoThreads}
-            messages={messages}
-            artifacts={demoArtifacts}
+            cardId={cardId!}
+            artifacts={artifacts}
             onArtifactClick={handleArtifactClick}
             isOpen={showAgent}
             onToggle={setShowAgent}
+            onCardUpdated={async () => {
+              if (!cardId || !workspaceSlug) return
+              const updatedCard = await api.getCard(workspaceSlug, cardId)
+              setCard(updatedCard)
+            }}
+            onArtifactCreated={async () => {
+              if (!cardId || !workspaceSlug) return
+              const updatedArtifacts = await api.getArtifacts(workspaceSlug, cardId)
+              setArtifacts(updatedArtifacts)
+            }}
           />
         </div>
 
         {/* Right: Artifacts Tray */}
         {showArtifacts && (
           <ArtifactsTray
-            artifacts={demoArtifacts}
+            artifacts={artifacts}
             activeArtifactId={activeArtifactId}
             onArtifactSelect={setActiveArtifactId}
+            cardId={cardId!}
+            slate={card.slate}
+            onSlateChange={(slate) => setCard(prev => prev ? { ...prev, slate } : prev)}
           />
         )}
       </div>

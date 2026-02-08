@@ -333,6 +333,11 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
           const eventType = event.type as AISSEEventType
 
           switch (eventType) {
+            case 'plan_created':
+              // Plan stub created — capture planId early
+              planId = (event.data as { plan_id: string })?.plan_id || planId
+              break
+
             case 'status':
               set((state) => ({
                 aiProgress: state.aiProgress

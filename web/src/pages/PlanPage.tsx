@@ -25,7 +25,6 @@ import { cn } from '@/lib/utils'
 import { AGENT_PANEL, INSIGHTS_PANEL } from '@/constants'
 import { usePlanStore } from '@/stores/plan-store'
 import { usePreferencesStore } from '@/stores/preferences-store'
-import { DEMO_PHASES, DEMO_BUDGET_ITEMS, DEMO_RISKS, DEMO_TOTAL_BUDGET } from '@/data'
 import type { LayoutType } from '@/types'
 
 // =============================================================================
@@ -74,26 +73,30 @@ export function PlanPage() {
     }
   }, [planId, workspaceSlug, fetchPlan, clearCurrentPlan])
 
+  // Redirect to generating page if plan is still being generated
+  useEffect(() => {
+    if (currentPlan?.status === 'generating' && planId) {
+      navigate(`/${workspaceSlug}/plans/${planId}/generating`, { replace: true })
+    }
+  }, [currentPlan?.status, planId, workspaceSlug, navigate])
+
   // Build plan object - use API data for plan metadata, cards from API, demo data for other visuals
   const plan = useMemo(() => {
     if (!currentPlan) return null
     return {
       ...currentPlan,
-      // Map API phases (slug) to frontend format (id), or use demo phases
-      phases: currentPlan.phases?.length
-        ? currentPlan.phases.map((p: { slug: string; name: string; color?: string; order?: number }) => ({
-            id: p.slug,
-            name: p.name,
-            color: p.color || '#3B82F6',
-            weeks: '',
-            progress: 0,
-          }))
-        : DEMO_PHASES,
-      // Use cards from API
+      // Map API phases (slug) to frontend format (id)
+      phases: (currentPlan.phases || []).map((p: { slug: string; name: string; color?: string; order?: number }) => ({
+        id: p.slug,
+        name: p.name,
+        color: p.color || '#3B82F6',
+        weeks: '',
+        progress: 0,
+      })),
       cards: cards,
-      budgetItems: DEMO_BUDGET_ITEMS,
-      risks: DEMO_RISKS,
-      totalBudget: currentPlan.total_budget ?? DEMO_TOTAL_BUDGET,
+      budgetItems: [],
+      risks: currentPlan.risks || [],
+      totalBudget: currentPlan.total_budget ?? 0,
     }
   }, [currentPlan, cards])
 

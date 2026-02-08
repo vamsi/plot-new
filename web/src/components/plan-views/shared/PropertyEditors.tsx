@@ -14,7 +14,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { UserIcon, CalendarIcon, FlagIcon, CheckIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
-import { TEAM_MEMBERS } from '@/data'
 import {
   STATUS_OPTIONS,
   PRIORITY_OPTIONS,
@@ -36,7 +35,7 @@ interface AssigneeEditorProps {
 }
 
 export function AssigneeEditor({ assignedToId, onSelect, variant = 'full' }: AssigneeEditorProps) {
-  const assignee = assignedToId ? TEAM_MEMBERS.find(a => a.id === assignedToId) : null
+  const hasAssignee = !!assignedToId
 
   const renderTrigger = () => {
     if (variant === 'avatar') {
@@ -45,15 +44,9 @@ export function AssigneeEditor({ assignedToId, onSelect, variant = 'full' }: Ass
           onClick={e => e.stopPropagation()}
           className="w-5 h-5 rounded-full flex items-center justify-center hover:ring-2 hover:ring-primary/30 transition-all"
         >
-          {assignee ? (
-            <div className={cn('w-5 h-5 rounded-full bg-gradient-to-br flex items-center justify-center', assignee.color)}>
-              <span className="text-[9px] text-white font-medium">{assignee.initials}</span>
-            </div>
-          ) : (
-            <div className="w-5 h-5 rounded-full bg-muted flex items-center justify-center">
-              <UserIcon size={10} className="text-muted-foreground" />
-            </div>
-          )}
+          <div className="w-5 h-5 rounded-full bg-muted flex items-center justify-center">
+            <UserIcon size={10} className="text-muted-foreground" />
+          </div>
         </button>
       )
     }
@@ -65,7 +58,7 @@ export function AssigneeEditor({ assignedToId, onSelect, variant = 'full' }: Ass
           className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors"
         >
           <UserIcon size={14} className="opacity-60" />
-          <span className="text-xs">{assignee?.initials ?? '—'}</span>
+          <span className="text-xs">—</span>
         </button>
       )
     }
@@ -77,21 +70,10 @@ export function AssigneeEditor({ assignedToId, onSelect, variant = 'full' }: Ass
         className="property-row hover:bg-muted/50 rounded px-1 -mx-1 transition-colors w-full"
       >
         <UserIcon size={14} className="property-icon" />
-        {assignee ? (
-          <>
-            <div className={cn('w-5 h-5 rounded-full bg-gradient-to-br flex items-center justify-center', assignee.color)}>
-              <span className="text-[10px] text-white font-medium">{assignee.initials}</span>
-            </div>
-            <span className="text-sm">{assignee.name}</span>
-          </>
-        ) : (
-          <>
-            <div className="w-5 h-5 rounded-full bg-muted flex items-center justify-center">
-              <UserIcon size={10} className="text-muted-foreground" />
-            </div>
-            <span className="text-sm text-muted-foreground">Unassigned</span>
-          </>
-        )}
+        <div className="w-5 h-5 rounded-full bg-muted flex items-center justify-center">
+          <UserIcon size={10} className="text-muted-foreground" />
+        </div>
+        <span className="text-sm text-muted-foreground">Unassigned</span>
       </button>
     )
   }
@@ -102,26 +84,20 @@ export function AssigneeEditor({ assignedToId, onSelect, variant = 'full' }: Ass
       <DropdownMenuContent align="start" className="w-48">
         <DropdownMenuLabel className="text-xs">Assign to</DropdownMenuLabel>
         <DropdownMenuSeparator />
-        {TEAM_MEMBERS.map(person => (
-          <DropdownMenuItem
-            key={person.id}
-            onClick={e => { e.stopPropagation(); onSelect(person.id) }}
-            className="flex items-center gap-2"
-          >
-            <div className={cn('w-5 h-5 rounded-full bg-gradient-to-br flex items-center justify-center', person.color)}>
-              <span className="text-[10px] text-white font-medium">{person.initials}</span>
-            </div>
-            <span className="text-sm">{person.name}</span>
-            {assignedToId === person.id && <CheckIcon size={12} className="ml-auto text-primary" />}
-          </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          onClick={e => { e.stopPropagation(); onSelect(null) }}
-          className="text-muted-foreground"
-        >
-          Remove assignee
+        <DropdownMenuItem disabled className="text-xs text-muted-foreground italic">
+          No workspace members yet
         </DropdownMenuItem>
+        {hasAssignee && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={e => { e.stopPropagation(); onSelect(null) }}
+              className="text-muted-foreground"
+            >
+              Remove assignee
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

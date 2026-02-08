@@ -23,8 +23,7 @@ import {
   XIcon,
   ChevronDownIcon,
 } from '@/components/icons'
-import type { Phase } from '@/data'
-import type { LayoutType } from '@/types'
+import type { Phase, LayoutType } from '@/types'
 
 // =============================================================================
 // TYPES

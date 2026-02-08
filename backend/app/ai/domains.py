@@ -1,7 +1,7 @@
 """
-Domain Adapters
+Intent Adapters
 ===============
-Expert knowledge injected into plan generation by domain.
+Expert knowledge injected into plan generation by intent.
 Transforms generic AI output into domain-credible plans.
 """
 
@@ -42,7 +42,7 @@ class DomainAdapter:
 
 
 # =============================================================================
-# ADAPTERS
+# ADAPTERS (keyed by intent)
 # =============================================================================
 
 _ADAPTERS: dict[str, DomainAdapter] = {}
@@ -53,41 +53,8 @@ def _register(adapter: DomainAdapter):
 
 
 _register(DomainAdapter(
-    name="Wedding Planning",
-    domain="event.wedding",
-    knowledge=[
-        "Popular venues require 12-18 month advance booking for peak season",
-        "October is peak wedding season — premium pricing (+30-50%)",
-        "Many venues have noise ordinances ending outdoor events at 10pm",
-        "Shuttle transportation from nearby cities costs $2,800-4,500 for 100-150 guests",
-        "Wildfire/smoke risk in California Aug-Nov requires indoor backup plan",
-        "Caterer tastings should be scheduled 8-10 months before",
-        "Golden hour for photography varies by season — plan ceremony timing around it",
-        "Vendor tips add 15-20% to total vendor costs",
-        "Invitation suites need 8-10 weeks for printing and assembly",
-        "Final headcount to caterer usually due 2 weeks before event",
-    ],
-    expected_groups=[
-        "Venue & Logistics", "Vendors & Services", "Design & Stationery",
-        "Guest Management", "Week-of Preparation", "Day-of Execution",
-    ],
-    common_misses=[
-        "Wedding insurance", "Vendor tips budget", "Hotel room blocks",
-        "Day-after brunch", "Marriage license", "Wedding website",
-        "Rehearsal dinner", "Emergency kit", "Transportation for wedding party",
-    ],
-    pitfalls=[
-        "Booking venue without checking noise ordinances",
-        "Sending invites before confirming venue address",
-        "No weather/smoke backup plan for outdoor ceremonies",
-        "Underestimating costs by forgetting tips, overtime, taxes",
-        "Finalizing seating before RSVP deadline",
-    ],
-))
-
-_register(DomainAdapter(
-    name="Engineering Feature",
-    domain="engineering",
+    name="Build",
+    domain="build",
     knowledge=[
         "Feature flags enable gradual rollout and instant rollback",
         "Performance baseline before changes, not after",
@@ -96,12 +63,16 @@ _register(DomainAdapter(
         "Database migrations must be backward-compatible for zero-downtime",
         "Accessibility cheaper to build in than retrofit",
         "Code review turnaround typically 1-2 days",
+        "Strangler fig pattern preferred over big-bang rewrite for migrations",
+        "Start with most independent service (least coupled)",
+        "Rollback plan required for each major change",
     ],
     expected_groups=["Design", "Implementation", "Testing", "Documentation", "Launch"],
     common_misses=[
         "Monitoring/alerting for new feature", "API documentation update",
         "Analytics event tracking", "Changelog and release notes",
         "Feature flag cleanup post-launch", "Accessibility audit",
+        "Rollback procedures",
     ],
     pitfalls=[
         "Launching Friday afternoon", "Skipping load testing",
@@ -110,68 +81,8 @@ _register(DomainAdapter(
 ))
 
 _register(DomainAdapter(
-    name="Engineering Migration",
-    domain="engineering.migration",
-    knowledge=[
-        "Strangler fig pattern preferred over big-bang rewrite",
-        "Start with most independent service (least coupled)",
-        "Database decomposition is hardest part",
-        "Distributed tracing essential before splitting",
-        "Feature flags for gradual traffic shifting",
-        "Rollback plan required for each service extraction",
-        "Monolith-to-microservices typically 6-18 months",
-    ],
-    expected_groups=[
-        "Discovery & Assessment", "Architecture Design", "Infrastructure Setup",
-        "Service Extraction", "Data Migration", "Testing & Validation",
-        "Traffic Shifting", "Decommission Legacy",
-    ],
-    common_misses=[
-        "Circuit breakers between services", "Distributed tracing setup",
-        "Shared library extraction", "API versioning strategy",
-        "Rollback procedures per service",
-    ],
-    pitfalls=[
-        "Splitting too small (nano-services)", "Shared database between services",
-        "Synchronous inter-service calls", "No circuit breakers",
-    ],
-))
-
-_register(DomainAdapter(
-    name="SOC 2 Compliance",
-    domain="compliance.soc2",
-    knowledge=[
-        "Type I: point-in-time (3-6 months prep)",
-        "Type II: observation period 3-12 months required",
-        "Security trust criterion is mandatory; others optional",
-        "Evidence collection = ~70% of total work",
-        "Automation tools (Vanta/Drata) handle 60-70%",
-        "Auditor selection 4-6 months before target date",
-        "Readiness assessment before formal audit saves ~40% rework",
-        "Policies must describe ACTUAL practices, not aspirational",
-    ],
-    expected_groups=[
-        "Scoping & Assessment", "Policy Development", "Technical Controls",
-        "Evidence Collection", "Readiness Assessment", "Formal Audit",
-        "Post-Certification",
-    ],
-    common_misses=[
-        "Background checks for employees", "Vendor security assessments",
-        "Business continuity plan testing", "Security awareness training records",
-        "Incident response tabletop exercise", "Data retention policy",
-        "Asset inventory",
-    ],
-    pitfalls=[
-        "Starting audit before readiness assessment",
-        "Policies that don't match actual practices",
-        "Underestimating evidence collection time",
-        "Treating compliance as one-time instead of ongoing",
-    ],
-))
-
-_register(DomainAdapter(
-    name="Product Launch",
-    domain="product",
+    name="Launch",
+    domain="launch",
     knowledge=[
         "Beta testing with real users before public launch",
         "Soft launch to small audience, then scale",
@@ -196,8 +107,8 @@ _register(DomainAdapter(
 ))
 
 _register(DomainAdapter(
-    name="Marketing Campaign",
-    domain="marketing",
+    name="Campaign",
+    domain="campaign",
     knowledge=[
         "A/B test creative before scaling spend",
         "Landing pages need <3 second load time for conversion",
@@ -223,21 +134,86 @@ _register(DomainAdapter(
 ))
 
 _register(DomainAdapter(
-    name="Personal Project",
-    domain="personal",
+    name="Pipeline",
+    domain="pipeline",
     knowledge=[
-        "Personal projects benefit from smaller, achievable milestones",
-        "Schedule buffer for motivation dips",
-        "External accountability (sharing progress) increases completion",
-        "Break learning goals into practice sessions, not just study",
+        "Define clear stage gates with entry/exit criteria",
+        "Track conversion rates between stages to identify bottlenecks",
+        "Automate stage transitions where possible to reduce manual errors",
+        "SLA per stage prevents items from stalling",
+        "Regular pipeline reviews catch blockages early",
+        "Capacity planning prevents overloading any single stage",
     ],
-    expected_groups=["Research", "Preparation", "Execution", "Review"],
-    common_misses=["Budget tracking", "Progress check-ins", "Celebration milestones"],
-    pitfalls=["Setting too many goals at once", "No deadlines", "Perfectionism over progress"],
+    expected_groups=[
+        "Pipeline Design", "Stage Definition", "Automation & Tooling",
+        "Metrics & Reporting", "Optimization",
+    ],
+    common_misses=[
+        "Handoff documentation between stages", "Escalation procedures",
+        "Pipeline health dashboard", "Capacity limits per stage",
+    ],
+    pitfalls=[
+        "Too many stages (over-processing)", "No stage-level SLAs",
+        "Missing feedback loops", "No owner per stage",
+    ],
 ))
 
 _register(DomainAdapter(
-    name="Event Planning",
+    name="Roadmap",
+    domain="roadmap",
+    knowledge=[
+        "Quarterly themes are more useful than fixed feature lists",
+        "Prioritize outcomes over outputs",
+        "Include discovery/research time in roadmap",
+        "Dependencies across teams must be explicitly mapped",
+        "Build in buffer for unplanned work (typically 20-30%)",
+        "Communicate roadmap changes proactively to stakeholders",
+    ],
+    expected_groups=[
+        "Vision & Strategy", "Discovery & Research", "Prioritization",
+        "Milestone Planning", "Communication & Alignment", "Review & Iteration",
+    ],
+    common_misses=[
+        "Stakeholder alignment sessions", "Dependency mapping across teams",
+        "Success metrics per milestone", "Quarterly review cadence",
+    ],
+    pitfalls=[
+        "Treating roadmap as a commitment vs a plan",
+        "No buffer for unplanned work",
+        "Feature-driven instead of outcome-driven",
+    ],
+))
+
+_register(DomainAdapter(
+    name="Operations",
+    domain="ops",
+    knowledge=[
+        "Runbooks and checklists reduce human error in repeatable processes",
+        "SOC 2 Type I: point-in-time (3-6 months prep)",
+        "SOC 2 Type II: observation period 3-12 months required",
+        "Evidence collection = ~70% of compliance work",
+        "Automation tools (Vanta/Drata) handle 60-70% of compliance",
+        "Policies must describe ACTUAL practices, not aspirational",
+        "Onboarding checklists improve new hire ramp time by 30-50%",
+    ],
+    expected_groups=[
+        "Process Design", "Documentation", "Tooling & Automation",
+        "Training", "Monitoring & Compliance", "Continuous Improvement",
+    ],
+    common_misses=[
+        "Background checks for employees", "Vendor security assessments",
+        "Business continuity plan testing", "Security awareness training records",
+        "Incident response tabletop exercise", "Data retention policy",
+    ],
+    pitfalls=[
+        "Treating compliance as one-time instead of ongoing",
+        "Policies that don't match actual practices",
+        "No owner for each process", "Skipping readiness assessments",
+    ],
+))
+
+_register(DomainAdapter(
+    name="Event",
     domain="event",
     knowledge=[
         "Venue capacity must include setup/teardown space, not just seats",
@@ -245,19 +221,91 @@ _register(DomainAdapter(
         "Food quantities: plan for 1.5x stated appetite (people eat more at events)",
         "Rain/weather contingency is mandatory for outdoor events",
         "Parking and transportation logistics are the most common oversight",
+        "Popular venues require 12-18 month advance booking for peak season",
+        "Vendor tips add 15-20% to total vendor costs",
+        "Final headcount to caterer usually due 2 weeks before event",
     ],
     expected_groups=[
         "Venue & Logistics", "Program & Content",
-        "Vendors & Services", "Promotion", "Day-of Execution",
+        "Vendors & Services", "Guest Management",
+        "Promotion", "Day-of Execution",
     ],
     common_misses=[
         "Parking plan", "Emergency/first-aid plan", "Cleanup crew",
         "Extension cords and power strips", "Name badges/check-in process",
+        "Wedding insurance", "Hotel room blocks", "Marriage license",
     ],
     pitfalls=[
         "Not doing full tech rehearsal", "Underestimating setup time",
         "No point-of-contact list for day-of",
+        "Booking venue without checking noise ordinances",
     ],
+))
+
+_register(DomainAdapter(
+    name="Create",
+    domain="create",
+    knowledge=[
+        "Creative work benefits from deadlines, even artificial ones",
+        "First drafts should prioritize completeness over quality",
+        "Feedback loops with target audience improve final output",
+        "Publishing/distribution planning should start early, not after creation",
+        "Batch similar tasks (all research, then all writing) for flow",
+        "Set word/page/hour targets per session to maintain momentum",
+    ],
+    expected_groups=[
+        "Research & Ideation", "Outline & Structure", "Creation",
+        "Editing & Refinement", "Publishing & Distribution",
+    ],
+    common_misses=[
+        "Beta readers or reviewers", "Distribution/marketing plan",
+        "Legal review (copyright, licensing)", "Backup and version control",
+    ],
+    pitfalls=[
+        "Perfectionism on first draft", "No deadline for completion",
+        "Skipping the outline phase", "Not getting external feedback",
+    ],
+))
+
+_register(DomainAdapter(
+    name="Learn",
+    domain="learn",
+    knowledge=[
+        "Spaced repetition is more effective than cramming",
+        "Active recall (testing yourself) beats passive re-reading",
+        "Teaching others is the most effective way to solidify knowledge",
+        "Break learning into practice sessions, not just study",
+        "Set specific, measurable milestones (not 'learn Python' but 'build a CLI tool')",
+        "Interleaving topics improves long-term retention",
+    ],
+    expected_groups=[
+        "Foundation & Resources", "Core Learning", "Practice & Projects",
+        "Assessment & Review",
+    ],
+    common_misses=[
+        "Practice projects", "Progress assessments",
+        "Community or mentor connection", "Review/revision schedule",
+    ],
+    pitfalls=[
+        "Tutorial hell (consuming without doing)",
+        "No measurable milestones", "Skipping fundamentals",
+        "Not scheduling regular practice",
+    ],
+))
+
+_register(DomainAdapter(
+    name="Personal",
+    domain="personal",
+    knowledge=[
+        "Personal projects benefit from smaller, achievable milestones",
+        "Schedule buffer for motivation dips",
+        "External accountability (sharing progress) increases completion",
+        "Break goals into weekly actionable steps",
+        "Track habits and progress visually for motivation",
+    ],
+    expected_groups=["Research", "Preparation", "Execution", "Review"],
+    common_misses=["Budget tracking", "Progress check-ins", "Celebration milestones"],
+    pitfalls=["Setting too many goals at once", "No deadlines", "Perfectionism over progress"],
 ))
 
 
@@ -265,20 +313,6 @@ _register(DomainAdapter(
 # REGISTRY
 # =============================================================================
 
-def get_domain_adapter(domain: str) -> DomainAdapter | None:
-    """
-    Look up domain adapter. Tries exact match, then prefix match.
-    "event.wedding" → exact. "engineering.migration" → exact.
-    "engineering.api" → falls back to "engineering".
-    """
-    if domain in _ADAPTERS:
-        return _ADAPTERS[domain]
-
-    parts = domain.split(".")
-    while parts:
-        prefix = ".".join(parts)
-        if prefix in _ADAPTERS:
-            return _ADAPTERS[prefix]
-        parts.pop()
-
-    return None
+def get_intent_adapter(intent: str) -> DomainAdapter | None:
+    """Look up intent adapter by intent key."""
+    return _ADAPTERS.get(intent)
