@@ -453,3 +453,10 @@
     user-select: none;
   }
 }
+
+/* Card enrichment glow pulse — outside @layer to avoid PostCSS issues */
+@keyframes cardGlow {
+  0% { opacity: 0; }
+  30% { opacity: 1; }
+  100% { opacity: 0; }
+}

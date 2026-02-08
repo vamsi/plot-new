@@ -145,9 +145,10 @@ function SkeletonBoard({ columnCount }: { columnCount: number }) {
 interface LiveBoardProps {
   phases: Phase[]
   cards: Card[]
+  enrichedTitles: Set<string>
 }
 
-function LiveBoard({ phases, cards }: LiveBoardProps) {
+function LiveBoard({ phases, cards, enrichedTitles }: LiveBoardProps) {
   return (
     <div className="p-5 pb-8 overflow-x-auto h-full">
       <div className="flex gap-6">
@@ -176,27 +177,21 @@ function LiveBoard({ phases, cards }: LiveBoardProps) {
                   <div
                     key={card.id}
                     style={{ animationDelay: `${cardIdx * 40}ms` }}
-                    className="animate-in fade-in slide-in-from-bottom-1 duration-200 rounded-lg border border-border bg-card p-4 cursor-default"
+                    className="relative animate-in fade-in slide-in-from-bottom-1 duration-200 rounded-lg border border-border bg-card p-4 cursor-default"
                   >
-                    <h4 className="text-sm font-medium text-foreground leading-snug mb-2">
+                    <h4 className="text-sm font-medium text-foreground leading-snug">
                       {card.title}
                     </h4>
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                      {card.priority && (
-                        <span className={cn(
-                          'px-1.5 py-0.5 rounded font-medium',
-                          card.priority === 'critical' && 'text-priority-critical bg-priority-critical/10',
-                          card.priority === 'high' && 'text-priority-high bg-priority-high/10',
-                          card.priority === 'medium' && 'text-priority-medium bg-priority-medium/10',
-                          card.priority === 'low' && 'text-priority-low bg-priority-low/10',
-                        )}>
-                          {card.priority}
-                        </span>
-                      )}
-                      {card.tags.length > 0 && (
-                        <span className="truncate">{card.tags[0]}</span>
-                      )}
-                    </div>
+                    {/* Glow overlay — separate div so animation doesn't conflict with animate-in */}
+                    {enrichedTitles.has(card.title) && (
+                      <div
+                        className="absolute inset-0 rounded-[inherit] pointer-events-none"
+                        style={{
+                          boxShadow: '0 0 20px 6px rgba(59, 130, 246, 0.35)',
+                          animation: 'cardGlow 1.8s ease-out forwards',
+                        }}
+                      />
+                    )}
                   </div>
                 ))}
               </div>
@@ -264,6 +259,9 @@ export function GeneratingPage() {
     }, 5000)
     return () => clearInterval(interval)
   }, [state.status, state.phases.length])
+
+  // Track which card titles have been enriched (for glow animation)
+  const [enrichedTitles, setEnrichedTitles] = useState<Set<string>>(new Set())
 
   // Staggered card animation — reveal cards one-by-one
   const [visibleCardCount, setVisibleCardCount] = useState(0)
@@ -468,6 +466,15 @@ export function GeneratingPage() {
                     updated_at: new Date().toISOString(),
                   }],
                 }))
+              } else if (event.type === 'card_enriched') {
+                const titles: string[] = event.data?.titles || []
+                if (titles.length > 0) {
+                  setEnrichedTitles(prev => {
+                    const next = new Set(prev)
+                    for (const t of titles) next.add(t)
+                    return next
+                  })
+                }
               } else if (event.type === 'complete') {
                 const completePlanId = event.data?.plan_id
                 if (completePlanId) {
@@ -669,7 +676,7 @@ export function GeneratingPage() {
       <div className="flex-1 overflow-hidden">
         {hasBoard ? (
           /* Real columns + animated cards */
-          <LiveBoard phases={state.phases} cards={visibleCards} />
+          <LiveBoard phases={state.phases} cards={visibleCards} enrichedTitles={enrichedTitles} />
         ) : isWaitingForPlanner ? (
           /* Skeleton columns + overlay with progress info */
           <div className="relative h-full">

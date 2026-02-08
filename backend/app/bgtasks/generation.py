@@ -249,15 +249,56 @@ async def _run_generation(
             heartbeat_task = asyncio.create_task(_heartbeat())
             try:
                 enricher_agent = EnricherAgent(client=LLMClient(timeout=180.0))
-                # Sequential batches (MAX_CONCURRENT=1) for API stability.
-                # Baseten / single-replica endpoints choke on 5 concurrent calls.
-                enricher_agent.MAX_CONCURRENT = 1
                 enricher_agent.BATCH_SIZE = 5
-                enricher_result = await enricher_agent.run(
-                    prompt=prompt,
-                    classification=classification,
-                    skeletons=[s.model_dump() for s in skeleton.cards],
+
+                # Build enricher system prompt (same as EnricherAgent.run)
+                from app.ai.schemas import EnricherOutput
+                from app.ai.prompts import ENRICHER_SYSTEM
+                from app.ai.domains import get_intent_adapter
+
+                adapter = get_intent_adapter(classification.intent)
+                intent_block = adapter.to_prompt_block() if adapter else ""
+                skeletons_list = [s.model_dump() for s in skeleton.cards]
+                skeleton_list_str = "\n".join(
+                    f"{s['order']}. [{s['phase_slug']}] {s['title']}" for s in skeletons_list
                 )
+                enricher_system = ENRICHER_SYSTEM.format(
+                    prompt=prompt,
+                    intent=classification.intent,
+                    team_size=classification.card_target,
+                    time_horizon_days=classification.time_horizon_days,
+                    is_work=classification.is_work,
+                    skeleton_list=skeleton_list_str,
+                    intent_knowledge=intent_block,
+                )
+                all_titles = [s["title"] for s in skeletons_list]
+
+                # Create batches of 5
+                batches = []
+                for i in range(0, len(skeletons_list), enricher_agent.BATCH_SIZE):
+                    batches.append(skeletons_list[i:i + enricher_agent.BATCH_SIZE])
+
+                # Process batches sequentially, emitting card_enriched events
+                all_enriched: list[EnrichedCard] = []
+                for idx, batch in enumerate(batches):
+                    try:
+                        batch_cards = await enricher_agent._enrich_single_batch(
+                            enricher_system, prompt, batch, all_titles, idx
+                        )
+                        all_enriched.extend(batch_cards)
+                        # Emit skeleton titles (input), not enriched titles (output),
+                        # because the LLM may slightly alter titles during enrichment
+                        # and the frontend matches against the original skeleton titles.
+                        batch_skeleton_titles = [s["title"] for s in batch]
+                        task.emit({
+                            "type": "card_enriched",
+                            "data": {"titles": batch_skeleton_titles},
+                        })
+                        logger.info(f"[BG] Batch {idx + 1}/{len(batches)}: enriched {len(batch_cards)} cards")
+                    except Exception as batch_err:
+                        logger.warning(f"[BG] Batch {idx + 1}/{len(batches)} failed: {batch_err}")
+
+                enricher_result = EnricherOutput(cards=all_enriched)
                 logger.info(
                     f"[BG] Enricher returned {len(enricher_result.cards)} cards "
                     f"(expected {len(skeleton.cards)})"
