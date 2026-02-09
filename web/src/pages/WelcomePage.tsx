@@ -101,7 +101,7 @@ export function WelcomePage() {
               onFocus={() => setIsFocused(true)}
               onBlur={() => setIsFocused(false)}
               onKeyDown={handleKeyDown}
-              placeholder="Plan my wedding in Napa Valley, October, 150 guests, $50K budget..."
+              placeholder="Launch our SaaS product in 6 weeks — landing page, waitlist, and Product Hunt strategy..."
               rows={2}
               className="w-full bg-transparent border-none outline-none text-foreground text-sm leading-relaxed px-4 py-3 resize-none placeholder:text-muted-foreground"
             />
