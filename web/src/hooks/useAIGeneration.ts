@@ -7,7 +7,6 @@ import { useState, useCallback, useRef } from 'react'
 import { api } from '@/lib/api'
 import type {
   AIGeneratePlanRequest,
-  AISSEEvent,
   AISSEEventType,
   AIClassification,
   AIPhase,

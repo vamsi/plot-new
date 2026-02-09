@@ -11,7 +11,7 @@ import { Logo } from '@/components/icons'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { Badge } from '@/components/ui/badge'
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area'
-import type { SharedPlanWithCards, SharedCard, SharedArtifact, CardStatus, CardPriority } from '@/types'
+import type { SharedPlanWithCards, SharedCard, SharedArtifact } from '@/types'
 
 // =============================================================================
 // SHARED CARD DETAIL PANEL

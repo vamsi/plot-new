@@ -11,7 +11,6 @@ import type {
   LayoutType,
   AIProgress,
   AIGeneratePlanRequest,
-  AIUpdatePlanRequest,
   AIUpdatePlanResponse,
   AISSEEventType,
   AIClassification,
