@@ -146,9 +146,10 @@ interface LiveBoardProps {
   phases: Phase[]
   cards: Card[]
   enrichedTitles: Set<string>
+  cardRefs: React.MutableRefObject<Map<string, HTMLDivElement>>
 }
 
-function LiveBoard({ phases, cards, enrichedTitles }: LiveBoardProps) {
+function LiveBoard({ phases, cards, enrichedTitles, cardRefs }: LiveBoardProps) {
   return (
     <div className="p-5 pb-8 overflow-x-auto h-full">
       <div className="flex gap-6">
@@ -176,6 +177,7 @@ function LiveBoard({ phases, cards, enrichedTitles }: LiveBoardProps) {
                 {phaseCards.map((card, cardIdx) => (
                   <div
                     key={card.id}
+                    ref={(el) => { if (el) cardRefs.current.set(card.title, el) }}
                     style={{ animationDelay: `${cardIdx * 40}ms` }}
                     className="relative animate-in fade-in slide-in-from-bottom-1 duration-200 rounded-lg border border-border bg-card p-4 cursor-default"
                   >
@@ -262,6 +264,9 @@ export function GeneratingPage() {
 
   // Track which card titles have been enriched (for glow animation)
   const [enrichedTitles, setEnrichedTitles] = useState<Set<string>>(new Set())
+
+  // Refs for card DOM elements (keyed by title) — used for auto-scroll
+  const cardRefs = useRef<Map<string, HTMLDivElement>>(new Map())
 
   // Staggered card animation — reveal cards one-by-one
   const [visibleCardCount, setVisibleCardCount] = useState(0)
@@ -474,6 +479,14 @@ export function GeneratingPage() {
                     for (const t of titles) next.add(t)
                     return next
                   })
+                  // Scroll the first card of this batch into view
+                  const firstTitle = titles[0]
+                  setTimeout(() => {
+                    const el = cardRefs.current.get(firstTitle)
+                    if (el) {
+                      el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
+                    }
+                  }, 100)
                 }
               } else if (event.type === 'complete') {
                 const completePlanId = event.data?.plan_id
@@ -676,7 +689,7 @@ export function GeneratingPage() {
       <div className="flex-1 overflow-hidden">
         {hasBoard ? (
           /* Real columns + animated cards */
-          <LiveBoard phases={state.phases} cards={visibleCards} enrichedTitles={enrichedTitles} />
+          <LiveBoard phases={state.phases} cards={visibleCards} enrichedTitles={enrichedTitles} cardRefs={cardRefs} />
         ) : isWaitingForPlanner ? (
           /* Skeleton columns + overlay with progress info */
           <div className="relative h-full">

@@ -148,7 +148,11 @@ async def _run_generation(
         try:
             plan_id_uuid = task.plan_id
 
+            pipeline_start = time.monotonic()
+
             # ── Step 1: Classify ──
+            logger.info("[BG] ══ Step 1: Classification ══")
+            step_start = time.monotonic()
             task.emit({"type": "status", "message": "Understanding your plan..."})
 
             if complexity and intent:
@@ -182,6 +186,12 @@ async def _run_generation(
                     target_date=target_date,
                 )
 
+            logger.info(
+                f"[BG]   intent={classification.intent}, complexity={classification.complexity}, "
+                f"cards={classification.card_target}, groups={classification.group_target}"
+            )
+            logger.info(f"[BG]   Duration: {time.monotonic() - step_start:.1f}s")
+
             task.emit({
                 "type": "classification",
                 "data": {
@@ -196,12 +206,19 @@ async def _run_generation(
             })
 
             # ── Step 2a: Architect (phases + card skeletons, ~5-8s) ──
+            logger.info("[BG] ══ Step 2a: Architect ══")
+            step_start = time.monotonic()
             task.emit({"type": "status", "message": "Generating cards..."})
 
             generation_start = time.monotonic()
 
             architect_agent = ArchitectAgent()
             skeleton = await architect_agent.run(prompt=prompt, classification=classification)
+
+            logger.info(
+                f"[BG]   Generated {len(skeleton.phases)} phases, {len(skeleton.cards)} skeleton cards"
+            )
+            logger.info(f"[BG]   Duration: {time.monotonic() - step_start:.1f}s")
 
             # Emit phases immediately — columns appear on the board
             for phase in skeleton.phases:
@@ -230,6 +247,8 @@ async def _run_generation(
                 })
 
             # ── Step 2b: Enricher (full card details, ~15-20s) ──
+            logger.info("[BG] ══ Step 2b: Enrichment ══")
+            step_start = time.monotonic()
             task.emit({"type": "status", "message": "Adding details and estimates..."})
 
             # Run heartbeat concurrently during enrichment
@@ -251,7 +270,7 @@ async def _run_generation(
                 enricher_agent = EnricherAgent(client=LLMClient(timeout=180.0))
                 enricher_agent.BATCH_SIZE = 5
 
-                # Build enricher system prompt (same as EnricherAgent.run)
+                # Build enricher system prompt (replicates EnricherAgent.run)
                 from app.ai.schemas import EnricherOutput
                 from app.ai.prompts import ENRICHER_SYSTEM
                 from app.ai.domains import get_intent_adapter
@@ -278,31 +297,40 @@ async def _run_generation(
                 for i in range(0, len(skeletons_list), enricher_agent.BATCH_SIZE):
                     batches.append(skeletons_list[i:i + enricher_agent.BATCH_SIZE])
 
-                # Process batches sequentially, emitting card_enriched events
-                all_enriched: list[EnrichedCard] = []
-                for idx, batch in enumerate(batches):
+                logger.info(f"[BG]   Processing {len(skeletons_list)} cards in {len(batches)} parallel batches (batch_size={enricher_agent.BATCH_SIZE})")
+
+                # Each batch enriches + emits card_enriched when done
+                async def _enrich_and_emit(idx: int, batch: list[dict]) -> list[EnrichedCard]:
+                    batch_titles = [s["title"] for s in batch]
+                    logger.info(f"[BG]   Batch {idx + 1}/{len(batches)}: starting enrichment for {len(batch)} cards")
                     try:
                         batch_cards = await enricher_agent._enrich_single_batch(
                             enricher_system, prompt, batch, all_titles, idx
                         )
-                        all_enriched.extend(batch_cards)
-                        # Emit skeleton titles (input), not enriched titles (output),
-                        # because the LLM may slightly alter titles during enrichment
-                        # and the frontend matches against the original skeleton titles.
-                        batch_skeleton_titles = [s["title"] for s in batch]
+                        logger.info(f"[BG]   Batch {idx + 1}/{len(batches)}: enriched {len(batch_cards)} cards")
+                        return batch_cards
+                    except Exception as e:
+                        logger.warning(f"[BG]   Batch {idx + 1}/{len(batches)} failed: {e}")
+                        return []
+                    finally:
+                        # Always emit — cards should glow whether enrichment succeeded or not
                         task.emit({
                             "type": "card_enriched",
-                            "data": {"titles": batch_skeleton_titles},
+                            "data": {"titles": batch_titles},
                         })
-                        logger.info(f"[BG] Batch {idx + 1}/{len(batches)}: enriched {len(batch_cards)} cards")
-                    except Exception as batch_err:
-                        logger.warning(f"[BG] Batch {idx + 1}/{len(batches)} failed: {batch_err}")
+
+                results = await asyncio.gather(
+                    *[_enrich_and_emit(idx, batch) for idx, batch in enumerate(batches)]
+                )
+                all_enriched: list[EnrichedCard] = []
+                for batch_cards in results:
+                    all_enriched.extend(batch_cards)
 
                 enricher_result = EnricherOutput(cards=all_enriched)
                 logger.info(
-                    f"[BG] Enricher returned {len(enricher_result.cards)} cards "
-                    f"(expected {len(skeleton.cards)})"
+                    f"[BG]   Enricher returned {len(enricher_result.cards)}/{len(skeleton.cards)} cards"
                 )
+                logger.info(f"[BG]   Duration: {time.monotonic() - step_start:.1f}s")
             finally:
                 heartbeat_stop.set()
                 heartbeat_task.cancel()
@@ -317,6 +345,8 @@ async def _run_generation(
             enriched_cards = enricher_result.cards
 
             if len(enriched_cards) < len(skeleton.cards):
+                fallback_count = len(skeleton.cards) - len(enriched_cards)
+                logger.info(f"[BG]   {fallback_count} cards missing — filling from skeletons")
                 enriched_titles = {c.title.lower().strip() for c in enriched_cards}
                 for skel in skeleton.cards:
                     if skel.title.lower().strip() not in enriched_titles:
@@ -338,6 +368,8 @@ async def _run_generation(
                         ))
 
             # ── Step 3: Schedule ──
+            logger.info("[BG] ══ Step 3: Schedule ══")
+            step_start = time.monotonic()
             task.emit({"type": "status", "message": "Scheduling timeline..."})
 
             title_to_id: dict[str, str] = {}
@@ -379,6 +411,13 @@ async def _run_generation(
                 is_work=classification.is_work,
             )
 
+            logger.info(
+                f"[BG]   Scheduled {len(card_data_list)} cards, "
+                f"{sched_result.get('duration_days', '?')} days, "
+                f"critical path={len(sched_result.get('critical_path', []))} cards"
+            )
+            logger.info(f"[BG]   Duration: {time.monotonic() - step_start:.1f}s")
+
             for cd in card_data_list:
                 sched = sched_result["schedule"].get(cd["id"], {})
                 cd["start_day"] = sched.get("start_day")
@@ -391,6 +430,8 @@ async def _run_generation(
                     cd["tags"].append("critical-path")
 
             # ── Step 4: Validate ──
+            logger.info("[BG] ══ Step 4: Validate ══")
+            step_start = time.monotonic()
             task.emit({"type": "status", "message": "Validating plan quality..."})
             validator_agent = ValidatorAgent()
             validation = await validator_agent.run(
@@ -399,8 +440,16 @@ async def _run_generation(
                 classification=classification,
                 dag_issues=sched_result.get("dag_issues", []),
             )
+            logger.info(
+                f"[BG]   Score={validation.score}, "
+                f"warnings={len(validation.warnings)}, "
+                f"risks={len(validation.risks)}"
+            )
+            logger.info(f"[BG]   Duration: {time.monotonic() - step_start:.1f}s")
 
             # ── Step 5: Write to DB ──
+            logger.info("[BG] ══ Step 5: Save ══")
+            step_start = time.monotonic()
             task.emit({"type": "status", "message": "Saving plan..."})
             plan = await engine._write_plan_to_db(
                 db=db,
@@ -418,7 +467,12 @@ async def _run_generation(
                 existing_plan_id=plan_id_uuid,
             )
 
+            logger.info(f"[BG]   Plan saved: {plan.id}")
+            logger.info(f"[BG]   Duration: {time.monotonic() - step_start:.1f}s")
+
             # ── Complete ──
+            logger.info("[BG] ══ Complete ══")
+            logger.info(f"[BG]   Total pipeline: {time.monotonic() - pipeline_start:.1f}s")
             total_hours = sum(cd.get("estimate_hours", 0) for cd in card_data_list)
             phase_names = [p.name for p in skeleton.phases]
 

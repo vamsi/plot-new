@@ -381,7 +381,10 @@ def _plan_response(plan: Plan) -> PlanResponse:
         duration_days=plan.duration_days,
         plan_score=plan.plan_score,
         ai_insights=plan.ai_insights or {},
-        risks=plan.risks or [],
+        risks=[
+            r if isinstance(r, dict) else {"level": "medium", "text": r}
+            for r in (plan.risks or [])
+        ],
         phases=plan.phases or [],
         is_public=plan.is_public or False,
         is_template=plan.is_template or False,

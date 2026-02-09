@@ -105,7 +105,7 @@ class EnrichedCard(BaseModel):
     title: str
     description: str = Field(description="2-4 sentences, specific and actionable")
     phase_slug: str
-    order: int
+    order: int = Field(default=0, description="Card order within phase")
     status: str = Field(description="One of: todo, in_progress, done, blocked, cancelled")
     priority: str = Field(description="One of: critical, high, medium, low")
     tags: list[str] = Field(default_factory=list)
