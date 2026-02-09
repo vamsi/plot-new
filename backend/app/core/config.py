@@ -64,6 +64,15 @@ class Settings(BaseSettings):
 
         return self
 
+    @model_validator(mode='after')
+    def fix_database_url(self) -> 'Settings':
+        """Auto-fix DATABASE_URL for asyncpg driver prefix."""
+        if self.DATABASE_URL.startswith("postgresql://"):
+            self.DATABASE_URL = self.DATABASE_URL.replace(
+                "postgresql://", "postgresql+asyncpg://", 1
+            )
+        return self
+
     # CORS
     CORS_ORIGINS: List[str] = ["http://localhost:3000", "http://localhost:5173"]
 
