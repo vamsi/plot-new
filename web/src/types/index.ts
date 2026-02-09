@@ -41,6 +41,7 @@ export interface Risk {
 }
 
 export type PlanStatus = 'generating' | 'active' | 'failed'
+export type PlanLifecycle = 'active' | 'completed' | 'archived'
 
 export interface Plan {
   id: string
@@ -50,6 +51,7 @@ export interface Plan {
   goal?: string
   intent?: PlanIntent
   status?: PlanStatus
+  lifecycle: PlanLifecycle
   cover_image_url?: string
   total_budget?: number
   currency: string
@@ -62,6 +64,7 @@ export interface Plan {
   phases: PhaseConfig[]
   is_public: boolean
   is_template: boolean
+  is_favorite: boolean
   tags: string[]
   total_cards: number
   completed_cards: number
@@ -91,6 +94,7 @@ export interface Card {
   plan_id: string
   assigned_to_id?: string
   parent_card_id?: string
+  is_done: boolean
   dependency_ids: string[]
   created_at: string
   updated_at: string
@@ -378,6 +382,7 @@ export interface SharedCard {
   end_day?: number
   due_date?: string
   budget?: number
+  is_done: boolean
   tags: string[]
   plan_id: string
   parent_card_id?: string

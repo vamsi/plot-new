@@ -22,6 +22,7 @@ from uuid import UUID
 
 from fastapi import Depends, HTTPException, Path
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from app.core.workspace import WorkspaceContext, require_workspace
 from app.models.plan import Plan
@@ -85,6 +86,7 @@ async def _get_card(
     result = await workspace.db.execute(
         select(Card)
         .join(Plan, Card.plan_id == Plan.id)
+        .options(selectinload(Card.dependencies))
         .where(
             Card.id == card_id,
             Plan.workspace_id == workspace.workspace_id,
@@ -105,6 +107,7 @@ async def _get_card_write(
     result = await workspace.db.execute(
         select(Card)
         .join(Plan, Card.plan_id == Plan.id)
+        .options(selectinload(Card.dependencies))
         .where(
             Card.id == card_id,
             Plan.workspace_id == workspace.workspace_id,

@@ -7,6 +7,21 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from app.core.config import settings
 from app.core.database import init_db, close_db
 from app.endpoints import router as api_router
+from app.middlewares.rate_limit import resource_rate_limiter
+
+
+class ResourceRateLimitMiddleware(BaseHTTPMiddleware):
+    """Rate-limit workspace-scoped API requests per user."""
+
+    async def dispatch(self, request: Request, call_next):
+        # Only apply to workspace-scoped API routes
+        if "/api/workspaces/" in request.url.path:
+            if request.method in ("POST", "PATCH", "PUT", "DELETE"):
+                await resource_rate_limiter.check_write(request)
+            else:
+                await resource_rate_limiter.check_read(request)
+
+        return await call_next(request)
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -65,6 +80,9 @@ def create_app() -> FastAPI:
 
     # Middleware order matters! Added in reverse order of execution.
     # CORS must be added LAST so it runs FIRST (handles preflight OPTIONS requests)
+
+    # Resource rate limiting (per-user, workspace routes only)
+    app.add_middleware(ResourceRateLimitMiddleware)
 
     # Security headers middleware
     app.add_middleware(SecurityHeadersMiddleware)

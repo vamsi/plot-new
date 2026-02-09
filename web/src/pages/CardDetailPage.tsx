@@ -11,7 +11,8 @@ import { Badge } from '@/components/ui/badge'
 import { Logo, SparkIcon, ChevronLeftIcon, MessageIcon } from '@/components/icons'
 import { CardDetails, AgentPanel, ArtifactsTray } from '@/components/card-detail'
 import { api } from '@/lib/api'
-import { Loader2 } from 'lucide-react'
+import { usePlanStore } from '@/stores/plan-store'
+import { Loader2, Trash2 } from 'lucide-react'
 import type { Card, Artifact, CardDetail } from '@/types'
 
 // =============================================================================
@@ -102,6 +103,17 @@ export function CardDetailPage() {
     setShowArtifacts(true)
   }
 
+  const handleDelete = async () => {
+    if (!cardId || !confirm('Are you sure you want to delete this card?')) return
+    try {
+      await api.deleteCard(workspaceSlug, cardId)
+      usePlanStore.getState().removeCard(cardId)
+      handleBack()
+    } catch {
+      // Silently fail — card detail page will show error on next load
+    }
+  }
+
   // Loading state
   if (loading) {
     return (
@@ -168,6 +180,14 @@ export function CardDetailPage() {
             <Badge variant="muted" className="text-xs">
               {artifacts.length}
             </Badge>
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={handleDelete}
+            className="hover:text-destructive"
+          >
+            <Trash2 className="w-4 h-4" />
           </Button>
         </div>
       </header>

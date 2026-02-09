@@ -1,5 +1,5 @@
 """Card model - a task/item within a plan."""
-from sqlalchemy import Column, String, Text, Integer, Boolean, ForeignKey, Enum, Numeric, JSON, UniqueConstraint
+from sqlalchemy import Column, Date, String, Text, Integer, Boolean, ForeignKey, Enum, Numeric, JSON, UniqueConstraint
 from sqlalchemy.orm import relationship
 
 from app.models.base import BaseModel
@@ -36,11 +36,14 @@ class Card(BaseModel):
     # Timeline
     start_day = Column(Integer, nullable=True)  # Day offset from plan start
     end_day = Column(Integer, nullable=True)
-    due_date = Column(String(10), nullable=True)  # ISO date string
+    due_date = Column(Date, nullable=True)
 
     # Budget
     budget = Column(Numeric(12, 2), nullable=True)
     actual_cost = Column(Numeric(12, 2), nullable=True)
+
+    # Done toggle
+    is_done = Column(Boolean, default=False, nullable=False, index=True)
 
     # AI-generated content
     ai_generated = Column(Boolean, default=False)

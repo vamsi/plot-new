@@ -4,7 +4,8 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Any
 import bcrypt
-from jose import JWTError, jwt
+import jwt
+from jwt.exceptions import PyJWTError as JWTError
 
 from app.core.config import settings
 
@@ -187,7 +188,7 @@ def decode_token(token: str, check_blacklist: bool = True) -> Optional[dict[str,
             token,
             settings.SECRET_KEY,
             algorithms=[settings.ALGORITHM],
-            options={"require_exp": True, "require_iat": True}
+            options={"require": ["exp", "iat"]}
         )
 
         # Check if token is blacklisted

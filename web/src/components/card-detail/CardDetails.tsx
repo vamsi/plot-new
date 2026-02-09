@@ -569,7 +569,7 @@ export function CardDetails({ card, onUpdate }: CardDetailsProps) {
             onClick={() => handleUpdate({ status: localCard.status === 'done' ? 'todo' : 'done' })}
             className={cn(
               'w-7 h-7 rounded-full border-2 flex items-center justify-center flex-shrink-0 mt-0.5 transition-colors',
-              localCard.status === 'done' ? 'bg-success border-success' : 'border-muted-foreground/40 hover:border-primary'
+              localCard.status === 'done' ? 'bg-green-500 border-green-500' : 'border-muted-foreground/40 hover:border-primary'
             )}
           >
             {localCard.status === 'done' && <CheckIcon size={14} className="text-white" />}

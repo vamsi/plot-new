@@ -1,4 +1,5 @@
 """Card schemas."""
+from datetime import date
 from typing import Optional, List
 from decimal import Decimal
 from uuid import UUID
@@ -18,7 +19,7 @@ class CardCreate(BaseSchema):
     order: int = 0
     start_day: Optional[int] = None
     end_day: Optional[int] = None
-    due_date: Optional[str] = None
+    due_date: Optional[date] = None
     budget: Optional[Decimal] = None
     tags: Optional[List[str]] = None
     assigned_to_id: Optional[UUID] = None
@@ -37,13 +38,14 @@ class CardUpdate(BaseSchema):
     order: Optional[int] = None
     start_day: Optional[int] = None
     end_day: Optional[int] = None
-    due_date: Optional[str] = None
+    due_date: Optional[date] = None
     budget: Optional[Decimal] = None
     actual_cost: Optional[Decimal] = None
     tags: Optional[List[str]] = None
     assigned_to_id: Optional[UUID] = None
     settings: Optional[dict] = None
     slate: Optional[str] = None
+    is_done: Optional[bool] = None
 
 
 class CardResponse(BaseResponseSchema):
@@ -57,13 +59,14 @@ class CardResponse(BaseResponseSchema):
     order: int
     start_day: Optional[int]
     end_day: Optional[int]
-    due_date: Optional[str]
+    due_date: Optional[date]
     budget: Optional[Decimal]
     actual_cost: Optional[Decimal]
     slate: Optional[str]
     ai_generated: bool
     ai_suggestions: dict
     tags: List[str]
+    is_done: bool
     plan_id: UUID
     assigned_to_id: Optional[UUID]
     parent_card_id: Optional[UUID]
@@ -79,7 +82,8 @@ class CardListResponse(BaseResponseSchema):
     phase: Optional[str]
     order: int
     budget: Optional[Decimal]
-    due_date: Optional[str]
+    due_date: Optional[date]
+    is_done: bool
     assigned_to_id: Optional[UUID]
     dependency_count: int = 0
 

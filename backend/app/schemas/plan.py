@@ -1,4 +1,5 @@
 """Plan schemas."""
+from datetime import date
 from typing import Optional, List
 from decimal import Decimal
 from uuid import UUID
@@ -35,8 +36,8 @@ class PlanCreate(BaseSchema):
     intent: Optional[str] = None
     total_budget: Optional[Decimal] = None
     currency: str = "USD"
-    start_date: Optional[str] = None
-    end_date: Optional[str] = None
+    start_date: Optional[date] = None
+    end_date: Optional[date] = None
     phases: Optional[List[PhaseConfig]] = None
     is_public: bool = False
     is_template: bool = False
@@ -59,8 +60,8 @@ class PlanUpdate(BaseSchema):
     description: Optional[str] = None
     intent: Optional[str] = None
     total_budget: Optional[Decimal] = None
-    start_date: Optional[str] = None
-    end_date: Optional[str] = None
+    start_date: Optional[date] = None
+    end_date: Optional[date] = None
     phases: Optional[List[PhaseConfig]] = None
     is_public: Optional[bool] = None
     tags: Optional[List[str]] = None
@@ -79,8 +80,8 @@ class PlanResponse(BaseResponseSchema):
     cover_image_url: Optional[str]
     total_budget: Optional[Decimal]
     currency: str
-    start_date: Optional[str]
-    end_date: Optional[str]
+    start_date: Optional[date]
+    end_date: Optional[date]
     duration_days: Optional[int]
     plan_score: Optional[int]
     ai_insights: dict
@@ -88,7 +89,9 @@ class PlanResponse(BaseResponseSchema):
     phases: List[PhaseConfig]
     is_public: bool
     is_template: bool
+    is_favorite: bool
     tags: List[str]
+    lifecycle: str
     total_cards: int
     completed_cards: int
     workspace_id: UUID
@@ -106,6 +109,8 @@ class PlanListResponse(BaseResponseSchema):
     cover_image_url: Optional[str]
     total_budget: Optional[Decimal]
     plan_score: Optional[int]
+    lifecycle: str
     is_public: bool
+    is_favorite: bool
     total_cards: int
     completed_cards: int

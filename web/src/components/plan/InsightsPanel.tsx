@@ -35,7 +35,7 @@ export function InsightsPanel({
   totalBudget,
   score = 91,
 }: InsightsPanelProps) {
-  const tasksComplete = cards.filter((c) => c.status === 'done').length
+  const tasksComplete = cards.filter((c) => c.is_done).length
   const totalTasks = cards.length
   const spentBudget = budgetItems.reduce((sum, b) => sum + b.amount, 0)
 

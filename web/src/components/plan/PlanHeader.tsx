@@ -4,10 +4,12 @@
 // =============================================================================
 
 import { memo } from 'react'
+import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Logo, SparkIcon, ShareIcon, ChevronLeftIcon, ChevronRightIcon } from '@/components/icons'
 import { ProfileDropdown } from '@/components/profile-dropdown'
+import { Star } from 'lucide-react'
 
 // =============================================================================
 // PROPS
@@ -19,9 +21,11 @@ interface PlanHeaderProps {
   totalTasks: number
   showInsights: boolean
   showAgent: boolean
+  isFavorite: boolean
   onLogoClick: () => void
   onInsightsToggle: () => void
   onAgentToggle: () => void
+  onFavoriteToggle: () => void
   onShare?: () => void
 }
 
@@ -35,9 +39,11 @@ export const PlanHeader = memo(function PlanHeader({
   totalTasks,
   showInsights,
   showAgent,
+  isFavorite,
   onLogoClick,
   onInsightsToggle,
   onAgentToggle,
+  onFavoriteToggle,
   onShare,
 }: PlanHeaderProps) {
   return (
@@ -55,6 +61,20 @@ export const PlanHeader = memo(function PlanHeader({
 
       <div className="flex items-center gap-3 flex-1 min-w-0">
         <h1 className="text-sm font-medium text-foreground truncate">{planName}</h1>
+        <button
+          onClick={onFavoriteToggle}
+          className="flex-shrink-0 p-1 rounded-md hover:bg-accent transition-colors"
+          aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+        >
+          <Star
+            className={cn(
+              'w-4 h-4 transition-colors',
+              isFavorite
+                ? 'fill-yellow-400 text-yellow-400'
+                : 'text-muted-foreground hover:text-foreground'
+            )}
+          />
+        </button>
         <Badge variant="muted" aria-label={`${tasksComplete} of ${totalTasks} tasks complete`}>
           {tasksComplete}/{totalTasks}
         </Badge>

@@ -38,6 +38,9 @@ export function useResizablePanel({
   useEffect(() => {
     if (!isDragging) return
 
+    const doc = containerRef.current?.ownerDocument ?? document
+    const win = doc.defaultView ?? window
+
     const handleMouseMove = (e: MouseEvent) => {
       if (!containerRef.current) return
 
@@ -46,7 +49,7 @@ export function useResizablePanel({
 
       if (direction === 'horizontal') {
         // Resize from left edge (for right-side panels)
-        newSize = window.innerWidth - e.clientX
+        newSize = win.innerWidth - e.clientX
       } else {
         // Resize from top edge (for bottom panels)
         newSize = containerRect.bottom - e.clientY
@@ -57,12 +60,12 @@ export function useResizablePanel({
 
     const handleMouseUp = () => setIsDragging(false)
 
-    document.addEventListener('mousemove', handleMouseMove)
-    document.addEventListener('mouseup', handleMouseUp)
+    doc.addEventListener('mousemove', handleMouseMove)
+    doc.addEventListener('mouseup', handleMouseUp)
 
     return () => {
-      document.removeEventListener('mousemove', handleMouseMove)
-      document.removeEventListener('mouseup', handleMouseUp)
+      doc.removeEventListener('mousemove', handleMouseMove)
+      doc.removeEventListener('mouseup', handleMouseUp)
     }
   }, [isDragging, direction, minSize, maxSize])
 

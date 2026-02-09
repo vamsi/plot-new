@@ -2,8 +2,8 @@
 // APP SIDEBAR - Collapsible navigation
 // =============================================================================
 
-import { useEffect, useState, useCallback, memo } from 'react'
-import { useNavigate, useParams, useLocation } from 'react-router-dom'
+import { useEffect, useState, useCallback, useRef, memo } from 'react'
+import { useNavigate, useLocation } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import {
@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/tooltip'
 import { useAuthStore } from '@/stores/auth-store'
 import { usePlanStore } from '@/stores/plan-store'
+import { useWorkspace } from '@/providers/workspace-provider'
 import { useCommandMenu } from '@/components/command-menu'
 import {
   Plus,
@@ -34,26 +35,29 @@ const DEFAULT_WIDTH = 240
 export function AppSidebar() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { workspaceSlug } = useParams<{ workspaceSlug: string }>()
-  const { sidebarCollapsed, toggleSidebar, currentWorkspace } = useAuthStore()
-  const { plans, fetchPlans } = usePlanStore()
+  const { workspaceSlug: slug } = useWorkspace()
+  const { sidebarCollapsed, toggleSidebar } = useAuthStore()
+  const { plans, fetchPlans, favorites, fetchFavorites } = usePlanStore()
   const { setOpen: openCommandMenu } = useCommandMenu()
+  const sidebarRef = useRef<HTMLElement>(null)
 
   const [width, setWidth] = useState(() => {
+    if (typeof window === 'undefined') return DEFAULT_WIDTH
     const saved = localStorage.getItem('sidebar_width')
     return saved ? parseInt(saved, 10) : DEFAULT_WIDTH
   })
   const [isResizing, setIsResizing] = useState(false)
-
-  const slug = workspaceSlug || currentWorkspace?.slug
   const isLibrary = location.pathname.includes('/library')
   const isTemplates = location.pathname.includes('/templates')
   const recentPlans = plans
   const collapsed = sidebarCollapsed
 
   useEffect(() => {
-    if (slug) fetchPlans(slug, { limit: 25 })
-  }, [slug, fetchPlans])
+    if (slug) {
+      fetchPlans(slug, { limit: 25 })
+      fetchFavorites(slug)
+    }
+  }, [slug, fetchPlans, fetchFavorites])
 
   useEffect(() => {
     if (!collapsed) {
@@ -69,6 +73,7 @@ export function AppSidebar() {
   useEffect(() => {
     if (!isResizing) return
 
+    const doc = sidebarRef.current?.ownerDocument ?? document
     const onMouseMove = (e: MouseEvent) => {
       const newWidth = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, e.clientX))
       setWidth(newWidth)
@@ -76,24 +81,25 @@ export function AppSidebar() {
 
     const onMouseUp = () => setIsResizing(false)
 
-    document.addEventListener('mousemove', onMouseMove)
-    document.addEventListener('mouseup', onMouseUp)
-    document.body.style.cursor = 'col-resize'
-    document.body.style.userSelect = 'none'
+    doc.addEventListener('mousemove', onMouseMove)
+    doc.addEventListener('mouseup', onMouseUp)
+    doc.body.style.cursor = 'col-resize'
+    doc.body.style.userSelect = 'none'
 
     return () => {
-      document.removeEventListener('mousemove', onMouseMove)
-      document.removeEventListener('mouseup', onMouseUp)
-      document.body.style.cursor = ''
-      document.body.style.userSelect = ''
+      doc.removeEventListener('mousemove', onMouseMove)
+      doc.removeEventListener('mouseup', onMouseUp)
+      doc.body.style.cursor = ''
+      doc.body.style.userSelect = ''
     }
   }, [isResizing])
 
-  const goTo = (path: string) => slug && navigate(`/${slug}${path}`)
+  const goTo = useCallback((path: string) => slug && navigate(`/${slug}${path}`), [slug, navigate])
 
   return (
     <TooltipProvider delayDuration={0}>
       <aside
+        ref={sidebarRef}
         style={{ width: collapsed ? COLLAPSED_WIDTH : width }}
         className={cn(
           'h-[calc(100vh-56px)] bg-background border-r border-border flex flex-col flex-shrink-0 overflow-hidden relative',
@@ -148,19 +154,31 @@ export function AppSidebar() {
 
             {/* Favorites */}
             <Section title="Favorites" collapsed={collapsed}>
-              {collapsed ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <div className="flex justify-center py-2">
-                      <Star className="w-4 h-4 text-muted-foreground/40" />
-                    </div>
-                  </TooltipTrigger>
-                  <TooltipContent side="right">No favorites</TooltipContent>
-                </Tooltip>
+              {favorites.length === 0 ? (
+                collapsed ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <div className="flex justify-center py-2">
+                        <Star className="w-4 h-4 text-muted-foreground/40" />
+                      </div>
+                    </TooltipTrigger>
+                    <TooltipContent side="right">No favorites</TooltipContent>
+                  </Tooltip>
+                ) : (
+                  <div className="py-2 px-3 text-xs text-muted-foreground">
+                    Star plans for quick access
+                  </div>
+                )
               ) : (
-                <div className="py-2 px-3 text-xs text-muted-foreground">
-                  Star plans for quick access
-                </div>
+                favorites.map((plan) => (
+                  <NavItem
+                    key={plan.id}
+                    icon={Star}
+                    label={plan.name}
+                    collapsed={collapsed}
+                    onClick={() => goTo(`/plans/${plan.id}`)}
+                  />
+                ))
               )}
             </Section>
 

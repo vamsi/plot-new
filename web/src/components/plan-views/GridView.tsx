@@ -103,7 +103,7 @@ function SortableRow({ card, phase, onClick, onUpdate, isEven }: RowProps) {
     transition,
   }
 
-  const isDone = card.status === 'done'
+  const isDone = card.is_done
 
   return (
     <div
@@ -300,7 +300,7 @@ export function GridView({ phases, cards, onCardClick }: LayoutProps) {
 
   const stats = useMemo(() => ({
     total: cards.reduce((sum, c) => sum + (c.budget || 0), 0),
-    done: cards.filter(c => c.status === 'done').length,
+    done: cards.filter(c => c.is_done).length,
   }), [cards])
 
   const handleSort = (field: SortField) => {

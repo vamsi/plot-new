@@ -4,7 +4,7 @@
 // Cards are organized into columns by phase.
 // =============================================================================
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import {
   DndContext,
   DragOverlay,
@@ -26,7 +26,14 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { DollarIcon, PlusIcon } from '@/components/icons'
+import { MoreHorizontal, Expand } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { CARD } from '@/constants'
 import type { Card, Phase } from '@/types'
@@ -39,6 +46,7 @@ import {
   DueDateEditor,
   PriorityEditor,
 } from './shared'
+import { CreateCardDialog, type CreateCardFormData } from './CreateCardDialog'
 
 // =============================================================================
 // TASK CARD
@@ -49,31 +57,76 @@ interface TaskCardProps {
   card: Card
   onClick: () => void
   onUpdate: (updates: Partial<Card>) => void
+  onDelete?: (cardId: string) => void
   isDragging?: boolean
   isHighlighted?: boolean
 }
 
-function TaskCard({ card, onClick, onUpdate, isDragging, isHighlighted }: TaskCardProps) {
-  const isDone = card.status === 'done'
+function TaskCard({ card, onClick, onUpdate, onDelete, isDragging, isHighlighted }: TaskCardProps) {
+  const isDone = card.is_done
+  const [confirmDelete, setConfirmDelete] = useState(false)
+
+  const handleDelete = useCallback(() => {
+    if (!confirmDelete) {
+      setConfirmDelete(true)
+      return
+    }
+    onDelete?.(card.id)
+  }, [confirmDelete, onDelete, card.id])
 
   return (
     <div
-      onClick={onClick}
       className={cn(
-        'task-card cursor-pointer transition-all duration-300',
+        'task-card transition-all duration-300 group',
         isDragging && 'shadow-lg scale-[1.02] border-border-hover',
         isDone && 'opacity-60',
         isHighlighted && 'ring-2 ring-primary shadow-lg shadow-primary/30 scale-[1.02] z-10 animate-pulse'
       )}
     >
-      {/* Header: Title + Budget */}
+      {/* Header: Checkbox + Title + Menu + Budget */}
       <div className="flex items-start justify-between gap-2 mb-3">
-        <h4 className={cn(
-          'text-sm font-medium text-foreground leading-snug flex-1',
-          isDone && 'line-through text-muted-foreground'
-        )}>
+        <button
+          onClick={() => onUpdate({ is_done: !isDone })}
+          className={cn(
+            'w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 mt-0.5 transition-colors',
+            isDone ? 'bg-green-500 border-green-500' : 'border-muted-foreground/40 hover:border-primary'
+          )}
+        >
+          {isDone && (
+            <svg width="10" height="10" viewBox="0 0 12 12" fill="none" className="text-white">
+              <path d="M2 6l3 3 5-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+            </svg>
+          )}
+        </button>
+        <h4
+          onClick={onClick}
+          className={cn(
+            'text-sm font-medium text-foreground leading-snug flex-1 cursor-pointer hover:text-primary transition-colors',
+            isDone && 'line-through text-muted-foreground'
+          )}
+        >
           {card.title}
         </h4>
+        {onDelete && (
+          <DropdownMenu onOpenChange={(open) => { if (!open) setConfirmDelete(false) }}>
+            <DropdownMenuTrigger asChild>
+              <button className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-accent transition-opacity flex-shrink-0">
+                <MoreHorizontal className="w-4 h-4 text-muted-foreground" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                onSelect={(e) => {
+                  e.preventDefault()
+                  handleDelete()
+                }}
+                className={confirmDelete ? 'text-destructive font-medium' : 'text-destructive'}
+              >
+                {confirmDelete ? 'Confirm delete?' : 'Delete'}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
         {card.budget && (
           <span className="budget-badge flex-shrink-0">
             <DollarIcon size={12} />
@@ -107,7 +160,7 @@ function TaskCard({ card, onClick, onUpdate, isDragging, isHighlighted }: TaskCa
 // Adds drag-and-drop capabilities to TaskCard
 // =============================================================================
 
-function SortableCard({ card, onClick, onUpdate, isHighlighted }: Omit<TaskCardProps, 'isDragging'>) {
+function SortableCard({ card, onClick, onUpdate, onDelete, isHighlighted }: Omit<TaskCardProps, 'isDragging'>) {
   const {
     attributes,
     listeners,
@@ -125,7 +178,7 @@ function SortableCard({ card, onClick, onUpdate, isHighlighted }: Omit<TaskCardP
 
   return (
     <div ref={setNodeRef} style={style} {...attributes} {...listeners}>
-      <TaskCard card={card} onClick={onClick} onUpdate={onUpdate} isDragging={isDragging} isHighlighted={isHighlighted} />
+      <TaskCard card={card} onClick={onClick} onUpdate={onUpdate} onDelete={onDelete} isDragging={isDragging} isHighlighted={isHighlighted} />
     </div>
   )
 }
@@ -140,16 +193,35 @@ interface PhaseColumnProps {
   cards: Card[]
   onCardClick: (cardId: string) => void
   onCardUpdate: (cardId: string, updates: Partial<Card>) => void
+  onCardCreate?: (phase: string, title: string) => Promise<void>
+  onOpenCreateDialog?: (phaseId: string) => void
+  onCardDelete?: (cardId: string) => void
   highlightedCardId?: string | null
 }
 
-function PhaseColumn({ phase, cards, onCardClick, onCardUpdate, highlightedCardId }: PhaseColumnProps) {
+function PhaseColumn({ phase, cards, onCardClick, onCardUpdate, onCardCreate, onOpenCreateDialog, onCardDelete, highlightedCardId }: PhaseColumnProps) {
   const { setNodeRef, isOver } = useDroppable({
     id: `phase:${phase.id}`,
     data: { type: 'phase', phaseId: phase.id },
   })
 
+  const [isCreating, setIsCreating] = useState(false)
+  const [newTitle, setNewTitle] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
+
   const colorClass = getProgressColorClass(phase.progress)
+
+  const handleSubmit = async () => {
+    const title = newTitle.trim()
+    if (!title || isSubmitting || !onCardCreate) return
+    setIsSubmitting(true)
+    try {
+      await onCardCreate(phase.id, title)
+      setNewTitle('')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
 
   return (
     <div
@@ -176,6 +248,7 @@ function PhaseColumn({ phase, cards, onCardClick, onCardUpdate, highlightedCardI
                 card={card}
                 onClick={() => onCardClick(card.id)}
                 onUpdate={updates => onCardUpdate(card.id, updates)}
+                onDelete={onCardDelete}
                 isHighlighted={highlightedCardId === card.id}
               />
             ))}
@@ -192,11 +265,44 @@ function PhaseColumn({ phase, cards, onCardClick, onCardUpdate, highlightedCardI
           </div>
         )}
 
-        {/* Add Button */}
-        <button className="add-new-btn w-full mt-3 px-1">
-          <PlusIcon size={14} />
-          <span>Add new</span>
-        </button>
+        {/* Inline Create Form */}
+        {isCreating ? (
+          <div className="mt-3 px-1 pb-4">
+            <input
+              autoFocus
+              type="text"
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') handleSubmit()
+                if (e.key === 'Escape') { setIsCreating(false); setNewTitle('') }
+              }}
+              onBlur={() => { if (!newTitle.trim()) { setIsCreating(false); setNewTitle('') } }}
+              placeholder="Card title..."
+              disabled={isSubmitting}
+              className="w-full px-3 py-2 rounded-lg border border-border bg-card text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
+            />
+          </div>
+        ) : (
+          <div className="flex items-center gap-1 mt-3 px-1 pb-4">
+            <button
+              onClick={() => setIsCreating(true)}
+              className="add-new-btn flex-1"
+            >
+              <PlusIcon size={14} />
+              <span>Add new</span>
+            </button>
+            {onOpenCreateDialog && (
+              <button
+                onClick={() => onOpenCreateDialog(phase.id)}
+                className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-card-hover transition-colors"
+                title="Create with details"
+              >
+                <Expand className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   )
@@ -206,9 +312,20 @@ function PhaseColumn({ phase, cards, onCardClick, onCardUpdate, highlightedCardI
 // BOARD VIEW (Main Export)
 // =============================================================================
 
-export function BoardView({ phases, cards, onCardClick, highlightedCardId }: LayoutProps) {
+export function BoardView({ phases, cards, onCardClick, highlightedCardId, onCardUpdate: onCardUpdateProp, onCardCreate, onCardCreateFull, onCardDelete }: LayoutProps) {
   const [localCards, setLocalCards] = useState(cards)
   const [activeId, setActiveId] = useState<string | null>(null)
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [dialogPhase, setDialogPhase] = useState<string | undefined>(undefined)
+
+  const handleOpenCreateDialog = (phaseId: string) => {
+    setDialogPhase(phaseId)
+    setDialogOpen(true)
+  }
+
+  const handleDialogSubmit = async (data: CreateCardFormData) => {
+    await onCardCreateFull?.(data)
+  }
 
   // Sync with parent when cards change (filtering, etc.)
   useEffect(() => {
@@ -228,6 +345,7 @@ export function BoardView({ phases, cards, onCardClick, highlightedCardId }: Lay
 
   const handleCardUpdate = (cardId: string, updates: Partial<Card>) => {
     setLocalCards(prev => prev.map(c => c.id === cardId ? { ...c, ...updates } : c))
+    onCardUpdateProp?.(cardId, updates)
   }
 
   const handleDragStart = (event: DragStartEvent) => {
@@ -314,6 +432,9 @@ export function BoardView({ phases, cards, onCardClick, highlightedCardId }: Lay
                 cards={localCards.filter(c => c.phase === phase.id)}
                 onCardClick={onCardClick}
                 onCardUpdate={handleCardUpdate}
+                onCardCreate={onCardCreate}
+                onOpenCreateDialog={onCardCreateFull ? handleOpenCreateDialog : undefined}
+                onCardDelete={onCardDelete ? (cardId) => onCardDelete(cardId) : undefined}
                 highlightedCardId={highlightedCardId}
               />
             ))}
@@ -330,6 +451,17 @@ export function BoardView({ phases, cards, onCardClick, highlightedCardId }: Lay
           </div>
         )}
       </DragOverlay>
+
+      {/* Create Card Dialog */}
+      {onCardCreateFull && (
+        <CreateCardDialog
+          open={dialogOpen}
+          onOpenChange={setDialogOpen}
+          phases={phases}
+          defaultPhase={dialogPhase}
+          onSubmit={handleDialogSubmit}
+        />
+      )}
     </DndContext>
   )
 }

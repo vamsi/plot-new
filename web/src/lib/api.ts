@@ -169,6 +169,7 @@ interface UpdateCardData extends Partial<CreateCardData> {
   order?: number
   dependency_ids?: string[]
   slate?: string
+  is_done?: boolean
 }
 
 interface CreateThreadData {
@@ -494,16 +495,18 @@ class ApiClient {
 
   async getPlans(
     workspaceSlug: string,
-    params?: { search?: string; is_template?: boolean; limit?: number; offset?: number }
-  ): Promise<Plan[]> {
+    params?: { search?: string; is_template?: boolean; is_favorite?: boolean; lifecycle?: string; limit?: number; offset?: number }
+  ): Promise<{ items: Plan[]; total: number; limit: number; offset: number }> {
     const searchParams = new URLSearchParams()
     if (params?.search) searchParams.set('search', params.search)
     if (params?.is_template !== undefined) searchParams.set('is_template', String(params.is_template))
+    if (params?.is_favorite !== undefined) searchParams.set('is_favorite', String(params.is_favorite))
+    if (params?.lifecycle) searchParams.set('lifecycle', params.lifecycle)
     if (params?.limit) searchParams.set('limit', String(params.limit))
     if (params?.offset) searchParams.set('offset', String(params.offset))
 
     const query = searchParams.toString()
-    return this.request<Plan[]>(`/workspaces/${workspaceSlug}/plans${query ? `?${query}` : ''}`)
+    return this.request<{ items: Plan[]; total: number; limit: number; offset: number }>(`/workspaces/${workspaceSlug}/plans${query ? `?${query}` : ''}`)
   }
 
   async createPlan(workspaceSlug: string, data: CreatePlanData): Promise<Plan> {
@@ -551,6 +554,34 @@ class ApiClient {
   async duplicatePlan(workspaceSlug: string, planId: string, newName?: string): Promise<Plan> {
     const params = newName ? `?new_name=${encodeURIComponent(newName)}` : ''
     return this.request<Plan>(`/workspaces/${workspaceSlug}/plans/${planId}/duplicate${params}`, {
+      method: 'POST',
+    })
+  }
+
+  // ---------------------------------------------------------------------------
+  // Plan Lifecycle (workspace-scoped)
+  // ---------------------------------------------------------------------------
+
+  async completePlan(workspaceSlug: string, planId: string): Promise<Plan> {
+    return this.request<Plan>(`/workspaces/${workspaceSlug}/plans/${planId}/complete`, {
+      method: 'POST',
+    })
+  }
+
+  async archivePlan(workspaceSlug: string, planId: string): Promise<Plan> {
+    return this.request<Plan>(`/workspaces/${workspaceSlug}/plans/${planId}/archive`, {
+      method: 'POST',
+    })
+  }
+
+  async activatePlan(workspaceSlug: string, planId: string): Promise<Plan> {
+    return this.request<Plan>(`/workspaces/${workspaceSlug}/plans/${planId}/activate`, {
+      method: 'POST',
+    })
+  }
+
+  async toggleFavorite(workspaceSlug: string, planId: string): Promise<Plan> {
+    return this.request<Plan>(`/workspaces/${workspaceSlug}/plans/${planId}/favorite`, {
       method: 'POST',
     })
   }

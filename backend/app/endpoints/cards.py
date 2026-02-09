@@ -8,9 +8,11 @@ from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from app.core.workspace import WorkspaceContext, require_workspace
 from app.models.card import Card, CardActivity
+from app.models.plan import Plan
 from app.models.enum import CardStatus
 from app.endpoints.dependencies import PlanDep, PlanWriteDep, CardDep, CardWriteDep
 from app.schemas import (
@@ -46,10 +48,11 @@ def card_to_response(card: Card) -> CardResponse:
         ai_generated=card.ai_generated or False,
         ai_suggestions=card.ai_suggestions or {},
         tags=card.tags or [],
+        is_done=card.is_done or False,
         plan_id=card.plan_id,
         assigned_to_id=card.assigned_to_id,
         parent_card_id=card.parent_card_id,
-        dependency_ids=[],
+        dependency_ids=[dep.id for dep in card.dependencies] if card.dependencies else [],
         created_at=card.created_at,
         updated_at=card.updated_at,
     )
@@ -65,8 +68,9 @@ def card_to_list_response(card: Card) -> CardListResponse:
         order=card.order,
         budget=card.budget,
         due_date=card.due_date,
+        is_done=card.is_done or False,
         assigned_to_id=card.assigned_to_id,
-        dependency_count=0,
+        dependency_count=len(card.dependencies) if card.dependencies else 0,
         created_at=card.created_at,
         updated_at=card.updated_at,
     )
@@ -86,7 +90,7 @@ async def list_cards(
     offset: int = Query(0, ge=0),
 ):
     """List all cards in a plan."""
-    query = select(Card).where(Card.plan_id == plan.id)
+    query = select(Card).options(selectinload(Card.dependencies)).where(Card.plan_id == plan.id)
     if status_filter:
         query = query.where(Card.status == status_filter)
     if phase:
@@ -123,11 +127,21 @@ async def create_card(
         parent_card_id=data.parent_card_id,
         created_by_id=workspace.user_id,
         ai_generated=False,
+        is_done=False,
     )
     workspace.db.add(card)
     await workspace.db.flush()
+
+    # Increment plan.total_cards
+    plan.total_cards = (plan.total_cards or 0) + 1
+
     await workspace.db.commit()
-    await workspace.db.refresh(card)
+
+    # Re-fetch with dependencies eagerly loaded (required by card_to_response)
+    result = await workspace.db.execute(
+        select(Card).options(selectinload(Card.dependencies)).where(Card.id == card.id)
+    )
+    card = result.scalar_one()
 
     return card_to_response(card)
 
@@ -149,9 +163,26 @@ async def update_card(
     workspace: WorkspaceContext = Depends(require_workspace),
 ):
     """Update a card."""
+    was_done = card.is_done
     update_data = data.model_dump(exclude_unset=True)
+
+    # Sync is_done <-> status
+    if "is_done" in update_data:
+        if update_data["is_done"]:
+            update_data["status"] = CardStatus.DONE
+        elif card.status == CardStatus.DONE:
+            update_data["status"] = CardStatus.TODO
+    elif "status" in update_data:
+        update_data["is_done"] = (update_data["status"] == CardStatus.DONE)
+
     for field, value in update_data.items():
         setattr(card, field, value)
+
+    # Update plan.completed_cards if is_done changed
+    if was_done != card.is_done:
+        plan = await workspace.db.get(Plan, card.plan_id)
+        if plan:
+            plan.completed_cards = max(0, (plan.completed_cards or 0) + (1 if card.is_done else -1))
 
     await workspace.db.commit()
     await workspace.db.refresh(card)
@@ -164,6 +195,13 @@ async def delete_card(
     workspace: WorkspaceContext = Depends(require_workspace),
 ):
     """Delete a card."""
+    # Decrement plan counters
+    plan = await workspace.db.get(Plan, card.plan_id)
+    if plan:
+        plan.total_cards = max(0, (plan.total_cards or 0) - 1)
+        if card.is_done:
+            plan.completed_cards = max(0, (plan.completed_cards or 0) - 1)
+
     await workspace.db.delete(card)
     await workspace.db.commit()
 

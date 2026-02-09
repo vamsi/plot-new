@@ -3,9 +3,11 @@
 // Main workspace for viewing and managing plan tasks
 // =============================================================================
 
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
-import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
+import { useState, useEffect, useCallback, useRef } from 'react'
+import { useParams, useNavigate } from 'react-router-dom'
 import { useWorkspace } from '@/providers/workspace-provider'
+import { usePlanData } from '@/hooks/use-plan-data'
+import { useViewManager } from '@/hooks/use-view-manager'
 import { AgentSidecar } from '@/components/agent-sidecar'
 import { BoardView, ListView, CalendarView, TimelineView, GridView } from '@/components/plan-views'
 import {
@@ -14,18 +16,13 @@ import {
   ViewTabs,
   InsightsPanel,
   ViewToolbar,
-  filterCards,
-  sortCards,
-  createDefaultViews,
-  DEFAULT_VIEW_CONFIG,
-  type View,
-  type ViewConfig,
 } from '@/components/plan'
 import { cn } from '@/lib/utils'
 import { AGENT_PANEL, INSIGHTS_PANEL } from '@/constants'
 import { usePlanStore } from '@/stores/plan-store'
 import { usePreferencesStore } from '@/stores/preferences-store'
-import type { LayoutType } from '@/types'
+import { api } from '@/lib/api'
+import type { Card } from '@/types'
 
 // =============================================================================
 // LAYOUT COMPONENTS MAP
@@ -47,68 +44,37 @@ export function PlanPage() {
   const { planId } = useParams<{ planId: string }>()
   const { workspaceSlug } = useWorkspace()
   const navigate = useNavigate()
-  const [searchParams, setSearchParams] = useSearchParams()
+  const containerRef = useRef<HTMLDivElement>(null)
 
-  // Plan store - use selectors for stable references
-  const currentPlan = usePlanStore((state) => state.currentPlan)
-  const cards = usePlanStore((state) => state.cards)
-  const isLoading = usePlanStore((state) => state.isLoading)
-  const error = usePlanStore((state) => state.error)
-  const fetchPlan = usePlanStore((state) => state.fetchPlan)
-  const clearCurrentPlan = usePlanStore((state) => state.clearCurrentPlan)
   const agentPosition = usePreferencesStore((state) => state.agentPosition)
 
-  // Ref to track the current planId being fetched (prevents duplicate calls)
-  const fetchedPlanIdRef = useRef<string | null>(null)
+  // Plan data hook
+  const {
+    plan,
+    currentPlan,
+    isLoading,
+    error,
+    tasksComplete,
+    totalTasks,
+    toggleFavorite,
+  } = usePlanData({ planId, workspaceSlug })
 
-  // Fetch plan from API
-  useEffect(() => {
-    if (planId && workspaceSlug && fetchedPlanIdRef.current !== planId) {
-      fetchedPlanIdRef.current = planId
-      fetchPlan(workspaceSlug, planId)
-    }
-    return () => {
-      clearCurrentPlan()
-      fetchedPlanIdRef.current = null
-    }
-  }, [planId, workspaceSlug, fetchPlan, clearCurrentPlan])
-
-  // Redirect to generating page if plan is still being generated
-  useEffect(() => {
-    if (currentPlan?.status === 'generating' && planId) {
-      navigate(`/${workspaceSlug}/plans/${planId}/generating`, { replace: true })
-    }
-  }, [currentPlan?.status, planId, workspaceSlug, navigate])
-
-  // Build plan object - use API data for plan metadata, cards from API, demo data for other visuals
-  const plan = useMemo(() => {
-    if (!currentPlan) return null
-    return {
-      ...currentPlan,
-      // Map API phases (slug) to frontend format (id)
-      phases: (currentPlan.phases || []).map((p: { slug: string; name: string; color?: string; order?: number }) => ({
-        id: p.slug,
-        name: p.name,
-        color: p.color || '#3B82F6',
-        weeks: '',
-        progress: 0,
-      })),
-      cards: cards,
-      budgetItems: [],
-      risks: currentPlan.risks || [],
-      totalBudget: currentPlan.total_budget ?? 0,
-    }
-  }, [currentPlan, cards])
-
-  // All views (default + custom)
-  const [views, setViews] = useState<View[]>(createDefaultViews)
-
-  // Active view ID from URL, default to first view
-  const viewIdParam = searchParams.get('view')
-  const activeViewId = views.find(v => v.id === viewIdParam)?.id ?? views[0]?.id ?? 'view-board'
-
-  // Get active view
-  const activeView = views.find(v => v.id === activeViewId) ?? views[0]
+  // View management hook
+  const {
+    views,
+    activeViewId,
+    activeView,
+    sortedCards,
+    handleViewSelect,
+    handleViewUpdate,
+    handleConfigChange,
+    handleViewCreate,
+    handleViewDelete,
+  } = useViewManager({
+    planId,
+    cards: plan?.cards ?? [],
+    phases: plan?.phases ?? [],
+  })
 
   // UI State
   const [isVisible, setIsVisible] = useState(false)
@@ -118,54 +84,6 @@ export function PlanPage() {
   const [agentWidth, setAgentWidth] = useState<number>(AGENT_PANEL.DEFAULT_WIDTH)
   const [isResizing, setIsResizing] = useState(false)
   const [highlightedCardId, setHighlightedCardId] = useState<string | null>(null)
-
-  // Select a view
-  const handleViewSelect = useCallback((viewId: string) => {
-    setSearchParams({ view: viewId }, { replace: true })
-  }, [setSearchParams])
-
-  // Update a view (layout, name, config, etc.)
-  const handleViewUpdate = useCallback((viewId: string, updates: Partial<View>) => {
-    setViews(prev => prev.map(v =>
-      v.id === viewId ? { ...v, ...updates } : v
-    ))
-  }, [])
-
-  // Update current view's config (from toolbar)
-  const handleConfigChange = useCallback((newConfig: ViewConfig) => {
-    if (activeView) {
-      handleViewUpdate(activeView.id, { config: newConfig })
-    }
-  }, [activeView, handleViewUpdate])
-
-  // Create a new view
-  const handleViewCreate = useCallback((name: string, layout: LayoutType) => {
-    const newView: View = {
-      id: `view-${Date.now()}`,
-      name,
-      layout,
-      config: { ...DEFAULT_VIEW_CONFIG },
-    }
-    setViews(prev => [...prev, newView])
-    // Switch to the new view
-    setSearchParams({ view: newView.id }, { replace: true })
-  }, [setSearchParams])
-
-  // Delete a view
-  const handleViewDelete = useCallback((viewId: string) => {
-    const viewToDelete = views.find(v => v.id === viewId)
-    if (viewToDelete?.isDefault) return // Can't delete default views
-
-    setViews(prev => prev.filter(v => v.id !== viewId))
-
-    // If we deleted the active view, switch to first view
-    if (activeViewId === viewId) {
-      const firstView = views.find(v => v.id !== viewId)
-      if (firstView) {
-        setSearchParams({ view: firstView.id }, { replace: true })
-      }
-    }
-  }, [views, activeViewId, setSearchParams])
 
   // Fade-in animation
   useEffect(() => {
@@ -177,20 +95,22 @@ export function PlanPage() {
   useEffect(() => {
     if (!isResizing) return
 
+    const doc = containerRef.current?.ownerDocument ?? document
+    const win = doc.defaultView ?? window
     const handleMouseMove = (e: MouseEvent) => {
       const newWidth = agentPosition === 'right'
-        ? window.innerWidth - e.clientX
+        ? win.innerWidth - e.clientX
         : e.clientX
       setAgentWidth(Math.min(AGENT_PANEL.MAX_WIDTH, Math.max(AGENT_PANEL.MIN_WIDTH, newWidth)))
     }
 
     const handleMouseUp = () => setIsResizing(false)
 
-    document.addEventListener('mousemove', handleMouseMove)
-    document.addEventListener('mouseup', handleMouseUp)
+    doc.addEventListener('mousemove', handleMouseMove)
+    doc.addEventListener('mouseup', handleMouseUp)
     return () => {
-      document.removeEventListener('mousemove', handleMouseMove)
-      document.removeEventListener('mouseup', handleMouseUp)
+      doc.removeEventListener('mousemove', handleMouseMove)
+      doc.removeEventListener('mouseup', handleMouseUp)
     }
   }, [isResizing, agentPosition])
 
@@ -208,29 +128,44 @@ export function PlanPage() {
     }
   }, [navigate, workspaceSlug])
 
-  // Filter and sort cards using active view's config (must be before early returns)
-  const filteredCards = useMemo(
-    () => {
-      if (!plan) return []
-      return activeView ? filterCards(plan.cards, activeView.config) : plan.cards
-    },
-    [plan, activeView]
-  )
+  // Handle quick card creation (inline input)
+  const handleCardCreate = useCallback(async (phase: string, title: string) => {
+    if (!planId) return
+    await usePlanStore.getState().createCard(workspaceSlug, planId, { title, phase })
+  }, [workspaceSlug, planId])
 
-  const sortedCards = useMemo(
-    () => {
-      if (!plan) return []
-      return activeView ? sortCards(filteredCards, activeView.config.sort, plan.phases) : filteredCards
-    },
-    [plan, filteredCards, activeView]
-  )
+  // Handle full card creation (modal with all fields)
+  const handleCardCreateFull = useCallback(async (data: { title: string; description?: string; phase?: string; priority?: Card['priority']; status?: Card['status']; due_date?: string; budget?: number }) => {
+    if (!planId) return
+    await usePlanStore.getState().createCard(workspaceSlug, planId, data)
+  }, [workspaceSlug, planId])
 
-  // Computed values (must be before early returns)
-  const tasksComplete = useMemo(
-    () => plan?.cards.filter((c) => c.status === 'done').length ?? 0,
-    [plan]
-  )
-  const totalTasks = plan?.cards.length ?? 0
+  // Handle card deletion (confirmation is handled at the component level)
+  const handleCardDelete = useCallback(async (cardId: string) => {
+    await usePlanStore.getState().deleteCard(workspaceSlug, cardId)
+  }, [workspaceSlug])
+
+  // Handle card update - persist to API
+  const handleCardUpdate = useCallback(async (cardId: string, updates: Partial<Card>) => {
+    // Optimistic local update
+    usePlanStore.getState().updateCard(cardId, updates)
+
+    try {
+      await api.updateCard(workspaceSlug, cardId, updates)
+
+      // If is_done changed, refresh plan to get updated completed_cards counter
+      if ('is_done' in updates && planId) {
+        const refreshedPlan = await api.getPlan(workspaceSlug, planId)
+        usePlanStore.getState().setCurrentPlan(refreshedPlan)
+      }
+    } catch {
+      // Revert on failure by re-fetching
+      if (planId) {
+        const cards = await api.getCards(workspaceSlug, planId)
+        usePlanStore.getState().setCards(cards)
+      }
+    }
+  }, [workspaceSlug, planId])
 
   // Handle loading state
   if (isLoading) {
@@ -272,10 +207,15 @@ export function PlanPage() {
     onCardClick: handleCardClick,
     compactMode: activeView?.config.settings.compactMode ?? false,
     highlightedCardId,
+    onCardUpdate: handleCardUpdate,
+    onCardCreate: handleCardCreate,
+    onCardCreateFull: handleCardCreateFull,
+    onCardDelete: handleCardDelete,
   }
 
   return (
     <div
+      ref={containerRef}
       className={cn(
         'h-screen flex flex-col bg-background transition-opacity duration-300',
         isVisible ? 'opacity-100' : 'opacity-0'
@@ -288,9 +228,11 @@ export function PlanPage() {
         totalTasks={totalTasks}
         showInsights={showInsights}
         showAgent={showAgent}
+        isFavorite={currentPlan?.is_favorite ?? false}
         onLogoClick={handleLogoClick}
         onInsightsToggle={() => setShowInsights(!showInsights)}
         onAgentToggle={() => setShowAgent(!showAgent)}
+        onFavoriteToggle={() => planId && toggleFavorite(workspaceSlug, planId)}
         onShare={() => setShowShareDialog(true)}
       />
 

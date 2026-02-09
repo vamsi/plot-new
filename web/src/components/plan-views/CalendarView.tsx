@@ -52,7 +52,7 @@ function DraggableTaskPill({ task, phaseColor, onClick }: TaskPillProps) {
     ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` }
     : undefined
 
-  const isDone = task.status === 'done'
+  const isDone = task.is_done
 
   return (
     <div
@@ -91,7 +91,7 @@ function DraggableTaskPill({ task, phaseColor, onClick }: TaskPillProps) {
 // =============================================================================
 
 function TaskPillOverlay({ task, phaseColor }: { task: Card; phaseColor: string }) {
-  const isDone = task.status === 'done'
+  const isDone = task.is_done
 
   return (
     <div
@@ -265,7 +265,7 @@ function SelectedDatePanel({ date, tasks, phases, onCardClick, onClose }: DatePa
                 <div className="flex-1 min-w-0">
                   <p className={cn(
                     'text-sm text-foreground truncate',
-                    task.status === 'done' && 'line-through text-muted-foreground'
+                    task.is_done && 'line-through text-muted-foreground'
                   )}>
                     {task.title}
                   </p>
@@ -483,7 +483,7 @@ export function CalendarView({ phases, cards, onCardClick }: LayoutProps) {
     })
     return {
       total: tasksThisMonth.length,
-      done: tasksThisMonth.filter((c) => c.status === 'done').length,
+      done: tasksThisMonth.filter((c) => c.is_done).length,
     }
   }, [localCards, month, year])
 

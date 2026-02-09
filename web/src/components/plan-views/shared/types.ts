@@ -3,6 +3,7 @@
 // =============================================================================
 
 import type { Card, Phase } from '@/types'
+import type { CreateCardFormData } from '../CreateCardDialog'
 
 /**
  * Common props shared by all layout components.
@@ -19,6 +20,14 @@ export interface LayoutProps {
   compactMode?: boolean
   /** Optional: Card ID to highlight with glow effect */
   highlightedCardId?: string | null
+  /** Optional: Callback to persist card updates to the API */
+  onCardUpdate?: (cardId: string, updates: Partial<Card>) => void
+  /** Optional: Quick-add a card (title only) in a phase */
+  onCardCreate?: (phase: string, title: string) => Promise<void>
+  /** Optional: Create a card with full details via modal */
+  onCardCreateFull?: (data: CreateCardFormData) => Promise<void>
+  /** Optional: Callback to delete a card */
+  onCardDelete?: (cardId: string) => Promise<void>
 }
 
 /**

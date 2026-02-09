@@ -3,7 +3,7 @@
 // =============================================================================
 
 import { useState, useEffect, useRef } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useAuthStore } from '@/stores/auth-store'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -11,6 +11,8 @@ import { AlertCircle, Loader2, ArrowLeft, Mail } from 'lucide-react'
 
 export function AuthPage() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const isSignup = location.pathname === '/signup'
   const {
     authStep,
     pendingEmail,
@@ -122,9 +124,11 @@ export function AuthPage() {
         {authStep === 'email' ? (
           // Step 1: Email Input
           <div>
-            <h1 className="text-xl font-semibold text-center">Sign in or create account</h1>
+            <h1 className="text-xl font-semibold text-center">
+              {isSignup ? 'Create your account' : 'Welcome back'}
+            </h1>
             <p className="mt-2 text-sm text-muted-foreground text-center">
-              Enter your email and we'll send you a code
+              {isSignup ? 'Get started with Plane' : 'Log in to your account'}
             </p>
 
             <form onSubmit={handleSendCode} className="mt-6 space-y-4">
@@ -243,8 +247,17 @@ export function AuthPage() {
           </div>
         )}
 
+        {/* Toggle between login/signup */}
+        <p className="mt-6 text-center text-sm text-muted-foreground">
+          {isSignup ? (
+            <>Already have an account?{' '}<Link to="/login" className="font-medium text-primary hover:underline">Log in</Link></>
+          ) : (
+            <>Don't have an account?{' '}<Link to="/signup" className="font-medium text-primary hover:underline">Sign up</Link></>
+          )}
+        </p>
+
         {/* Footer */}
-        <p className="mt-8 text-center text-xs text-muted-foreground">
+        <p className="mt-4 text-center text-xs text-muted-foreground">
           By continuing, you agree to our Terms of Service and Privacy Policy
         </p>
       </div>

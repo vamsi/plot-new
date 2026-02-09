@@ -27,8 +27,13 @@ import type {
 interface PlanState {
   // List of plans
   plans: Plan[]
+  plansTotal: number
   plansLoading: boolean
   plansError: string | null
+
+  // Favorites
+  favorites: Plan[]
+  favoritesLoading: boolean
 
   // Current plan being viewed
   currentPlan: Plan | null
@@ -48,11 +53,21 @@ interface PlanState {
 
 interface PlanActions {
   // Plan list operations (workspace-scoped)
-  fetchPlans: (workspaceSlug: string, options?: { limit?: number }) => Promise<void>
+  fetchPlans: (workspaceSlug: string, options?: { limit?: number; lifecycle?: string }) => Promise<void>
+  loadMorePlans: (workspaceSlug: string, options?: { lifecycle?: string }) => Promise<void>
   createPlan: (workspaceSlug: string, data: CreatePlanInput) => Promise<Plan | null>
   generatePlan: (workspaceSlug: string, goal: string, budget?: number) => Promise<Plan | null>
   deletePlan: (workspaceSlug: string, planId: string) => Promise<boolean>
   duplicatePlan: (workspaceSlug: string, planId: string, newName?: string) => Promise<Plan | null>
+
+  // Lifecycle operations
+  completePlan: (workspaceSlug: string, planId: string) => Promise<boolean>
+  archivePlan: (workspaceSlug: string, planId: string) => Promise<boolean>
+  activatePlan: (workspaceSlug: string, planId: string) => Promise<boolean>
+
+  // Favorites
+  fetchFavorites: (workspaceSlug: string) => Promise<void>
+  toggleFavorite: (workspaceSlug: string, planId: string) => Promise<boolean>
 
   // Current plan operations (workspace-scoped)
   fetchPlan: (workspaceSlug: string, planId: string) => Promise<void>
@@ -60,7 +75,9 @@ interface PlanActions {
   setCurrentPlan: (plan: Plan | null) => void
   clearCurrentPlan: () => void
 
-  // Card operations (local state)
+  // Card operations
+  createCard: (workspaceSlug: string, planId: string, data: CreateCardInput) => Promise<Card | null>
+  deleteCard: (workspaceSlug: string, cardId: string) => Promise<boolean>
   setCards: (cards: Card[]) => void
   updateCard: (cardId: string, updates: Partial<Card>) => void
   addCard: (card: Card) => void
@@ -88,6 +105,16 @@ interface PlanActions {
     instruction: string
   ) => Promise<AIUpdatePlanResponse | null>
   clearAIState: () => void
+}
+
+interface CreateCardInput {
+  title: string
+  description?: string
+  phase?: string
+  priority?: Card['priority']
+  status?: Card['status']
+  due_date?: string
+  budget?: number
 }
 
 interface CreatePlanInput {
@@ -118,8 +145,12 @@ const initialAIProgress: AIProgress = {
 export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
   // Initial state
   plans: [],
+  plansTotal: 0,
   plansLoading: false,
   plansError: null,
+
+  favorites: [],
+  favoritesLoading: false,
 
   currentPlan: null,
   cards: [],
@@ -137,15 +168,34 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
   // Plan List Operations (workspace-scoped)
   // ---------------------------------------------------------------------------
 
-  fetchPlans: async (workspaceSlug: string, options?: { limit?: number }) => {
+  fetchPlans: async (workspaceSlug: string, options?: { limit?: number; lifecycle?: string }) => {
     set({ plansLoading: true, plansError: null })
 
     try {
-      const plans = await api.getPlans(workspaceSlug, { is_template: false, limit: options?.limit })
-      set({ plans, plansLoading: false })
+      const result = await api.getPlans(workspaceSlug, {
+        is_template: false,
+        limit: options?.limit,
+        lifecycle: options?.lifecycle,
+      })
+      set({ plans: result.items, plansTotal: result.total, plansLoading: false })
     } catch (err) {
       const message = err instanceof ApiError ? err.message : 'Failed to load plans'
       set({ plansError: message, plansLoading: false })
+    }
+  },
+
+  loadMorePlans: async (workspaceSlug: string, options?: { lifecycle?: string }) => {
+    const { plans } = get()
+    try {
+      const result = await api.getPlans(workspaceSlug, {
+        is_template: false,
+        lifecycle: options?.lifecycle,
+        offset: plans.length,
+      })
+      set({ plans: [...plans, ...result.items], plansTotal: result.total })
+    } catch (err) {
+      const message = err instanceof ApiError ? err.message : 'Failed to load more plans'
+      set({ plansError: message })
     }
   },
 
@@ -219,6 +269,102 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
   },
 
   // ---------------------------------------------------------------------------
+  // Lifecycle Operations
+  // ---------------------------------------------------------------------------
+
+  completePlan: async (workspaceSlug: string, planId: string) => {
+    try {
+      await api.completePlan(workspaceSlug, planId)
+      set((state) => ({
+        plans: state.plans.filter((p) => p.id !== planId),
+      }))
+      return true
+    } catch (err) {
+      const message = err instanceof ApiError ? err.message : 'Failed to complete plan'
+      set({ plansError: message })
+      return false
+    }
+  },
+
+  archivePlan: async (workspaceSlug: string, planId: string) => {
+    try {
+      await api.archivePlan(workspaceSlug, planId)
+      set((state) => ({
+        plans: state.plans.filter((p) => p.id !== planId),
+      }))
+      return true
+    } catch (err) {
+      const message = err instanceof ApiError ? err.message : 'Failed to archive plan'
+      set({ plansError: message })
+      return false
+    }
+  },
+
+  activatePlan: async (workspaceSlug: string, planId: string) => {
+    try {
+      await api.activatePlan(workspaceSlug, planId)
+      set((state) => ({
+        plans: state.plans.filter((p) => p.id !== planId),
+      }))
+      return true
+    } catch (err) {
+      const message = err instanceof ApiError ? err.message : 'Failed to activate plan'
+      set({ plansError: message })
+      return false
+    }
+  },
+
+  // ---------------------------------------------------------------------------
+  // Favorites
+  // ---------------------------------------------------------------------------
+
+  fetchFavorites: async (workspaceSlug: string) => {
+    set({ favoritesLoading: true })
+    try {
+      const result = await api.getPlans(workspaceSlug, { is_favorite: true })
+      set({ favorites: result.items, favoritesLoading: false })
+    } catch {
+      set({ favoritesLoading: false })
+    }
+  },
+
+  toggleFavorite: async (workspaceSlug: string, planId: string) => {
+    // Optimistic update
+    const { plans, favorites, currentPlan } = get()
+    const plan = plans.find((p) => p.id === planId) || currentPlan
+    if (!plan) return false
+
+    const newValue = !plan.is_favorite
+    const updater = (p: Plan) => p.id === planId ? { ...p, is_favorite: newValue } : p
+
+    set({
+      plans: plans.map(updater),
+      currentPlan: currentPlan?.id === planId ? { ...currentPlan, is_favorite: newValue } : currentPlan,
+      favorites: newValue
+        ? [...favorites, { ...plan, is_favorite: true }]
+        : favorites.filter((f) => f.id !== planId),
+    })
+
+    try {
+      await api.toggleFavorite(workspaceSlug, planId)
+      return true
+    } catch (err) {
+      // Revert on failure
+      const revert = (p: Plan) => p.id === planId ? { ...p, is_favorite: !newValue } : p
+      set({
+        plans: get().plans.map(revert),
+        currentPlan: get().currentPlan?.id === planId
+          ? { ...get().currentPlan!, is_favorite: !newValue }
+          : get().currentPlan,
+        favorites: !newValue
+          ? [...get().favorites, { ...plan, is_favorite: true }]
+          : get().favorites.filter((f) => f.id !== planId),
+      })
+      return false
+    }
+  },
+
+  // ---------------------------------------------------------------------------
   // Current Plan Operations (workspace-scoped)
   // ---------------------------------------------------------------------------
 
@@ -261,8 +407,47 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
   clearCurrentPlan: () => set({ currentPlan: null, cards: [], error: null }),
 
   // ---------------------------------------------------------------------------
-  // Card Operations (local state only for now)
+  // Card Operations
   // ---------------------------------------------------------------------------
+
+  createCard: async (workspaceSlug: string, planId: string, data: CreateCardInput) => {
+    try {
+      const card = await api.createCard(workspaceSlug, planId, data)
+      set((state) => ({ cards: [...state.cards, card] }))
+      // Refresh plan to update total_cards counter
+      const plan = await api.getPlan(workspaceSlug, planId)
+      set({ currentPlan: plan })
+      return card
+    } catch (err) {
+      const message = err instanceof ApiError ? err.message : 'Failed to create card'
+      set({ error: message })
+      return null
+    }
+  },
+
+  deleteCard: async (workspaceSlug: string, cardId: string) => {
+    const { cards, currentPlan } = get()
+    const removedCard = cards.find((c) => c.id === cardId)
+
+    // Optimistic removal
+    set({ cards: cards.filter((c) => c.id !== cardId) })
+
+    try {
+      await api.deleteCard(workspaceSlug, cardId)
+      // Refresh plan to update total_cards counter
+      if (currentPlan) {
+        const plan = await api.getPlan(workspaceSlug, currentPlan.id)
+        set({ currentPlan: plan })
+      }
+      return true
+    } catch {
+      // Revert on failure — don't set store error (that would 404 the plan page)
+      if (removedCard) {
+        set((state) => ({ cards: [...state.cards, removedCard] }))
+      }
+      return false
+    }
+  },
 
   setCards: (cards) => set({ cards }),
 
@@ -300,8 +485,11 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
   // Clear all data (called on workspace switch)
   clearStore: () => set({
     plans: [],
+    plansTotal: 0,
     plansLoading: false,
     plansError: null,
+    favorites: [],
+    favoritesLoading: false,
     currentPlan: null,
     cards: [],
     isLoading: false,
@@ -409,8 +597,8 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
 
       // Refresh plans list after generation
       if (planId) {
-        const plans = await api.getPlans(workspaceSlug, { is_template: false })
-        set({ plans })
+        const result = await api.getPlans(workspaceSlug, { is_template: false })
+        set({ plans: result.items, plansTotal: result.total })
       }
 
       return planId

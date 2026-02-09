@@ -1,6 +1,7 @@
 import { useEffect, lazy, Suspense } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { CommandMenuProvider } from '@/components/command-menu'
+import { ErrorBoundary } from '@/components/error-boundary'
 import { WorkspaceProvider } from '@/providers/workspace-provider'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -48,6 +49,7 @@ function App() {
   }, [checkAuth])
 
   return (
+    <ErrorBoundary>
     <CommandMenuProvider>
       <div className="min-h-screen bg-background font-sans antialiased">
         <Suspense fallback={<PageLoader />}>
@@ -55,7 +57,8 @@ function App() {
           {/* Public routes */}
           <Route path="/" element={<WelcomePage />} />
           <Route path="/login" element={<AuthPage />} />
-          <Route path="/register" element={<Navigate to="/login" replace />} />
+          <Route path="/signup" element={<AuthPage />} />
+          <Route path="/register" element={<Navigate to="/signup" replace />} />
           <Route path="/templates" element={<PublicTemplatesPage />} />
           <Route path="/pricing" element={<PricingPage />} />
           <Route path="/faq" element={<FaqPage />} />
@@ -88,6 +91,7 @@ function App() {
         </Suspense>
       </div>
     </CommandMenuProvider>
+    </ErrorBoundary>
   )
 }
 

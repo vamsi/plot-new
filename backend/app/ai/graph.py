@@ -83,7 +83,7 @@ def topological_schedule(
         schedule[card_id] = {
             "start_day": start_day,
             "end_day": end_day,
-            "due_date": due_date.isoformat(),
+            "due_date": due_date,
         }
         finish_days[card_id] = end_day
 

@@ -452,7 +452,7 @@ export function filterCards(
     }
 
     // Show completed setting
-    if (!settings.showCompleted && card.status === 'done') {
+    if (!settings.showCompleted && card.is_done) {
       return false
     }
 

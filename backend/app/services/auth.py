@@ -1,4 +1,6 @@
 """Authentication service with passwordless support."""
+import json
+import logging
 import secrets
 import time
 from typing import Optional, Dict, Tuple
@@ -10,32 +12,53 @@ from app.schemas.user import UserCreate
 from app.core.security import get_password_hash, verify_password, create_access_token, create_refresh_token, decode_token
 from app.core.config import settings
 
+logger = logging.getLogger(__name__)
+
+
+# =============================================================================
+# REDIS CLIENT (lazy-initialized)
+# =============================================================================
+
+_redis_client = None
+
+
+def _get_redis():
+    """Get Redis client, or None if unavailable."""
+    global _redis_client
+    if _redis_client is not None:
+        return _redis_client
+
+    try:
+        import redis
+        _redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
+        _redis_client.ping()
+        logger.info("Redis connected for auth stores")
+        return _redis_client
+    except Exception:
+        _redis_client = False  # Mark as unavailable so we don't retry
+        logger.info("Redis unavailable, using in-memory auth stores")
+        return None
+
 
 # =============================================================================
 # VERIFICATION CODE STORAGE
-# In production, use Redis for distributed systems
+# Uses Redis when available, falls back to in-memory
 # =============================================================================
 
 class VerificationCodeStore:
-    """In-memory store for verification codes. Use Redis in production."""
+    """In-memory store for verification codes."""
 
     def __init__(self):
-        # {email: (code, created_at, attempts)}
         self._codes: Dict[str, Tuple[str, float, int]] = {}
         self._max_attempts = 5
         self._code_ttl = 600  # 10 minutes
 
     def generate_code(self, email: str) -> str:
-        """Generate a 6-digit verification code."""
         code = ''.join([str(secrets.randbelow(10)) for _ in range(6)])
         self._codes[email.lower()] = (code, time.time(), 0)
         return code
 
     def verify_code(self, email: str, code: str) -> Tuple[bool, str]:
-        """
-        Verify code for email.
-        Returns (success, error_message).
-        """
         email_lower = email.lower()
 
         if email_lower not in self._codes:
@@ -43,28 +66,23 @@ class VerificationCodeStore:
 
         stored_code, created_at, attempts = self._codes[email_lower]
 
-        # Check if expired
         if time.time() - created_at > self._code_ttl:
             del self._codes[email_lower]
             return False, "Verification code expired. Please request a new one."
 
-        # Check attempts
         if attempts >= self._max_attempts:
             del self._codes[email_lower]
             return False, "Too many failed attempts. Please request a new code."
 
-        # Verify code
         if code != stored_code:
             self._codes[email_lower] = (stored_code, created_at, attempts + 1)
             remaining = self._max_attempts - attempts - 1
             return False, f"Invalid code. {remaining} attempts remaining."
 
-        # Success - remove code
         del self._codes[email_lower]
         return True, ""
 
     def get_remaining_time(self, email: str) -> int:
-        """Get remaining time before code expires."""
         email_lower = email.lower()
         if email_lower not in self._codes:
             return 0
@@ -73,7 +91,6 @@ class VerificationCodeStore:
         return max(0, int(remaining))
 
     def clear_expired(self):
-        """Clean up expired codes."""
         current_time = time.time()
         expired = [
             email for email, (_, created_at, _) in self._codes.items()
@@ -83,54 +100,81 @@ class VerificationCodeStore:
             del self._codes[email]
 
 
-# Global store instance
-verification_store = VerificationCodeStore()
+class RedisVerificationCodeStore:
+    """Redis-backed store for verification codes. Survives restarts."""
+
+    _PREFIX = "verify:"
+    _MAX_ATTEMPTS = 5
+    _CODE_TTL = 600
+
+    def __init__(self, redis_client):
+        self._r = redis_client
+
+    def generate_code(self, email: str) -> str:
+        code = ''.join([str(secrets.randbelow(10)) for _ in range(6)])
+        key = f"{self._PREFIX}{email.lower()}"
+        self._r.setex(key, self._CODE_TTL, json.dumps({"code": code, "attempts": 0}))
+        return code
+
+    def verify_code(self, email: str, code: str) -> Tuple[bool, str]:
+        key = f"{self._PREFIX}{email.lower()}"
+        raw = self._r.get(key)
+
+        if not raw:
+            return False, "No verification code found. Please request a new one."
+
+        data = json.loads(raw)
+        stored_code = data["code"]
+        attempts = data["attempts"]
+
+        if attempts >= self._MAX_ATTEMPTS:
+            self._r.delete(key)
+            return False, "Too many failed attempts. Please request a new code."
+
+        if code != stored_code:
+            data["attempts"] = attempts + 1
+            ttl = self._r.ttl(key)
+            if ttl > 0:
+                self._r.setex(key, ttl, json.dumps(data))
+            remaining = self._MAX_ATTEMPTS - attempts - 1
+            return False, f"Invalid code. {remaining} attempts remaining."
+
+        self._r.delete(key)
+        return True, ""
+
+    def get_remaining_time(self, email: str) -> int:
+        key = f"{self._PREFIX}{email.lower()}"
+        ttl = self._r.ttl(key)
+        return max(0, ttl) if ttl else 0
+
+    def clear_expired(self):
+        pass  # Redis handles TTL-based expiration automatically
 
 
 # =============================================================================
 # TOKEN BLACKLIST STORAGE
-# In production, use Redis for distributed systems
+# Uses Redis when available, falls back to in-memory
 # =============================================================================
 
 class TokenBlacklist:
-    """In-memory store for blacklisted tokens. Use Redis in production."""
+    """In-memory store for blacklisted tokens."""
 
     def __init__(self):
-        # {jti: expiration_timestamp}
         self._blacklist: Dict[str, float] = {}
 
     def add(self, jti: str, expires_at: float) -> None:
-        """Add a token's JTI to the blacklist.
-
-        Args:
-            jti: The unique token identifier
-            expires_at: Unix timestamp when the token expires
-        """
         self._blacklist[jti] = expires_at
-        # Clean up expired entries periodically
         self._cleanup()
 
     def is_blacklisted(self, jti: str) -> bool:
-        """Check if a JTI is blacklisted.
-
-        Args:
-            jti: The unique token identifier
-
-        Returns:
-            True if the token is blacklisted, False otherwise
-        """
         if jti not in self._blacklist:
             return False
-
-        # Check if the blacklist entry has expired
         if time.time() > self._blacklist[jti]:
             del self._blacklist[jti]
             return False
-
         return True
 
     def _cleanup(self) -> None:
-        """Remove expired entries from the blacklist."""
         current_time = time.time()
         expired = [
             jti for jti, exp in self._blacklist.items()
@@ -140,8 +184,35 @@ class TokenBlacklist:
             del self._blacklist[jti]
 
 
-# Global blacklist instance
-token_blacklist = TokenBlacklist()
+class RedisTokenBlacklist:
+    """Redis-backed token blacklist. Survives restarts."""
+
+    _PREFIX = "blacklist:"
+
+    def __init__(self, redis_client):
+        self._r = redis_client
+
+    def add(self, jti: str, expires_at: float) -> None:
+        ttl = int(expires_at - time.time())
+        if ttl > 0:
+            self._r.setex(f"{self._PREFIX}{jti}", ttl, "1")
+
+    def is_blacklisted(self, jti: str) -> bool:
+        return bool(self._r.exists(f"{self._PREFIX}{jti}"))
+
+
+# =============================================================================
+# Global store instances — Redis if available, else in-memory
+# =============================================================================
+
+def _create_stores():
+    r = _get_redis()
+    if r:
+        return RedisVerificationCodeStore(r), RedisTokenBlacklist(r)
+    return VerificationCodeStore(), TokenBlacklist()
+
+
+verification_store, token_blacklist = _create_stores()
 
 
 # =============================================================================

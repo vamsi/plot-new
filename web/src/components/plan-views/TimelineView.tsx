@@ -42,7 +42,7 @@ interface TaskBarProps {
 }
 
 function ResizableTaskBar({ card, phase, style, onCardClick, onDragStart, isDragging }: TaskBarProps) {
-  const isDone = card.status === 'done'
+  const isDone = card.is_done
   const isInProgress = card.status === 'in_progress'
   const isBlocked = card.status === 'blocked'
 
@@ -353,7 +353,7 @@ export function TimelineView({ phases, cards, onCardClick }: LayoutProps) {
 
                   {/* Task rows */}
                   {phaseCards.map((card) => {
-                    const isDone = card.status === 'done'
+                    const isDone = card.is_done
                     return (
                       <div
                         key={card.id}

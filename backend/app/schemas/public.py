@@ -2,7 +2,7 @@
 from typing import Optional, List
 from decimal import Decimal
 from uuid import UUID
-from datetime import datetime
+from datetime import date, datetime
 from pydantic import Field
 from app.schemas.base import BaseSchema
 from app.schemas.plan import PhaseConfig
@@ -19,8 +19,8 @@ class SharedPlanResponse(BaseSchema):
     cover_image_url: Optional[str]
     total_budget: Optional[Decimal]
     currency: str
-    start_date: Optional[str]
-    end_date: Optional[str]
+    start_date: Optional[date]
+    end_date: Optional[date]
     duration_days: Optional[int]
     phases: List[PhaseConfig]
     is_public: bool
@@ -42,7 +42,7 @@ class SharedCardResponse(BaseSchema):
     order: int
     start_day: Optional[int]
     end_day: Optional[int]
-    due_date: Optional[str]
+    due_date: Optional[date]
     budget: Optional[Decimal]
     tags: List[str]
     plan_id: UUID

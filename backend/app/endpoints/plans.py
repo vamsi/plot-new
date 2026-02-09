@@ -10,7 +10,7 @@ from typing import List, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select, or_
+from sqlalchemy import func, select, or_
 
 from app.core.workspace import WorkspaceContext, require_workspace
 from app.models.plan import Plan
@@ -35,11 +35,13 @@ router = APIRouter()
 # ENDPOINTS
 # =============================================================================
 
-@router.get("/plans", response_model=List[PlanListResponse])
+@router.get("/plans")
 async def list_plans(
     workspace: WorkspaceContext = Depends(require_workspace),
     search: Optional[str] = Query(None),
     is_template: Optional[bool] = Query(None),
+    is_favorite: Optional[bool] = Query(None),
+    lifecycle: Optional[str] = Query(None),
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
 ):
@@ -47,14 +49,18 @@ async def list_plans(
     List all plans in the workspace.
 
     Plans are automatically scoped to the workspace in the URL.
+    Returns items with total count for pagination.
     """
-    query = select(Plan).where(
+    base_filters = [
         Plan.workspace_id == workspace.workspace_id,
         Plan.status != "generating",
-    )
+    ]
+
+    if lifecycle:
+        base_filters.append(Plan.lifecycle == lifecycle)
 
     if search:
-        query = query.where(
+        base_filters.append(
             or_(
                 Plan.name.ilike(f"%{search}%"),
                 Plan.description.ilike(f"%{search}%"),
@@ -62,14 +68,34 @@ async def list_plans(
         )
 
     if is_template is not None:
-        query = query.where(Plan.is_template == is_template)
+        base_filters.append(Plan.is_template == is_template)
 
-    query = query.order_by(Plan.updated_at.desc()).offset(offset).limit(limit)
+    if is_favorite is not None:
+        base_filters.append(Plan.is_favorite == is_favorite)
 
+    # Get total count
+    count_result = await workspace.db.execute(
+        select(func.count(Plan.id)).where(*base_filters)
+    )
+    total = count_result.scalar_one()
+
+    # Get paginated results
+    query = (
+        select(Plan)
+        .where(*base_filters)
+        .order_by(Plan.updated_at.desc())
+        .offset(offset)
+        .limit(limit)
+    )
     result = await workspace.db.execute(query)
     plans = result.scalars().all()
 
-    return [_plan_list_response(p) for p in plans]
+    return {
+        "items": [_plan_list_response(p) for p in plans],
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+    }
 
 
 @router.post("/plans", response_model=PlanResponse, status_code=201)
@@ -245,6 +271,58 @@ async def duplicate_plan(
 
 
 # =============================================================================
+# LIFECYCLE ENDPOINTS
+# =============================================================================
+
+@router.post("/plans/{plan_id}/complete", response_model=PlanResponse)
+async def complete_plan(
+    plan: PlanWriteDep,
+    workspace: WorkspaceContext = Depends(require_workspace),
+):
+    """Mark a plan as completed."""
+    plan.lifecycle = "completed"
+    await workspace.db.commit()
+    return _plan_response(plan)
+
+
+@router.post("/plans/{plan_id}/archive", response_model=PlanResponse)
+async def archive_plan(
+    plan: PlanWriteDep,
+    workspace: WorkspaceContext = Depends(require_workspace),
+):
+    """Archive a plan."""
+    plan.lifecycle = "archived"
+    await workspace.db.commit()
+    return _plan_response(plan)
+
+
+@router.post("/plans/{plan_id}/activate", response_model=PlanResponse)
+async def activate_plan(
+    plan: PlanWriteDep,
+    workspace: WorkspaceContext = Depends(require_workspace),
+):
+    """Reactivate a plan (move back to active)."""
+    plan.lifecycle = "active"
+    await workspace.db.commit()
+    return _plan_response(plan)
+
+
+# =============================================================================
+# FAVORITE ENDPOINT
+# =============================================================================
+
+@router.post("/plans/{plan_id}/favorite", response_model=PlanResponse)
+async def toggle_favorite(
+    plan: PlanWriteDep,
+    workspace: WorkspaceContext = Depends(require_workspace),
+):
+    """Toggle the is_favorite flag on a plan."""
+    plan.is_favorite = not plan.is_favorite
+    await workspace.db.commit()
+    return _plan_response(plan)
+
+
+# =============================================================================
 # SHARE MANAGEMENT ENDPOINTS
 # =============================================================================
 
@@ -355,7 +433,9 @@ def _plan_list_response(plan: Plan) -> PlanListResponse:
         cover_image_url=plan.cover_image_url,
         total_budget=plan.total_budget,
         plan_score=plan.plan_score,
+        lifecycle=plan.lifecycle or "active",
         is_public=plan.is_public,
+        is_favorite=plan.is_favorite or False,
         total_cards=plan.total_cards or 0,
         completed_cards=plan.completed_cards or 0,
         created_at=plan.created_at,
@@ -386,8 +466,10 @@ def _plan_response(plan: Plan) -> PlanResponse:
             for r in (plan.risks or [])
         ],
         phases=plan.phases or [],
+        lifecycle=plan.lifecycle or "active",
         is_public=plan.is_public or False,
         is_template=plan.is_template or False,
+        is_favorite=plan.is_favorite or False,
         tags=plan.tags or [],
         total_cards=plan.total_cards or 0,
         completed_cards=plan.completed_cards or 0,

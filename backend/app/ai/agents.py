@@ -464,7 +464,7 @@ class SchedulerAgent:
             ]["due_date"]
         else:
             max_end_day = 0
-            end_date = start.isoformat()
+            end_date = start
 
         logger.info(f"[Scheduler] {len(schedule)} cards scheduled, {max_end_day} days, critical path={len(cp)} cards")
 
@@ -472,7 +472,7 @@ class SchedulerAgent:
             "schedule": schedule,
             "critical_path": cp,
             "duration_days": max_end_day,
-            "start_date": start.isoformat(),
+            "start_date": start,
             "end_date": end_date,
             "dag_issues": dag_issues,
         }

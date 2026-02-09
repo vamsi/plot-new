@@ -488,6 +488,7 @@ export function GeneratingPage() {
                     plan_id: prev.planId || '',
                     ai_generated: true,
                     ai_suggestions: {},
+                    is_done: false,
                     dependency_ids: [],
                     created_at: new Date().toISOString(),
                     updated_at: new Date().toISOString(),

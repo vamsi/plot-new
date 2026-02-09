@@ -1,5 +1,5 @@
 """Plan model - a project plan within a workspace."""
-from sqlalchemy import Column, String, Text, Integer, Boolean, ForeignKey, Numeric, JSON, UniqueConstraint
+from sqlalchemy import Column, Date, String, Text, Integer, Boolean, ForeignKey, Index, Numeric, JSON, UniqueConstraint
 from sqlalchemy.orm import relationship
 
 from app.models.base import BaseModel
@@ -26,6 +26,8 @@ class Plan(BaseModel):
     __tablename__ = "plans"
     __table_args__ = (
         UniqueConstraint('workspace_id', 'slug', name='uq_plan_workspace_slug'),
+        Index('ix_plans_workspace_lifecycle', 'workspace_id', 'lifecycle'),
+        Index('ix_plans_workspace_favorite', 'workspace_id', 'is_favorite'),
     )
 
     # Basic info
@@ -40,8 +42,8 @@ class Plan(BaseModel):
     # Plan metadata
     total_budget = Column(Numeric(12, 2), nullable=True)
     currency = Column(String(3), default="USD")
-    start_date = Column(String(10), nullable=True)  # ISO date string
-    end_date = Column(String(10), nullable=True)
+    start_date = Column(Date, nullable=True)
+    end_date = Column(Date, nullable=True)
     duration_days = Column(Integer, nullable=True)
 
     # Plan score & AI insights
@@ -52,9 +54,13 @@ class Plan(BaseModel):
     # Phases configuration
     phases = Column(json_type, nullable=True)  # Custom phase definitions
 
+    # Lifecycle: active | completed | archived
+    lifecycle = Column(String(20), default="active", nullable=False, index=True)
+
     # Settings
     is_public = Column(Boolean, default=False, nullable=False)
     is_template = Column(Boolean, default=False, nullable=False)
+    is_favorite = Column(Boolean, default=False, nullable=False)
     settings = Column(json_type, nullable=True)
     tags = Column(json_type, nullable=True)  # Use JSON for compatibility
 
