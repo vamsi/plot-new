@@ -176,6 +176,7 @@ async def _run_generation(
                     title=prompt[:100],
                     summary=prompt[:200],
                     assumptions=[],
+                    output_shape="project",
                 )
                 logger.info(f"[BG] Using pre-selected: intent={intent}, complexity={complexity}, cards={final_card_target}")
             else:
@@ -186,9 +187,13 @@ async def _run_generation(
                     target_date=target_date,
                 )
 
+            from app.ai.shapes import get_shape_spec
+            shape_spec = get_shape_spec(classification.output_shape)
+
             logger.info(
                 f"[BG]   intent={classification.intent}, complexity={classification.complexity}, "
-                f"cards={classification.card_target}, groups={classification.group_target}"
+                f"cards={classification.card_target}, groups={classification.group_target}, "
+                f"shape={classification.output_shape}"
             )
             logger.info(f"[BG]   Duration: {time.monotonic() - step_start:.1f}s")
 
@@ -202,6 +207,7 @@ async def _run_generation(
                     "card_target": classification.card_target,
                     "group_target": classification.group_target,
                     "assumptions": classification.assumptions,
+                    "output_shape": classification.output_shape,
                 },
             })
 
@@ -275,6 +281,12 @@ async def _run_generation(
                 from app.ai.prompts import ENRICHER_SYSTEM
                 from app.ai.domains import get_intent_adapter
 
+                shape_guidance = (
+                    f"OUTPUT SHAPE: {shape_spec.name}\n"
+                    f"- Phases represent: {shape_spec.phase_semantics}\n"
+                    f"- Card details should emphasize: {shape_spec.card_detail_focus}"
+                )
+
                 adapter = get_intent_adapter(classification.intent)
                 intent_block = adapter.to_prompt_block() if adapter else ""
                 skeletons_list = [s.model_dump() for s in skeleton.cards]
@@ -289,6 +301,7 @@ async def _run_generation(
                     is_work=classification.is_work,
                     skeleton_list=skeleton_list_str,
                     intent_knowledge=intent_block,
+                    shape_guidance=shape_guidance,
                 )
                 all_titles = [s["title"] for s in skeletons_list]
 
@@ -409,6 +422,7 @@ async def _run_generation(
                 dependencies=dependencies,
                 plan_start=date.today(),
                 is_work=classification.is_work,
+                scheduler_mode=shape_spec.scheduler_mode,
             )
 
             logger.info(
@@ -439,6 +453,7 @@ async def _run_generation(
                 phases=[p.model_dump() for p in skeleton.phases],
                 classification=classification,
                 dag_issues=sched_result.get("dag_issues", []),
+                output_shape=classification.output_shape,
             )
             logger.info(
                 f"[BG]   Score={validation.score}, "

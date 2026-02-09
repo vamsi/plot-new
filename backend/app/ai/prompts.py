@@ -62,7 +62,27 @@ TITLE: Generate a clear, specific title from the prompt.
 
 SUMMARY: 1-2 sentences capturing scope and key details.
 
-ASSUMPTIONS: When certainty is not high, list 2-5 assumptions you're making."""
+ASSUMPTIONS: When certainty is not high, list 2-5 assumptions you're making.
+
+OUTPUT SHAPE: Classify the best structural shape for this plan.
+- project: Traditional project with work stages (software, product builds, migrations)
+- schedule: Time-period based (weekly schedules, class timetables, shift plans)
+- itinerary: Day-by-day journey (travel plans, road trips, tours)
+- calendar: Publishing/content calendar (social media, editorial, marketing)
+- routine: Repeating cycle (workout plans, daily routines, habits)
+- budget: Spending breakdown by category (wedding budget, project budget, event costs)
+- curriculum: Progressive learning path (courses, certifications, skill building)
+- checklist: Flat task list, no phases needed (moving checklist, packing list, to-do)
+
+OUTPUT SHAPE EXAMPLES:
+- "Ship dark mode for our app" → project
+- "Plan my 5-day trip to Japan" → itinerary
+- "Weekly workout routine" → routine
+- "Social media content plan for Q1" → calendar
+- "Wedding budget for $50k" → budget
+- "Learn machine learning in 3 months" → curriculum
+- "Moving to a new apartment checklist" → checklist
+- "Weekly team meeting schedule" → schedule"""
 
 
 # =============================================================================
@@ -81,6 +101,8 @@ TIME HORIZON: {time_horizon_days} days
 {intent_knowledge}
 
 {assumptions_block}
+
+{shape_guidance}
 
 RULES FOR PHASES:
 1. Generate exactly {group_target} phases (±1).
@@ -117,6 +139,8 @@ CARDS TO ENRICH:
 {skeleton_list}
 
 {intent_knowledge}
+
+{shape_guidance}
 
 FOR EACH CARD, provide:
 
@@ -172,6 +196,8 @@ TIME HORIZON: {time_horizon_days} days
 {intent_knowledge}
 
 {assumptions_block}
+
+{shape_guidance}
 
 ═══════════════════════════════════════
 PHASE RULES

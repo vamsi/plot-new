@@ -33,7 +33,8 @@ from app.ai.prompts import (
     CHAT_SYSTEM,
 )
 from app.ai.domains import get_intent_adapter
-from app.ai.graph import build_dag, topological_schedule, critical_path, validate_dag
+from app.ai.graph import build_dag, topological_schedule, critical_path, validate_dag, add_workdays
+from app.ai.shapes import get_shape_spec
 
 logger = logging.getLogger("app.ai.agents")
 
@@ -68,7 +69,8 @@ class RouterAgent:
         )
         logger.info(
             f"[Router] intent={result.intent} complexity={result.complexity} "
-            f"cards={result.card_target} groups={result.group_target}"
+            f"cards={result.card_target} groups={result.group_target} "
+            f"shape={result.output_shape}"
         )
         return result
 
@@ -96,15 +98,27 @@ class ArchitectAgent:
                 f"- {a}" for a in classification.assumptions
             )
 
+        shape_spec = get_shape_spec(classification.output_shape)
+        shape_guidance = (
+            f"OUTPUT SHAPE: {shape_spec.name}\n"
+            f"- Phases represent: {shape_spec.phase_semantics}\n"
+            f"- Card details should emphasize: {shape_spec.card_detail_focus}"
+        )
+
+        group_target = classification.group_target
+        if classification.output_shape == "checklist":
+            group_target = 1
+
         system = ARCHITECT_SYSTEM.format(
             prompt=prompt,
             intent=classification.intent,
             complexity=classification.complexity,
             card_target=classification.card_target,
-            group_target=classification.group_target,
+            group_target=group_target,
             time_horizon_days=classification.time_horizon_days,
             intent_knowledge=intent_block,
             assumptions_block=assumptions_block,
+            shape_guidance=shape_guidance,
         )
 
         result = await self.llm.generate_structured(
@@ -165,6 +179,13 @@ class EnricherAgent:
         adapter = get_intent_adapter(classification.intent)
         intent_block = adapter.to_prompt_block() if adapter else ""
 
+        shape_spec = get_shape_spec(classification.output_shape)
+        shape_guidance = (
+            f"OUTPUT SHAPE: {shape_spec.name}\n"
+            f"- Phases represent: {shape_spec.phase_semantics}\n"
+            f"- Card details should emphasize: {shape_spec.card_detail_focus}"
+        )
+
         skeleton_list = "\n".join(
             f"{s['order']}. [{s['phase_slug']}] {s['title']}" for s in skeletons
         )
@@ -177,6 +198,7 @@ class EnricherAgent:
             is_work=classification.is_work,
             skeleton_list=skeleton_list,
             intent_knowledge=intent_block,
+            shape_guidance=shape_guidance,
         )
 
         # Always use parallel processing for speed
@@ -298,15 +320,27 @@ class PlannerAgent:
                 f"- {a}" for a in classification.assumptions
             )
 
+        shape_spec = get_shape_spec(classification.output_shape)
+        shape_guidance = (
+            f"OUTPUT SHAPE: {shape_spec.name}\n"
+            f"- Phases represent: {shape_spec.phase_semantics}\n"
+            f"- Card details should emphasize: {shape_spec.card_detail_focus}"
+        )
+
+        group_target = classification.group_target
+        if classification.output_shape == "checklist":
+            group_target = 1
+
         system = PLANNER_SYSTEM.format(
             prompt=prompt,
             intent=classification.intent,
             complexity=classification.complexity,
             card_target=classification.card_target,
-            group_target=classification.group_target,
+            group_target=group_target,
             time_horizon_days=classification.time_horizon_days,
             intent_knowledge=intent_block,
             assumptions_block=assumptions_block,
+            shape_guidance=shape_guidance,
         )
 
         result = await self.llm.generate_structured(
@@ -359,6 +393,13 @@ class PlannerAgent:
             f"{s.order}. [{s.phase_slug}] {s.title}" for s in skeleton.cards
         )
 
+        shape_spec = get_shape_spec(classification.output_shape)
+        shape_guidance = (
+            f"OUTPUT SHAPE: {shape_spec.name}\n"
+            f"- Phases represent: {shape_spec.phase_semantics}\n"
+            f"- Card details should emphasize: {shape_spec.card_detail_focus}"
+        )
+
         from app.ai.prompts import ENRICHER_SYSTEM
 
         enricher_system = ENRICHER_SYSTEM.format(
@@ -369,6 +410,7 @@ class PlannerAgent:
             is_work=classification.is_work,
             skeleton_list=all_skeleton_lines,
             intent_knowledge=intent_block,
+            shape_guidance=shape_guidance,
         )
 
         semaphore = asyncio.Semaphore(5)
@@ -429,6 +471,7 @@ class SchedulerAgent:
         dependencies: list[tuple[str, str]],
         plan_start: date | None = None,
         is_work: bool = True,
+        scheduler_mode: str = "dag",
     ) -> dict:
         """
         Returns:
@@ -439,9 +482,58 @@ class SchedulerAgent:
                 "end_date": str,
                 "dag_issues": [str],
             }
+
+        scheduler_mode:
+            "dag"  — full dependency graph scheduling (default)
+            "slot" — sequential slot ordering, no dependency graph
+            "pass" — all cards start_day=0, end_day=0, due_date=plan_start
         """
         start = plan_start or date.today()
 
+        if scheduler_mode == "pass":
+            schedule = {
+                cid: {"start_day": 0, "end_day": 0, "due_date": start}
+                for cid in card_ids
+            }
+            logger.info(f"[Scheduler] pass mode: {len(schedule)} cards, all day 0")
+            return {
+                "schedule": schedule,
+                "critical_path": [],
+                "duration_days": 0,
+                "start_date": start,
+                "end_date": start,
+                "dag_issues": [],
+            }
+
+        if scheduler_mode == "slot":
+            schedule = {}
+            current_day = 0
+            hours_per_day = 6.0
+            for cid in card_ids:
+                hours = estimates.get(cid, 4.0)
+                work_days = max(1, round(hours / hours_per_day))
+                end_day = current_day + work_days - 1
+                due_date = add_workdays(start, end_day, skip_weekends=is_work)
+                schedule[cid] = {
+                    "start_day": current_day,
+                    "end_day": end_day,
+                    "due_date": due_date,
+                }
+                current_day = end_day + 1
+
+            max_end_day = current_day - 1 if current_day > 0 else 0
+            end_date = schedule[card_ids[-1]]["due_date"] if schedule else start
+            logger.info(f"[Scheduler] slot mode: {len(schedule)} cards, {max_end_day} days")
+            return {
+                "schedule": schedule,
+                "critical_path": [],
+                "duration_days": max_end_day,
+                "start_date": start,
+                "end_date": end_date,
+                "dag_issues": [],
+            }
+
+        # Default: DAG mode
         # Build and validate DAG
         G = build_dag(card_ids, dependencies)
         dag_issues = validate_dag(G)
@@ -466,7 +558,7 @@ class SchedulerAgent:
             max_end_day = 0
             end_date = start
 
-        logger.info(f"[Scheduler] {len(schedule)} cards scheduled, {max_end_day} days, critical path={len(cp)} cards")
+        logger.info(f"[Scheduler] dag mode: {len(schedule)} cards scheduled, {max_end_day} days, critical path={len(cp)} cards")
 
         return {
             "schedule": schedule,
@@ -491,6 +583,7 @@ class ValidatorAgent:
         phases: list[dict],
         classification: Classification,
         dag_issues: list[str],
+        output_shape: str = "project",
     ) -> ValidationResult:
         failures = []
         warnings = []
@@ -553,6 +646,25 @@ class ValidatorAgent:
             if hours_per_day > 8:
                 risks.append(
                     f"Plan requires {hours_per_day:.1f} hours/day — may be unrealistic for timeline"
+                )
+
+        # Shape-specific warnings
+        if output_shape == "checklist" and len(phase_counts) > 1:
+            warnings.append("Checklist shape should have only 1 phase")
+        if output_shape == "itinerary" and len(phase_counts) < 2:
+            warnings.append("Itinerary shape should have at least 2 phases (days/segments)")
+        if output_shape in ("schedule", "itinerary", "routine"):
+            dep_count = sum(len(c.get("blocked_by_titles", [])) for c in cards)
+            if count > 0 and dep_count / count > 0.3:
+                warnings.append(
+                    f"{output_shape} shape has too many dependencies ({dep_count}/{count} cards) — "
+                    f"consider fewer inter-card blocks"
+                )
+        if output_shape == "budget":
+            missing_estimates = sum(1 for c in cards if not c.get("estimate_hours"))
+            if count > 0 and missing_estimates / count > 0.3:
+                warnings.append(
+                    f"Budget shape has {missing_estimates}/{count} cards missing cost estimates"
                 )
 
         # Score

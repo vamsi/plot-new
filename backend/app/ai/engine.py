@@ -28,6 +28,7 @@ from app.ai.agents import (
     ChatAgent,
 )
 from app.ai.schemas import Classification
+from app.ai.shapes import get_shape_spec
 
 logger = logging.getLogger("app.ai.engine")
 
@@ -134,6 +135,7 @@ class DecompositionEngine:
                 title=prompt[:100],
                 summary=prompt[:200],
                 assumptions=[],
+                output_shape="project",
             )
             logger.info(f"[Engine] Using pre-selected: intent={intent}, complexity={complexity}, cards={final_card_target}")
         else:
@@ -186,12 +188,14 @@ class DecompositionEngine:
         if target_date:
             plan_start = date.today()
 
+        shape_spec = get_shape_spec(classification.output_shape)
         sched_result = await self.scheduler.run(
             card_ids=[cd["id"] for cd in card_data_list],
             estimates=estimates,
             dependencies=dependencies,
             plan_start=plan_start,
             is_work=classification.is_work,
+            scheduler_mode=shape_spec.scheduler_mode,
         )
 
         # Apply schedule to card data
@@ -214,6 +218,7 @@ class DecompositionEngine:
             phases=[p.model_dump() for p in planner_result.phases],
             classification=classification,
             dag_issues=sched_result.get("dag_issues", []),
+            output_shape=classification.output_shape,
         )
 
         # ── Step 4: Write to Database ──
@@ -590,6 +595,7 @@ class DecompositionEngine:
                 "complexity": classification.complexity,
                 "certainty": classification.certainty,
                 "is_work": classification.is_work,
+                "output_shape": classification.output_shape,
             },
             "assumptions": classification.assumptions,
         }

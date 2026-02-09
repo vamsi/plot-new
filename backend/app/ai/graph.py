@@ -78,7 +78,7 @@ def topological_schedule(
         end_day = start_day + work_days - 1
 
         # Calculate actual calendar date
-        due_date = _add_workdays(plan_start, end_day, skip_weekends)
+        due_date = add_workdays(plan_start, end_day, skip_weekends)
 
         schedule[card_id] = {
             "start_day": start_day,
@@ -144,7 +144,7 @@ def validate_dag(G: nx.DiGraph) -> list[str]:
     return issues
 
 
-def _add_workdays(start: date, workdays: int, skip_weekends: bool) -> date:
+def add_workdays(start: date, workdays: int, skip_weekends: bool) -> date:
     """Add N workdays to start date."""
     if not skip_weekends or workdays == 0:
         return start + timedelta(days=workdays)

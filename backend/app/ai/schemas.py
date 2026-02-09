@@ -47,6 +47,10 @@ class Classification(BaseModel):
         default_factory=list,
         description="Assumptions made when certainty is not high (max 5)"
     )
+    output_shape: str = Field(
+        default="project",
+        description="One of: project, schedule, itinerary, calendar, routine, budget, curriculum, checklist"
+    )
 
 
 # =============================================================================
