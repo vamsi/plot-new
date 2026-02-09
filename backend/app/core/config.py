@@ -96,6 +96,10 @@ class Settings(BaseSettings):
     AWS_ACCESS_KEY_ID: Optional[str] = None
     AWS_SECRET_ACCESS_KEY: Optional[str] = None
 
+    # Email (Resend)
+    RESEND_API_KEY: Optional[str] = None
+    EMAIL_FROM: str = "Plane <noreply@plane.app>"
+
     # Rate limiting
     RATE_LIMIT_PER_MINUTE: int = 60
 

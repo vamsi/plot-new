@@ -14,6 +14,7 @@ from app.schemas import (
     VerifyCodeResponse,
 )
 from app.services.auth import AuthService
+from app.services.email import send_verification_code as send_code_email
 from app.middlewares.rate_limit import auth_rate_limit, login_rate_limiter
 
 router = APIRouter(dependencies=[Depends(auth_rate_limit)])
@@ -52,12 +53,8 @@ async def send_verification_code(
     # Generate verification code
     code = auth_service.generate_verification_code(data.email)
 
-    # TODO: Send email with code
-    # In production, integrate with email service (SendGrid, AWS SES, etc.)
-    # For development, we log the code
-    print(f"\n{'='*50}")
-    print(f"VERIFICATION CODE for {data.email}: {code}")
-    print(f"{'='*50}\n")
+    # Send code via Resend in production, falls back to console if no API key
+    send_code_email(data.email, code)
 
     return SendCodeResponse(
         message="Verification code sent to your email",
