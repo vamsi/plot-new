@@ -136,7 +136,7 @@ export function LibraryPage() {
 
   return (
     <AppLayout>
-      <div className="p-6">
+      <div className="p-6 min-w-0">
         {/* Page Header */}
         <div className="flex items-center justify-between mb-6">
           <div>

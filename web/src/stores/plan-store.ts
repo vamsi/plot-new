@@ -49,7 +49,7 @@ interface PlanState {
 
 interface PlanActions {
   // Plan list operations (workspace-scoped)
-  fetchPlans: (workspaceSlug: string) => Promise<void>
+  fetchPlans: (workspaceSlug: string, options?: { limit?: number }) => Promise<void>
   createPlan: (workspaceSlug: string, data: CreatePlanInput) => Promise<Plan | null>
   generatePlan: (workspaceSlug: string, goal: string, budget?: number) => Promise<Plan | null>
   deletePlan: (workspaceSlug: string, planId: string) => Promise<boolean>
@@ -138,11 +138,11 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
   // Plan List Operations (workspace-scoped)
   // ---------------------------------------------------------------------------
 
-  fetchPlans: async (workspaceSlug: string) => {
+  fetchPlans: async (workspaceSlug: string, options?: { limit?: number }) => {
     set({ plansLoading: true, plansError: null })
 
     try {
-      const plans = await api.getPlans(workspaceSlug, { is_template: false })
+      const plans = await api.getPlans(workspaceSlug, { is_template: false, limit: options?.limit })
       set({ plans, plansLoading: false })
     } catch (err) {
       const message = err instanceof ApiError ? err.message : 'Failed to load plans'

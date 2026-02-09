@@ -184,15 +184,38 @@ function LiveBoard({ phases, cards, enrichedTitles, cardRefs }: LiveBoardProps) 
                     <h4 className="text-sm font-medium text-foreground leading-snug">
                       {card.title}
                     </h4>
-                    {/* Glow overlay — separate div so animation doesn't conflict with animate-in */}
+                    {/* Glow overlay — layered effect: outer glow + border highlight + shimmer */}
                     {enrichedTitles.has(card.title) && (
-                      <div
-                        className="absolute inset-0 rounded-[inherit] pointer-events-none"
-                        style={{
-                          boxShadow: '0 0 20px 6px rgba(59, 130, 246, 0.35)',
-                          animation: 'cardGlow 1.8s ease-out forwards',
-                        }}
-                      />
+                      <>
+                        {/* Outer glow */}
+                        <div
+                          className="absolute inset-0 rounded-[inherit] pointer-events-none"
+                          style={{
+                            animation: 'cardGlow 2.4s ease-out forwards',
+                          }}
+                        />
+                        {/* Border highlight */}
+                        <div
+                          className="absolute inset-0 rounded-[inherit] pointer-events-none"
+                          style={{
+                            border: '1.5px solid rgba(99, 102, 241, 0.5)',
+                            animation: 'cardGlowBorder 2.4s ease-out forwards',
+                          }}
+                        />
+                        {/* Shimmer sweep */}
+                        <div
+                          className="absolute inset-0 rounded-[inherit] pointer-events-none overflow-hidden"
+                          style={{ animation: 'cardGlowBorder 2.4s ease-out forwards' }}
+                        >
+                          <div
+                            className="absolute inset-0"
+                            style={{
+                              background: 'linear-gradient(90deg, transparent 0%, rgba(139, 92, 246, 0.12) 40%, rgba(99, 102, 241, 0.18) 50%, rgba(139, 92, 246, 0.12) 60%, transparent 100%)',
+                              animation: 'cardGlowShimmer 1.2s ease-in-out 0.2s forwards',
+                            }}
+                          />
+                        </div>
+                      </>
                     )}
                   </div>
                 ))}

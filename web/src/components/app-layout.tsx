@@ -18,9 +18,9 @@ export function AppLayout({ children }: AppLayoutProps) {
     <div className="min-h-screen bg-background">
       <CommandMenu open={commandOpen} onOpenChange={setCommandOpen} />
       <Header />
-      <div className="flex">
+      <div className="flex h-[calc(100vh-56px)] overflow-hidden">
         <AppSidebar />
-        <main className="flex-1 overflow-auto">
+        <main className="flex-1 min-w-0 overflow-auto">
           {children}
         </main>
       </div>

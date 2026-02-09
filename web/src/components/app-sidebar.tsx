@@ -48,11 +48,11 @@ export function AppSidebar() {
   const slug = workspaceSlug || currentWorkspace?.slug
   const isLibrary = location.pathname.includes('/library')
   const isTemplates = location.pathname.includes('/templates')
-  const recentPlans = plans.slice(0, 5)
+  const recentPlans = plans
   const collapsed = sidebarCollapsed
 
   useEffect(() => {
-    if (slug) fetchPlans(slug)
+    if (slug) fetchPlans(slug, { limit: 25 })
   }, [slug, fetchPlans])
 
   useEffect(() => {
@@ -180,7 +180,8 @@ export function AppSidebar() {
                   <div className="py-2 px-3 text-xs text-muted-foreground">No plans yet</div>
                 )
               ) : (
-                recentPlans.map((plan) => (
+                <>
+                {recentPlans.map((plan) => (
                   <NavItem
                     key={plan.id}
                     icon={FileText}
@@ -188,7 +189,18 @@ export function AppSidebar() {
                     collapsed={collapsed}
                     onClick={() => goTo(`/plans/${plan.id}`)}
                   />
-                ))
+                ))}
+                {!collapsed && (
+                  <div className="pt-1">
+                    <NavItem
+                      icon={Library}
+                      label="All Plans"
+                      collapsed={collapsed}
+                      onClick={() => goTo('/library')}
+                    />
+                  </div>
+                )}
+              </>
               )}
             </Section>
           </nav>
