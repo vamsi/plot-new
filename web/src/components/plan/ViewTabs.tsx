@@ -177,7 +177,7 @@ export function ViewTabs({
               if (e.key === 'Escape') handleCancel()
             }}
             placeholder="View name..."
-            className="h-7 w-28 px-2 text-sm bg-secondary rounded border-none outline-none focus:ring-2 focus:ring-primary/50"
+            className="h-7 w-28 px-2 text-sm bg-secondary rounded border-none outline-hidden focus:ring-2 focus:ring-primary/50"
           />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

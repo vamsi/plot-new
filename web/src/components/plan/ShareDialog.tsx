@@ -4,9 +4,15 @@
 // =============================================================================
 
 import { useState, useEffect } from 'react'
-import * as Dialog from '@radix-ui/react-dialog'
-import { X, Link2, Copy, Check, Eye, Trash2 } from 'lucide-react'
+import { Link2, Copy, Check, Eye, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import type { PlanShare } from '@/types'
@@ -97,106 +103,90 @@ export function ShareDialog({
   const shareUrl = share ? `${window.location.origin}/share/${share.token}` : ''
 
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-background/80 backdrop-blur-sm z-50" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-md bg-popover border border-border rounded-xl shadow-2xl z-50 p-6">
-          {/* Header */}
-          <div className="flex items-center justify-between mb-4">
-            <Dialog.Title className="text-lg font-semibold">
-              Share Plan
-            </Dialog.Title>
-            <Dialog.Close asChild>
-              <button
-                className="p-1 rounded-md hover:bg-muted transition-colors"
-                aria-label="Close"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </Dialog.Close>
-          </div>
-
-          <Dialog.Description className="text-sm text-muted-foreground mb-6">
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Share Plan</DialogTitle>
+          <DialogDescription>
             Share "{planName}" with anyone using a public link. They'll be able to view the plan and cards in read-only mode.
-          </Dialog.Description>
+          </DialogDescription>
+        </DialogHeader>
 
-          {/* Content */}
-          {isLoading && !share ? (
-            <div className="flex items-center justify-center py-8">
-              <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-            </div>
-          ) : share ? (
-            <div className="space-y-4">
-              {/* Share Link */}
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Share Link</label>
-                <div className="flex items-center gap-2">
-                  <div className="flex-1 flex items-center gap-2 px-3 py-2 bg-muted rounded-lg text-sm overflow-hidden">
-                    <Link2 className="w-4 h-4 text-muted-foreground flex-shrink-0" />
-                    <span className="truncate text-muted-foreground">{shareUrl}</span>
-                  </div>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    onClick={copyLink}
-                    aria-label={isCopied ? 'Copied!' : 'Copy link'}
-                  >
-                    {isCopied ? (
-                      <Check className="w-4 h-4 text-green-500" />
-                    ) : (
-                      <Copy className="w-4 h-4" />
-                    )}
-                  </Button>
+        {/* Content */}
+        {isLoading && !share ? (
+          <div className="flex items-center justify-center py-8">
+            <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+          </div>
+        ) : share ? (
+          <div className="space-y-4">
+            {/* Share Link */}
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Share Link</label>
+              <div className="flex items-center gap-2">
+                <div className="flex-1 flex items-center gap-2 px-3 py-2 bg-muted rounded-lg text-sm overflow-hidden">
+                  <Link2 className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+                  <span className="truncate text-muted-foreground">{shareUrl}</span>
                 </div>
-              </div>
-
-              {/* View Count */}
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Eye className="w-4 h-4" />
-                <span>{share.view_count} {share.view_count === 1 ? 'view' : 'views'}</span>
-              </div>
-
-              {/* Revoke Button */}
-              <div className="pt-4 border-t border-border">
                 <Button
                   variant="outline"
-                  className="w-full text-destructive hover:text-destructive hover:bg-destructive/10"
-                  onClick={revokeShare}
-                  disabled={isLoading}
+                  size="icon"
+                  onClick={copyLink}
+                  aria-label={isCopied ? 'Copied!' : 'Copy link'}
                 >
-                  <Trash2 className="w-4 h-4 mr-2" />
-                  Stop Sharing
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              <div className="text-center py-6">
-                <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mx-auto mb-4">
-                  <Link2 className="w-6 h-6 text-muted-foreground" />
-                </div>
-                <p className="text-sm text-muted-foreground mb-4">
-                  This plan is not shared yet. Create a public link to share it with others.
-                </p>
-                <Button onClick={createShare} disabled={isLoading}>
-                  {isLoading ? (
-                    <>
-                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
-                      Creating...
-                    </>
+                  {isCopied ? (
+                    <Check className="w-4 h-4 text-green-500" />
                   ) : (
-                    <>
-                      <Link2 className="w-4 h-4 mr-2" />
-                      Create Share Link
-                    </>
+                    <Copy className="w-4 h-4" />
                   )}
                 </Button>
               </div>
             </div>
-          )}
 
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+            {/* View Count */}
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Eye className="w-4 h-4" />
+              <span>{share.view_count} {share.view_count === 1 ? 'view' : 'views'}</span>
+            </div>
+
+            {/* Revoke Button */}
+            <div className="pt-4 border-t border-border">
+              <Button
+                variant="outline"
+                className="w-full text-destructive hover:text-destructive hover:bg-destructive/10"
+                onClick={revokeShare}
+                disabled={isLoading}
+              >
+                <Trash2 className="w-4 h-4 mr-2" />
+                Stop Sharing
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="text-center py-6">
+              <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mx-auto mb-4">
+                <Link2 className="w-6 h-6 text-muted-foreground" />
+              </div>
+              <p className="text-sm text-muted-foreground mb-4">
+                This plan is not shared yet. Create a public link to share it with others.
+              </p>
+              <Button onClick={createShare} disabled={isLoading}>
+                {isLoading ? (
+                  <>
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
+                    Creating...
+                  </>
+                ) : (
+                  <>
+                    <Link2 className="w-4 h-4 mr-2" />
+                    Create Share Link
+                  </>
+                )}
+              </Button>
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   )
 }

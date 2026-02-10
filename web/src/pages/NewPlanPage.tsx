@@ -171,7 +171,7 @@ export function NewPlanPage() {
           <div
             className={cn(
               'bg-card border rounded-xl transition-all duration-150',
-              isFocused ? 'border-border-hover shadow-sm' : 'border-border'
+              isFocused ? 'border-border-hover shadow-xs' : 'border-border'
             )}
           >
             <textarea
@@ -183,7 +183,7 @@ export function NewPlanPage() {
               onKeyDown={handleKeyDown}
               placeholder="Describe what you want to plan..."
               rows={2}
-              className="w-full bg-transparent border-none outline-none text-foreground text-sm leading-relaxed px-4 py-3 resize-none placeholder:text-muted-foreground"
+              className="w-full bg-transparent border-none outline-hidden text-foreground text-sm leading-relaxed px-4 py-3 resize-none placeholder:text-muted-foreground"
             />
             <div className="flex justify-between items-center px-3 pb-3 border-t border-border pt-2">
               <Dropdown

@@ -727,7 +727,7 @@ export function GeneratingPage() {
             <SkeletonBoard columnCount={state.skeletonCount} />
             {/* Floating progress overlay */}
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-              <div className="bg-card/95 backdrop-blur-sm border border-border rounded-2xl p-8 shadow-lg max-w-sm text-center pointer-events-auto">
+              <div className="bg-card/95 backdrop-blur-xs border border-border rounded-2xl p-8 shadow-lg max-w-sm text-center pointer-events-auto">
                 <div className="w-14 h-14 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center mx-auto mb-5">
                   <SparkIcon size={26} className="animate-pulse" />
                 </div>

@@ -124,7 +124,7 @@ function SortableRow({ card, phase, onClick, onUpdate, isEven }: RowProps) {
         {...listeners}
         className={cn(
           'w-8 h-full flex items-center justify-center cursor-grab active:cursor-grabbing',
-          'opacity-0 group-hover:opacity-50 hover:!opacity-100',
+          'opacity-0 group-hover:opacity-50 hover:opacity-100!',
           isDragging && 'opacity-100'
         )}
       >

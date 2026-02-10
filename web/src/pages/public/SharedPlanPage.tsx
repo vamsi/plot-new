@@ -30,7 +30,7 @@ function CardDetailPanel({ card, attachments, onClose }: CardDetailPanelProps) {
     <div className="fixed inset-0 z-50">
       {/* Backdrop */}
       <div
-        className="absolute inset-0 bg-background/80 backdrop-blur-sm"
+        className="absolute inset-0 bg-background/80 backdrop-blur-xs"
         onClick={onClose}
       />
 
@@ -230,7 +230,7 @@ function ReadOnlyCard({ card, onClick }: ReadOnlyCardProps) {
       onClick={onClick}
       className={cn(
         'p-3 bg-card border border-border rounded-lg cursor-pointer transition-all',
-        'hover:border-border-hover hover:shadow-sm',
+        'hover:border-border-hover hover:shadow-xs',
         isDone && 'opacity-60'
       )}
     >

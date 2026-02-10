@@ -91,7 +91,7 @@ export function WelcomePage() {
           <div
             className={cn(
               'bg-card border rounded-xl transition-all duration-150',
-              isFocused ? 'border-border-hover shadow-sm' : 'border-border'
+              isFocused ? 'border-border-hover shadow-xs' : 'border-border'
             )}
           >
             <textarea
@@ -103,7 +103,7 @@ export function WelcomePage() {
               onKeyDown={handleKeyDown}
               placeholder="Launch our SaaS product in 6 weeks — landing page, waitlist, and Product Hunt strategy..."
               rows={2}
-              className="w-full bg-transparent border-none outline-none text-foreground text-sm leading-relaxed px-4 py-3 resize-none placeholder:text-muted-foreground"
+              className="w-full bg-transparent border-none outline-hidden text-foreground text-sm leading-relaxed px-4 py-3 resize-none placeholder:text-muted-foreground"
             />
             <div className="flex justify-between items-center px-3 pb-3 border-t border-border">
               <div className="flex items-center gap-3 pl-1 pt-2">

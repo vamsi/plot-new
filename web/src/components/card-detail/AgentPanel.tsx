@@ -339,7 +339,7 @@ export function AgentPanel({ cardId, attachments, onAttachmentClick, isOpen: con
       ref={containerRef}
       style={{ height: isOpen ? height : AGENT_PANEL.COLLAPSED_HEIGHT }}
       className={cn(
-        'flex flex-col border-t border-border bg-card/50 transition-all duration-200',
+        'flex flex-col border-t border-border table-row-alt transition-all duration-200',
         isDragging && 'select-none'
       )}
     >
@@ -518,7 +518,7 @@ export function AgentPanel({ cardId, attachments, onAttachmentClick, isOpen: con
                 onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && sendMessage()}
                 placeholder="Ask about this task..."
                 disabled={isTyping || isLoadingThreads}
-                className="flex-1 h-10 px-4 rounded-xl bg-secondary text-sm text-foreground placeholder:text-muted-foreground border-none outline-none disabled:opacity-50"
+                className="flex-1 h-10 px-4 rounded-xl bg-secondary text-sm text-foreground placeholder:text-muted-foreground border-none outline-hidden disabled:opacity-50"
               />
               <Button
                 size="icon"

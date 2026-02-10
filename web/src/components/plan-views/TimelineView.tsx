@@ -58,7 +58,7 @@ function ResizableTaskBar({ card, phase, style, onCardClick, onDragStart, isDrag
     <div
       className={cn(
         'absolute top-1/2 -translate-y-1/2 h-5 rounded cursor-grab transition-all group',
-        'hover:brightness-110 hover:shadow-sm',
+        'hover:brightness-110 hover:shadow-xs',
         isDone && 'opacity-40',
         isDragging && 'cursor-grabbing opacity-80 shadow-lg z-20'
       )}
@@ -424,7 +424,7 @@ export function TimelineView({ phases, cards, onCardClick }: LayoutProps) {
                 return (
                   <div key={phase.id}>
                     {/* Phase header row */}
-                    <div style={{ height: TIMELINE_VIEW.ROW_HEIGHT }} className="flex border-b border-border bg-card/50">
+                    <div style={{ height: TIMELINE_VIEW.ROW_HEIGHT }} className="flex border-b border-border table-row-alt">
                       {weeks.map((_, i) => (
                         <div key={i} style={{ width: TIMELINE_VIEW.CELL_WIDTH }} className="border-r border-border/20 last:border-r-0" />
                       ))}

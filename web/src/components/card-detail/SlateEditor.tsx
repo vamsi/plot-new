@@ -25,7 +25,7 @@ export function SlateEditor({ cardId, initialContent, onSlateChange }: SlateEdit
     content: initialContent || '',
     editorProps: {
       attributes: {
-        class: 'prose prose-sm dark:prose-invert max-w-none outline-none min-h-[80px] text-sm',
+        class: 'prose prose-sm dark:prose-invert max-w-none outline-hidden min-h-[80px] text-sm',
       },
     },
     onUpdate: ({ editor: ed }) => {

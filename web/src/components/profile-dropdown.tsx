@@ -51,7 +51,7 @@ function SegmentedControl<T extends string>({
           className={cn(
             'flex-1 flex items-center justify-center gap-1 px-2 py-1 rounded text-xs transition-all',
             value === option.value
-              ? 'bg-background text-foreground shadow-sm'
+              ? 'bg-background text-foreground shadow-xs'
               : 'text-muted-foreground hover:text-foreground'
           )}
         >

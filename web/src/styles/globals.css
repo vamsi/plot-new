@@ -1,151 +1,256 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import 'tailwindcss';
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
-@layer base {
-  :root {
-    /* Light Mode - Notion-inspired Warm Neutrals */
-    --background: 40 20% 99%;
-    --background-secondary: 40 15% 97%;
-    --background-tertiary: 40 12% 95%;
-    --background-elevated: 0 0% 100%;
+@custom-variant dark (&:is(.dark *));
 
-    --foreground: 24 10% 10%;
-    --foreground-secondary: 24 10% 10% / 0.7;
-    --foreground-tertiary: 24 10% 10% / 0.5;
-
-    /* Warm card backgrounds */
-    --card: 40 30% 98%;
-    --card-hover: 40 25% 96%;
-    --card-foreground: 24 10% 10%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 24 10% 10%;
-
-    /* Primary - Subtle dark */
-    --primary: 24 10% 20%;
-    --primary-hover: 24 10% 15%;
-    --primary-foreground: 40 30% 98%;
-
-    --secondary: 40 15% 95%;
-    --secondary-foreground: 24 10% 10%;
-    --muted: 40 12% 93%;
-    --muted-foreground: 24 5% 45%;
-    --accent: 40 15% 94%;
-    --accent-foreground: 24 10% 10%;
-
-    /* Status Colors - For column headers (text only) */
-    --status-backlog: 220 9% 46%;
-    --status-todo: 220 9% 46%;
-    --status-in-progress: 25 95% 53%;
-    --status-active: 25 95% 53%;
-    --status-live: 142 71% 45%;
-    --status-done: 142 71% 45%;
-    --status-completed: 142 71% 45%;
-    --status-blocked: 0 84% 60%;
-
-    /* Priority Colors */
-    --priority-critical: 0 84% 60%;
-    --priority-high: 25 95% 53%;
-    --priority-medium: 217 91% 60%;
-    --priority-low: 220 9% 46%;
-
-    /* Semantic Colors */
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 0 0% 98%;
-    --success: 142 71% 45%;
-    --success-foreground: 0 0% 98%;
-    --warning: 38 92% 50%;
-    --warning-foreground: 24 10% 10%;
-    --info: 217 91% 60%;
-    --info-foreground: 0 0% 98%;
-
-    /* Borders - Warm subtle */
-    --border: 40 10% 88%;
-    --border-hover: 40 10% 80%;
-    --input: 40 10% 88%;
-    --ring: 24 10% 20%;
-    --radius: 0.5rem;
-
-    /* Shadows - Warm tinted */
-    --shadow-sm: 0 1px 2px 0 rgb(24 20 15 / 0.04);
-    --shadow: 0 1px 3px 0 rgb(24 20 15 / 0.06), 0 1px 2px -1px rgb(24 20 15 / 0.06);
-    --shadow-md: 0 4px 6px -1px rgb(24 20 15 / 0.06), 0 2px 4px -2px rgb(24 20 15 / 0.06);
-    --shadow-lg: 0 10px 15px -3px rgb(24 20 15 / 0.08), 0 4px 6px -4px rgb(24 20 15 / 0.08);
+@utility container {
+  margin-inline: auto;
+  padding-inline: 2rem;
+  @media (width >= --theme(--breakpoint-sm)) {
+    max-width: none;
   }
-
-  .dark {
-    /* Dark Mode - Warm Dark Grays */
-    --background: 24 10% 8%;
-    --background-secondary: 24 8% 10%;
-    --background-tertiary: 24 6% 12%;
-    --background-elevated: 24 8% 11%;
-
-    --foreground: 40 20% 95%;
-    --foreground-secondary: 40 20% 95% / 0.7;
-    --foreground-tertiary: 40 20% 95% / 0.5;
-
-    /* Warm card backgrounds - dark mode */
-    --card: 24 8% 12%;
-    --card-hover: 24 8% 15%;
-    --card-foreground: 40 20% 95%;
-    --popover: 24 8% 12%;
-    --popover-foreground: 40 20% 95%;
-
-    /* Primary - Light for dark mode */
-    --primary: 40 20% 85%;
-    --primary-hover: 40 20% 90%;
-    --primary-foreground: 24 10% 8%;
-
-    --secondary: 24 6% 16%;
-    --secondary-foreground: 40 20% 95%;
-    --muted: 24 6% 16%;
-    --muted-foreground: 40 10% 55%;
-    --accent: 24 6% 16%;
-    --accent-foreground: 40 20% 95%;
-
-    /* Status Colors - Same in dark mode */
-    --status-backlog: 220 9% 60%;
-    --status-todo: 220 9% 60%;
-    --status-in-progress: 25 95% 60%;
-    --status-active: 25 95% 60%;
-    --status-live: 142 71% 50%;
-    --status-done: 142 71% 50%;
-    --status-completed: 142 71% 50%;
-    --status-blocked: 0 84% 65%;
-
-    /* Priority Colors - Slightly brighter in dark */
-    --priority-critical: 0 84% 65%;
-    --priority-high: 25 95% 60%;
-    --priority-medium: 217 91% 65%;
-    --priority-low: 220 9% 55%;
-
-    /* Semantic Colors */
-    --destructive: 0 72% 55%;
-    --destructive-foreground: 0 0% 98%;
-    --success: 142 71% 50%;
-    --success-foreground: 24 10% 8%;
-    --warning: 38 92% 55%;
-    --warning-foreground: 24 10% 8%;
-    --info: 217 91% 65%;
-    --info-foreground: 0 0% 98%;
-
-    /* Borders - Dark Mode */
-    --border: 24 6% 18%;
-    --border-hover: 24 6% 25%;
-    --input: 24 6% 18%;
-    --ring: 40 20% 85%;
-
-    /* Dark shadows */
-    --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.2);
-    --shadow: 0 1px 3px 0 rgb(0 0 0 / 0.3), 0 1px 2px -1px rgb(0 0 0 / 0.3);
-    --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.3), 0 2px 4px -2px rgb(0 0 0 / 0.3);
-    --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.3), 0 4px 6px -4px rgb(0 0 0 / 0.3);
+  @media (width >= 1400px) {
+    max-width: 1400px;
   }
 }
 
+@theme inline {
+  /* Radii */
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
+  --radius-4xl: calc(var(--radius) + 16px);
+
+  /* Core colors — mapped from CSS variables */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-hover: var(--card-hover);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-border-hover: var(--border-hover);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* Semantic colors */
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+
+  /* Status colors */
+  --color-status-backlog: var(--status-backlog);
+  --color-status-todo: var(--status-todo);
+  --color-status-in-progress: var(--status-in-progress);
+  --color-status-active: var(--status-active);
+  --color-status-live: var(--status-live);
+  --color-status-done: var(--status-done);
+  --color-status-completed: var(--status-completed);
+  --color-status-blocked: var(--status-blocked);
+
+  /* Priority colors */
+  --color-priority-critical: var(--priority-critical);
+  --color-priority-high: var(--priority-high);
+  --color-priority-medium: var(--priority-medium);
+  --color-priority-low: var(--priority-low);
+
+  /* Phase colors */
+  --color-phase-foundation: #cfa544;
+  --color-phase-vendors: #5a9cf0;
+  --color-phase-details: #9a7af4;
+  --color-phase-logistics: #38c9a2;
+  --color-phase-sprint: #e8884c;
+  --color-phase-final: #3cd68c;
+
+  /* Fonts */
+  --font-sans: Inter, system-ui, sans-serif;
+  --font-serif: Instrument Serif, Georgia, serif;
+  --font-mono: JetBrains Mono, monospace;
+
+  /* Named animations */
+  --animate-fade-in: fade-in 0.5s ease-out;
+  --animate-slide-in: slide-in-from-right 0.3s ease-out;
+
+  @keyframes fade-in {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes slide-in-from-right {
+    from { transform: translateX(100%); }
+    to { transform: translateX(0); }
+  }
+}
+
+/* ================================================================
+   COLOR TOKENS
+   Variables are full color values so @theme inline var() works.
+   ================================================================ */
+
+:root {
+  --radius: 0.5rem;
+
+  /* Light Mode - Notion-inspired Warm Neutrals */
+  --background: hsl(40 20% 99%);
+  --background-secondary: hsl(40 15% 97%);
+  --background-tertiary: hsl(40 12% 95%);
+  --background-elevated: hsl(0 0% 100%);
+
+  --foreground: hsl(24 10% 10%);
+  --foreground-secondary: hsl(24 10% 10% / 0.7);
+  --foreground-tertiary: hsl(24 10% 10% / 0.5);
+
+  /* Warm card backgrounds */
+  --card: hsl(40 30% 98%);
+  --card-hover: hsl(40 25% 96%);
+  --card-foreground: hsl(24 10% 10%);
+  --popover: hsl(0 0% 100%);
+  --popover-foreground: hsl(24 10% 10%);
+
+  /* Primary - Subtle dark */
+  --primary: hsl(24 10% 20%);
+  --primary-hover: hsl(24 10% 15%);
+  --primary-foreground: hsl(40 30% 98%);
+
+  --secondary: hsl(40 15% 95%);
+  --secondary-foreground: hsl(24 10% 10%);
+  --muted: hsl(40 12% 93%);
+  --muted-foreground: hsl(24 5% 45%);
+  --accent: hsl(40 15% 94%);
+  --accent-foreground: hsl(24 10% 10%);
+
+  /* Status Colors */
+  --status-backlog: hsl(220 9% 46%);
+  --status-todo: hsl(220 9% 46%);
+  --status-in-progress: hsl(25 95% 53%);
+  --status-active: hsl(25 95% 53%);
+  --status-live: hsl(142 71% 45%);
+  --status-done: hsl(142 71% 45%);
+  --status-completed: hsl(142 71% 45%);
+  --status-blocked: hsl(0 84% 60%);
+
+  /* Priority Colors */
+  --priority-critical: hsl(0 84% 60%);
+  --priority-high: hsl(25 95% 53%);
+  --priority-medium: hsl(217 91% 60%);
+  --priority-low: hsl(220 9% 46%);
+
+  /* Semantic Colors */
+  --destructive: hsl(0 84% 60%);
+  --destructive-foreground: hsl(0 0% 98%);
+  --success: hsl(142 71% 45%);
+  --success-foreground: hsl(0 0% 98%);
+  --warning: hsl(38 92% 50%);
+  --warning-foreground: hsl(24 10% 10%);
+  --info: hsl(217 91% 60%);
+  --info-foreground: hsl(0 0% 98%);
+
+  /* Borders - Warm subtle */
+  --border: hsl(40 10% 88%);
+  --border-hover: hsl(40 10% 80%);
+  --input: hsl(40 10% 88%);
+  --ring: hsl(24 10% 20%);
+
+  /* Shadows - Warm tinted */
+  --shadow-sm: 0 1px 2px 0 rgb(24 20 15 / 0.04);
+  --shadow: 0 1px 3px 0 rgb(24 20 15 / 0.06), 0 1px 2px -1px rgb(24 20 15 / 0.06);
+  --shadow-md: 0 4px 6px -1px rgb(24 20 15 / 0.06), 0 2px 4px -2px rgb(24 20 15 / 0.06);
+  --shadow-lg: 0 10px 15px -3px rgb(24 20 15 / 0.08), 0 4px 6px -4px rgb(24 20 15 / 0.08);
+}
+
+.dark {
+  /* Dark Mode - Warm Dark Grays */
+  --background: hsl(24 10% 8%);
+  --background-secondary: hsl(24 8% 10%);
+  --background-tertiary: hsl(24 6% 12%);
+  --background-elevated: hsl(24 8% 11%);
+
+  --foreground: hsl(40 20% 95%);
+  --foreground-secondary: hsl(40 20% 95% / 0.7);
+  --foreground-tertiary: hsl(40 20% 95% / 0.5);
+
+  /* Warm card backgrounds - dark mode */
+  --card: hsl(24 8% 12%);
+  --card-hover: hsl(24 8% 15%);
+  --card-foreground: hsl(40 20% 95%);
+  --popover: hsl(24 8% 12%);
+  --popover-foreground: hsl(40 20% 95%);
+
+  /* Primary - Light for dark mode */
+  --primary: hsl(40 20% 85%);
+  --primary-hover: hsl(40 20% 90%);
+  --primary-foreground: hsl(24 10% 8%);
+
+  --secondary: hsl(24 6% 16%);
+  --secondary-foreground: hsl(40 20% 95%);
+  --muted: hsl(24 6% 16%);
+  --muted-foreground: hsl(40 10% 55%);
+  --accent: hsl(24 6% 16%);
+  --accent-foreground: hsl(40 20% 95%);
+
+  /* Status Colors - Same in dark mode */
+  --status-backlog: hsl(220 9% 60%);
+  --status-todo: hsl(220 9% 60%);
+  --status-in-progress: hsl(25 95% 60%);
+  --status-active: hsl(25 95% 60%);
+  --status-live: hsl(142 71% 50%);
+  --status-done: hsl(142 71% 50%);
+  --status-completed: hsl(142 71% 50%);
+  --status-blocked: hsl(0 84% 65%);
+
+  /* Priority Colors - Slightly brighter in dark */
+  --priority-critical: hsl(0 84% 65%);
+  --priority-high: hsl(25 95% 60%);
+  --priority-medium: hsl(217 91% 65%);
+  --priority-low: hsl(220 9% 55%);
+
+  /* Semantic Colors */
+  --destructive: hsl(0 72% 55%);
+  --destructive-foreground: hsl(0 0% 98%);
+  --success: hsl(142 71% 50%);
+  --success-foreground: hsl(24 10% 8%);
+  --warning: hsl(38 92% 55%);
+  --warning-foreground: hsl(24 10% 8%);
+  --info: hsl(217 91% 65%);
+  --info-foreground: hsl(0 0% 98%);
+
+  /* Borders - Dark Mode */
+  --border: hsl(24 6% 18%);
+  --border-hover: hsl(24 6% 25%);
+  --input: hsl(24 6% 18%);
+  --ring: hsl(40 20% 85%);
+
+  /* Dark shadows */
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.2);
+  --shadow: 0 1px 3px 0 rgb(0 0 0 / 0.3), 0 1px 2px -1px rgb(0 0 0 / 0.3);
+  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.3), 0 2px 4px -2px rgb(0 0 0 / 0.3);
+  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.3), 0 4px 6px -4px rgb(0 0 0 / 0.3);
+}
+
+/* ================================================================
+   BASE STYLES
+   ================================================================ */
+
 @layer base {
   * {
-    @apply border-border;
+    @apply border-border outline-ring/50;
   }
 
   html {
@@ -181,307 +286,224 @@
   }
 }
 
-@layer components {
-  /* Focus ring - Minimal */
-  .focus-ring {
-    @apply focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background;
-  }
+/* ================================================================
+   CUSTOM UTILITIES
+   ================================================================ */
 
-  /* Notion-style Task Card */
-  .task-card {
-    @apply bg-card border border-border rounded-lg p-3 transition-all duration-150;
-  }
+@utility focus-ring {
+  @apply focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background;
+}
 
-  .task-card:hover {
-    @apply bg-card-hover border-border-hover shadow-sm;
-  }
-
-  /* Property Row - Icon + Value pattern */
-  .property-row {
-    @apply flex items-center gap-2 text-sm text-muted-foreground;
-  }
-
-  .property-icon {
-    @apply w-4 h-4 text-muted-foreground/60 flex-shrink-0;
-  }
-
-  /* Status text colors */
-  .status-text-backlog { color: hsl(var(--status-backlog)); }
-  .status-text-todo { color: hsl(var(--status-todo)); }
-  .status-text-in-progress { color: hsl(var(--status-in-progress)); }
-  .status-text-active { color: hsl(var(--status-active)); }
-  .status-text-live { color: hsl(var(--status-live)); }
-  .status-text-done { color: hsl(var(--status-done)); }
-  .status-text-completed { color: hsl(var(--status-completed)); }
-  .status-text-blocked { color: hsl(var(--status-blocked)); }
-
-  /* Priority dots */
-  .priority-dot {
-    @apply w-2 h-2 rounded-full flex-shrink-0;
-  }
-
-  .priority-dot-critical { background-color: hsl(var(--priority-critical)); }
-  .priority-dot-high { background-color: hsl(var(--priority-high)); }
-  .priority-dot-medium { background-color: hsl(var(--priority-medium)); }
-  .priority-dot-low { background-color: hsl(var(--priority-low)); }
-
-  /* Status indicators */
-  .status-dot {
-    @apply w-2 h-2 rounded-full flex-shrink-0;
-  }
-
-  .status-dot-todo { @apply bg-muted-foreground/40; }
-  .status-dot-in-progress { background-color: hsl(var(--status-in-progress)); }
-  .status-dot-done { background-color: hsl(var(--status-done)); }
-  .status-dot-blocked { background-color: hsl(var(--status-blocked)); }
-
-  /* Column Header - Status colored text */
-  .column-header {
-    @apply text-sm font-medium;
-  }
-
-  /* Badge styles */
-  .time-badge {
-    @apply inline-flex items-center gap-1 text-xs text-muted-foreground;
-  }
-
-  .budget-badge {
-    @apply inline-flex items-center gap-1 text-xs text-muted-foreground font-mono;
-  }
-
-  /* Table rows - alternating warm backgrounds */
-  .table-row {
-    @apply border-b border-border transition-colors;
-  }
-
-  .table-row:hover {
-    @apply bg-card-hover;
-  }
-
-  .table-row-alt {
-    @apply bg-card/50;
-  }
-
-  /* Glass effect */
-  .glass {
-    @apply bg-background/80 backdrop-blur-xl border border-border;
-  }
-
-  /* Sidebar item */
-  .sidebar-item {
-    @apply flex items-center gap-2 px-3 py-2 rounded-md text-sm text-muted-foreground transition-colors;
-    @apply overflow-hidden min-w-0;
-  }
-
-  .sidebar-item:hover {
-    @apply bg-accent text-foreground;
-  }
-
-  .sidebar-item.active {
-    @apply bg-accent text-foreground font-medium;
-  }
-
-  .sidebar-item > span:not(.flex-shrink-0) {
-    @apply truncate min-w-0;
-  }
-
-  /* Navigation item - simple flex with truncation */
-  .nav-item {
-    @apply flex items-center gap-2 px-3 py-2 rounded-md text-sm text-muted-foreground;
-    @apply transition-colors overflow-hidden min-w-0;
-  }
-
-  .nav-item:hover {
-    @apply bg-accent text-foreground;
-  }
-
-  .nav-item.active {
-    @apply bg-accent text-foreground font-medium;
-  }
-
-  .nav-item > span {
-    @apply overflow-hidden text-ellipsis whitespace-nowrap min-w-0 flex-1;
-  }
-
-  /* Input focus styles */
-  .input-focus {
-    @apply focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-1;
-  }
-
-  /* Skeleton loader */
-  .skeleton {
-    @apply bg-muted animate-pulse rounded;
-  }
-
-  /* Subtle gradient background */
-  .bg-gradient-subtle {
-    background: linear-gradient(
-      180deg,
-      hsl(var(--background)) 0%,
-      hsl(var(--background-secondary)) 100%
-    );
-  }
-
-  /* Text truncate */
-  .text-truncate {
-    @apply truncate;
-  }
-
-  .text-truncate-2 {
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-
-  /* Add new button */
-  .add-new-btn {
-    @apply text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1.5 py-2;
-  }
-
-  /* Command Menu (cmdk) */
-  [cmdk-root] {
-    @apply w-full;
-  }
-
-  [cmdk-input] {
-    @apply w-full;
-  }
-
-  [cmdk-list] {
-    @apply overflow-hidden;
-  }
-
-  [cmdk-group] {
-    @apply px-1;
-  }
-
-  [cmdk-group-heading] {
-    @apply px-2 py-1.5 text-xs font-medium text-muted-foreground;
-  }
-
-  [cmdk-item] {
-    @apply relative flex items-center gap-2 px-2 py-2 rounded-md text-sm cursor-pointer select-none;
-  }
-
-  [cmdk-item][data-selected="true"] {
-    @apply bg-accent text-accent-foreground;
-  }
-
-  [cmdk-empty] {
-    @apply py-6 text-center text-sm text-muted-foreground;
-  }
-
-  [cmdk-separator] {
-    @apply h-px bg-border my-1;
+@utility task-card {
+  @apply bg-card border border-border rounded-lg p-3 transition-all duration-150;
+  &:hover {
+    @apply bg-card-hover border-border-hover shadow-xs;
   }
 }
 
+@utility property-row {
+  @apply flex items-center gap-2 text-sm text-muted-foreground;
+}
+
+@utility property-icon {
+  @apply w-4 h-4 text-muted-foreground/60 flex-shrink-0;
+}
+
+/* Status text colors */
+@utility status-text-backlog { color: var(--status-backlog); }
+@utility status-text-todo { color: var(--status-todo); }
+@utility status-text-in-progress { color: var(--status-in-progress); }
+@utility status-text-active { color: var(--status-active); }
+@utility status-text-live { color: var(--status-live); }
+@utility status-text-done { color: var(--status-done); }
+@utility status-text-completed { color: var(--status-completed); }
+@utility status-text-blocked { color: var(--status-blocked); }
+
+/* Priority dots */
+@utility priority-dot {
+  @apply w-2 h-2 rounded-full flex-shrink-0;
+}
+@utility priority-dot-critical { background-color: var(--priority-critical); }
+@utility priority-dot-high { background-color: var(--priority-high); }
+@utility priority-dot-medium { background-color: var(--priority-medium); }
+@utility priority-dot-low { background-color: var(--priority-low); }
+
+/* Status indicators */
+@utility status-dot {
+  @apply w-2 h-2 rounded-full flex-shrink-0;
+}
+@utility status-dot-todo { @apply bg-muted-foreground/40; }
+@utility status-dot-in-progress { background-color: var(--status-in-progress); }
+@utility status-dot-done { background-color: var(--status-done); }
+@utility status-dot-blocked { background-color: var(--status-blocked); }
+
+@utility column-header {
+  @apply text-sm font-medium;
+}
+
+@utility time-badge {
+  @apply inline-flex items-center gap-1 text-xs text-muted-foreground;
+}
+
+@utility budget-badge {
+  @apply inline-flex items-center gap-1 text-xs text-muted-foreground font-mono;
+}
+
+@utility table-row {
+  @apply border-b border-border transition-colors;
+  &:hover {
+    @apply bg-card-hover;
+  }
+}
+
+@utility table-row-alt {
+  @apply bg-card/50;
+}
+
+@utility glass {
+  @apply bg-background/80 backdrop-blur-xl border border-border;
+}
+
+@utility sidebar-item {
+  @apply flex items-center gap-2 px-3 py-2 rounded-md text-sm text-muted-foreground transition-colors;
+  @apply overflow-hidden min-w-0;
+  &:hover { @apply bg-accent text-foreground; }
+  &.active { @apply bg-accent text-foreground font-medium; }
+  & > span:not(.flex-shrink-0) { @apply truncate min-w-0; }
+}
+
+@utility active {
+  &.sidebar-item { @apply bg-accent text-foreground font-medium; }
+  &.nav-item { @apply bg-accent text-foreground font-medium; }
+}
+
+@utility nav-item {
+  @apply flex items-center gap-2 px-3 py-2 rounded-md text-sm text-muted-foreground;
+  @apply transition-colors overflow-hidden min-w-0;
+  &:hover { @apply bg-accent text-foreground; }
+  &.active { @apply bg-accent text-foreground font-medium; }
+  & > span { @apply overflow-hidden text-ellipsis whitespace-nowrap min-w-0 flex-1; }
+}
+
+@utility input-focus {
+  @apply focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-1;
+}
+
+@utility skeleton {
+  @apply bg-muted animate-pulse rounded;
+}
+
+@utility bg-gradient-subtle {
+  background: linear-gradient(
+    180deg,
+    var(--background) 0%,
+    var(--background-secondary) 100%
+  );
+}
+
+@utility text-truncate { @apply truncate; }
+
+@utility text-truncate-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+@utility add-new-btn {
+  @apply text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1.5 py-2;
+}
+
+@utility text-balance { text-wrap: balance; }
+
+/* Animation utilities */
+@utility animate-in { animation: fadeIn 0.3s ease-out; }
+@utility animate-slide-up { animation: slideUp 0.3s ease-out; }
+@utility animate-slide-in-right { animation: slideInRight 0.25s ease-out; }
+@utility animate-fade-in { animation: fadeIn 0.2s ease-out; }
+@utility animate-scale-in { animation: scaleIn 0.15s ease-out; }
+
+@utility btn-press {
+  &:active { transform: scale(0.98); }
+}
+
+@utility stagger-1 { animation-delay: 50ms; }
+@utility stagger-2 { animation-delay: 100ms; }
+@utility stagger-3 { animation-delay: 150ms; }
+@utility stagger-4 { animation-delay: 200ms; }
+@utility stagger-5 { animation-delay: 250ms; }
+
+@utility animate-progress-indeterminate {
+  animation: progressIndeterminate 2s ease-in-out infinite;
+}
+
+@utility no-select {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* ================================================================
+   COMPONENT STYLES
+   ================================================================ */
+
+@layer components {
+  /* Command Menu (cmdk) */
+  [cmdk-root] { @apply w-full; }
+  [cmdk-input] { @apply w-full; }
+  [cmdk-list] { @apply overflow-hidden; }
+  [cmdk-group] { @apply px-1; }
+  [cmdk-group-heading] { @apply px-2 py-1.5 text-xs font-medium text-muted-foreground; }
+  [cmdk-item] { @apply relative flex items-center gap-2 px-2 py-2 rounded-md text-sm cursor-pointer select-none; }
+  [cmdk-item][data-selected="true"] { @apply bg-accent text-accent-foreground; }
+  [cmdk-empty] { @apply py-6 text-center text-sm text-muted-foreground; }
+  [cmdk-separator] { @apply h-px bg-border my-1; }
+}
+
+/* ================================================================
+   KEYFRAMES
+   ================================================================ */
+
 @layer utilities {
-  /* Typography utilities */
-  .text-balance {
-    text-wrap: balance;
-  }
-
-  /* Animation utilities */
-  .animate-in {
-    animation: fadeIn 0.3s ease-out;
-  }
-
-  .animate-slide-up {
-    animation: slideUp 0.3s ease-out;
-  }
-
-  .animate-slide-in-right {
-    animation: slideInRight 0.25s ease-out;
-  }
-
-  .animate-fade-in {
-    animation: fadeIn 0.2s ease-out;
-  }
-
-  .animate-scale-in {
-    animation: scaleIn 0.15s ease-out;
-  }
-
   @keyframes fadeIn {
     from { opacity: 0; }
     to { opacity: 1; }
   }
-
   @keyframes slideUp {
     from { opacity: 0; transform: translateY(8px); }
     to { opacity: 1; transform: translateY(0); }
   }
-
   @keyframes slideInRight {
     from { opacity: 0; transform: translateX(16px); }
     to { opacity: 1; transform: translateX(0); }
   }
-
   @keyframes scaleIn {
     from { opacity: 0; transform: scale(0.96); }
     to { opacity: 1; transform: scale(1); }
   }
-
-  /* Button press effect */
-  .btn-press:active {
-    transform: scale(0.98);
-  }
-
-  /* Stagger animation delays */
-  .stagger-1 { animation-delay: 50ms; }
-  .stagger-2 { animation-delay: 100ms; }
-  .stagger-3 { animation-delay: 150ms; }
-  .stagger-4 { animation-delay: 200ms; }
-  .stagger-5 { animation-delay: 250ms; }
-
-  /* Indeterminate progress bar animation */
   @keyframes progressIndeterminate {
     0% { width: 0%; margin-left: 0%; }
     50% { width: 40%; margin-left: 30%; }
     100% { width: 0%; margin-left: 100%; }
   }
-
-  .animate-progress-indeterminate {
-    animation: progressIndeterminate 2s ease-in-out infinite;
-  }
-
-  /* No select */
-  .no-select {
-    -webkit-user-select: none;
-    user-select: none;
-  }
 }
 
-/* Card enrichment glow — outside @layer to avoid PostCSS issues */
+/* Card enrichment glow */
 @keyframes cardGlow {
   0% {
     opacity: 0;
-    box-shadow:
-      0 0 8px 2px rgba(99, 102, 241, 0.3),
-      inset 0 0 8px 0 rgba(99, 102, 241, 0.05);
+    box-shadow: 0 0 8px 2px rgba(99, 102, 241, 0.3), inset 0 0 8px 0 rgba(99, 102, 241, 0.05);
   }
   20% {
     opacity: 1;
-    box-shadow:
-      0 0 20px 4px rgba(99, 102, 241, 0.45),
-      0 0 40px 8px rgba(139, 92, 246, 0.2),
-      inset 0 0 12px 0 rgba(99, 102, 241, 0.08);
+    box-shadow: 0 0 20px 4px rgba(99, 102, 241, 0.45), 0 0 40px 8px rgba(139, 92, 246, 0.2), inset 0 0 12px 0 rgba(99, 102, 241, 0.08);
   }
   50% {
     opacity: 1;
-    box-shadow:
-      0 0 16px 3px rgba(99, 102, 241, 0.3),
-      0 0 32px 6px rgba(139, 92, 246, 0.12),
-      inset 0 0 8px 0 rgba(99, 102, 241, 0.04);
+    box-shadow: 0 0 16px 3px rgba(99, 102, 241, 0.3), 0 0 32px 6px rgba(139, 92, 246, 0.12), inset 0 0 8px 0 rgba(99, 102, 241, 0.04);
   }
   100% {
     opacity: 0;
-    box-shadow:
-      0 0 4px 1px rgba(99, 102, 241, 0),
-      0 0 12px 2px rgba(139, 92, 246, 0),
-      inset 0 0 0 0 rgba(99, 102, 241, 0);
+    box-shadow: 0 0 4px 1px rgba(99, 102, 241, 0), 0 0 12px 2px rgba(139, 92, 246, 0), inset 0 0 0 0 rgba(99, 102, 241, 0);
   }
 }
 

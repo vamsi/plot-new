@@ -286,7 +286,7 @@ function PhaseColumn({ phase, cards, onCardClick, onCardUpdate, onCardCreate, on
               onBlur={() => { if (!newTitle.trim()) { setIsCreating(false); setNewTitle('') } }}
               placeholder="Card title..."
               disabled={isSubmitting}
-              className="w-full px-3 py-2 rounded-lg border border-border bg-card text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
+              className="w-full px-3 py-2 rounded-lg border border-border bg-card text-sm text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/50"
             />
           </div>
         ) : (

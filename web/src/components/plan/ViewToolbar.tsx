@@ -150,7 +150,7 @@ function SearchInput({
         onChange={(e) => onChange(e.target.value)}
         onBlur={() => !value && setIsExpanded(false)}
         placeholder="Search tasks..."
-        className="h-8 w-48 pl-8 pr-8 text-sm bg-secondary rounded-lg border-none outline-none focus:ring-2 focus:ring-primary/50 placeholder:text-muted-foreground"
+        className="h-8 w-48 pl-8 pr-8 text-sm bg-secondary rounded-lg border-none outline-hidden focus:ring-2 focus:ring-primary/50 placeholder:text-muted-foreground"
       />
       {value && (
         <button

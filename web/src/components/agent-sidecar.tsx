@@ -204,7 +204,7 @@ function CardChangeChip({ card, type, onHover, onClick }: CardChangeChipProps) {
     <button
       className={cn(
         'block w-full px-2.5 py-1 rounded-r-md text-[11px]',
-        'border-l-[2px] hover:bg-muted/30',
+        'border-l-2 hover:bg-muted/30',
         'transition-colors duration-150 cursor-pointer text-left',
         'truncate',
         styles[type]
@@ -264,7 +264,7 @@ function MessageBubble({
       <div className={cn('min-w-0 max-w-[85%]', isUser && 'text-right')}>
         <div
           className={cn(
-            'inline-block rounded-xl px-4 py-2.5 text-sm leading-relaxed max-w-full break-words',
+            'inline-block rounded-xl px-4 py-2.5 text-sm leading-relaxed max-w-full wrap-break-word',
             isUser ? 'bg-primary text-primary-foreground' : 'bg-card border border-border'
           )}
         >
@@ -390,7 +390,7 @@ function TaskPanel({ tasks, onToggleTask }: TaskPanelProps) {
   if (totalCount === 0) return null
 
   return (
-    <div className="border-t border-border bg-card/50">
+    <div className="border-t border-border table-row-alt">
       <button
         onClick={() => setIsExpanded(!isExpanded)}
         className={cn(
@@ -862,7 +862,7 @@ export function AgentSidecar({
                     e.stopPropagation()
                   }}
                   onClick={e => e.stopPropagation()}
-                  className="text-xs font-medium bg-transparent border-b border-primary outline-none min-w-0 flex-1"
+                  className="text-xs font-medium bg-transparent border-b border-primary outline-hidden min-w-0 flex-1"
                 />
               ) : (
                 <span
@@ -985,7 +985,7 @@ export function AgentSidecar({
               'bg-secondary text-foreground text-sm',
               'placeholder:text-muted-foreground',
               'border border-transparent',
-              'focus:outline-none focus:border-border-hover',
+              'focus:outline-hidden focus:border-border-hover',
               'disabled:opacity-50',
               'transition-colors'
             )}

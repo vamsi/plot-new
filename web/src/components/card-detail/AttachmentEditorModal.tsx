@@ -198,7 +198,7 @@ export function AttachmentEditorModal({ attachment, open, onClose }: { attachmen
               value={content}
               onChange={(e) => handleContentChange(e.target.value)}
               placeholder="Write your content here using Markdown..."
-              className="w-full h-full text-sm text-foreground bg-transparent resize-none outline-none leading-relaxed font-mono min-h-[280px]"
+              className="w-full h-full text-sm text-foreground bg-transparent resize-none outline-hidden leading-relaxed font-mono min-h-[280px]"
             />
           ) : (
             <div className="text-sm leading-relaxed min-h-[280px]">

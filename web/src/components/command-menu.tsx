@@ -55,7 +55,7 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
     >
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-background/80 backdrop-blur-sm"
+        className="fixed inset-0 bg-background/80 backdrop-blur-xs"
         onClick={() => onOpenChange(false)}
       />
 
@@ -69,7 +69,7 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
               value={search}
               onValueChange={setSearch}
               placeholder="Search plans, actions..."
-              className="flex-1 h-12 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+              className="flex-1 h-12 bg-transparent text-sm outline-hidden placeholder:text-muted-foreground"
             />
             <kbd className="hidden sm:inline-flex h-5 items-center gap-1 rounded border border-border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">
               ESC

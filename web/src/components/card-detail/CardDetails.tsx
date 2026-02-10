@@ -105,7 +105,7 @@ function EditableTitle({
             setIsEditing(false)
           }
         }}
-        className="w-full text-2xl font-semibold text-foreground bg-transparent border-b-2 border-primary outline-none"
+        className="w-full text-2xl font-semibold text-foreground bg-transparent border-b-2 border-primary outline-hidden"
       />
     )
   }
@@ -139,7 +139,7 @@ function StatusSelector({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button className="focus:outline-none">
+        <button className="focus:outline-hidden">
           <Badge variant={currentOption.variant} className="capitalize cursor-pointer hover:opacity-80">
             {currentOption.label}
           </Badge>
@@ -181,7 +181,7 @@ function PrioritySelector({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button className="focus:outline-none">
+        <button className="focus:outline-hidden">
           <Badge variant={currentOption.variant} className="capitalize cursor-pointer hover:opacity-80">
             {currentOption.label}
           </Badge>
@@ -227,7 +227,7 @@ function PhaseSelector({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button className="flex items-center gap-2 text-sm text-foreground hover:text-primary transition-colors focus:outline-none">
+        <button className="flex items-center gap-2 text-sm text-foreground hover:text-primary transition-colors focus:outline-hidden">
           <div
             className="w-2.5 h-2.5 rounded-full flex-shrink-0"
             style={{ backgroundColor: phaseColor }}
@@ -285,7 +285,7 @@ function DateSelector({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button className="flex items-center gap-2 text-sm text-foreground hover:text-primary transition-colors focus:outline-none">
+        <button className="flex items-center gap-2 text-sm text-foreground hover:text-primary transition-colors focus:outline-hidden">
           <CalendarIcon size={14} className="text-muted-foreground" />
           {formattedDate}
         </button>
@@ -360,7 +360,7 @@ function EstimateInput({
               setIsEditing(false)
             }
           }}
-          className="text-sm text-foreground bg-transparent border-b border-primary outline-none w-24"
+          className="text-sm text-foreground bg-transparent border-b border-primary outline-hidden w-24"
         />
       </div>
     )
@@ -417,7 +417,7 @@ function EditableDescription({
           ref={textareaRef}
           value={editValue}
           onChange={(e) => setEditValue(e.target.value)}
-          className="w-full px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground resize-none focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary"
+          className="w-full px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground resize-none focus:outline-hidden focus:ring-2 focus:ring-primary/50 focus:border-primary"
           rows={4}
         />
         <div className="flex items-center gap-2">
@@ -554,7 +554,7 @@ function ChecklistSection({
                     setEditText('')
                   }
                 }}
-                className="flex-1 px-2 py-1 text-sm rounded border border-primary bg-background focus:outline-none"
+                className="flex-1 px-2 py-1 text-sm rounded border border-primary bg-background focus:outline-hidden"
               />
             ) : (
               <span
@@ -585,7 +585,7 @@ function ChecklistSection({
             onChange={(e) => setNewItemText(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && addItem()}
             placeholder="Add an item"
-            className="flex-1 h-9 px-3 rounded-lg border border-border bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
+            className="flex-1 h-9 px-3 rounded-lg border border-border bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/50"
           />
         </div>
         {newItemText && (
