@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
+import { toast } from 'sonner'
 import { useWorkspace } from '@/providers/workspace-provider'
 import { api } from '@/lib/api'
 import type { Attachment } from '@/types'
@@ -102,7 +103,7 @@ export function AttachmentEditorModal({ attachment, open, onClose }: { attachmen
     setEditing(false)
     api.getAttachment(workspaceSlug, attachment.id)
       .then((full) => setContent(extractText(full.content)))
-      .catch(err => console.error('Failed to load attachment:', err))
+      .catch(() => toast.error('Failed to load attachment'))
       .finally(() => setLoading(false))
   }, [attachment.id, open, workspaceSlug])
 
@@ -132,7 +133,7 @@ export function AttachmentEditorModal({ attachment, open, onClose }: { attachmen
     saveTimer.current = setTimeout(() => {
       api.updateAttachment(workspaceSlug, attachment.id, {
         content: { body: value },
-      }).catch(err => console.error('Failed to save attachment:', err))
+      }).catch(() => toast.error('Failed to save attachment'))
     }, 800)
   }
 

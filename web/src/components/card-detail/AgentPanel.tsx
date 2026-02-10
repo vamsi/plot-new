@@ -28,6 +28,7 @@ import {
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
+import { toast } from 'sonner'
 import { AGENT_PANEL, ATTACHMENT_ICONS } from '@/constants'
 import { useWorkspace } from '@/providers/workspace-provider'
 import { api } from '@/lib/api'
@@ -88,27 +89,12 @@ interface MessageActionsProps {
 }
 
 function MessageActions({ content, cardId, workspaceSlug, onCardUpdated, onAttachmentCreated }: MessageActionsProps) {
-  const [feedback, setFeedback] = useState<string | null>(null)
-  const feedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  useEffect(() => {
-    return () => {
-      if (feedbackTimer.current) clearTimeout(feedbackTimer.current)
-    }
-  }, [])
-
-  const showFeedback = (text: string) => {
-    setFeedback(text)
-    if (feedbackTimer.current) clearTimeout(feedbackTimer.current)
-    feedbackTimer.current = setTimeout(() => setFeedback(null), 2000)
-  }
-
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(content)
-      showFeedback('Copied!')
+      toast.success('Copied!')
     } catch {
-      showFeedback('Failed')
+      toast.error('Failed to copy')
     }
   }
 
@@ -116,10 +102,9 @@ function MessageActions({ content, cardId, workspaceSlug, onCardUpdated, onAttac
     try {
       await api.updateCard(workspaceSlug, cardId, { description: content })
       onCardUpdated?.()
-      showFeedback('Saved')
-    } catch (err) {
-      console.error('Failed to update card description:', err)
-      showFeedback('Failed')
+      toast.success('Description updated')
+    } catch {
+      toast.error('Failed to update description')
     }
   }
 
@@ -136,17 +121,10 @@ function MessageActions({ content, cardId, workspaceSlug, onCardUpdated, onAttac
         icon: 'file-text',
       })
       onAttachmentCreated?.()
-      showFeedback('Saved')
-    } catch (err) {
-      console.error('Failed to create attachment:', err)
-      showFeedback('Failed')
+      toast.success('Saved as attachment')
+    } catch {
+      toast.error('Failed to save attachment')
     }
-  }
-
-  if (feedback) {
-    return (
-      <span className="text-xs text-primary font-medium animate-in fade-in duration-200">{feedback}</span>
-    )
   }
 
   return (

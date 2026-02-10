@@ -2,6 +2,7 @@ import { useEffect, lazy, Suspense } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { CommandMenuProvider } from '@/components/command-menu'
 import { ErrorBoundary } from '@/components/error-boundary'
+import { Toaster } from '@/components/ui/sonner'
 import { WorkspaceProvider } from '@/providers/workspace-provider'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -91,6 +92,7 @@ function App() {
         </Suspense>
       </div>
     </CommandMenuProvider>
+    <Toaster />
     </ErrorBoundary>
   )
 }

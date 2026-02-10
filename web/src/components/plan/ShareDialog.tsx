@@ -7,6 +7,7 @@ import { useState, useEffect } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { X, Link2, Copy, Check, Eye, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import type { PlanShare } from '@/types'
 
@@ -36,7 +37,6 @@ export function ShareDialog({
   const [share, setShare] = useState<PlanShare | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [isCopied, setIsCopied] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
   // Fetch existing share when dialog opens
   useEffect(() => {
@@ -48,12 +48,10 @@ export function ShareDialog({
   const fetchShare = async () => {
     try {
       setIsLoading(true)
-      setError(null)
       const existingShare = await api.getShare(workspaceSlug, planId)
       setShare(existingShare)
-    } catch (err) {
-      console.error('Failed to fetch share:', err)
-      setError('Failed to load share settings')
+    } catch {
+      toast.error('Failed to load share settings')
     } finally {
       setIsLoading(false)
     }
@@ -62,12 +60,10 @@ export function ShareDialog({
   const createShare = async () => {
     try {
       setIsLoading(true)
-      setError(null)
       const newShare = await api.createShare(workspaceSlug, planId)
       setShare(newShare)
-    } catch (err) {
-      console.error('Failed to create share:', err)
-      setError('Failed to create share link')
+    } catch {
+      toast.error('Failed to create share link')
     } finally {
       setIsLoading(false)
     }
@@ -76,12 +72,10 @@ export function ShareDialog({
   const revokeShare = async () => {
     try {
       setIsLoading(true)
-      setError(null)
       await api.deleteShare(workspaceSlug, planId)
       setShare(null)
-    } catch (err) {
-      console.error('Failed to revoke share:', err)
-      setError('Failed to revoke share link')
+    } catch {
+      toast.error('Failed to revoke share link')
     } finally {
       setIsLoading(false)
     }
@@ -94,8 +88,9 @@ export function ShareDialog({
       await navigator.clipboard.writeText(shareUrl)
       setIsCopied(true)
       setTimeout(() => setIsCopied(false), 2000)
-    } catch (err) {
-      console.error('Failed to copy:', err)
+      toast.success('Link copied!')
+    } catch {
+      toast.error('Failed to copy link')
     }
   }
 
@@ -200,12 +195,6 @@ export function ShareDialog({
             </div>
           )}
 
-          {/* Error Message */}
-          {error && (
-            <div className="mt-4 p-3 bg-destructive/10 text-destructive text-sm rounded-lg">
-              {error}
-            </div>
-          )}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

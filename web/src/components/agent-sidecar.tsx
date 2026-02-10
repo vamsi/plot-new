@@ -28,6 +28,7 @@ import {
   TrashIcon,
 } from '@/components/icons'
 import { cn } from '@/lib/utils'
+import { toast } from 'sonner'
 import { useWorkspace } from '@/providers/workspace-provider'
 import { api } from '@/lib/api'
 import { usePlanStore } from '@/stores/plan-store'
@@ -117,27 +118,12 @@ interface MessageActionsProps {
 }
 
 function MessageActions({ content, cardId, workspaceSlug, onCardUpdated, onAttachmentCreated }: MessageActionsProps) {
-  const [feedback, setFeedback] = useState<string | null>(null)
-  const feedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  useEffect(() => {
-    return () => {
-      if (feedbackTimer.current) clearTimeout(feedbackTimer.current)
-    }
-  }, [])
-
-  const showFeedback = (text: string) => {
-    setFeedback(text)
-    if (feedbackTimer.current) clearTimeout(feedbackTimer.current)
-    feedbackTimer.current = setTimeout(() => setFeedback(null), 2000)
-  }
-
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(content)
-      showFeedback('Copied!')
+      toast.success('Copied!')
     } catch {
-      showFeedback('Failed')
+      toast.error('Failed to copy')
     }
   }
 
@@ -145,10 +131,9 @@ function MessageActions({ content, cardId, workspaceSlug, onCardUpdated, onAttac
     try {
       await api.updateCard(workspaceSlug, cardId, { description: content })
       onCardUpdated?.()
-      showFeedback('Saved')
-    } catch (err) {
-      console.error('Failed to update card description:', err)
-      showFeedback('Failed')
+      toast.success('Description updated')
+    } catch {
+      toast.error('Failed to update description')
     }
   }
 
@@ -165,17 +150,10 @@ function MessageActions({ content, cardId, workspaceSlug, onCardUpdated, onAttac
         icon: 'file-text',
       })
       onAttachmentCreated?.()
-      showFeedback('Saved')
-    } catch (err) {
-      console.error('Failed to create attachment:', err)
-      showFeedback('Failed')
+      toast.success('Saved as attachment')
+    } catch {
+      toast.error('Failed to save attachment')
     }
-  }
-
-  if (feedback) {
-    return (
-      <span className="text-xs text-primary font-medium animate-in fade-in duration-200">{feedback}</span>
-    )
   }
 
   return (
@@ -610,8 +588,8 @@ export function AgentSidecar({
       setActiveThread(threadsData.length > 0
         ? (threadsData.find(t => t.is_primary) || threadsData[0])
         : null)
-    } catch (err) {
-      console.error('Failed to load threads:', err)
+    } catch {
+      toast.error('Failed to load threads')
       setMessages([{
         id: 'error',
         role: 'assistant',
@@ -631,8 +609,8 @@ export function AgentSidecar({
       setActiveThread(threadsData.length > 0
         ? (threadsData.find(t => t.is_primary) || threadsData[0])
         : null)
-    } catch (err) {
-      console.error('Failed to load plan threads:', err)
+    } catch {
+      toast.error('Failed to load threads')
       setMessages([{
         id: 'error',
         role: 'assistant',
@@ -679,8 +657,8 @@ export function AgentSidecar({
             } : undefined,
           }
         }))
-      } catch (err) {
-        console.error('Failed to load messages:', err)
+      } catch {
+        toast.error('Failed to load messages')
       } finally {
         setIsLoadingThread(false)
       }
@@ -816,8 +794,8 @@ export function AgentSidecar({
         setActiveThread(remaining.length > 0 ? remaining[0] : null)
         if (remaining.length === 0) setMessages([])
       }
-    } catch (err) {
-      console.error('Failed to delete thread:', err)
+    } catch {
+      toast.error('Failed to delete thread')
     }
   }
 
@@ -841,8 +819,8 @@ export function AgentSidecar({
     try {
       await api.updateThread(workspaceSlug, activeThread.id, { title: trimmed })
       updateThreadTitle(activeThread.id, trimmed)
-    } catch (err) {
-      console.error('Failed to update thread title:', err)
+    } catch {
+      toast.error('Failed to rename thread')
     }
   }
 

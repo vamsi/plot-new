@@ -6,6 +6,7 @@
 import { useEffect, useRef } from 'react'
 import { useEditor, EditorContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
+import { toast } from 'sonner'
 import { useWorkspace } from '@/providers/workspace-provider'
 import { api } from '@/lib/api'
 
@@ -32,7 +33,7 @@ export function SlateEditor({ cardId, initialContent, onSlateChange }: SlateEdit
       saveTimer.current = setTimeout(() => {
         const html = ed.getHTML()
         api.updateCard(workspaceSlug, cardId, { slate: html })
-          .catch(err => console.error('Failed to save slate:', err))
+          .catch(() => toast.error('Failed to save notes'))
         onSlateChange?.(html)
       }, 800)
     },

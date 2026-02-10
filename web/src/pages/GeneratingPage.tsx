@@ -413,8 +413,16 @@ export function GeneratingPage() {
       })
 
       if (!response.ok) {
-        const error = await response.json().catch(() => ({ detail: 'Generation failed' }))
-        throw new Error(error.detail || `HTTP ${response.status}`)
+        const error = await response.json().catch(() => ({}))
+        const friendly =
+          response.status === 422
+            ? 'Your input couldn\'t be processed. Try shortening or simplifying your prompt.'
+            : response.status === 429
+              ? 'Too many requests — please wait a moment and try again.'
+              : response.status >= 500
+                ? 'Our servers hit a snag. Please try again in a few seconds.'
+                : error.detail || 'Something unexpected happened. Please try again.'
+        throw new Error(friendly)
       }
 
       if (!response.body) {
@@ -545,7 +553,7 @@ export function GeneratingPage() {
         return { ...prev, status: 'error', error: 'Generation ended unexpectedly' }
       })
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Generation failed'
+      const message = err instanceof Error ? err.message : 'Something unexpected happened. Please try again.'
       setState(prev => ({ ...prev, status: 'error', error: message }))
       clearSession()
     }

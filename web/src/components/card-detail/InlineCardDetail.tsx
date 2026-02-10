@@ -7,6 +7,7 @@ import { useState, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { ChevronLeftIcon } from '@/components/icons'
 import { CardDetails } from './CardDetails'
+import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { usePlanStore } from '@/stores/plan-store'
 import { Loader2, Trash2 } from 'lucide-react'
@@ -111,7 +112,7 @@ export function InlineCardDetail({
     try {
       await api.updateCard(workspaceSlug, cardId, apiUpdates)
     } catch {
-      // Revert on failure
+      toast.error('Failed to update card')
       setCard(card)
     }
   }
@@ -123,7 +124,7 @@ export function InlineCardDetail({
       usePlanStore.getState().removeCard(cardId)
       onBack()
     } catch {
-      // Silently fail
+      toast.error('Failed to delete card')
     }
   }
 
