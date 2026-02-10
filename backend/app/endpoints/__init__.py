@@ -6,9 +6,10 @@ from app.endpoints import (
     users,
     workspaces,
     plans,
+    phases,
     cards,
     threads,
-    artifacts,
+    attachments,
     public,
 )
 from app.ai import endpoints as ai
@@ -40,6 +41,12 @@ router.include_router(
 )
 
 router.include_router(
+    phases.router,
+    prefix="/workspaces/{workspace_slug}",
+    tags=["phases"],
+)
+
+router.include_router(
     cards.router,
     prefix="/workspaces/{workspace_slug}",
     tags=["cards"],
@@ -52,9 +59,9 @@ router.include_router(
 )
 
 router.include_router(
-    artifacts.router,
+    attachments.router,
     prefix="/workspaces/{workspace_slug}",
-    tags=["artifacts"],
+    tags=["attachments"],
 )
 
 router.include_router(

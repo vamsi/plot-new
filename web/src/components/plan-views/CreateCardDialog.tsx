@@ -25,7 +25,7 @@ interface CreateCardDialogProps {
 export interface CreateCardFormData {
   title: string
   description?: string
-  phase?: string
+  phase_id?: string
   priority?: CardPriority
   status?: CardStatus
   due_date?: string
@@ -95,7 +95,7 @@ export function CreateCardDialog({
       await onSubmit({
         title: trimmedTitle,
         description: description.trim() || undefined,
-        phase: phase || undefined,
+        phase_id: phase || undefined,
         priority: priority as CardPriority,
         status: status as CardStatus,
         due_date: dueDate || undefined,

@@ -198,7 +198,7 @@ function DroppableDayCell({
           <DraggableTaskPill
             key={task.id}
             task={task}
-            phaseColor={getPhaseColor(task.phase)}
+            phaseColor={getPhaseColor(task.phase_id)}
             onClick={() => onCardClick(task.id)}
           />
         ))}
@@ -258,7 +258,7 @@ function SelectedDatePanel({ date, tasks, phases, onCardClick, onClose }: DatePa
                 {/* Phase Color */}
                 <div
                   className="w-2 h-2 rounded-full flex-shrink-0"
-                  style={{ backgroundColor: getPhaseColor(task.phase) }}
+                  style={{ backgroundColor: getPhaseColor(task.phase_id) }}
                 />
 
                 {/* Title + Status */}
@@ -601,7 +601,7 @@ export function CalendarView({ phases, cards, onCardClick }: LayoutProps) {
       {/* Drag Overlay */}
       <DragOverlay>
         {activeCard && (
-          <TaskPillOverlay task={activeCard} phaseColor={getPhaseColor(activeCard.phase)} />
+          <TaskPillOverlay task={activeCard} phaseColor={getPhaseColor(activeCard.phase_id)} />
         )}
       </DragOverlay>
     </DndContext>

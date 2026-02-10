@@ -40,11 +40,12 @@ def _random_status() -> str:
     return STATUS_IN_PROGRESS if random.random() < 0.15 else STATUS_TODO
 
 
-def generate_sample_cards(goal: str, plan_id: UUID, user_id: UUID) -> List[dict]:
+def generate_sample_cards(goal: str, plan_id: UUID, user_id: UUID, slug_to_phase_id: dict | None = None) -> List[dict]:
     """
     Generate randomized sample cards based on the goal.
 
     This is a placeholder that will be replaced with AI generation.
+    slug_to_phase_id maps phase slugs to their UUID phase_ids.
     """
     goal_lower = goal.lower()
     cards = []
@@ -85,9 +86,9 @@ def generate_sample_cards(goal: str, plan_id: UUID, user_id: UUID) -> List[dict]
     # Assign order numbers within each phase
     phase_orders = {"planning": 0, "preparation": 0, "execution": 0, "review": 0}
     for card in cards:
-        phase = card["phase"]
-        card["order"] = phase_orders[phase]
-        phase_orders[phase] += 1
+        phase_slug = card["phase"]
+        card["order"] = phase_orders[phase_slug]
+        phase_orders[phase_slug] += 1
 
     # Randomize start/end days to create variety in timeline
     current_day = 0
@@ -96,6 +97,11 @@ def generate_sample_cards(goal: str, plan_id: UUID, user_id: UUID) -> List[dict]
         card["start_day"] = current_day
         card["end_day"] = current_day + duration
         current_day += random.randint(1, 4)  # Some overlap allowed
+
+    # Convert phase slug → phase_id
+    for card in cards:
+        phase_slug = card.pop("phase")
+        card["phase_id"] = slug_to_phase_id.get(phase_slug) if slug_to_phase_id else None
 
     return cards
 

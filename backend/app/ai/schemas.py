@@ -99,7 +99,7 @@ class ChecklistItem(BaseModel):
 ChecklistItemInput = Annotated[ChecklistItem, BeforeValidator(_coerce_checklist_item)]
 
 
-class ArtifactHint(BaseModel):
+class AttachmentHint(BaseModel):
     type: str = Field(description="One of: spreadsheet, document, checklist, email, visual, code")
     title: str = Field(description="Descriptive title like 'Venue Comparison Matrix'")
 
@@ -124,7 +124,7 @@ class EnrichedCard(BaseModel):
         default=None,
         description="Who does this: engineer, designer, pm, vendor, you, etc."
     )
-    artifact_hints: list[ArtifactHint] = Field(default_factory=list)
+    attachment_hints: list[AttachmentHint] = Field(default_factory=list)
 
 
 class EnricherOutput(BaseModel):
@@ -208,7 +208,7 @@ class NewCard(BaseModel):
     checklist: list[ChecklistItemInput] = Field(default_factory=list)
     acceptance_criteria: list[str] = Field(default_factory=list)
     role: str | None = None
-    artifact_hints: list[ArtifactHint] = Field(default_factory=list)
+    attachment_hints: list[AttachmentHint] = Field(default_factory=list)
 
 
 class SurgeonUpdateOutput(BaseModel):

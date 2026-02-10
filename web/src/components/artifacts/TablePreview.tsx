@@ -1,6 +1,6 @@
 // =============================================================================
 // TABLE PREVIEW COMPONENT
-// Renders a table preview for spreadsheet-type artifacts
+// Renders a table preview for spreadsheet-type attachments
 // =============================================================================
 
 interface TablePreviewProps {

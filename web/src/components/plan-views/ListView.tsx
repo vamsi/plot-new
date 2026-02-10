@@ -32,7 +32,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { ChevronRightIcon, PlusIcon, DollarIcon } from '@/components/icons'
-import { MoreHorizontal, Expand } from 'lucide-react'
+import { MoreHorizontal, Expand, Paperclip } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { Card, Phase } from '@/types'
 
@@ -134,6 +134,13 @@ function TaskRow({ card, onClick, onUpdate, onDelete, isDragging }: TaskRowProps
           priority={card.priority}
           onSelect={priority => onUpdate({ priority: priority as Card['priority'] })}
         />
+        {/* Attachment count */}
+        {(card.attachment_count ?? 0) > 0 && (
+          <div className="flex items-center gap-1 text-muted-foreground">
+            <Paperclip className="w-3.5 h-3.5 opacity-60" />
+            <span className="text-xs">{card.attachment_count}</span>
+          </div>
+        )}
         {/* Budget */}
         {card.budget ? (
           <div className="flex items-center gap-1.5 text-muted-foreground w-16 justify-end">
@@ -417,8 +424,8 @@ export function ListView({ phases, cards, onCardClick, onCardUpdate: onCardUpdat
       setOverPhaseId(targetPhase)
 
       const card = localCards.find(c => c.id === active.id)
-      if (card && card.phase !== targetPhase) {
-        setLocalCards(prev => prev.map(c => c.id === active.id ? { ...c, phase: targetPhase } : c))
+      if (card && card.phase_id !== targetPhase) {
+        setLocalCards(prev => prev.map(c => c.id === active.id ? { ...c, phase_id: targetPhase } : c))
       }
       return
     }
@@ -426,10 +433,10 @@ export function ListView({ phases, cards, onCardClick, onCardUpdate: onCardUpdat
     // Over another card
     const overCard = localCards.find(c => c.id === overId)
     if (overCard) {
-      setOverPhaseId(overCard.phase ?? null)
+      setOverPhaseId(overCard.phase_id ?? null)
       const card = localCards.find(c => c.id === active.id)
-      if (card && card.phase !== overCard.phase) {
-        setLocalCards(prev => prev.map(c => c.id === active.id ? { ...c, phase: overCard.phase } : c))
+      if (card && card.phase_id !== overCard.phase_id) {
+        setLocalCards(prev => prev.map(c => c.id === active.id ? { ...c, phase_id: overCard.phase_id } : c))
       }
     }
   }
@@ -448,7 +455,7 @@ export function ListView({ phases, cards, onCardClick, onCardUpdate: onCardUpdat
     // Dropping on a phase
     if (overId.startsWith('phase:')) {
       const targetPhase = overId.replace('phase:', '')
-      setLocalCards(prev => prev.map(c => c.id === active.id ? { ...c, phase: targetPhase } : c))
+      setLocalCards(prev => prev.map(c => c.id === active.id ? { ...c, phase_id: targetPhase } : c))
       return
     }
 
@@ -460,7 +467,7 @@ export function ListView({ phases, cards, onCardClick, onCardUpdate: onCardUpdat
     if (activeIndex !== -1 && overIndex !== -1) {
       const newCards = [...localCards]
       const [removed] = newCards.splice(activeIndex, 1)
-      if (overCard) removed.phase = overCard.phase
+      if (overCard) removed.phase_id = overCard.phase_id
       newCards.splice(overIndex, 0, removed)
       setLocalCards(newCards)
     }
@@ -484,7 +491,7 @@ export function ListView({ phases, cards, onCardClick, onCardUpdate: onCardUpdat
             <PhaseGroup
               key={phase.id}
               phase={phase}
-              cards={localCards.filter(c => c.phase === phase.id)}
+              cards={localCards.filter(c => c.phase_id === phase.id)}
               isExpanded={expandedPhases.has(phase.id)}
               isOver={overPhaseId === phase.id}
               onToggle={() => togglePhase(phase.id)}

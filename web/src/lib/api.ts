@@ -9,16 +9,17 @@ import type {
   Card,
   Thread,
   Message,
-  Artifact,
+  Attachment,
   AIGeneratePlanRequest,
   AIUpdatePlanRequest,
   AIUpdatePlanResponse,
-  AIGenerateArtifactRequest,
+  AIGenerateAttachmentRequest,
   AIChatRequest,
   AIChatResponse,
+  AIPlanChatResponse,
   PlanShare,
   SharedPlanWithCards,
-  SharedArtifact,
+  SharedAttachment,
 } from '@/types'
 
 // =============================================================================
@@ -158,7 +159,7 @@ interface GeneratePlanData {
 interface CreateCardData {
   title: string
   description?: string
-  phase?: string
+  phase_id?: string
   priority?: Card['priority']
   status?: Card['status']
   due_date?: string
@@ -176,15 +177,15 @@ interface CreateThreadData {
   title?: string
 }
 
-interface GenerateArtifactData {
-  artifact_type: string
+interface GenerateAttachmentData {
+  attachment_type: string
   prompt?: string
 }
 
-interface CreateArtifactData {
+interface CreateAttachmentData {
   title: string
   description?: string
-  artifact_type: string
+  attachment_type: string
   content: Record<string, unknown>
   preview_content?: Record<string, unknown>
   type_label?: string
@@ -194,7 +195,7 @@ interface CreateArtifactData {
   metadata?: Record<string, unknown>
 }
 
-interface UpdateArtifactData {
+interface UpdateAttachmentData {
   title?: string
   description?: string
   content?: Record<string, unknown>
@@ -206,7 +207,7 @@ interface UpdateArtifactData {
 
 interface ChatResponse {
   message: Message
-  artifacts?: Artifact[]
+  attachments?: Attachment[]
 }
 
 // =============================================================================
@@ -641,6 +642,19 @@ class ApiClient {
     return this.request<Thread>(`/workspaces/${workspaceSlug}/threads/${threadId}`)
   }
 
+  async updateThread(workspaceSlug: string, threadId: string, data: { title?: string }): Promise<Thread> {
+    return this.request<Thread>(`/workspaces/${workspaceSlug}/threads/${threadId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    })
+  }
+
+  async deleteThread(workspaceSlug: string, threadId: string): Promise<void> {
+    return this.request<void>(`/workspaces/${workspaceSlug}/threads/${threadId}`, {
+      method: 'DELETE',
+    })
+  }
+
   async getMessages(workspaceSlug: string, threadId: string): Promise<Message[]> {
     return this.request<Message[]>(`/workspaces/${workspaceSlug}/threads/${threadId}/messages`)
   }
@@ -652,43 +666,55 @@ class ApiClient {
     })
   }
 
-  // ---------------------------------------------------------------------------
-  // Artifacts (workspace-scoped)
-  // List/Create: /workspaces/{slug}/cards/{cardId}/artifacts
-  // Get/Update/Delete: /workspaces/{slug}/artifacts/{artifactId}
-  // ---------------------------------------------------------------------------
-
-  async getArtifacts(workspaceSlug: string, cardId: string): Promise<Artifact[]> {
-    return this.request<Artifact[]>(`/workspaces/${workspaceSlug}/cards/${cardId}/artifacts`)
+  // Plan-level threads
+  async getPlanThreads(workspaceSlug: string, planId: string): Promise<Thread[]> {
+    return this.request<Thread[]>(`/workspaces/${workspaceSlug}/plans/${planId}/threads`)
   }
 
-  async createArtifact(workspaceSlug: string, cardId: string, data: CreateArtifactData): Promise<Artifact> {
-    return this.request<Artifact>(`/workspaces/${workspaceSlug}/cards/${cardId}/artifacts`, {
+  async createPlanThread(workspaceSlug: string, planId: string, data?: CreateThreadData): Promise<Thread> {
+    return this.request<Thread>(`/workspaces/${workspaceSlug}/plans/${planId}/threads`, {
+      method: 'POST',
+      body: JSON.stringify(data || {}),
+    })
+  }
+
+  // ---------------------------------------------------------------------------
+  // Attachments (workspace-scoped)
+  // List/Create: /workspaces/{slug}/cards/{cardId}/attachments
+  // Get/Update/Delete: /workspaces/{slug}/attachments/{attachmentId}
+  // ---------------------------------------------------------------------------
+
+  async getAttachments(workspaceSlug: string, cardId: string): Promise<Attachment[]> {
+    return this.request<Attachment[]>(`/workspaces/${workspaceSlug}/cards/${cardId}/attachments`)
+  }
+
+  async createAttachment(workspaceSlug: string, cardId: string, data: CreateAttachmentData): Promise<Attachment> {
+    return this.request<Attachment>(`/workspaces/${workspaceSlug}/cards/${cardId}/attachments`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
   }
 
-  async generateArtifact(workspaceSlug: string, cardId: string, data: GenerateArtifactData): Promise<Artifact> {
-    return this.request<Artifact>(`/workspaces/${workspaceSlug}/cards/${cardId}/artifacts/generate`, {
+  async generateAttachment(workspaceSlug: string, cardId: string, data: GenerateAttachmentData): Promise<Attachment> {
+    return this.request<Attachment>(`/workspaces/${workspaceSlug}/cards/${cardId}/attachments/generate`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
   }
 
-  async getArtifact(workspaceSlug: string, artifactId: string): Promise<Artifact> {
-    return this.request<Artifact>(`/workspaces/${workspaceSlug}/artifacts/${artifactId}`)
+  async getAttachment(workspaceSlug: string, attachmentId: string): Promise<Attachment> {
+    return this.request<Attachment>(`/workspaces/${workspaceSlug}/attachments/${attachmentId}`)
   }
 
-  async updateArtifact(workspaceSlug: string, artifactId: string, data: UpdateArtifactData): Promise<Artifact> {
-    return this.request<Artifact>(`/workspaces/${workspaceSlug}/artifacts/${artifactId}`, {
+  async updateAttachment(workspaceSlug: string, attachmentId: string, data: UpdateAttachmentData): Promise<Attachment> {
+    return this.request<Attachment>(`/workspaces/${workspaceSlug}/attachments/${attachmentId}`, {
       method: 'PATCH',
       body: JSON.stringify(data),
     })
   }
 
-  async deleteArtifact(workspaceSlug: string, artifactId: string): Promise<void> {
-    return this.request<void>(`/workspaces/${workspaceSlug}/artifacts/${artifactId}`, {
+  async deleteAttachment(workspaceSlug: string, attachmentId: string): Promise<void> {
+    return this.request<void>(`/workspaces/${workspaceSlug}/attachments/${attachmentId}`, {
       method: 'DELETE',
     })
   }
@@ -786,18 +812,18 @@ class ApiClient {
   }
 
   /**
-   * Generate an AI artifact for a card.
+   * Generate an AI attachment for a card.
    * @param workspaceSlug - Workspace identifier
-   * @param cardId - Card to generate artifact for
-   * @param data - Artifact type and title
-   * @returns Generated artifact
+   * @param cardId - Card to generate attachment for
+   * @param data - Attachment type and title
+   * @returns Generated attachment
    */
-  async generateArtifactAI(
+  async generateAttachmentAI(
     workspaceSlug: string,
     cardId: string,
-    data: AIGenerateArtifactRequest
-  ): Promise<Artifact> {
-    return this.request<Artifact>(`/workspaces/${workspaceSlug}/ai/cards/${cardId}/artifact`, {
+    data: AIGenerateAttachmentRequest
+  ): Promise<Attachment> {
+    return this.request<Attachment>(`/workspaces/${workspaceSlug}/ai/cards/${cardId}/attachment`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
@@ -818,6 +844,27 @@ class ApiClient {
     return this.request<AIChatResponse>(`/workspaces/${workspaceSlug}/ai/threads/${threadId}/chat`, {
       method: 'POST',
       body: JSON.stringify(data),
+    })
+  }
+
+  /**
+   * Send a message in a plan-level AI chat thread.
+   * Persists messages and applies plan updates.
+   * @param workspaceSlug - Workspace identifier
+   * @param planId - Plan ID
+   * @param threadId - Thread ID for the conversation
+   * @param message - User message
+   * @returns AI response with message and update result
+   */
+  async planChatAI(
+    workspaceSlug: string,
+    planId: string,
+    threadId: string,
+    message: string
+  ): Promise<AIPlanChatResponse> {
+    return this.request<AIPlanChatResponse>(`/workspaces/${workspaceSlug}/ai/plans/${planId}/chat`, {
+      method: 'POST',
+      body: JSON.stringify({ thread_id: threadId, message }),
     })
   }
 
@@ -873,22 +920,22 @@ class ApiClient {
   }
 
   /**
-   * Get all artifacts for a shared plan (public endpoint - no auth required).
+   * Get all attachments for a shared plan (public endpoint - no auth required).
    * @param token - Share token from the URL
-   * @returns List of artifacts
+   * @returns List of attachments
    */
-  async getSharedArtifacts(token: string): Promise<SharedArtifact[]> {
-    return this.request<SharedArtifact[]>(`/public/share/${token}/artifacts`)
+  async getSharedAttachments(token: string): Promise<SharedAttachment[]> {
+    return this.request<SharedAttachment[]>(`/public/share/${token}/attachments`)
   }
 
   /**
-   * Get artifacts for a specific card in a shared plan (public endpoint - no auth required).
+   * Get attachments for a specific card in a shared plan (public endpoint - no auth required).
    * @param token - Share token from the URL
    * @param cardId - Card ID
-   * @returns List of artifacts for the card
+   * @returns List of attachments for the card
    */
-  async getSharedCardArtifacts(token: string, cardId: string): Promise<SharedArtifact[]> {
-    return this.request<SharedArtifact[]>(`/public/share/${token}/cards/${cardId}/artifacts`)
+  async getSharedCardAttachments(token: string, cardId: string): Promise<SharedAttachment[]> {
+    return this.request<SharedAttachment[]>(`/public/share/${token}/cards/${cardId}/attachments`)
   }
 }
 

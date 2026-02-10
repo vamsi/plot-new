@@ -18,7 +18,6 @@ import {
 } from '@/components/icons'
 import { useAuthStore } from '@/stores/auth-store'
 import { useThemeStore } from '@/stores/theme-store'
-import { usePreferencesStore } from '@/stores/preferences-store'
 import { cn } from '@/lib/utils'
 
 // =============================================================================
@@ -73,11 +72,6 @@ const THEME_OPTIONS: SegmentedOption<'system' | 'light' | 'dark'>[] = [
   { value: 'dark', label: <Moon className="h-3.5 w-3.5" /> },
 ]
 
-const POSITION_OPTIONS: SegmentedOption<'left' | 'right'>[] = [
-  { value: 'left', label: 'Left' },
-  { value: 'right', label: 'Right' },
-]
-
 // =============================================================================
 // PROFILE DROPDOWN
 // =============================================================================
@@ -86,8 +80,6 @@ export function ProfileDropdown() {
   const navigate = useNavigate()
   const { user, logout } = useAuthStore()
   const { theme, setTheme } = useThemeStore()
-  const { agentPosition, setAgentPosition } = usePreferencesStore()
-
   const handleLogout = async () => {
     await logout()
     navigate('/')
@@ -168,17 +160,6 @@ export function ProfileDropdown() {
           <span className="text-sm text-muted-foreground">English</span>
         </div>
 
-        {/* Agent Position */}
-        <div className="px-2 py-1.5 flex items-center justify-between">
-          <span className="text-sm">Agent Position</span>
-          <div className="w-28">
-            <SegmentedControl
-              options={POSITION_OPTIONS}
-              value={agentPosition}
-              onChange={setAgentPosition}
-            />
-          </div>
-        </div>
         <DropdownMenuSeparator />
 
         {/* Sign out */}

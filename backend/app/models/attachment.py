@@ -1,9 +1,9 @@
-"""Artifact model - AI-generated content attached to cards."""
+"""Attachment model - AI-generated content attached to cards."""
 from sqlalchemy import Column, String, Text, Boolean, ForeignKey, Enum, JSON
 from sqlalchemy.orm import relationship
 
 from app.models.base import BaseModel
-from app.models.enum import ArtifactType
+from app.models.enum import AttachmentType
 from app.core.config import settings
 
 # Determine column types based on database
@@ -16,18 +16,18 @@ else:
     json_type = JSONB
 
 
-class Artifact(BaseModel):
-    """Artifact model - AI-generated content like spreadsheets, documents, checklists."""
+class Attachment(BaseModel):
+    """Attachment model - AI-generated content like spreadsheets, documents, checklists."""
 
-    __tablename__ = "artifacts"
+    __tablename__ = "attachments"
 
     # Basic info
     title = Column(String(255), nullable=False)
     description = Column(Text, nullable=True)
-    artifact_type = Column(Enum(ArtifactType), nullable=False)
+    attachment_type = Column(Enum(AttachmentType), nullable=False)
 
     # Content
-    content = Column(json_type, nullable=False)  # The actual artifact content
+    content = Column(json_type, nullable=False)  # The actual attachment content
     preview_content = Column(json_type, nullable=True)  # Simplified preview data
 
     # Display settings
@@ -48,17 +48,17 @@ class Artifact(BaseModel):
     generated_by_message_id = Column(uuid_fk_type, ForeignKey("messages.id", ondelete="SET NULL"), nullable=True, index=True)
 
     # Relationships
-    card = relationship("Card", back_populates="artifacts")
+    card = relationship("Card", back_populates="attachments")
     created_by = relationship("User")
     generated_by_message = relationship("Message")
 
 
-class ArtifactVersion(BaseModel):
-    """Version history for artifacts."""
+class AttachmentVersion(BaseModel):
+    """Version history for attachments."""
 
-    __tablename__ = "artifact_versions"
+    __tablename__ = "attachment_versions"
 
-    artifact_id = Column(uuid_fk_type, ForeignKey("artifacts.id", ondelete="CASCADE"), nullable=False, index=True)
+    attachment_id = Column(uuid_fk_type, ForeignKey("attachments.id", ondelete="CASCADE"), nullable=False, index=True)
     version = Column(String(20), nullable=False)
     content = Column(json_type, nullable=False)
     change_summary = Column(Text, nullable=True)
@@ -66,5 +66,5 @@ class ArtifactVersion(BaseModel):
     created_by_id = Column(uuid_fk_type, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
 
     # Relationships
-    artifact = relationship("Artifact")
+    attachment = relationship("Attachment")
     created_by = relationship("User")

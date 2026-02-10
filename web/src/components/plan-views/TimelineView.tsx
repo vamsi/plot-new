@@ -336,7 +336,7 @@ export function TimelineView({ phases, cards, onCardClick }: LayoutProps) {
 
             {/* Phase rows */}
             {phases.map((phase) => {
-              const phaseCards = localCards.filter((c) => c.phase === phase.id)
+              const phaseCards = localCards.filter((c) => c.phase_id === phase.id)
               const progress = calculateProgress(phaseCards)
               const colorClass = getProgressColorClass(progress)
 
@@ -420,7 +420,7 @@ export function TimelineView({ phases, cards, onCardClick }: LayoutProps) {
 
               {/* Phase rows with tasks */}
               {phases.map((phase) => {
-                const phaseCards = localCards.filter((c) => c.phase === phase.id)
+                const phaseCards = localCards.filter((c) => c.phase_id === phase.id)
                 return (
                   <div key={phase.id}>
                     {/* Phase header row */}

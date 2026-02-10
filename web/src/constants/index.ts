@@ -27,8 +27,8 @@ export {
   PRIORITY_TEXT_COLORS,
   STATUS_ORDER,
   PRIORITY_ORDER,
-  // Artifacts
-  ARTIFACT_ICONS,
+  // Attachments
+  ATTACHMENT_ICONS,
 } from './ui'
 
-export type { ArtifactIconType } from './ui'
+export type { AttachmentIconType } from './ui'

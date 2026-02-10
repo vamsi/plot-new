@@ -12,8 +12,8 @@ Usage:
     # Update a plan
     diff = await engine.update_plan(db, plan_id, instruction="Change to Lake Tahoe")
 
-    # Generate an artifact
-    artifact = await engine.generate_artifact(db, card_id, user_id, artifact_type="spreadsheet", title="Venue Comparison")
+    # Generate an attachment
+    attachment = await engine.generate_attachment(db, card_id, user_id, attachment_type="spreadsheet", title="Venue Comparison")
 
     # Chat on a thread
     response = await engine.chat(db, thread_id, user_id, message="How should I approach this task?")

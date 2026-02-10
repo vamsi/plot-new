@@ -51,8 +51,8 @@ export function usePlanData({ planId, workspaceSlug }: UsePlanDataOptions) {
     if (!currentPlan) return null
     return {
       ...currentPlan,
-      phases: (currentPlan.phases || []).map((p: { slug: string; name: string; color?: string; order?: number }) => ({
-        id: p.slug,
+      phases: (currentPlan.phases || []).map((p: { id: string; slug: string; name: string; color?: string; order?: number }) => ({
+        id: p.id,
         name: p.name,
         color: p.color || '#3B82F6',
         weeks: '',

@@ -5,10 +5,11 @@ from decimal import Decimal
 from uuid import UUID
 from pydantic import Field
 from app.schemas.base import BaseSchema, BaseResponseSchema
+from app.schemas.phase import PhaseResponse
 
 
 class PhaseConfig(BaseSchema):
-    """Phase configuration."""
+    """Lightweight phase input type for plan create/update."""
 
     name: str
     slug: str
@@ -86,7 +87,7 @@ class PlanResponse(BaseResponseSchema):
     plan_score: Optional[int]
     ai_insights: dict
     risks: List[RiskItem]
-    phases: List[PhaseConfig]
+    phases: List[PhaseResponse]
     is_public: bool
     is_template: bool
     is_favorite: bool

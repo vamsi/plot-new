@@ -447,7 +447,7 @@ export function filterCards(
     }
 
     // Phase filter
-    if (filters.phase.length > 0 && card.phase && !filters.phase.includes(card.phase)) {
+    if (filters.phase.length > 0 && card.phase_id && !filters.phase.includes(card.phase_id)) {
       return false
     }
 
@@ -489,8 +489,8 @@ export function sortCards(cards: Card[], sort: SortState, phases: Phase[]): Card
         comparison = (a.budget || 0) - (b.budget || 0)
         break
       case 'phase': {
-        const aIdx = phases.findIndex((p) => p.id === a.phase)
-        const bIdx = phases.findIndex((p) => p.id === b.phase)
+        const aIdx = phases.findIndex((p) => p.id === a.phase_id)
+        const bIdx = phases.findIndex((p) => p.id === b.phase_id)
         comparison = aIdx - bIdx
         break
       }

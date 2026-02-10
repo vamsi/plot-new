@@ -11,7 +11,7 @@ import { Logo } from '@/components/icons'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { Badge } from '@/components/ui/badge'
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area'
-import type { SharedPlanWithCards, SharedCard, SharedArtifact } from '@/types'
+import type { SharedPlanWithCards, SharedCard, SharedAttachment } from '@/types'
 
 // =============================================================================
 // SHARED CARD DETAIL PANEL
@@ -19,12 +19,12 @@ import type { SharedPlanWithCards, SharedCard, SharedArtifact } from '@/types'
 
 interface CardDetailPanelProps {
   card: SharedCard
-  artifacts: SharedArtifact[]
+  attachments: SharedAttachment[]
   onClose: () => void
 }
 
-function CardDetailPanel({ card, artifacts, onClose }: CardDetailPanelProps) {
-  const cardArtifacts = artifacts.filter(a => a.card_id === card.id)
+function CardDetailPanel({ card, attachments, onClose }: CardDetailPanelProps) {
+  const cardAttachments = attachments.filter(a => a.card_id === card.id)
 
   return (
     <div className="fixed inset-0 z-50">
@@ -58,7 +58,7 @@ function CardDetailPanel({ card, artifacts, onClose }: CardDetailPanelProps) {
             <Badge variant={card.priority === 'critical' || card.priority === 'high' ? 'destructive' : 'secondary'}>
               {card.priority}
             </Badge>
-            {card.phase && <Badge variant="outline">{card.phase}</Badge>}
+            {card.phase_id && <Badge variant="outline">{card.phase_id}</Badge>}
           </div>
         </div>
 
@@ -100,30 +100,30 @@ function CardDetailPanel({ card, artifacts, onClose }: CardDetailPanelProps) {
               </div>
             </div>
 
-            {/* Artifacts */}
-            {cardArtifacts.length > 0 && (
+            {/* Attachments */}
+            {cardAttachments.length > 0 && (
               <div>
-                <h3 className="text-sm font-medium text-muted-foreground mb-3">Artifacts</h3>
+                <h3 className="text-sm font-medium text-muted-foreground mb-3">Attachments</h3>
                 <div className="space-y-3">
-                  {cardArtifacts.map(artifact => (
+                  {cardAttachments.map(attachment => (
                     <div
-                      key={artifact.id}
+                      key={attachment.id}
                       className="p-4 border border-border rounded-lg bg-card"
                     >
                       <div className="flex items-start gap-3">
                         <div
                           className="w-8 h-8 rounded-lg flex items-center justify-center text-white text-sm font-medium flex-shrink-0"
-                          style={{ backgroundColor: artifact.type_color || '#6366F1' }}
+                          style={{ backgroundColor: attachment.type_color || '#6366F1' }}
                         >
-                          {artifact.icon || artifact.artifact_type.charAt(0).toUpperCase()}
+                          {attachment.icon || attachment.attachment_type.charAt(0).toUpperCase()}
                         </div>
                         <div className="flex-1 min-w-0">
-                          <h4 className="text-sm font-medium text-foreground">{artifact.title}</h4>
-                          {artifact.description && (
-                            <p className="text-xs text-muted-foreground mt-1">{artifact.description}</p>
+                          <h4 className="text-sm font-medium text-foreground">{attachment.title}</h4>
+                          {attachment.description && (
+                            <p className="text-xs text-muted-foreground mt-1">{attachment.description}</p>
                           )}
                           <Badge variant="outline" className="mt-2">
-                            {artifact.type_label || artifact.artifact_type}
+                            {attachment.type_label || attachment.attachment_type}
                           </Badge>
                         </div>
                       </div>
@@ -160,10 +160,10 @@ function ReadOnlyBoardView({ phases, cards, onCardClick }: ReadOnlyBoardViewProp
   const cardsByPhase = useMemo(() => {
     const grouped: Record<string, SharedCard[]> = {}
     phases.forEach(phase => {
-      grouped[phase.id] = cards.filter(c => c.phase === phase.id)
+      grouped[phase.id] = cards.filter(c => c.phase_id === phase.id)
     })
     // Add uncategorized
-    const uncategorized = cards.filter(c => !c.phase || !phases.find(p => p.id === c.phase))
+    const uncategorized = cards.filter(c => !c.phase_id || !phases.find(p => p.id === c.phase_id))
     if (uncategorized.length > 0) {
       grouped['_uncategorized'] = uncategorized
     }
@@ -271,7 +271,7 @@ function ReadOnlyCard({ card, onClick }: ReadOnlyCardProps) {
 export function SharedPlanPage() {
   const { shareToken } = useParams<{ shareToken: string }>()
   const [data, setData] = useState<SharedPlanWithCards | null>(null)
-  const [artifacts, setArtifacts] = useState<SharedArtifact[]>([])
+  const [attachments, setAttachments] = useState<SharedAttachment[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [selectedCard, setSelectedCard] = useState<SharedCard | null>(null)
@@ -288,9 +288,9 @@ export function SharedPlanPage() {
         const planData = await api.getSharedPlan(shareToken)
         setData(planData)
 
-        // Fetch artifacts
-        const artifactsData = await api.getSharedArtifacts(shareToken)
-        setArtifacts(artifactsData)
+        // Fetch attachments
+        const attachmentsData = await api.getSharedAttachments(shareToken)
+        setAttachments(attachmentsData)
       } catch (err) {
         console.error('Failed to fetch shared plan:', err)
         setError('This shared plan does not exist or has been removed.')
@@ -312,7 +312,7 @@ export function SharedPlanPage() {
   const phases: Phase[] = useMemo(() => {
     if (!data?.plan.phases) return []
     return data.plan.phases.map(p => ({
-      id: p.slug,
+      id: p.id,
       name: p.name,
       color: p.color || '#3B82F6',
     }))
@@ -420,7 +420,7 @@ export function SharedPlanPage() {
       {selectedCard && (
         <CardDetailPanel
           card={selectedCard}
-          artifacts={artifacts}
+          attachments={attachments}
           onClose={() => setSelectedCard(null)}
         />
       )}

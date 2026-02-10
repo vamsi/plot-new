@@ -33,7 +33,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { DollarIcon, PlusIcon } from '@/components/icons'
-import { MoreHorizontal, Expand } from 'lucide-react'
+import { MoreHorizontal, Expand, Paperclip } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { CARD } from '@/constants'
 import type { Card, Phase } from '@/types'
@@ -150,6 +150,12 @@ function TaskCard({ card, onClick, onUpdate, onDelete, isDragging, isHighlighted
           priority={card.priority}
           onSelect={priority => onUpdate({ priority: priority as Card['priority'] })}
         />
+        {(card.attachment_count ?? 0) > 0 && (
+          <div className="flex items-center gap-1.5 text-muted-foreground py-0.5">
+            <Paperclip className="w-3.5 h-3.5 opacity-60" />
+            <span className="text-xs">{card.attachment_count}</span>
+          </div>
+        )}
       </div>
     </div>
   )
@@ -364,16 +370,16 @@ export function BoardView({ phases, cards, onCardClick, highlightedCardId, onCar
     // Dropping over a phase column
     if (overId.startsWith('phase:')) {
       const targetPhase = overId.replace('phase:', '')
-      if (card.phase !== targetPhase) {
-        setLocalCards(prev => prev.map(c => c.id === active.id ? { ...c, phase: targetPhase } : c))
+      if (card.phase_id !== targetPhase) {
+        setLocalCards(prev => prev.map(c => c.id === active.id ? { ...c, phase_id: targetPhase } : c))
       }
       return
     }
 
     // Dropping over another card
     const overCard = localCards.find(c => c.id === overId)
-    if (overCard && card.phase !== overCard.phase) {
-      setLocalCards(prev => prev.map(c => c.id === active.id ? { ...c, phase: overCard.phase } : c))
+    if (overCard && card.phase_id !== overCard.phase_id) {
+      setLocalCards(prev => prev.map(c => c.id === active.id ? { ...c, phase_id: overCard.phase_id } : c))
     }
   }
 
@@ -391,7 +397,7 @@ export function BoardView({ phases, cards, onCardClick, highlightedCardId, onCar
     // Dropping on a phase column
     if (overId.startsWith('phase:')) {
       const targetPhase = overId.replace('phase:', '')
-      setLocalCards(prev => prev.map(c => c.id === active.id ? { ...c, phase: targetPhase } : c))
+      setLocalCards(prev => prev.map(c => c.id === active.id ? { ...c, phase_id: targetPhase } : c))
       return
     }
 
@@ -404,7 +410,7 @@ export function BoardView({ phases, cards, onCardClick, highlightedCardId, onCar
 
     const newCards = [...localCards]
     const [removed] = newCards.splice(activeIndex, 1)
-    removed.phase = overCard.phase
+    removed.phase_id = overCard.phase_id
     newCards.splice(overIndex, 0, removed)
 
     setLocalCards(newCards)
@@ -429,7 +435,7 @@ export function BoardView({ phases, cards, onCardClick, highlightedCardId, onCar
               <PhaseColumn
                 key={phase.id}
                 phase={phase}
-                cards={localCards.filter(c => c.phase === phase.id)}
+                cards={localCards.filter(c => c.phase_id === phase.id)}
                 onCardClick={onCardClick}
                 onCardUpdate={handleCardUpdate}
                 onCardCreate={onCardCreate}

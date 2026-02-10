@@ -5,8 +5,8 @@ from uuid import UUID
 from datetime import date, datetime
 from pydantic import Field
 from app.schemas.base import BaseSchema
-from app.schemas.plan import PhaseConfig
-from app.models.enum import CardStatus, CardPriority, ArtifactType
+from app.schemas.phase import PhaseResponse
+from app.models.enum import CardStatus, CardPriority, AttachmentType
 
 
 class SharedPlanResponse(BaseSchema):
@@ -22,7 +22,7 @@ class SharedPlanResponse(BaseSchema):
     start_date: Optional[date]
     end_date: Optional[date]
     duration_days: Optional[int]
-    phases: List[PhaseConfig]
+    phases: List[PhaseResponse]
     is_public: bool
     total_cards: int
     completed_cards: int
@@ -38,7 +38,7 @@ class SharedCardResponse(BaseSchema):
     description: Optional[str]
     status: CardStatus
     priority: CardPriority
-    phase: Optional[str]
+    phase_id: Optional[UUID]
     order: int
     start_day: Optional[int]
     end_day: Optional[int]
@@ -51,13 +51,13 @@ class SharedCardResponse(BaseSchema):
     updated_at: datetime
 
 
-class SharedArtifactResponse(BaseSchema):
-    """Public artifact response - excludes created_by_id and message references."""
+class SharedAttachmentResponse(BaseSchema):
+    """Public attachment response - excludes created_by_id and message references."""
 
     id: UUID
     title: str
     description: Optional[str]
-    artifact_type: ArtifactType
+    attachment_type: AttachmentType
     content: dict
     preview_content: Optional[dict]
     type_label: Optional[str]

@@ -1,7 +1,7 @@
 """
 AI Endpoints
 =============
-FastAPI routes for AI plan generation, updates, artifacts, and chat.
+FastAPI routes for AI plan generation, updates, attachments, and chat.
 Includes SSE streaming for real-time generation feedback.
 
 Register this router in your main app:
@@ -26,7 +26,7 @@ from app.core.workspace import WorkspaceContext, require_workspace
 from app.models.plan import Plan
 from app.models.card import Card
 from app.models.thread import Thread, Message
-from app.models.artifact import Artifact
+from app.models.attachment import Attachment
 from app.models.enum import MessageRole
 from app.ai import engine
 
@@ -56,8 +56,8 @@ class UpdatePlanRequest(BaseModel):
     instruction: str = Field(..., min_length=3, max_length=1000)
 
 
-class GenerateArtifactRequest(BaseModel):
-    artifact_type: str = Field(..., description="One of: spreadsheet, document, checklist, email, visual, code")
+class GenerateAttachmentRequest(BaseModel):
+    attachment_type: str = Field(..., description="One of: spreadsheet, document, checklist, email, visual, code")
     title: str = Field(..., min_length=1, max_length=255)
 
 
@@ -73,6 +73,11 @@ class PlanGenerationResult(BaseModel):
     duration_days: int
     score: int
     groups: list[str]
+
+
+class PlanChatRequest(BaseModel):
+    thread_id: str = Field(..., description="Thread UUID for the plan conversation")
+    message: str = Field(..., min_length=1, max_length=5000)
 
 
 class CardChange(BaseModel):
@@ -284,16 +289,147 @@ async def update_plan(
 
 
 # =============================================================================
-# ARTIFACT GENERATION
+# PLAN CHAT (persistent thread-based plan updates)
 # =============================================================================
 
-@router.post("/ai/cards/{card_id}/artifact", status_code=201)
-async def generate_artifact(
-    card_id: UUID,
-    data: GenerateArtifactRequest,
+@router.post("/ai/plans/{plan_id}/chat")
+async def plan_chat(
+    plan_id: UUID,
+    data: PlanChatRequest,
     workspace: WorkspaceContext = Depends(require_workspace),
 ):
-    """Generate an AI artifact for a card."""
+    """Send a message in a plan thread. Persists messages and applies plan updates."""
+    workspace.require_write()
+
+    # Verify plan belongs to workspace
+    result = await workspace.db.execute(
+        select(Plan).where(Plan.id == plan_id, Plan.workspace_id == workspace.workspace_id)
+    )
+    plan = result.scalar_one_or_none()
+    if not plan:
+        raise HTTPException(status_code=404, detail="Plan not found")
+
+    # Verify thread belongs to this plan
+    thread_id = UUID(data.thread_id) if isinstance(data.thread_id, str) else data.thread_id
+    result = await workspace.db.execute(
+        select(Thread).where(Thread.id == thread_id, Thread.plan_id == plan_id)
+    )
+    thread = result.scalar_one_or_none()
+    if not thread:
+        raise HTTPException(status_code=404, detail="Thread not found")
+
+    # Save user message
+    user_msg = Message(
+        thread_id=thread_id,
+        role=MessageRole.USER,
+        content=data.message,
+        user_id=workspace.user_id,
+    )
+    workspace.db.add(user_msg)
+    await workspace.db.flush()
+    await workspace.db.refresh(user_msg)
+
+    try:
+        # Run the plan update via the existing surgeon engine
+        diff = await engine.update_plan(
+            db=workspace.db,
+            plan_id=plan_id,
+            instruction=data.message,
+        )
+
+        # Build assistant response text
+        parts = ["I've updated the plan:"]
+        if diff["added_count"] > 0:
+            parts.append(f"- Added {diff['added_count']} card{'s' if diff['added_count'] > 1 else ''}")
+        if diff["modified_count"] > 0:
+            parts.append(f"- Modified {diff['modified_count']} card{'s' if diff['modified_count'] > 1 else ''}")
+        if diff["removed_count"] > 0:
+            parts.append(f"- Removed {diff['removed_count']} card{'s' if diff['removed_count'] > 1 else ''}")
+        response_text = "\n".join(parts)
+
+        # Save assistant message with card_changes in extra_data
+        assistant_msg = Message(
+            thread_id=thread_id,
+            role=MessageRole.ASSISTANT,
+            content=response_text,
+            extra_data={
+                "card_changes": {
+                    "added": diff.get("added_cards", []),
+                    "modified": diff.get("modified_cards", []),
+                    "removed": diff.get("removed_cards", []),
+                },
+                "change_type": diff.get("change_type"),
+            },
+        )
+        workspace.db.add(assistant_msg)
+        await workspace.db.commit()
+        await workspace.db.refresh(assistant_msg)
+
+        # Generate thread title from first message if not already set
+        # Wrapped in try/catch so title generation failure never breaks the chat response
+        thread_title = None
+        if not thread.title:
+            try:
+                thread_title = await engine.generate_thread_title(workspace.db, thread_id)
+            except Exception as e:
+                logger.warning(f"[AI] Thread title generation failed for thread_id={thread_id}: {e}")
+
+        return {
+            "message": {
+                "id": str(assistant_msg.id),
+                "role": "assistant",
+                "content": assistant_msg.content,
+                "extra_data": assistant_msg.extra_data,
+                "thread_id": str(thread_id),
+                "created_at": assistant_msg.created_at.isoformat() if assistant_msg.created_at else None,
+                "thread_title": thread_title,
+            },
+            "update_result": {
+                "change_type": diff["change_type"],
+                "added_count": diff["added_count"],
+                "removed_count": diff["removed_count"],
+                "modified_count": diff["modified_count"],
+                "preserved_count": diff["preserved_count"],
+                "added_cards": diff.get("added_cards", []),
+                "modified_cards": diff.get("modified_cards", []),
+                "removed_cards": diff.get("removed_cards", []),
+            },
+        }
+
+    except asyncio.TimeoutError:
+        logger.error(f"[AI] Plan chat timed out for plan_id={plan_id}")
+        raise HTTPException(
+            status_code=504,
+            detail="AI request timed out. Please try again with a simpler instruction."
+        )
+    except (anthropic.APIError, openai.APIError) as e:
+        logger.error(f"[AI] LLM API error for plan_id={plan_id}: {e}")
+        raise HTTPException(
+            status_code=502,
+            detail=f"AI service error: {e.message if hasattr(e, 'message') else str(e)}"
+        )
+    except ValueError as e:
+        logger.error(f"[AI] Validation error for plan_id={plan_id}: {e}")
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        logger.error(f"[AI] Unexpected error for plan_id={plan_id}: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to update plan. Please try again."
+        )
+
+
+# =============================================================================
+# ATTACHMENT GENERATION
+# =============================================================================
+
+@router.post("/ai/cards/{card_id}/attachment", status_code=201)
+async def generate_attachment(
+    card_id: UUID,
+    data: GenerateAttachmentRequest,
+    workspace: WorkspaceContext = Depends(require_workspace),
+):
+    """Generate an AI attachment for a card."""
     workspace.require_write()
 
     # Verify card belongs to workspace
@@ -307,21 +443,21 @@ async def generate_artifact(
     if not card:
         raise HTTPException(status_code=404, detail="Card not found")
 
-    artifact = await engine.generate_artifact(
+    attachment = await engine.generate_attachment(
         db=workspace.db,
         card_id=card_id,
         user_id=workspace.user_id,
-        artifact_type=data.artifact_type,
-        artifact_title=data.title,
+        attachment_type=data.attachment_type,
+        attachment_title=data.title,
     )
 
     return {
-        "id": str(artifact.id),
-        "title": artifact.title,
-        "artifact_type": artifact.artifact_type.value,
-        "content": artifact.content,
-        "type_label": artifact.type_label,
-        "type_color": artifact.type_color,
+        "id": str(attachment.id),
+        "title": attachment.title,
+        "attachment_type": attachment.attachment_type.value,
+        "content": attachment.content,
+        "type_label": attachment.type_label,
+        "type_color": attachment.type_color,
     }
 
 
@@ -338,12 +474,19 @@ async def chat(
     """Send a message and get AI response in a card thread."""
     workspace.require_write()
 
-    # Verify thread belongs to workspace
+    # Verify thread belongs to workspace (supports both card-scoped and plan-scoped threads)
+    from sqlalchemy import or_
     from app.models.plan import Plan as PlanModel
     result = await workspace.db.execute(
         select(Thread)
-        .join(Card, Thread.card_id == Card.id)
-        .join(PlanModel, Card.plan_id == PlanModel.id)
+        .outerjoin(Card, Thread.card_id == Card.id)
+        .join(
+            PlanModel,
+            or_(
+                PlanModel.id == Card.plan_id,
+                PlanModel.id == Thread.plan_id,
+            ),
+        )
         .where(Thread.id == thread_id, PlanModel.workspace_id == workspace.workspace_id)
     )
     thread = result.scalar_one_or_none()
@@ -357,12 +500,22 @@ async def chat(
         message=data.message,
     )
 
+    # Generate thread title from first message if not already set
+    # Wrapped in try/catch so title generation failure never breaks the chat response
+    thread_title = None
+    if not thread.title:
+        try:
+            thread_title = await engine.generate_thread_title(workspace.db, thread_id)
+        except Exception as e:
+            logger.warning(f"[AI] Thread title generation failed for thread_id={thread_id}: {e}")
+
     return {
         "id": str(assistant_msg.id),
         "role": "assistant",
         "content": assistant_msg.content,
         "model": assistant_msg.model,
         "created_at": assistant_msg.created_at.isoformat() if assistant_msg.created_at else None,
+        "thread_title": thread_title,
     }
 
 

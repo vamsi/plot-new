@@ -11,20 +11,23 @@ from datetime import date
 
 from sqlalchemy import select, delete
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
-from app.models.plan import Plan, PlanPhaseConfig
+from app.models.plan import Plan
+from app.models.phase import Phase
 from app.models.card import Card, CardDependency
-from app.models.artifact import Artifact
+from app.models.attachment import Attachment
 from app.models.thread import Thread, Message
-from app.models.enum import CardStatus, CardPriority, ArtifactType, MessageRole
+from app.models.enum import CardStatus, CardPriority, AttachmentType, MessageRole
 
+from app.ai.client import LLMClient
 from app.ai.agents import (
     RouterAgent,
     PlannerAgent,
     SchedulerAgent,
     ValidatorAgent,
     SurgeonAgent,
-    ArtifactGenAgent,
+    AttachmentGenAgent,
     ChatAgent,
 )
 from app.ai.schemas import Classification
@@ -52,14 +55,14 @@ _PRIORITY_MAP = {
     "low": CardPriority.LOW,
 }
 
-_ARTIFACT_TYPE_MAP = {
-    "spreadsheet": ArtifactType.SPREADSHEET,
-    "document": ArtifactType.DOCUMENT,
-    "checklist": ArtifactType.CHECKLIST,
-    "email": ArtifactType.EMAIL,
-    "visual": ArtifactType.VISUAL,
-    "code": ArtifactType.CODE,
-    "custom": ArtifactType.CUSTOM,
+_ATTACHMENT_TYPE_MAP = {
+    "spreadsheet": AttachmentType.SPREADSHEET,
+    "document": AttachmentType.DOCUMENT,
+    "checklist": AttachmentType.CHECKLIST,
+    "email": AttachmentType.EMAIL,
+    "visual": AttachmentType.VISUAL,
+    "code": AttachmentType.CODE,
+    "custom": AttachmentType.CUSTOM,
 }
 
 
@@ -70,7 +73,7 @@ class DecompositionEngine:
     Methods:
         generate_plan()     → Full plan from prompt
         update_plan()       → Surgical update to existing plan
-        generate_artifact() → On-demand deliverable for a card
+        generate_attachment() → On-demand deliverable for a card
         chat()              → Contextual conversation on a card thread
     """
 
@@ -80,7 +83,7 @@ class DecompositionEngine:
         self.scheduler = SchedulerAgent()
         self.validator = ValidatorAgent()
         self.surgeon = SurgeonAgent()
-        self.artifact_gen = ArtifactGenAgent()
+        self.attachment_gen = AttachmentGenAgent()
         self.chat_agent = ChatAgent()
 
     # =========================================================================
@@ -170,7 +173,7 @@ class DecompositionEngine:
                 "checklist": [item.model_dump() for item in ec.checklist],
                 "acceptance_criteria": ec.acceptance_criteria,
                 "role": ec.role,
-                "artifact_hints": [h.model_dump() for h in ec.artifact_hints],
+                "attachment_hints": [h.model_dump() for h in ec.attachment_hints],
             })
 
         # ── Resolve dependencies (title → ID) ──
@@ -265,17 +268,24 @@ class DecompositionEngine:
                 "change_type": str,
             }
         """
-        # Load plan + cards
+        # Load plan + cards + phases
         plan = await db.get(Plan, plan_id)
         if not plan:
             raise ValueError(f"Plan {plan_id} not found")
+
+        result = await db.execute(
+            select(Phase).where(Phase.plan_id == plan_id).order_by(Phase.order)
+        )
+        plan_phases = result.scalars().all()
+        phase_id_to_slug = {p.id: p.slug for p in plan_phases}
+        slug_to_phase_id = {p.slug: p.id for p in plan_phases}
 
         result = await db.execute(
             select(Card).where(Card.plan_id == plan_id).order_by(Card.order)
         )
         cards = result.scalars().all()
 
-        # Build card data for surgeon
+        # Build card data for surgeon (uses slugs — surgeon works with slugs)
         existing = []
         for c in cards:
             suggestions = c.ai_suggestions or {}
@@ -283,13 +293,13 @@ class DecompositionEngine:
                 "id": str(c.id),
                 "title": c.title,
                 "description": c.description,
-                "phase": c.phase,
+                "phase": phase_id_to_slug.get(c.phase_id) if c.phase_id else None,
                 "tags": c.tags or [],
                 "status": c.status.value if c.status else "todo",
                 "priority": c.priority.value if c.priority else "medium",
             })
 
-        phase_names = list({c.phase for c in cards if c.phase})
+        phase_names = [p.slug for p in plan_phases]
 
         # Run surgeon
         surgeon_result = await self.surgeon.run(
@@ -323,7 +333,7 @@ class DecompositionEngine:
             if card:
                 card.title = mod.title
                 card.description = mod.description
-                card.phase = mod.phase_slug
+                card.phase_id = slug_to_phase_id.get(mod.phase_slug)
                 card.tags = mod.tags
                 suggestions = card.ai_suggestions or {}
                 suggestions["checklist"] = [item.model_dump() for item in mod.checklist]
@@ -342,7 +352,7 @@ class DecompositionEngine:
                 description=nc.description,
                 status=_STATUS_MAP.get(nc.status, CardStatus.TODO),
                 priority=_PRIORITY_MAP.get(nc.priority, CardPriority.MEDIUM),
-                phase=nc.phase_slug,
+                phase_id=slug_to_phase_id.get(nc.phase_slug),
                 order=max_order,
                 tags=nc.tags,
                 ai_generated=True,
@@ -351,7 +361,7 @@ class DecompositionEngine:
                     "acceptance_criteria": nc.acceptance_criteria,
                     "role": nc.role,
                     "estimate_hours": nc.estimate_hours,
-                    "artifact_hints": [h.model_dump() for h in nc.artifact_hints],
+                    "attachment_hints": [h.model_dump() for h in nc.attachment_hints],
                 },
                 plan_id=plan_id,
                 created_by_id=plan.created_by_id,
@@ -392,18 +402,18 @@ class DecompositionEngine:
         }
 
     # =========================================================================
-    # GENERATE ARTIFACT
+    # GENERATE ATTACHMENT
     # =========================================================================
 
-    async def generate_artifact(
+    async def generate_attachment(
         self,
         db: AsyncSession,
         card_id,
         user_id,
-        artifact_type: str,
-        artifact_title: str,
-    ) -> Artifact:
-        """Generate an artifact for a card and save to DB."""
+        attachment_type: str,
+        attachment_title: str,
+    ) -> Attachment:
+        """Generate an attachment for a card and save to DB."""
         # Load card + plan
         card = await db.get(Card, card_id)
         if not card:
@@ -411,29 +421,36 @@ class DecompositionEngine:
 
         plan = await db.get(Plan, card.plan_id)
 
-        # Get neighboring cards for context
+        # Get neighboring cards for context (same phase)
+        neighbor_filter = [Card.plan_id == card.plan_id, Card.id != card_id]
+        if card.phase_id:
+            neighbor_filter.append(Card.phase_id == card.phase_id)
         result = await db.execute(
             select(Card)
-            .where(Card.plan_id == card.plan_id, Card.id != card_id)
-            .where(Card.phase == card.phase)
+            .where(*neighbor_filter)
             .order_by(Card.order)
             .limit(10)
         )
         neighbors = result.scalars().all()
-        neighbor_titles = [f"[{n.phase}] {n.title}" for n in neighbors]
+        # Get phase name for display
+        phase_name = ""
+        if card.phase_id:
+            phase_obj = await db.get(Phase, card.phase_id)
+            phase_name = phase_obj.name if phase_obj else ""
+        neighbor_titles = [f"[{phase_name}] {n.title}" for n in neighbors]
 
         suggestions = card.ai_suggestions or {}
 
         # Generate
-        content = await self.artifact_gen.run(
+        content = await self.attachment_gen.run(
             plan_title=plan.name if plan else "Unknown Plan",
             plan_description=plan.description if plan else "",
             card_title=card.title,
             card_description=card.description or "",
             acceptance_criteria=suggestions.get("acceptance_criteria", []),
             neighbor_cards=neighbor_titles,
-            artifact_type=artifact_type,
-            artifact_title=artifact_title,
+            attachment_type=attachment_type,
+            attachment_title=attachment_title,
         )
 
         # Type label and color mapping
@@ -445,13 +462,13 @@ class DecompositionEngine:
             "visual": {"label": "Visual", "color": "#EC4899", "icon": "image"},
             "code": {"label": "Code", "color": "#6366F1", "icon": "code"},
         }
-        config = type_config.get(artifact_type, {"label": "Custom", "color": "#6B7280", "icon": "file"})
+        config = type_config.get(attachment_type, {"label": "Custom", "color": "#6B7280", "icon": "file"})
 
         # Write to DB
-        artifact = Artifact(
-            title=artifact_title,
-            description=f"AI-generated {artifact_type} for: {card.title}",
-            artifact_type=_ARTIFACT_TYPE_MAP.get(artifact_type, ArtifactType.CUSTOM),
+        attachment = Attachment(
+            title=attachment_title,
+            description=f"AI-generated {attachment_type} for: {card.title}",
+            attachment_type=_ATTACHMENT_TYPE_MAP.get(attachment_type, AttachmentType.CUSTOM),
             content=content,
             type_label=config["label"],
             type_color=config["color"],
@@ -461,13 +478,13 @@ class DecompositionEngine:
             card_id=card_id,
             created_by_id=user_id,
         )
-        db.add(artifact)
+        db.add(attachment)
         await db.flush()
         await db.commit()
-        await db.refresh(artifact)
+        await db.refresh(attachment)
 
-        logger.info(f"[Engine] Artifact '{artifact_title}' created for card '{card.title}'")
-        return artifact
+        logger.info(f"[Engine] Attachment '{attachment_title}' created for card '{card.title}'")
+        return attachment
 
     # =========================================================================
     # CHAT
@@ -486,7 +503,10 @@ class DecompositionEngine:
         if not thread:
             raise ValueError(f"Thread {thread_id} not found")
 
-        card = await db.get(Card, thread.card_id)
+        result = await db.execute(
+            select(Card).options(selectinload(Card.phase)).where(Card.id == thread.card_id)
+        )
+        card = result.scalar_one_or_none()
         plan = await db.get(Plan, card.plan_id) if card else None
 
         # Load conversation history
@@ -515,15 +535,21 @@ class DecompositionEngine:
         # Get related cards
         related = []
         if card:
+            related_filter = [Card.plan_id == card.plan_id, Card.id != card.id]
+            if card.phase_id:
+                related_filter.append(Card.phase_id == card.phase_id)
             result = await db.execute(
                 select(Card)
-                .where(Card.plan_id == card.plan_id, Card.id != card.id, Card.phase == card.phase)
+                .where(*related_filter)
                 .order_by(Card.order)
                 .limit(8)
             )
             related = [f"{r.title} ({r.status.value})" for r in result.scalars().all()]
 
         suggestions = card.ai_suggestions or {} if card else {}
+
+        # Phase already eager-loaded on card
+        card_phase_name = card.phase.name if card and card.phase else ""
 
         # Generate response
         response_text = await self.chat_agent.run(
@@ -533,7 +559,7 @@ class DecompositionEngine:
             card_description=card.description if card else "",
             card_status=card.status.value if card and card.status else "todo",
             card_priority=card.priority.value if card and card.priority else "medium",
-            card_phase=card.phase if card else "",
+            card_phase=card_phase_name,
             checklist=suggestions.get("checklist", []),
             related_cards=related,
             conversation_history=history,
@@ -555,6 +581,40 @@ class DecompositionEngine:
         return assistant_msg
 
     # =========================================================================
+    # THREAD TITLE GENERATION
+    # =========================================================================
+
+    async def generate_thread_title(self, db: AsyncSession, thread_id) -> str | None:
+        """Generate a concise title for a thread based on the first user message.
+        Only generates if thread.title is still None (won't overwrite user edits).
+        Uses Haiku for speed and cost efficiency."""
+        thread = await db.get(Thread, thread_id)
+        if not thread or thread.title:
+            return thread.title if thread else None
+
+        result = await db.execute(
+            select(Message)
+            .where(Message.thread_id == thread_id, Message.role == MessageRole.USER)
+            .order_by(Message.created_at)
+            .limit(1)
+        )
+        first_msg = result.scalar_one_or_none()
+        if not first_msg:
+            return None
+
+        llm = LLMClient()
+        title = await llm.generate(
+            system="Generate a concise 3-7 word title for this conversation. Return ONLY the title, no quotes or punctuation at the start/end.",
+            user=first_msg.content[:500],
+            max_tokens=50,
+            temperature=0.3,
+        )
+        title = title.strip().strip('"').strip("'")[:100]
+        thread.title = title
+        await db.commit()
+        return title
+
+    # =========================================================================
     # INTERNAL HELPERS
     # =========================================================================
 
@@ -573,22 +633,16 @@ class DecompositionEngine:
         budget: float | None,
         currency: str,
         existing_plan_id=None,
+        phase_id_map: dict[str, object] | None = None,
     ) -> Plan:
         """Write the complete generated plan to the database.
 
         If existing_plan_id is provided (SSE streaming path), updates the stub plan
         instead of creating a new row.
+
+        If phase_id_map is provided, uses pre-generated UUIDs for Phase PKs
+        (used by SSE streaming to send phase IDs before DB write).
         """
-        phases_json = [
-            {
-                "name": p.name,
-                "slug": p.slug,
-                "color": p.color,
-                "order": i,
-                "description": p.description,
-            }
-            for i, p in enumerate(phases)
-        ]
         settings_json = {
             "classification": {
                 "intent": classification.intent,
@@ -618,7 +672,6 @@ class DecompositionEngine:
             plan.plan_score = validation.score
             plan.ai_insights = validation.insights
             plan.risks = validation.risks
-            plan.phases = phases_json
             plan.total_cards = len(card_data_list)
             plan.completed_cards = 0
             plan.settings = settings_json
@@ -641,7 +694,6 @@ class DecompositionEngine:
                 plan_score=validation.score,
                 ai_insights=validation.insights,
                 risks=validation.risks,
-                phases=phases_json,
                 is_public=False,
                 is_template=False,
                 total_cards=len(card_data_list),
@@ -654,17 +706,31 @@ class DecompositionEngine:
             db.add(plan)
             await db.flush()  # Get plan.id
 
-        # Create PlanPhaseConfig records
+        # Create Phase records and build slug→phase_id mapping (batch)
+        phase_objects: list[Phase] = []
         for i, phase_def in enumerate(phases):
-            phase_config = PlanPhaseConfig(
+            pre_id = phase_id_map.get(phase_def.slug) if phase_id_map else None
+            phase_kwargs = dict(
                 plan_id=plan.id,
                 name=phase_def.name,
                 slug=phase_def.slug,
                 color=phase_def.color,
                 order=i,
                 description=phase_def.description,
+                created_by_id=user_id,
             )
-            db.add(phase_config)
+            if pre_id:
+                phase_kwargs["id"] = pre_id
+            phase_obj = Phase(**phase_kwargs)
+            db.add(phase_obj)
+            phase_objects.append(phase_obj)
+
+        if phase_id_map:
+            # UUIDs are pre-generated (SSE streaming) — no flush needed
+            slug_to_phase_id = {p.slug: phase_id_map[p.slug] for p in phase_objects}
+        else:
+            await db.flush()  # Single round-trip for all phases
+            slug_to_phase_id = {p.slug: p.id for p in phase_objects}
 
         # Create Cards (batch — single flush for all cards)
         temp_to_card: list[tuple[str, Card]] = []
@@ -674,7 +740,7 @@ class DecompositionEngine:
                 description=cd["description"],
                 status=_STATUS_MAP.get(cd.get("status", "todo"), CardStatus.TODO),
                 priority=_PRIORITY_MAP.get(cd.get("priority", "medium"), CardPriority.MEDIUM),
-                phase=cd.get("phase"),
+                phase_id=slug_to_phase_id.get(cd.get("phase")),
                 order=cd.get("order", 0),
                 start_day=cd.get("start_day"),
                 end_day=cd.get("end_day"),
@@ -686,7 +752,7 @@ class DecompositionEngine:
                     "acceptance_criteria": cd.get("acceptance_criteria", []),
                     "role": cd.get("role"),
                     "estimate_hours": cd.get("estimate_hours"),
-                    "artifact_hints": cd.get("artifact_hints", []),
+                    "attachment_hints": cd.get("attachment_hints", []),
                 },
                 tags=cd.get("tags", []),
                 plan_id=plan.id,

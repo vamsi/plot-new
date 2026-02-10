@@ -29,7 +29,7 @@ from app.ai.prompts import (
     SURGEON_CLASSIFY_SYSTEM,
     SURGEON_IDENTIFY_SYSTEM,
     SURGEON_UPDATE_SYSTEM,
-    ARTIFACT_SYSTEM,
+    ATTACHMENT_SYSTEM,
     CHAT_SYSTEM,
 )
 from app.ai.domains import get_intent_adapter
@@ -814,10 +814,10 @@ class SurgeonAgent:
 
 
 # =============================================================================
-# AGENT 6: ARTIFACT GENERATOR
+# AGENT 6: ATTACHMENT GENERATOR
 # =============================================================================
 
-class ArtifactGenAgent:
+class AttachmentGenAgent:
     """Generate deliverables for individual cards. On-demand."""
 
     def __init__(self, client: LLMClient | None = None):
@@ -831,25 +831,25 @@ class ArtifactGenAgent:
         card_description: str,
         acceptance_criteria: list[str],
         neighbor_cards: list[str],
-        artifact_type: str,
-        artifact_title: str,
+        attachment_type: str,
+        attachment_title: str,
     ) -> dict:
-        """Returns the artifact content as a parsed JSON dict."""
-        system = ARTIFACT_SYSTEM.format(
+        """Returns the attachment content as a parsed JSON dict."""
+        system = ATTACHMENT_SYSTEM.format(
             plan_title=plan_title,
             plan_description=plan_description or "",
             card_title=card_title,
             card_description=card_description or "",
             acceptance_criteria="\n".join(f"- {ac}" for ac in acceptance_criteria) or "None specified",
             neighbor_cards="\n".join(f"- {n}" for n in neighbor_cards[:10]) or "None",
-            artifact_type=artifact_type,
-            artifact_title=artifact_title,
+            attachment_type=attachment_type,
+            attachment_title=attachment_title,
         )
 
-        # For artifacts, we want raw structured content
+        # For attachments, we want raw structured content
         raw = await self.llm.generate(
             system=system,
-            user=f"Generate the {artifact_type}: {artifact_title}",
+            user=f"Generate the {attachment_type}: {attachment_title}",
             temperature=0.6,
             max_tokens=4096,
         )
@@ -867,7 +867,7 @@ class ArtifactGenAgent:
         except (json.JSONDecodeError, IndexError):
             content = {"content": raw}
 
-        logger.info(f"[ArtifactGen] Generated {artifact_type}: {artifact_title}")
+        logger.info(f"[AttachmentGen] Generated {attachment_type}: {attachment_title}")
         return content
 
 

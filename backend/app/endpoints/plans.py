@@ -14,6 +14,7 @@ from sqlalchemy import func, select, or_
 
 from app.core.workspace import WorkspaceContext, require_workspace
 from app.models.plan import Plan
+from app.models.phase import Phase
 from app.models.plan_share import PlanShare
 from app.models.card import Card
 from app.endpoints.dependencies import PlanDep, PlanWriteDep
@@ -26,7 +27,9 @@ from app.schemas import (
     PlanListResponse,
     PlanGenerateRequest,
 )
+from app.schemas.phase import PhaseResponse
 from app.schemas.public import PlanShareResponse
+from app.endpoints.phases import phase_to_response
 
 router = APIRouter()
 
@@ -147,14 +150,6 @@ async def generate_plan(
     name = generate_plan_title(data.goal)
     description = generate_plan_description(data.goal)
 
-    # Define phases for the plan
-    phases = [
-        {"name": "Planning", "slug": "planning", "color": "#3B82F6", "order": 0},
-        {"name": "Preparation", "slug": "preparation", "color": "#8B5CF6", "order": 1},
-        {"name": "Execution", "slug": "execution", "color": "#EC4899", "order": 2},
-        {"name": "Review", "slug": "review", "color": "#14B8A6", "order": 3},
-    ]
-
     plan = Plan(
         name=name,
         slug=str(uuid.uuid4()),
@@ -164,15 +159,33 @@ async def generate_plan(
         currency=data.currency or "USD",
         is_public=False,
         is_template=False,
-        phases=phases,
         workspace_id=workspace.workspace_id,
         created_by_id=workspace.user_id,
     )
     workspace.db.add(plan)
     await workspace.db.flush()
 
+    # Create phase rows
+    phase_defs = [
+        ("Planning", "planning", "#3B82F6", 0),
+        ("Preparation", "preparation", "#8B5CF6", 1),
+        ("Execution", "execution", "#EC4899", 2),
+        ("Review", "review", "#14B8A6", 3),
+    ]
+    phases_to_add = []
+    for pname, pslug, pcolor, porder in phase_defs:
+        phase = Phase(
+            name=pname, slug=pslug, color=pcolor, order=porder,
+            plan_id=plan.id, created_by_id=workspace.user_id,
+        )
+        workspace.db.add(phase)
+        phases_to_add.append(phase)
+
+    await workspace.db.flush()  # Single round-trip for all phases
+    slug_to_phase_id = {p.slug: p.id for p in phases_to_add}
+
     # Generate sample cards based on the goal
-    sample_cards = generate_sample_cards(data.goal, plan.id, workspace.user_id)
+    sample_cards = generate_sample_cards(data.goal, plan.id, workspace.user_id, slug_to_phase_id)
     for card_data in sample_cards:
         card = Card(**card_data)
         workspace.db.add(card)
@@ -210,13 +223,51 @@ async def update_plan(
     Requires write access to the workspace.
     """
     update_data = data.model_dump(exclude_unset=True)
+
+    # Handle phases separately — sync Phase rows
+    if "phases" in update_data:
+        phases_input = update_data.pop("phases")
+        if phases_input is not None:
+            # Load existing phases
+            from sqlalchemy import select as sa_select
+            result = await workspace.db.execute(
+                sa_select(Phase).where(Phase.plan_id == plan.id)
+            )
+            existing_phases = {p.slug: p for p in result.scalars().all()}
+
+            incoming_slugs = set()
+            for i, pc in enumerate(phases_input):
+                slug = pc["slug"]
+                incoming_slugs.add(slug)
+                if slug in existing_phases:
+                    # Update existing
+                    p = existing_phases[slug]
+                    p.name = pc.get("name", p.name)
+                    p.color = pc.get("color", p.color)
+                    p.order = i
+                    p.description = pc.get("description", p.description)
+                    p.weeks_label = pc.get("weeks_label", p.weeks_label)
+                else:
+                    # Create new
+                    new_phase = Phase(
+                        name=pc["name"], slug=slug, color=pc.get("color"),
+                        order=i, description=pc.get("description"),
+                        weeks_label=pc.get("weeks_label"),
+                        plan_id=plan.id, created_by_id=workspace.user_id,
+                    )
+                    workspace.db.add(new_phase)
+
+            # Delete phases not in incoming list
+            for slug, p in existing_phases.items():
+                if slug not in incoming_slugs:
+                    await workspace.db.delete(p)
+
     for field, value in update_data.items():
-        if field == "phases" and value is not None:
-            setattr(plan, field, [p.model_dump() for p in value])
-        else:
-            setattr(plan, field, value)
+        setattr(plan, field, value)
 
     await workspace.db.commit()
+    # Refresh to reload phases relationship
+    await workspace.db.refresh(plan)
     return _plan_response(plan)
 
 
@@ -259,14 +310,36 @@ async def duplicate_plan(
         end_date=original.end_date,
         is_public=False,
         is_template=False,
-        phases=original.phases,
         workspace_id=workspace.workspace_id,
         created_by_id=workspace.user_id,
         forked_from_id=original.id,
     )
     workspace.db.add(duplicate)
     await workspace.db.flush()
+
+    # Duplicate Phase rows (batch — single flush for all phases)
+    new_phases = []
+    for orig_phase in original.phases:
+        new_phase = Phase(
+            name=orig_phase.name,
+            slug=orig_phase.slug,
+            color=orig_phase.color,
+            order=orig_phase.order,
+            description=orig_phase.description,
+            phase_type=orig_phase.phase_type,
+            weeks_label=orig_phase.weeks_label,
+            icon=orig_phase.icon,
+            plan_id=duplicate.id,
+            created_by_id=workspace.user_id,
+        )
+        workspace.db.add(new_phase)
+        new_phases.append((orig_phase.id, new_phase))
+
+    await workspace.db.flush()  # Single round-trip for all phases
+    old_phase_to_new = {orig_id: np.id for orig_id, np in new_phases}
+
     await workspace.db.commit()
+    await workspace.db.refresh(duplicate)
     return _plan_response(duplicate)
 
 
@@ -465,7 +538,7 @@ def _plan_response(plan: Plan) -> PlanResponse:
             r if isinstance(r, dict) else {"level": "medium", "text": r}
             for r in (plan.risks or [])
         ],
-        phases=plan.phases or [],
+        phases=[phase_to_response(p) for p in (plan.phases or [])],
         lifecycle=plan.lifecycle or "active",
         is_public=plan.is_public or False,
         is_template=plan.is_template or False,

@@ -12,6 +12,7 @@ import type {
   AIProgress,
   AIGeneratePlanRequest,
   AIUpdatePlanResponse,
+  AIPlanChatResponse,
   AISSEEventType,
   AIClassification,
   AIPhase,
@@ -104,13 +105,19 @@ interface PlanActions {
     planId: string,
     instruction: string
   ) => Promise<AIUpdatePlanResponse | null>
+  planChatAI: (
+    workspaceSlug: string,
+    planId: string,
+    threadId: string,
+    message: string
+  ) => Promise<AIPlanChatResponse | null>
   clearAIState: () => void
 }
 
 interface CreateCardInput {
   title: string
   description?: string
-  phase?: string
+  phase_id?: string
   priority?: Card['priority']
   status?: Card['status']
   due_date?: string
@@ -630,6 +637,30 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
       return result
     } catch (err) {
       const message = err instanceof ApiError ? err.message : 'AI update failed'
+      set({ error: message })
+      return null
+    }
+  },
+
+  planChatAI: async (workspaceSlug: string, planId: string, threadId: string, message: string) => {
+    set({ error: null })
+
+    try {
+      const result = await api.planChatAI(workspaceSlug, planId, threadId, message)
+
+      // Refresh the current plan and cards silently
+      const { currentPlan } = get()
+      if (currentPlan?.id === planId) {
+        const [plan, cards] = await Promise.all([
+          api.getPlan(workspaceSlug, planId),
+          api.getCards(workspaceSlug, planId),
+        ])
+        set({ currentPlan: plan, cards })
+      }
+
+      return result
+    } catch (err) {
+      const message = err instanceof ApiError ? err.message : 'AI plan chat failed'
       set({ error: message })
       return null
     }

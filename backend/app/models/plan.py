@@ -51,9 +51,6 @@ class Plan(BaseModel):
     ai_insights = Column(json_type, nullable=True)  # AI-generated insights and recommendations
     risks = Column(json_type, nullable=True)  # List of identified risks
 
-    # Phases configuration
-    phases = Column(json_type, nullable=True)  # Custom phase definitions
-
     # Lifecycle: active | completed | archived
     lifecycle = Column(String(20), default="active", nullable=False, index=True)
 
@@ -77,22 +74,7 @@ class Plan(BaseModel):
     workspace = relationship("Workspace", back_populates="plans")
     created_by = relationship("User", foreign_keys=[created_by_id])
     forked_from = relationship("Plan", remote_side="Plan.id", foreign_keys=[forked_from_id])
+    phases = relationship("Phase", back_populates="plan", lazy="selectin", cascade="all, delete-orphan", order_by="Phase.order")
     cards = relationship("Card", back_populates="plan", lazy="dynamic", cascade="all, delete-orphan")
+    threads = relationship("Thread", back_populates="plan", lazy="dynamic", cascade="all, delete-orphan")
     shares = relationship("PlanShare", back_populates="plan", lazy="dynamic", cascade="all, delete-orphan")
-
-
-class PlanPhaseConfig(BaseModel):
-    """Custom phase configuration for a plan."""
-
-    __tablename__ = "plan_phases"
-
-    plan_id = Column(uuid_fk_type, ForeignKey("plans.id", ondelete="CASCADE"), nullable=False, index=True)
-    name = Column(String(100), nullable=False)
-    slug = Column(String(50), nullable=False)
-    color = Column(String(7), nullable=True)  # Hex color
-    order = Column(Integer, default=0)
-    description = Column(Text, nullable=True)
-    weeks_label = Column(String(50), nullable=True)  # e.g., "Month 12-10"
-
-    # Relationships
-    plan = relationship("Plan")

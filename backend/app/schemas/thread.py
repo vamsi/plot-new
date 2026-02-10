@@ -32,7 +32,8 @@ class ThreadResponse(BaseResponseSchema):
     is_active: bool
     is_primary: bool
     model: str
-    card_id: UUID
+    card_id: Optional[UUID] = None
+    plan_id: Optional[UUID] = None
     created_by_id: Optional[UUID]
     message_count: int = 0
 
@@ -51,7 +52,7 @@ class MessageResponse(BaseResponseSchema):
     role: MessageRole
     model: Optional[str]
     tokens_used: Optional[dict]
-    artifact_ids: List[UUID]
+    attachment_ids: List[UUID]
     metadata: dict
     thread_id: UUID
     user_id: Optional[UUID]
@@ -61,13 +62,13 @@ class ChatRequest(BaseSchema):
     """Schema for chat completion request."""
 
     message: str = Field(..., min_length=1)
-    generate_artifacts: bool = True
-    artifact_types: Optional[List[str]] = None  # Specific artifact types to generate
+    generate_attachments: bool = True
+    attachment_types: Optional[List[str]] = None  # Specific attachment types to generate
 
 
 class ChatResponse(BaseSchema):
     """Schema for chat completion response."""
 
     message: MessageResponse
-    artifacts: List[dict] = []  # Generated artifacts
+    attachments: List[dict] = []  # Generated attachments
     suggestions: List[str] = []  # Follow-up suggestions

@@ -35,7 +35,7 @@ A Plan is the core domain object representing a user's project or campaign:
 - Event planning documents
 - Any structured project with tasks/cards
 
-Plans contain Cards (tasks), which have Threads (AI conversations) and Artifacts (generated content).
+Plans contain Cards (tasks), which have Threads (AI conversations) and Attachments (generated content).
 
 The workspace subscription tier (free/pro/team/enterprise) is stored in `workspace.settings.tier`. Don't confuse:
 - `Plan` model → Project/campaign (the main feature)
@@ -77,9 +77,9 @@ All authenticated endpoints are prefixed with `/api/workspaces/{workspace_slug}`
 /api/workspaces/{workspace_slug}/threads/{thread_id}/messages  # Messages in thread
 /api/workspaces/{workspace_slug}/threads/{thread_id}/chat      # AI chat
 
-# Artifacts (two patterns)
-/api/workspaces/{workspace_slug}/cards/{card_id}/artifacts     # List/Create (need card context)
-/api/workspaces/{workspace_slug}/artifacts/{artifact_id}       # Get/Update/Delete (artifact_id is unique)
+# Attachments (two patterns)
+/api/workspaces/{workspace_slug}/cards/{card_id}/attachments     # List/Create (need card context)
+/api/workspaces/{workspace_slug}/attachments/{attachment_id}     # Get/Update/Delete (attachment_id is unique)
 ```
 
 ### Two URL Patterns for Child Resources
@@ -89,12 +89,12 @@ Resources with globally unique UUIDs use two URL patterns:
 - **List/Create** → Nested under parent (need parent context)
   - `/workspaces/{slug}/plans/{plan_id}/cards`
   - `/workspaces/{slug}/cards/{card_id}/threads`
-  - `/workspaces/{slug}/cards/{card_id}/artifacts`
+  - `/workspaces/{slug}/cards/{card_id}/attachments`
 
 - **Get/Update/Delete** → Direct access by ID (UUID is unique)
   - `/workspaces/{slug}/cards/{card_id}`
   - `/workspaces/{slug}/threads/{thread_id}`
-  - `/workspaces/{slug}/artifacts/{artifact_id}`
+  - `/workspaces/{slug}/attachments/{attachment_id}`
 
 Validation always joins through the hierarchy to ensure the resource belongs to the workspace.
 
@@ -111,7 +111,7 @@ app/endpoints/
 ├── plans.py          # Single router for plan endpoints
 ├── cards.py          # Single router for card endpoints
 ├── threads.py        # Single router for thread endpoints
-├── artifacts.py      # Single router for artifact endpoints
+├── attachments.py    # Single router for attachment endpoints
 ├── auth.py           # Public auth endpoints (no workspace)
 ├── users.py          # User endpoints
 └── workspaces.py     # Workspace management
@@ -146,7 +146,7 @@ All workspace-scoped resources use dependency injection for automatic validation
 PlanDep / PlanWriteDep        # Auto-validates plan belongs to workspace
 CardDep / CardWriteDep        # Auto-validates card -> plan -> workspace
 ThreadDep / ThreadWriteDep    # Auto-validates thread -> card -> plan -> workspace
-ArtifactDep / ArtifactWriteDep # Auto-validates artifact -> card -> plan -> workspace
+AttachmentDep / AttachmentWriteDep # Auto-validates attachment -> card -> plan -> workspace
 ```
 
 **Usage Pattern:**
@@ -188,7 +188,7 @@ async def create_thread(
 **Key Benefits:**
 - Impossible to forget workspace validation - it's enforced by the type system
 - Write permission automatically checked with `*WriteDep` variants
-- Join chain validates entire hierarchy (e.g., artifact → card → plan → workspace)
+- Join chain validates entire hierarchy (e.g., attachment → card → plan → workspace)
 - Returns 404 if resource doesn't exist or doesn't belong to workspace
 - No need to manually call helper functions in every endpoint
 
@@ -342,6 +342,62 @@ When adding a new resource type:
 5. **Using useParams for workspaceSlug in nested routes**
    - ❌ `const { workspaceSlug } = useParams()`
    - ✅ `const { workspaceSlug } = useWorkspace()`
+
+## Alembic Migration Rules
+
+Migrations run on **PostgreSQL** via async SQLAlchemy. Follow these rules:
+
+### Idempotent Migrations
+
+The initial migration (`0001`) uses `Base.metadata.create_all()` with **current** model definitions. This means databases created after code changes already have the new schema. All rename/alter migrations **must be idempotent** — check if the old name exists before renaming.
+
+```python
+from sqlalchemy import inspect, text
+
+def _table_exists(conn, name: str) -> bool:
+    return name in inspect(conn).get_table_names()
+
+def _column_exists(conn, table: str, column: str) -> bool:
+    return column in [c["name"] for c in inspect(conn).get_columns(table)]
+
+def _enum_type_exists(conn, enum_name: str) -> bool:
+    result = conn.execute(text(
+        "SELECT 1 FROM pg_type WHERE typname = :name"
+    ), {"name": enum_name})
+    return result.scalar() is not None
+
+def _enum_label_exists(conn, enum_name: str, label: str) -> bool:
+    result = conn.execute(text(
+        "SELECT 1 FROM pg_enum e JOIN pg_type t ON e.enumtypid = t.oid "
+        "WHERE t.typname = :enum_name AND e.enumlabel = :label"
+    ), {"enum_name": enum_name, "label": label})
+    return result.scalar() is not None
+
+def _constraint_exists(conn, table: str, constraint: str) -> bool:
+    result = conn.execute(text(
+        "SELECT 1 FROM information_schema.table_constraints "
+        "WHERE table_name = :table AND constraint_name = :constraint"
+    ), {"table": table, "constraint": constraint})
+    return result.scalar() is not None
+```
+
+### PostgreSQL Syntax Gotchas
+
+- `ALTER INDEX IF EXISTS ... RENAME TO ...` — works
+- `ALTER TABLE ... RENAME CONSTRAINT IF EXISTS ...` — **does NOT work** in PostgreSQL. Use a Python-side `_constraint_exists()` check instead.
+- `ALTER TYPE ... RENAME VALUE ...` — no `IF EXISTS` support. Use `_enum_label_exists()` check.
+- `ALTER TYPE ... RENAME TO ...` — no `IF EXISTS` support. Use `_enum_type_exists()` check.
+- Always use `sqlalchemy.text()` for raw queries with parameters — never use f-strings or `op.inline_literal()` with `conn.execute()`.
+
+### Migration Template
+
+```python
+def upgrade() -> None:
+    conn = op.get_bind()
+    # Always guard renames with existence checks
+    if _table_exists(conn, 'old_name'):
+        op.rename_table('old_name', 'new_name')
+```
 
 ## Tech Stack
 

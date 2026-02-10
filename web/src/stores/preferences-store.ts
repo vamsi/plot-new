@@ -1,6 +1,6 @@
 // =============================================================================
 // PREFERENCES STORE
-// Manages user preferences (agent position, view configs, etc.)
+// Manages user preferences (view configs, etc.)
 // =============================================================================
 
 import { create } from 'zustand'
@@ -12,12 +12,7 @@ import type { View } from '@/components/plan'
 // TYPES
 // =============================================================================
 
-type AgentPosition = 'left' | 'right'
-
 interface PreferencesState {
-  agentPosition: AgentPosition
-  setAgentPosition: (position: AgentPosition) => void
-
   // Persisted view configs per plan
   planViews: Record<string, View[]>
   setPlanViews: (planId: string, views: View[]) => void
@@ -31,9 +26,6 @@ interface PreferencesState {
 export const usePreferencesStore = create<PreferencesState>()(
   persist(
     (set, get) => ({
-      agentPosition: 'right',
-      setAgentPosition: (agentPosition) => set({ agentPosition }),
-
       planViews: {},
       setPlanViews: (planId, views) =>
         set((state) => ({

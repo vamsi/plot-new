@@ -1,12 +1,10 @@
 // =============================================================================
-// ARTIFACTS TRAY COMPONENT
-// Sidebar listing artifacts — clicking one opens a modal with a TipTap editor
+// ATTACHMENT EDITOR MODAL
+// Full-screen modal with Write/Preview tabs for editing attachment content
 // =============================================================================
 
 import { useState, useEffect, useRef } from 'react'
-import { useEditor, EditorContent } from '@tiptap/react'
-import StarterKit from '@tiptap/starter-kit'
-import { SparkIcon, CopyIcon } from '@/components/icons'
+import { CopyIcon } from '@/components/icons'
 import { MarkdownMessage } from './MarkdownMessage'
 import {
   Dialog,
@@ -16,22 +14,7 @@ import {
 import { cn } from '@/lib/utils'
 import { useWorkspace } from '@/providers/workspace-provider'
 import { api } from '@/lib/api'
-import { ARTIFACT_ICONS } from '@/constants'
-import type { ArtifactIconType } from '@/constants'
-import type { Artifact } from '@/types'
-
-// =============================================================================
-// PROPS
-// =============================================================================
-
-interface ArtifactsTrayProps {
-  artifacts: Artifact[]
-  activeArtifactId: string | null
-  onArtifactSelect: (id: string) => void
-  cardId: string
-  slate?: string
-  onSlateChange?: (slate: string) => void
-}
+import type { Attachment } from '@/types'
 
 // =============================================================================
 // HELPERS
@@ -60,12 +43,11 @@ function stripHtml(html: string): string {
     .trim()
 }
 
-function extractText(content: Record<string, unknown> | undefined | null): string {
+export function extractText(content: Record<string, unknown> | undefined | null): string {
   if (!content) return ''
 
   if (typeof content.body === 'string') {
     const body = content.body
-    // If body is HTML, strip it back to plain text for markdown rendering
     if (body.trimStart().startsWith('<')) return stripHtml(body)
     return body
   }
@@ -101,10 +83,10 @@ function extractText(content: Record<string, unknown> | undefined | null): strin
 }
 
 // =============================================================================
-// EDITOR MODAL
+// COMPONENT
 // =============================================================================
 
-function ArtifactEditorModal({ artifact, open, onClose }: { artifact: Artifact; open: boolean; onClose: () => void }) {
+export function AttachmentEditorModal({ attachment, open, onClose }: { attachment: Attachment; open: boolean; onClose: () => void }) {
   const { workspaceSlug } = useWorkspace()
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -113,16 +95,16 @@ function ArtifactEditorModal({ artifact, open, onClose }: { artifact: Artifact; 
   const [editing, setEditing] = useState(false)
   const [copied, setCopied] = useState(false)
 
-  // Fetch full artifact content when modal opens
+  // Fetch full attachment content when modal opens
   useEffect(() => {
-    if (!open || !artifact.id) return
+    if (!open || !attachment.id) return
     setLoading(true)
     setEditing(false)
-    api.getArtifact(workspaceSlug, artifact.id)
+    api.getAttachment(workspaceSlug, attachment.id)
       .then((full) => setContent(extractText(full.content)))
-      .catch(err => console.error('Failed to load artifact:', err))
+      .catch(err => console.error('Failed to load attachment:', err))
       .finally(() => setLoading(false))
-  }, [artifact.id, open, workspaceSlug])
+  }, [attachment.id, open, workspaceSlug])
 
   useEffect(() => {
     return () => { if (saveTimer.current) clearTimeout(saveTimer.current) }
@@ -148,9 +130,9 @@ function ArtifactEditorModal({ artifact, open, onClose }: { artifact: Artifact; 
     // Debounced save
     if (saveTimer.current) clearTimeout(saveTimer.current)
     saveTimer.current = setTimeout(() => {
-      api.updateArtifact(workspaceSlug, artifact.id, {
+      api.updateAttachment(workspaceSlug, attachment.id, {
         content: { body: value },
-      }).catch(err => console.error('Failed to save artifact:', err))
+      }).catch(err => console.error('Failed to save attachment:', err))
     }, 800)
   }
 
@@ -167,7 +149,7 @@ function ArtifactEditorModal({ artifact, open, onClose }: { artifact: Artifact; 
       <DialogContent className="max-w-2xl max-h-[80vh] flex flex-col gap-0 p-0">
         {/* Title bar */}
         <div className="px-5 pt-5 pb-3 pr-10">
-          <DialogTitle className="text-base font-semibold">{artifact.title}</DialogTitle>
+          <DialogTitle className="text-base font-semibold">{attachment.title}</DialogTitle>
         </div>
 
         {/* GitHub-style tab bar */}
@@ -225,127 +207,5 @@ function ArtifactEditorModal({ artifact, open, onClose }: { artifact: Artifact; 
         </div>
       </DialogContent>
     </Dialog>
-  )
-}
-
-// =============================================================================
-// SLATE EDITOR
-// =============================================================================
-
-function SlateEditor({ cardId, initialContent, onSlateChange }: { cardId: string; initialContent?: string; onSlateChange?: (slate: string) => void }) {
-  const { workspaceSlug } = useWorkspace()
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  const editor = useEditor({
-    extensions: [StarterKit],
-    content: initialContent || '',
-    editorProps: {
-      attributes: {
-        class: 'prose prose-sm dark:prose-invert max-w-none outline-none min-h-[80px] text-sm',
-      },
-    },
-    onUpdate: ({ editor: ed }) => {
-      if (saveTimer.current) clearTimeout(saveTimer.current)
-      saveTimer.current = setTimeout(() => {
-        const html = ed.getHTML()
-        api.updateCard(workspaceSlug, cardId, { slate: html })
-          .catch(err => console.error('Failed to save slate:', err))
-        onSlateChange?.(html)
-      }, 800)
-    },
-  }, [cardId])
-
-  useEffect(() => {
-    if (editor && !editor.isDestroyed) {
-      editor.commands.setContent(initialContent || '')
-    }
-  }, [cardId]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    return () => {
-      if (saveTimer.current) clearTimeout(saveTimer.current)
-    }
-  }, [])
-
-  if (!editor) return null
-
-  return <EditorContent editor={editor} />
-}
-
-// =============================================================================
-// COMPONENT
-// =============================================================================
-
-export function ArtifactsTray({ artifacts, activeArtifactId, onArtifactSelect, cardId, slate, onSlateChange }: ArtifactsTrayProps) {
-  const [openArtifact, setOpenArtifact] = useState<Artifact | null>(null)
-
-  const handleArtifactClick = (artifact: Artifact) => {
-    onArtifactSelect(artifact.id)
-    setOpenArtifact(artifact)
-  }
-
-  return (
-    <>
-      <aside className="w-96 border-l border-border flex flex-col bg-card/30 overflow-hidden">
-        {/* Header */}
-        <div className="h-11 px-4 flex items-center border-b border-border">
-          <span className="text-sm font-medium text-foreground">Artifacts</span>
-        </div>
-
-        {/* Artifact List */}
-        <div className="flex-1 overflow-y-auto">
-          <div className="p-3 space-y-2">
-            {artifacts.map((artifact) => {
-              const iconKey = (artifact.artifact_type.charAt(0).toUpperCase() + artifact.artifact_type.slice(1)) as ArtifactIconType
-              const Icon = ARTIFACT_ICONS[iconKey] || ARTIFACT_ICONS.Document
-              return (
-                <button
-                  key={artifact.id}
-                  onClick={() => handleArtifactClick(artifact)}
-                  className={cn(
-                    'w-full flex items-center gap-3 px-3 py-2.5 rounded-lg border text-left text-sm transition-colors',
-                    activeArtifactId === artifact.id
-                      ? 'border-primary/50 bg-primary/5'
-                      : 'border-border hover:border-primary/30 hover:bg-muted/30'
-                  )}
-                >
-                  <Icon size={14} style={{ color: artifact.type_color || '#6B7280' }} className="flex-shrink-0" />
-                  <span className="font-medium truncate">{artifact.title}</span>
-                </button>
-              )
-            })}
-          </div>
-        </div>
-
-        {/* Slate - Quick Notes */}
-        <div className="border-t border-border">
-          <div className="px-4 py-2 flex items-center">
-            <span className="text-xs font-medium text-muted-foreground">Slate</span>
-          </div>
-          <div className="px-3 pb-3">
-            <div className="rounded-lg border border-border bg-background/50 px-3 py-2 max-h-[200px] overflow-y-auto">
-              <SlateEditor cardId={cardId} initialContent={slate} onSlateChange={onSlateChange} />
-            </div>
-          </div>
-        </div>
-
-        {/* Generate Button */}
-        <div className="p-3 border-t border-border">
-          <button className="w-full flex items-center justify-center gap-2 p-3 rounded-xl bg-primary/5 border border-primary/20 hover:bg-primary/10 text-sm font-medium text-primary transition-colors">
-            <SparkIcon size={14} />
-            Generate artifact
-          </button>
-        </div>
-      </aside>
-
-      {/* Editor Modal */}
-      {openArtifact && (
-        <ArtifactEditorModal
-          artifact={openArtifact}
-          open={!!openArtifact}
-          onClose={() => setOpenArtifact(null)}
-        />
-      )}
-    </>
   )
 }

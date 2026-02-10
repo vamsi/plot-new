@@ -66,7 +66,7 @@ const PROGRESS_MESSAGES = [
   'Mapping dependencies between tasks...',
   'Assigning roles and tags...',
   'Almost there — finalizing card details...',
-  'Generating artifact suggestions...',
+  'Generating attachment suggestions...',
   'This can take 30-60 seconds for detailed plans...',
   'Still working — large plans take longer...',
 ]
@@ -153,7 +153,7 @@ function LiveBoard({ phases, cards, enrichedTitles, cardRefs }: LiveBoardProps) 
     <div className="p-5 pb-8 overflow-x-auto h-full">
       <div className="flex gap-6">
         {phases.map((phase, idx) => {
-          const phaseCards = cards.filter(c => c.phase === phase.id)
+          const phaseCards = cards.filter(c => c.phase_id === phase.id)
           return (
             <div
               key={phase.id}
@@ -467,7 +467,7 @@ export function GeneratingPage() {
                 setState(prev => ({
                   ...prev,
                   phases: [...prev.phases, {
-                    id: event.data.slug,
+                    id: event.data.id,
                     name: event.data.name,
                     color: event.data.color || '#3B82F6',
                     weeks: '',
@@ -480,7 +480,7 @@ export function GeneratingPage() {
                   cards: [...prev.cards, {
                     id: crypto.randomUUID(),
                     title: event.data.title,
-                    phase: event.data.phase,
+                    phase_id: event.data.phase_id,
                     priority: event.data.priority || 'medium',
                     status: event.data.status || 'todo',
                     order: prev.cards.length,

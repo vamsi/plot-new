@@ -15,7 +15,7 @@ class CardCreate(BaseSchema):
     description: Optional[str] = None
     status: CardStatus = CardStatus.TODO
     priority: CardPriority = CardPriority.MEDIUM
-    phase: Optional[str] = None
+    phase_id: Optional[UUID] = None
     order: int = 0
     start_day: Optional[int] = None
     end_day: Optional[int] = None
@@ -34,7 +34,7 @@ class CardUpdate(BaseSchema):
     description: Optional[str] = None
     status: Optional[CardStatus] = None
     priority: Optional[CardPriority] = None
-    phase: Optional[str] = None
+    phase_id: Optional[UUID] = None
     order: Optional[int] = None
     start_day: Optional[int] = None
     end_day: Optional[int] = None
@@ -55,7 +55,7 @@ class CardResponse(BaseResponseSchema):
     description: Optional[str]
     status: CardStatus
     priority: CardPriority
-    phase: Optional[str]
+    phase_id: Optional[UUID]
     order: int
     start_day: Optional[int]
     end_day: Optional[int]
@@ -79,13 +79,14 @@ class CardListResponse(BaseResponseSchema):
     title: str
     status: CardStatus
     priority: CardPriority
-    phase: Optional[str]
+    phase_id: Optional[UUID]
     order: int
     budget: Optional[Decimal]
     due_date: Optional[date]
     is_done: bool
     assigned_to_id: Optional[UUID]
     dependency_count: int = 0
+    attachment_count: int = 0
 
 
 class CardActivityResponse(BaseResponseSchema):

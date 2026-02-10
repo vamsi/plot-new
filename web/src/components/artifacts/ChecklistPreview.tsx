@@ -1,6 +1,6 @@
 // =============================================================================
 // CHECKLIST PREVIEW COMPONENT
-// Renders an interactive checklist preview for checklist-type artifacts
+// Renders an interactive checklist preview for checklist-type attachments
 // =============================================================================
 
 import { useState } from 'react'

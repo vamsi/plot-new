@@ -1,5 +1,5 @@
 """Card model - a task/item within a plan."""
-from sqlalchemy import Column, Date, String, Text, Integer, Boolean, ForeignKey, Enum, Numeric, JSON, UniqueConstraint
+from sqlalchemy import Column, Date, String, Text, Integer, Boolean, ForeignKey, Enum, Numeric, JSON, Index, UniqueConstraint
 from sqlalchemy.orm import relationship
 
 from app.models.base import BaseModel
@@ -20,6 +20,9 @@ class Card(BaseModel):
     """Card model - represents a task or item in a plan."""
 
     __tablename__ = "cards"
+    __table_args__ = (
+        Index("ix_cards_plan_phase_order", "plan_id", "phase_id", "order"),
+    )
 
     # Basic info
     title = Column(String(500), nullable=False)
@@ -30,7 +33,7 @@ class Card(BaseModel):
     priority = Column(Enum(CardPriority), default=CardPriority.MEDIUM, nullable=False)
 
     # Phase and ordering
-    phase = Column(String(50), nullable=True)  # Phase slug
+    phase_id = Column(uuid_fk_type, ForeignKey("phases.id", ondelete="SET NULL"), nullable=True, index=True)
     order = Column(Integer, default=0)
 
     # Timeline
@@ -64,13 +67,14 @@ class Card(BaseModel):
 
     # Relationships
     plan = relationship("Plan", back_populates="cards")
+    phase = relationship("Phase", back_populates="cards")
     assigned_to = relationship("User", foreign_keys=[assigned_to_id])
     created_by = relationship("User", foreign_keys=[created_by_id])
     parent_card = relationship("Card", remote_side="Card.id", foreign_keys=[parent_card_id], backref="sub_cards")
 
     activities = relationship("CardActivity", back_populates="card", lazy="dynamic", cascade="all, delete-orphan")
     threads = relationship("Thread", back_populates="card", lazy="dynamic", cascade="all, delete-orphan")
-    artifacts = relationship("Artifact", back_populates="card", lazy="dynamic", cascade="all, delete-orphan")
+    attachments = relationship("Attachment", back_populates="card", lazy="dynamic", cascade="all, delete-orphan")
 
     # Dependencies (many-to-many)
     dependencies = relationship(

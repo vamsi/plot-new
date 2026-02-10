@@ -1,6 +1,6 @@
 // =============================================================================
 // DOCUMENT PREVIEW COMPONENT
-// Renders a simple markdown-like preview for document-type artifacts
+// Renders a simple markdown-like preview for document-type attachments
 // =============================================================================
 
 interface DocumentPreviewProps {

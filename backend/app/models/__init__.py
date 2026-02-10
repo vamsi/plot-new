@@ -4,18 +4,18 @@ from app.models.enum import (
     CardStatus,
     CardPriority,
     ActivityType,
-    ArtifactType,
+    AttachmentType,
     MessageRole,
-    PlanPhase,
     WorkspaceRole,
 )
 from app.models.user import User, UserWorkspace
 from app.models.workspace import Workspace
-from app.models.plan import Plan, PlanPhaseConfig
+from app.models.plan import Plan
+from app.models.phase import Phase
 from app.models.plan_share import PlanShare
 from app.models.card import Card, CardDependency, CardActivity
 from app.models.thread import Thread, Message
-from app.models.artifact import Artifact, ArtifactVersion
+from app.models.attachment import Attachment, AttachmentVersion
 from app.models.asset import Asset
 from app.models.llm import LLMUsage, LLMPromptTemplate
 
@@ -27,9 +27,8 @@ __all__ = [
     "CardStatus",
     "CardPriority",
     "ActivityType",
-    "ArtifactType",
+    "AttachmentType",
     "MessageRole",
-    "PlanPhase",
     "WorkspaceRole",
     # User
     "User",
@@ -37,15 +36,15 @@ __all__ = [
     # Core models
     "Workspace",
     "Plan",
-    "PlanPhaseConfig",
+    "Phase",
     "PlanShare",
     "Card",
     "CardDependency",
     "CardActivity",
     "Thread",
     "Message",
-    "Artifact",
-    "ArtifactVersion",
+    "Attachment",
+    "AttachmentVersion",
     "Asset",
     # LLM
     "LLMUsage",

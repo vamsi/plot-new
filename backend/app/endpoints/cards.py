@@ -7,11 +7,12 @@ All card operations. Workspace prefix added at registration.
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.orm import selectinload
 
 from app.core.workspace import WorkspaceContext, require_workspace
 from app.models.card import Card, CardActivity
+from app.models.attachment import Attachment
 from app.models.plan import Plan
 from app.models.enum import CardStatus
 from app.endpoints.dependencies import PlanDep, PlanWriteDep, CardDep, CardWriteDep
@@ -37,7 +38,7 @@ def card_to_response(card: Card) -> CardResponse:
         description=card.description,
         status=card.status,
         priority=card.priority,
-        phase=card.phase,
+        phase_id=card.phase_id,
         order=card.order,
         start_day=card.start_day,
         end_day=card.end_day,
@@ -58,19 +59,20 @@ def card_to_response(card: Card) -> CardResponse:
     )
 
 
-def card_to_list_response(card: Card) -> CardListResponse:
+def card_to_list_response(card: Card, attachment_count: int = 0) -> CardListResponse:
     return CardListResponse(
         id=card.id,
         title=card.title,
         status=card.status,
         priority=card.priority,
-        phase=card.phase,
+        phase_id=card.phase_id,
         order=card.order,
         budget=card.budget,
         due_date=card.due_date,
         is_done=card.is_done or False,
         assigned_to_id=card.assigned_to_id,
         dependency_count=len(card.dependencies) if card.dependencies else 0,
+        attachment_count=attachment_count,
         created_at=card.created_at,
         updated_at=card.updated_at,
     )
@@ -85,22 +87,34 @@ async def list_cards(
     plan: PlanDep,  # Auto-validated
     workspace: WorkspaceContext = Depends(require_workspace),
     status_filter: Optional[CardStatus] = Query(None, alias="status"),
-    phase: Optional[str] = Query(None),
+    phase_id: Optional[str] = Query(None),
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
 ):
     """List all cards in a plan."""
-    query = select(Card).options(selectinload(Card.dependencies)).where(Card.plan_id == plan.id)
+    attachment_count_subq = (
+        select(func.count(Attachment.id))
+        .where(Attachment.card_id == Card.id)
+        .correlate(Card)
+        .scalar_subquery()
+        .label("attachment_count")
+    )
+
+    query = (
+        select(Card, attachment_count_subq)
+        .options(selectinload(Card.dependencies))
+        .where(Card.plan_id == plan.id)
+    )
     if status_filter:
         query = query.where(Card.status == status_filter)
-    if phase:
-        query = query.where(Card.phase == phase)
+    if phase_id:
+        query = query.where(Card.phase_id == phase_id)
 
-    query = query.order_by(Card.phase, Card.order).offset(offset).limit(limit)
+    query = query.order_by(Card.phase_id, Card.order).offset(offset).limit(limit)
     result = await workspace.db.execute(query)
-    cards = result.scalars().all()
+    rows = result.all()
 
-    return [card_to_list_response(c) for c in cards]
+    return [card_to_list_response(row[0], attachment_count=row[1]) for row in rows]
 
 
 @router.post("/plans/{plan_id}/cards", response_model=CardResponse, status_code=201)
@@ -115,7 +129,7 @@ async def create_card(
         description=data.description,
         status=data.status or "todo",
         priority=data.priority or "medium",
-        phase=data.phase,
+        phase_id=data.phase_id,
         order=data.order or 0,
         start_day=data.start_day,
         end_day=data.end_day,

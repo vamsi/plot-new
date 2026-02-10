@@ -275,7 +275,7 @@ export function GridView({ phases, cards, onCardClick }: LayoutProps) {
           cmp = a.title.localeCompare(b.title)
           break
         case 'phase':
-          cmp = phases.findIndex(p => p.id === a.phase) - phases.findIndex(p => p.id === b.phase)
+          cmp = phases.findIndex(p => p.id === a.phase_id) - phases.findIndex(p => p.id === b.phase_id)
           break
         case 'status':
           cmp = (STATUS_ORDER[a.status] ?? 99) - (STATUS_ORDER[b.status] ?? 99)
@@ -380,7 +380,7 @@ export function GridView({ phases, cards, onCardClick }: LayoutProps) {
                 <SortableRow
                   key={card.id}
                   card={card}
-                  phase={getPhase(card.phase)}
+                  phase={getPhase(card.phase_id)}
                   onClick={() => onCardClick(card.id)}
                   onUpdate={updates => handleUpdate(card.id, updates)}
                   isEven={i % 2 === 0}
@@ -409,7 +409,7 @@ export function GridView({ phases, cards, onCardClick }: LayoutProps) {
 
       {/* Drag Overlay */}
       <DragOverlay>
-        {activeCard && <RowOverlay card={activeCard} phase={getPhase(activeCard.phase)} />}
+        {activeCard && <RowOverlay card={activeCard} phase={getPhase(activeCard.phase_id)} />}
       </DragOverlay>
     </DndContext>
   )

@@ -25,13 +25,13 @@ class ActivityType(str, enum.Enum):
     UPDATED = "updated"
     STATUS_CHANGED = "status_changed"
     COMMENT_ADDED = "comment_added"
-    ARTIFACT_ADDED = "artifact_added"
+    ATTACHMENT_ADDED = "attachment_added"
     DEPENDENCY_ADDED = "dependency_added"
     ASSIGNED = "assigned"
 
 
-class ArtifactType(str, enum.Enum):
-    """Types of artifacts that can be attached to cards."""
+class AttachmentType(str, enum.Enum):
+    """Types of attachments that can be attached to cards."""
     SPREADSHEET = "spreadsheet"
     DOCUMENT = "document"
     CHECKLIST = "checklist"
@@ -46,16 +46,6 @@ class MessageRole(str, enum.Enum):
     USER = "user"
     ASSISTANT = "assistant"
     SYSTEM = "system"
-
-
-class PlanPhase(str, enum.Enum):
-    """Default phases for a plan."""
-    FOUNDATION = "foundation"
-    CORE = "core"
-    DETAILS = "details"
-    LOGISTICS = "logistics"
-    SPRINT = "sprint"
-    FINAL = "final"
 
 
 class PlanStatus(str, enum.Enum):

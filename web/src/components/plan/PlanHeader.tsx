@@ -57,6 +57,20 @@ export const PlanHeader = memo(function PlanHeader({
         <span className="text-sm font-semibold text-foreground">Plane</span>
       </button>
 
+      {/* Agent toggle (left side, after logo) */}
+      <Button
+        variant={showAgent ? 'secondary' : 'ghost'}
+        size="sm"
+        className="gap-2"
+        onClick={onAgentToggle}
+        aria-pressed={showAgent}
+        aria-label={showAgent ? 'Hide AI agent panel' : 'Show AI agent panel'}
+      >
+        {showAgent ? <ChevronLeftIcon size={12} aria-hidden="true" /> : <ChevronRightIcon size={12} aria-hidden="true" />}
+        <SparkIcon size={14} aria-hidden="true" />
+        Agent
+      </Button>
+
       <div className="w-px h-6 bg-border" aria-hidden="true" />
 
       <div className="flex items-center gap-3 flex-1 min-w-0">
@@ -91,18 +105,6 @@ export const PlanHeader = memo(function PlanHeader({
         >
           <SparkIcon size={14} aria-hidden="true" />
           Insights
-        </Button>
-        <Button
-          variant={showAgent ? 'secondary' : 'ghost'}
-          size="sm"
-          className="gap-2"
-          onClick={onAgentToggle}
-          aria-pressed={showAgent}
-          aria-label={showAgent ? 'Hide AI agent panel' : 'Show AI agent panel'}
-        >
-          <SparkIcon size={14} aria-hidden="true" />
-          Agent
-          {showAgent ? <ChevronRightIcon size={12} aria-hidden="true" /> : <ChevronLeftIcon size={12} aria-hidden="true" />}
         </Button>
         <Button variant="ghost" size="sm" className="gap-2" onClick={onShare} aria-label="Share plan">
           <ShareIcon size={14} aria-hidden="true" />

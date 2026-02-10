@@ -11,7 +11,7 @@ from sqlalchemy import select
 
 from app.core.workspace import WorkspaceContext, require_workspace
 from app.models.thread import Thread, Message
-from app.endpoints.dependencies import CardDep, CardWriteDep, ThreadDep, ThreadWriteDep
+from app.endpoints.dependencies import PlanDep, PlanWriteDep, CardDep, CardWriteDep, ThreadDep, ThreadWriteDep
 from app.schemas import (
     ThreadCreate,
     ThreadUpdate,
@@ -33,6 +33,7 @@ def thread_to_response(thread: Thread, message_count: int = 0) -> ThreadResponse
     return ThreadResponse(
         id=thread.id,
         card_id=thread.card_id,
+        plan_id=thread.plan_id,
         title=thread.title,
         is_active=thread.is_active,
         is_primary=thread.is_primary,
@@ -77,6 +78,53 @@ async def create_thread(
     """Create a new thread for the card."""
     thread = Thread(
         card_id=card.id,
+        title=data.title,
+        system_prompt=data.system_prompt,
+        context=data.context,
+        model=data.model,
+        created_by_id=workspace.user_id,
+    )
+    workspace.db.add(thread)
+    await workspace.db.flush()
+    await workspace.db.commit()
+    await workspace.db.refresh(thread)
+
+    return thread_to_response(thread)
+
+
+# =============================================================================
+# LIST / CREATE (under plan)
+# =============================================================================
+
+@router.get("/plans/{plan_id}/threads", response_model=List[ThreadResponse])
+async def list_plan_threads(
+    plan: PlanDep,  # Auto-validated
+    workspace: WorkspaceContext = Depends(require_workspace),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    """List all threads for a plan."""
+    result = await workspace.db.execute(
+        select(Thread)
+        .where(Thread.plan_id == plan.id)
+        .order_by(Thread.created_at.desc())
+        .offset(offset)
+        .limit(limit)
+    )
+    threads = result.scalars().all()
+
+    return [thread_to_response(t) for t in threads]
+
+
+@router.post("/plans/{plan_id}/threads", response_model=ThreadResponse, status_code=201)
+async def create_plan_thread(
+    data: ThreadCreate,
+    plan: PlanWriteDep,  # Auto-validated + write permission
+    workspace: WorkspaceContext = Depends(require_workspace),
+):
+    """Create a new thread for the plan."""
+    thread = Thread(
+        plan_id=plan.id,
         title=data.title,
         system_prompt=data.system_prompt,
         context=data.context,
@@ -152,7 +200,7 @@ async def list_messages(
             content=m.content,
             model=m.model,
             tokens_used=m.tokens_used,
-            artifact_ids=m.artifact_ids or [],
+            attachment_ids=m.attachment_ids or [],
             metadata=m.extra_data or {},
             user_id=m.user_id,
             created_at=m.created_at,
@@ -187,7 +235,7 @@ async def create_message(
         content=message.content,
         model=message.model,
         tokens_used=message.tokens_used,
-        artifact_ids=message.artifact_ids or [],
+        attachment_ids=message.attachment_ids or [],
         metadata=message.extra_data or {},
         user_id=message.user_id,
         created_at=message.created_at,
@@ -201,7 +249,7 @@ async def chat(
     thread: ThreadWriteDep,  # Auto-validated + write permission
 ):
     """Send a message and get AI response."""
-    # TODO: Implement AI chat with artifact generation
+    # TODO: Implement AI chat with attachment generation
     raise HTTPException(
         status_code=status.HTTP_501_NOT_IMPLEMENTED,
         detail="AI chat not implemented yet"

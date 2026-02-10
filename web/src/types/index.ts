@@ -2,7 +2,7 @@
 
 export type CardStatus = 'todo' | 'in_progress' | 'done' | 'blocked' | 'cancelled'
 export type CardPriority = 'critical' | 'high' | 'medium' | 'low'
-export type ArtifactType = 'spreadsheet' | 'document' | 'checklist' | 'email' | 'visual' | 'code' | 'custom'
+export type AttachmentType = 'spreadsheet' | 'document' | 'checklist' | 'email' | 'visual' | 'code' | 'custom'
 export type MessageRole = 'user' | 'assistant' | 'system'
 export type PlanIntent = 'build' | 'launch' | 'campaign' | 'pipeline' | 'roadmap' | 'ops' | 'event' | 'create' | 'learn' | 'personal'
 
@@ -26,6 +26,7 @@ export interface Workspace {
 }
 
 export interface PhaseConfig {
+  id: string
   name: string
   slug: string
   color?: string
@@ -80,7 +81,7 @@ export interface Card {
   description?: string
   status: CardStatus
   priority: CardPriority
-  phase?: string
+  phase_id?: string
   order: number
   start_day?: number
   end_day?: number
@@ -96,6 +97,7 @@ export interface Card {
   parent_card_id?: string
   is_done: boolean
   dependency_ids: string[]
+  attachment_count?: number
   created_at: string
   updated_at: string
 }
@@ -106,7 +108,8 @@ export interface Thread {
   is_active: boolean
   is_primary: boolean
   model: string
-  card_id: string
+  card_id?: string
+  plan_id?: string
   created_by_id?: string
   message_count: number
   created_at: string
@@ -119,18 +122,18 @@ export interface Message {
   role: MessageRole
   model?: string
   tokens_used?: { input: number; output: number }
-  artifact_ids: string[]
+  attachment_ids: string[]
   metadata: Record<string, unknown>
   thread_id: string
   user_id?: string
   created_at: string
 }
 
-export interface Artifact {
+export interface Attachment {
   id: string
   title: string
   description?: string
-  artifact_type: ArtifactType
+  attachment_type: AttachmentType
   content: Record<string, unknown>
   preview_content?: Record<string, unknown>
   type_label?: string
@@ -187,7 +190,8 @@ export interface Dependency {
 export interface CardDetail {
   id: string
   title: string
-  phase: string
+  phase_id: string
+  phaseName: string
   phaseColor: string
   status: string
   priority: string
@@ -235,6 +239,7 @@ export interface AIClassification {
 }
 
 export interface AIPhase {
+  id: string
   name: string
   slug: string
   color: string
@@ -242,7 +247,7 @@ export interface AIPhase {
 
 export interface AICard {
   title: string
-  phase: string
+  phase_id: string
   priority: CardPriority
   status: CardStatus
   estimate_hours: number
@@ -311,8 +316,8 @@ export interface AIUpdatePlanResponse {
   removed_cards: CardChange[]
 }
 
-export interface AIGenerateArtifactRequest {
-  artifact_type: ArtifactType
+export interface AIGenerateAttachmentRequest {
+  attachment_type: AttachmentType
   title: string
 }
 
@@ -326,6 +331,27 @@ export interface AIChatResponse {
   content: string
   model?: string
   created_at?: string
+  thread_title?: string
+}
+
+export interface AIPlanChatResponse {
+  message: {
+    id: string
+    role: 'assistant'
+    content: string
+    extra_data?: {
+      card_changes?: {
+        added: CardChange[]
+        modified: CardChange[]
+        removed: CardChange[]
+      }
+      change_type?: string
+    }
+    thread_id: string
+    created_at?: string
+    thread_title?: string
+  }
+  update_result: AIUpdatePlanResponse
 }
 
 export interface AIProgress {
@@ -376,7 +402,7 @@ export interface SharedCard {
   description?: string
   status: CardStatus
   priority: CardPriority
-  phase?: string
+  phase_id?: string
   order: number
   start_day?: number
   end_day?: number
@@ -390,12 +416,12 @@ export interface SharedCard {
   updated_at: string
 }
 
-/** Public artifact response - excludes created_by_id */
-export interface SharedArtifact {
+/** Public attachment response - excludes created_by_id */
+export interface SharedAttachment {
   id: string
   title: string
   description?: string
-  artifact_type: ArtifactType
+  attachment_type: AttachmentType
   content: Record<string, unknown>
   preview_content?: Record<string, unknown>
   type_label?: string

@@ -25,6 +25,12 @@ from app.schemas.workspace import (
     WorkspaceResponse,
     WorkspaceListResponse,
 )
+from app.schemas.phase import (
+    PhaseCreate,
+    PhaseUpdate,
+    PhaseResponse,
+    PhaseReorderItem,
+)
 from app.schemas.plan import (
     PlanCreate,
     PlanUpdate,
@@ -51,12 +57,12 @@ from app.schemas.thread import (
     ChatRequest,
     ChatResponse,
 )
-from app.schemas.artifact import (
-    ArtifactCreate,
-    ArtifactUpdate,
-    ArtifactResponse,
-    ArtifactListResponse,
-    ArtifactGenerateRequest,
+from app.schemas.attachment import (
+    AttachmentCreate,
+    AttachmentUpdate,
+    AttachmentResponse,
+    AttachmentListResponse,
+    AttachmentGenerateRequest,
 )
 
 __all__ = [
@@ -83,6 +89,11 @@ __all__ = [
     "WorkspaceUpdate",
     "WorkspaceResponse",
     "WorkspaceListResponse",
+    # Phase
+    "PhaseCreate",
+    "PhaseUpdate",
+    "PhaseResponse",
+    "PhaseReorderItem",
     # Plan
     "PlanCreate",
     "PlanUpdate",
@@ -106,10 +117,10 @@ __all__ = [
     "MessageResponse",
     "ChatRequest",
     "ChatResponse",
-    # Artifact
-    "ArtifactCreate",
-    "ArtifactUpdate",
-    "ArtifactResponse",
-    "ArtifactListResponse",
-    "ArtifactGenerateRequest",
+    # Attachment
+    "AttachmentCreate",
+    "AttachmentUpdate",
+    "AttachmentResponse",
+    "AttachmentListResponse",
+    "AttachmentGenerateRequest",
 ]

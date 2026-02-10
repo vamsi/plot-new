@@ -1,5 +1,5 @@
 // =============================================================================
-// ARTIFACT PREVIEW EXPORTS
+// ATTACHMENT PREVIEW EXPORTS
 // =============================================================================
 
 export { TablePreview } from './TablePreview'

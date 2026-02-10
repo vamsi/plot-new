@@ -226,11 +226,21 @@ async def _run_generation(
             )
             logger.info(f"[BG]   Duration: {time.monotonic() - step_start:.1f}s")
 
+            # Pre-generate UUIDs for each phase so SSE clients can use them
+            import uuid as _uuid
+            phase_id_map: dict[str, str] = {}
+            for phase in skeleton.phases:
+                phase_id_map[phase.slug] = str(_uuid.uuid4())
+
+            # Build slug→id map for card events
+            slug_to_phase_id = phase_id_map
+
             # Emit phases immediately — columns appear on the board
             for phase in skeleton.phases:
                 task.emit({
                     "type": "phase",
                     "data": {
+                        "id": phase_id_map[phase.slug],
                         "name": phase.name,
                         "slug": phase.slug,
                         "color": phase.color,
@@ -244,7 +254,7 @@ async def _run_generation(
                     "type": "card",
                     "data": {
                         "title": card.title,
-                        "phase": card.phase_slug,
+                        "phase_id": slug_to_phase_id.get(card.phase_slug),
                         "priority": None,
                         "status": None,
                         "estimate_hours": None,
@@ -377,7 +387,7 @@ async def _run_generation(
                             checklist=[],
                             acceptance_criteria=[],
                             role=None,
-                            artifact_hints=[],
+                            attachment_hints=[],
                         ))
 
             # ── Step 3: Schedule ──
@@ -404,7 +414,7 @@ async def _run_generation(
                     "checklist": [i.model_dump() for i in ec.checklist],
                     "acceptance_criteria": ec.acceptance_criteria,
                     "role": ec.role,
-                    "artifact_hints": [h.model_dump() for h in ec.artifact_hints],
+                    "attachment_hints": [h.model_dump() for h in ec.attachment_hints],
                 })
 
             dependencies: list[tuple[str, str]] = []
@@ -480,6 +490,7 @@ async def _run_generation(
                 budget=budget,
                 currency=currency,
                 existing_plan_id=plan_id_uuid,
+                phase_id_map=phase_id_map,
             )
 
             logger.info(f"[BG]   Plan saved: {plan.id}")

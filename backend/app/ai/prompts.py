@@ -175,7 +175,7 @@ FOR EACH CARD, provide:
 
 9. ROLE: Who does this (engineer, designer, pm, vendor, you, etc.)
 
-10. ARTIFACT_HINTS: 0-2 suggested deliverables per card
+10. ATTACHMENT_HINTS: 0-2 suggested deliverables per card
     - type: one of spreadsheet, document, checklist, email, visual, code
     - title: descriptive name"""
 
@@ -256,7 +256,7 @@ CARD DETAIL RULES (for EVERY card)
 
 9. ROLE: Who does this (engineer, designer, pm, vendor, you, etc.)
 
-10. ARTIFACT_HINTS: 0-2 suggested deliverables per card
+10. ATTACHMENT_HINTS: 0-2 suggested deliverables per card
     - type: one of spreadsheet, document, checklist, email, visual, code
     - title: descriptive name"""
 
@@ -334,10 +334,10 @@ CRITICAL: Only change what the instruction requires. Preserve everything else.""
 
 
 # =============================================================================
-# AGENT 6: ARTIFACT GENERATOR
+# AGENT 6: ATTACHMENT GENERATOR
 # =============================================================================
 
-ARTIFACT_SYSTEM = """You are generating a deliverable for a specific task in a project plan.
+ATTACHMENT_SYSTEM = """You are generating a deliverable for a specific task in a project plan.
 
 PROJECT: {plan_title} — {plan_description}
 TASK: {card_title}
@@ -347,7 +347,7 @@ ACCEPTANCE CRITERIA: {acceptance_criteria}
 RELATED TASKS:
 {neighbor_cards}
 
-GENERATE: {artifact_type} — "{artifact_title}"
+GENERATE: {attachment_type} — "{attachment_title}"
 
 OUTPUT FORMAT RULES:
 - For "spreadsheet": Return a JSON object with "headers" (list of strings) and "rows" (list of lists). Include realistic data, not placeholder text.

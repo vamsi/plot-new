@@ -22,10 +22,12 @@ import {
   ClockIcon,
   TextIcon,
   ChecklistIcon,
+  SparkIcon,
 } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { MarkdownMessage } from '@/components/card-detail/MarkdownMessage'
-import type { CardDetail, ChecklistItem as ChecklistItemType } from '@/types'
+import { AttachmentGrid } from './AttachmentGrid'
+import type { CardDetail, ChecklistItem as ChecklistItemType, Attachment, PhaseConfig } from '@/types'
 
 // =============================================================================
 // PROPS
@@ -34,6 +36,9 @@ import type { CardDetail, ChecklistItem as ChecklistItemType } from '@/types'
 interface CardDetailsProps {
   card: CardDetail
   onUpdate?: (updates: Partial<CardDetail>) => void
+  cardId?: string
+  attachments?: Attachment[]
+  phases?: PhaseConfig[]
 }
 
 // =============================================================================
@@ -195,6 +200,56 @@ function PrioritySelector({
               {option.label}
             </Badge>
             {priority === option.value && <CheckIcon size={12} className="ml-auto text-primary" />}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+// =============================================================================
+// PHASE SELECTOR
+// =============================================================================
+
+function PhaseSelector({
+  phaseId,
+  phaseName,
+  phaseColor,
+  phases,
+  onSelect,
+}: {
+  phaseId: string
+  phaseName: string
+  phaseColor: string
+  phases: PhaseConfig[]
+  onSelect: (phaseId: string) => void
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button className="flex items-center gap-2 text-sm text-foreground hover:text-primary transition-colors focus:outline-none">
+          <div
+            className="w-2.5 h-2.5 rounded-full flex-shrink-0"
+            style={{ backgroundColor: phaseColor }}
+          />
+          {phaseName}
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-48">
+        <DropdownMenuLabel className="text-xs">Set phase</DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        {phases.map((phase) => (
+          <DropdownMenuItem
+            key={phase.id}
+            onClick={() => onSelect(phase.id)}
+            className="flex items-center gap-2"
+          >
+            <div
+              className="w-2.5 h-2.5 rounded-full flex-shrink-0"
+              style={{ backgroundColor: phase.color || '#6B7280' }}
+            />
+            <span className="flex-1">{phase.name}</span>
+            {phaseId === phase.id && <CheckIcon size={12} className="ml-auto text-primary" />}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>
@@ -552,7 +607,7 @@ function ChecklistSection({
 // MAIN COMPONENT
 // =============================================================================
 
-export function CardDetails({ card, onUpdate }: CardDetailsProps) {
+export function CardDetails({ card, onUpdate, cardId, attachments, phases = [] }: CardDetailsProps) {
   const [localCard, setLocalCard] = useState(card)
 
   const handleUpdate = (updates: Partial<CardDetail>) => {
@@ -585,6 +640,27 @@ export function CardDetails({ card, onUpdate }: CardDetailsProps) {
         {/* 2. PROPERTIES */}
         <div className="bg-card border border-border rounded-xl p-4 mb-6">
           <div className="grid grid-cols-2 gap-x-8 gap-y-4">
+            {/* Phase */}
+            {phases.length > 0 && (
+              <div className="flex items-center gap-3">
+                <span className="text-sm text-muted-foreground w-20">Phase</span>
+                <PhaseSelector
+                  phaseId={localCard.phase_id}
+                  phaseName={localCard.phaseName}
+                  phaseColor={localCard.phaseColor}
+                  phases={phases}
+                  onSelect={(phase_id) => {
+                    const phase = phases.find(p => p.id === phase_id)
+                    handleUpdate({
+                      phase_id,
+                      phaseName: phase?.name || 'Unassigned',
+                      phaseColor: phase?.color || '#6B7280',
+                    })
+                  }}
+                />
+              </div>
+            )}
+
             {/* Status */}
             <div className="flex items-center gap-3">
               <span className="text-sm text-muted-foreground w-20">Status</span>
@@ -695,6 +771,19 @@ export function CardDetails({ card, onUpdate }: CardDetailsProps) {
           items={localCard.checklist}
           onUpdate={(checklist) => handleUpdate({ checklist })}
         />
+
+        {/* 6. ATTACHMENTS GRID */}
+        {attachments && attachments.length > 0 && (
+          <div className="mt-6 pb-4">
+            <div className="flex items-center gap-2 text-sm font-medium text-foreground mb-3">
+              <SparkIcon size={14} />
+              Attachments
+            </div>
+            <div className="pl-6">
+              <AttachmentGrid attachments={attachments} cardId={cardId!} />
+            </div>
+          </div>
+        )}
       </div>
     </ScrollArea>
   )

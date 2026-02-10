@@ -4,12 +4,14 @@
 // =============================================================================
 
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { useWorkspace } from '@/providers/workspace-provider'
 import { usePlanData } from '@/hooks/use-plan-data'
 import { useViewManager } from '@/hooks/use-view-manager'
 import { AgentSidecar } from '@/components/agent-sidecar'
+import type { AgentContext } from '@/components/agent-sidecar'
 import { BoardView, ListView, CalendarView, TimelineView, GridView } from '@/components/plan-views'
+import { InlineCardDetail } from '@/components/card-detail'
 import {
   PlanHeader,
   ShareDialog,
@@ -20,9 +22,8 @@ import {
 import { cn } from '@/lib/utils'
 import { AGENT_PANEL, INSIGHTS_PANEL } from '@/constants'
 import { usePlanStore } from '@/stores/plan-store'
-import { usePreferencesStore } from '@/stores/preferences-store'
 import { api } from '@/lib/api'
-import type { Card } from '@/types'
+import type { Card, Attachment } from '@/types'
 
 // =============================================================================
 // LAYOUT COMPONENTS MAP
@@ -44,9 +45,8 @@ export function PlanPage() {
   const { planId } = useParams<{ planId: string }>()
   const { workspaceSlug } = useWorkspace()
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const containerRef = useRef<HTMLDivElement>(null)
-
-  const agentPosition = usePreferencesStore((state) => state.agentPosition)
 
   // Plan data hook
   const {
@@ -85,22 +85,63 @@ export function PlanPage() {
   const [isResizing, setIsResizing] = useState(false)
   const [highlightedCardId, setHighlightedCardId] = useState<string | null>(null)
 
+  // Agent context state
+  const [agentContext, setAgentContext] = useState<AgentContext>({
+    planId: planId || '',
+    planName: '',
+    cardId: null,
+    cardTitle: null,
+  })
+
+  // Card-level state for inline detail
+  const [cardAttachments, setCardAttachments] = useState<Attachment[]>([])
+
+  // Sync plan data into agent context
+  useEffect(() => {
+    if (plan) {
+      setAgentContext(prev => ({
+        ...prev,
+        planId: plan.id,
+        planName: plan.name,
+      }))
+    }
+  }, [plan?.id, plan?.name])
+
+  // Read ?card= query param on mount to open card inline
+  useEffect(() => {
+    const cardParam = searchParams.get('card')
+    if (cardParam && plan?.cards) {
+      const card = plan.cards.find(c => c.id === cardParam)
+      if (card) {
+        setAgentContext(prev => ({ ...prev, cardId: card.id, cardTitle: card.title }))
+      }
+    }
+  }, [plan?.cards]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Load attachments when card context changes
+  useEffect(() => {
+    if (agentContext.cardId && workspaceSlug) {
+      api.getAttachments(workspaceSlug, agentContext.cardId)
+        .then(setCardAttachments)
+        .catch(() => setCardAttachments([]))
+    } else {
+      setCardAttachments([])
+    }
+  }, [agentContext.cardId, workspaceSlug])
+
   // Fade-in animation
   useEffect(() => {
     const timer = setTimeout(() => setIsVisible(true), 50)
     return () => clearTimeout(timer)
   }, [])
 
-  // Resize handler for agent panel
+  // Resize handler for agent panel (always left side)
   useEffect(() => {
     if (!isResizing) return
 
     const doc = containerRef.current?.ownerDocument ?? document
-    const win = doc.defaultView ?? window
     const handleMouseMove = (e: MouseEvent) => {
-      const newWidth = agentPosition === 'right'
-        ? win.innerWidth - e.clientX
-        : e.clientX
+      const newWidth = e.clientX
       setAgentWidth(Math.min(AGENT_PANEL.MAX_WIDTH, Math.max(AGENT_PANEL.MIN_WIDTH, newWidth)))
     }
 
@@ -112,13 +153,42 @@ export function PlanPage() {
       doc.removeEventListener('mousemove', handleMouseMove)
       doc.removeEventListener('mouseup', handleMouseUp)
     }
-  }, [isResizing, agentPosition])
+  }, [isResizing])
 
   // Handlers
   const handleCardClick = useCallback(
-    (cardId: string) => navigate(`/${workspaceSlug}/plans/${planId}/cards/${cardId}?view=${activeViewId}`),
-    [navigate, workspaceSlug, planId, activeViewId]
+    (cardId: string) => {
+      // Find the card to get its title
+      const card = plan?.cards.find(c => c.id === cardId)
+      if (card) {
+        setAgentContext(prev => ({ ...prev, cardId: card.id, cardTitle: card.title }))
+        // Update query param
+        setSearchParams(prev => {
+          prev.set('card', cardId)
+          return prev
+        })
+      }
+    },
+    [plan?.cards, setSearchParams]
   )
+
+  const handleInlineCardBack = useCallback(() => {
+    setAgentContext(prev => ({ ...prev, cardId: null, cardTitle: null }))
+    setSearchParams(prev => {
+      prev.delete('card')
+      return prev
+    })
+  }, [setSearchParams])
+
+  const handleContextChange = useCallback((context: AgentContext) => {
+    setAgentContext(context)
+    if (!context.cardId) {
+      setSearchParams(prev => {
+        prev.delete('card')
+        return prev
+      })
+    }
+  }, [setSearchParams])
 
   const handleLogoClick = useCallback(() => {
     if (workspaceSlug) {
@@ -129,13 +199,13 @@ export function PlanPage() {
   }, [navigate, workspaceSlug])
 
   // Handle quick card creation (inline input)
-  const handleCardCreate = useCallback(async (phase: string, title: string) => {
+  const handleCardCreate = useCallback(async (phaseId: string, title: string) => {
     if (!planId) return
-    await usePlanStore.getState().createCard(workspaceSlug, planId, { title, phase })
+    await usePlanStore.getState().createCard(workspaceSlug, planId, { title, phase_id: phaseId })
   }, [workspaceSlug, planId])
 
   // Handle full card creation (modal with all fields)
-  const handleCardCreateFull = useCallback(async (data: { title: string; description?: string; phase?: string; priority?: Card['priority']; status?: Card['status']; due_date?: string; budget?: number }) => {
+  const handleCardCreateFull = useCallback(async (data: { title: string; description?: string; phase_id?: string; priority?: Card['priority']; status?: Card['status']; due_date?: string; budget?: number }) => {
     if (!planId) return
     await usePlanStore.getState().createCard(workspaceSlug, planId, data)
   }, [workspaceSlug, planId])
@@ -199,6 +269,8 @@ export function PlanPage() {
     )
   }
 
+  const isInlineCardOpen = !!agentContext.cardId
+
   // Layout component based on active view's layout
   const LayoutComponent = activeView ? LAYOUT_COMPONENTS[activeView.layout] : LAYOUT_COMPONENTS.board
   const layoutProps = {
@@ -249,8 +321,8 @@ export function PlanPage() {
 
       {/* Main Content */}
       <div className="flex-1 overflow-hidden flex">
-        {/* Agent Panel (Left) */}
-        {showAgent && agentPosition === 'left' && (
+        {/* Agent Panel (Left - fixed) */}
+        {showAgent && (
           <aside style={{ width: agentWidth }} className="flex-shrink-0 relative">
             {/* Resize Handle */}
             <div
@@ -263,46 +335,88 @@ export function PlanPage() {
             />
             <AgentSidecar
               onClose={() => setShowAgent(false)}
-              planName={plan.name}
-              planId={plan.id}
+              agentContext={agentContext}
+              onContextChange={handleContextChange}
               onHighlightCard={setHighlightedCardId}
               onCardClick={handleCardClick}
-              position="left"
+              attachments={cardAttachments}
+              onCardUpdated={() => {
+                if (agentContext.cardId) {
+                  api.getCard(workspaceSlug, agentContext.cardId).catch(() => {})
+                }
+              }}
+              onAttachmentCreated={() => {
+                if (agentContext.cardId) {
+                  api.getAttachments(workspaceSlug, agentContext.cardId)
+                    .then(setCardAttachments)
+                    .catch(() => {})
+                }
+              }}
+              onAttachmentClick={() => {
+                // Could open attachment in the inline card detail's attachments tray
+              }}
             />
           </aside>
         )}
 
         {/* Main View Area */}
         <div className="flex-1 flex flex-col overflow-hidden min-w-0">
-          {/* View Tabs */}
-          <ViewTabs
-            views={views}
-            activeViewId={activeViewId}
-            onViewSelect={handleViewSelect}
-            onViewUpdate={handleViewUpdate}
-            onViewCreate={handleViewCreate}
-            onViewDelete={handleViewDelete}
-          />
-
-          {/* View Toolbar - Search, Filter, Sort */}
-          {activeView && (
-            <ViewToolbar
-              phases={plan.phases}
-              config={activeView.config}
-              onConfigChange={handleConfigChange}
-              resultCount={sortedCards.length}
-              totalCount={plan.cards.length}
+          {isInlineCardOpen ? (
+            /* Inline Card Detail */
+            <InlineCardDetail
+              cardId={agentContext.cardId!}
+              workspaceSlug={workspaceSlug}
+              onBack={handleInlineCardBack}
+              onCardUpdated={() => {
+                // Refresh plan cards
+                if (planId) {
+                  api.getCards(workspaceSlug, planId)
+                    .then(cards => usePlanStore.getState().setCards(cards))
+                    .catch(() => {})
+                }
+              }}
+              onAttachmentCreated={() => {
+                if (agentContext.cardId) {
+                  api.getAttachments(workspaceSlug, agentContext.cardId)
+                    .then(setCardAttachments)
+                    .catch(() => {})
+                }
+              }}
             />
-          )}
+          ) : (
+            /* Normal plan views */
+            <>
+              {/* View Tabs */}
+              <ViewTabs
+                views={views}
+                activeViewId={activeViewId}
+                onViewSelect={handleViewSelect}
+                onViewUpdate={handleViewUpdate}
+                onViewCreate={handleViewCreate}
+                onViewDelete={handleViewDelete}
+              />
 
-          {/* Layout Content */}
-          <div className="flex-1 overflow-hidden">
-            <LayoutComponent {...layoutProps} />
-          </div>
+              {/* View Toolbar - Search, Filter, Sort */}
+              {activeView && (
+                <ViewToolbar
+                  phases={plan.phases}
+                  config={activeView.config}
+                  onConfigChange={handleConfigChange}
+                  resultCount={sortedCards.length}
+                  totalCount={plan.cards.length}
+                />
+              )}
+
+              {/* Layout Content */}
+              <div className="flex-1 overflow-hidden">
+                <LayoutComponent {...layoutProps} />
+              </div>
+            </>
+          )}
         </div>
 
-        {/* Insights Panel */}
-        {showInsights && (
+        {/* Insights Panel (hidden when inline card is open) */}
+        {showInsights && !isInlineCardOpen && (
           <aside
             style={{ width: INSIGHTS_PANEL.WIDTH }}
             className="border-l border-border flex-shrink-0 bg-background animate-slide-in-right"
@@ -313,29 +427,6 @@ export function PlanPage() {
               budgetItems={plan.budgetItems}
               risks={plan.risks}
               totalBudget={plan.totalBudget}
-            />
-          </aside>
-        )}
-
-        {/* Agent Panel (Right) */}
-        {showAgent && agentPosition === 'right' && (
-          <aside style={{ width: agentWidth }} className="flex-shrink-0 relative">
-            {/* Resize Handle */}
-            <div
-              onMouseDown={() => setIsResizing(true)}
-              className={cn(
-                'absolute left-0 top-0 bottom-0 w-1 cursor-col-resize z-10',
-                'hover:bg-primary/40 transition-colors',
-                isResizing && 'bg-primary/40'
-              )}
-            />
-            <AgentSidecar
-              onClose={() => setShowAgent(false)}
-              planName={plan.name}
-              planId={plan.id}
-              onHighlightCard={setHighlightedCardId}
-              onCardClick={handleCardClick}
-              position="right"
             />
           </aside>
         )}

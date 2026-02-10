@@ -28,12 +28,12 @@ import {
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
-import { AGENT_PANEL, ARTIFACT_ICONS } from '@/constants'
+import { AGENT_PANEL, ATTACHMENT_ICONS } from '@/constants'
 import { useWorkspace } from '@/providers/workspace-provider'
 import { api } from '@/lib/api'
 import { MarkdownMessage } from './MarkdownMessage'
-import type { Thread, Message, Artifact } from '@/types'
-import type { ArtifactIconType } from '@/constants'
+import type { Thread, Message, Attachment } from '@/types'
+import type { AttachmentIconType } from '@/constants'
 
 // =============================================================================
 // PROPS
@@ -41,12 +41,12 @@ import type { ArtifactIconType } from '@/constants'
 
 interface AgentPanelProps {
   cardId: string
-  artifacts: Artifact[]
-  onArtifactClick: (artifactId: string) => void
+  attachments: Attachment[]
+  onAttachmentClick: (attachmentId: string) => void
   isOpen?: boolean
   onToggle?: (isOpen: boolean) => void
   onCardUpdated?: () => void
-  onArtifactCreated?: () => void
+  onAttachmentCreated?: () => void
 }
 
 // =============================================================================
@@ -84,10 +84,10 @@ interface MessageActionsProps {
   cardId: string
   workspaceSlug: string
   onCardUpdated?: () => void
-  onArtifactCreated?: () => void
+  onAttachmentCreated?: () => void
 }
 
-function MessageActions({ content, cardId, workspaceSlug, onCardUpdated, onArtifactCreated }: MessageActionsProps) {
+function MessageActions({ content, cardId, workspaceSlug, onCardUpdated, onAttachmentCreated }: MessageActionsProps) {
   const [feedback, setFeedback] = useState<string | null>(null)
   const feedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -123,22 +123,22 @@ function MessageActions({ content, cardId, workspaceSlug, onCardUpdated, onArtif
     }
   }
 
-  const handleSaveAsArtifact = async () => {
+  const handleSaveAsAttachment = async () => {
     const title = stripMarkdown(content.split('\n')[0]).slice(0, 80) || 'Untitled'
 
     try {
-      await api.createArtifact(workspaceSlug, cardId, {
+      await api.createAttachment(workspaceSlug, cardId, {
         title,
-        artifact_type: 'document',
+        attachment_type: 'document',
         content: { body: content },
         type_label: 'Document',
         type_color: '#3B82F6',
         icon: 'file-text',
       })
-      onArtifactCreated?.()
+      onAttachmentCreated?.()
       showFeedback('Saved')
     } catch (err) {
-      console.error('Failed to create artifact:', err)
+      console.error('Failed to create attachment:', err)
       showFeedback('Failed')
     }
   }
@@ -166,9 +166,9 @@ function MessageActions({ content, cardId, workspaceSlug, onCardUpdated, onArtif
           Use as Description
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={handleSaveAsArtifact}>
+        <DropdownMenuItem onClick={handleSaveAsAttachment}>
           <DocumentIcon size={14} className="mr-2" />
-          Save as Artifact
+          Save as Attachment
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -179,7 +179,7 @@ function MessageActions({ content, cardId, workspaceSlug, onCardUpdated, onArtif
 // COMPONENT
 // =============================================================================
 
-export function AgentPanel({ cardId, artifacts, onArtifactClick, isOpen: controlledIsOpen, onToggle, onCardUpdated, onArtifactCreated }: AgentPanelProps) {
+export function AgentPanel({ cardId, attachments, onAttachmentClick, isOpen: controlledIsOpen, onToggle, onCardUpdated, onAttachmentCreated }: AgentPanelProps) {
   const { workspaceSlug } = useWorkspace()
 
   // State - support both controlled and uncontrolled modes
@@ -301,7 +301,7 @@ export function AgentPanel({ cardId, artifacts, onArtifactClick, isOpen: control
       id: `user-${Date.now()}`,
       role: 'user',
       content,
-      artifact_ids: [],
+      attachment_ids: [],
       metadata: {},
       thread_id: activeThread.id,
       created_at: new Date().toISOString(),
@@ -317,7 +317,7 @@ export function AgentPanel({ cardId, artifacts, onArtifactClick, isOpen: control
         role: 'assistant',
         content: response.content,
         model: response.model,
-        artifact_ids: [],
+        attachment_ids: [],
         metadata: {},
         thread_id: activeThread.id,
         created_at: response.created_at || new Date().toISOString(),
@@ -329,7 +329,7 @@ export function AgentPanel({ cardId, artifacts, onArtifactClick, isOpen: control
         id: `error-${Date.now()}`,
         role: 'assistant',
         content: 'Failed to get a response. Please check your connection and try again.',
-        artifact_ids: [],
+        attachment_ids: [],
         metadata: {},
         thread_id: activeThread.id,
         created_at: new Date().toISOString(),
@@ -471,21 +471,21 @@ export function AgentPanel({ cardId, artifacts, onArtifactClick, isOpen: control
                         >
                           {msg.role === 'assistant' ? <MarkdownMessage content={msg.content} /> : msg.content}
                         </div>
-                        {msg.artifact_ids && msg.artifact_ids.length > 0 && (
+                        {msg.attachment_ids && msg.attachment_ids.length > 0 && (
                           <div className={cn('flex gap-2 mt-2 flex-wrap', msg.role === 'user' && 'justify-end')}>
-                            {msg.artifact_ids.map((aid) => {
-                              const artifact = artifacts.find((x) => x.id === aid)
-                              if (!artifact) return null
-                              const iconKey = capitalize(artifact.artifact_type) as ArtifactIconType
-                              const Icon = ARTIFACT_ICONS[iconKey] || ARTIFACT_ICONS.Document
+                            {msg.attachment_ids.map((aid) => {
+                              const attachment = attachments.find((x) => x.id === aid)
+                              if (!attachment) return null
+                              const iconKey = capitalize(attachment.attachment_type) as AttachmentIconType
+                              const Icon = ATTACHMENT_ICONS[iconKey] || ATTACHMENT_ICONS.Document
                               return (
                                 <button
                                   key={aid}
-                                  onClick={() => onArtifactClick(aid)}
+                                  onClick={() => onAttachmentClick(aid)}
                                   className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-card border border-border hover:border-primary/50 text-xs transition-colors"
                                 >
-                                  <Icon size={12} style={{ color: artifact.type_color || '#6B7280' }} />
-                                  <span className="font-medium">{artifact.title}</span>
+                                  <Icon size={12} style={{ color: attachment.type_color || '#6B7280' }} />
+                                  <span className="font-medium">{attachment.title}</span>
                                   <ExternalIcon size={10} className="text-muted-foreground" />
                                 </button>
                               )
@@ -502,7 +502,7 @@ export function AgentPanel({ cardId, artifacts, onArtifactClick, isOpen: control
                               cardId={cardId}
                               workspaceSlug={workspaceSlug}
                               onCardUpdated={onCardUpdated}
-                              onArtifactCreated={onArtifactCreated}
+                              onAttachmentCreated={onAttachmentCreated}
                             />
                           )}
                         </div>

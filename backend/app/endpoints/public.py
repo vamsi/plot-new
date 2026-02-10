@@ -11,13 +11,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.models.plan import Plan
+from app.endpoints.phases import phase_to_response as _phase_response
 from app.models.plan_share import PlanShare
 from app.models.card import Card
-from app.models.artifact import Artifact
+from app.models.attachment import Attachment
 from app.schemas.public import (
     SharedPlanResponse,
     SharedCardResponse,
-    SharedArtifactResponse,
+    SharedAttachmentResponse,
     SharedPlanWithCardsResponse,
 )
 
@@ -41,7 +42,7 @@ def _shared_plan_response(plan: Plan) -> SharedPlanResponse:
         start_date=plan.start_date,
         end_date=plan.end_date,
         duration_days=plan.duration_days,
-        phases=plan.phases or [],
+        phases=[_phase_response(p) for p in (plan.phases or [])],
         is_public=plan.is_public or False,
         total_cards=plan.total_cards or 0,
         completed_cards=plan.completed_cards or 0,
@@ -58,7 +59,7 @@ def _shared_card_response(card: Card) -> SharedCardResponse:
         description=card.description,
         status=card.status,
         priority=card.priority,
-        phase=card.phase,
+        phase_id=card.phase_id,
         order=card.order,
         start_day=card.start_day,
         end_day=card.end_day,
@@ -72,21 +73,21 @@ def _shared_card_response(card: Card) -> SharedCardResponse:
     )
 
 
-def _shared_artifact_response(artifact: Artifact) -> SharedArtifactResponse:
-    """Convert Artifact to public response - excludes created_by_id."""
-    return SharedArtifactResponse(
-        id=artifact.id,
-        title=artifact.title,
-        description=artifact.description,
-        artifact_type=artifact.artifact_type,
-        content=artifact.content,
-        preview_content=artifact.preview_content,
-        type_label=artifact.type_label,
-        type_color=artifact.type_color,
-        icon=artifact.icon,
-        card_id=artifact.card_id,
-        created_at=artifact.created_at,
-        updated_at=artifact.updated_at,
+def _shared_attachment_response(attachment: Attachment) -> SharedAttachmentResponse:
+    """Convert Attachment to public response - excludes created_by_id."""
+    return SharedAttachmentResponse(
+        id=attachment.id,
+        title=attachment.title,
+        description=attachment.description,
+        attachment_type=attachment.attachment_type,
+        content=attachment.content,
+        preview_content=attachment.preview_content,
+        type_label=attachment.type_label,
+        type_color=attachment.type_color,
+        icon=attachment.icon,
+        card_id=attachment.card_id,
+        created_at=attachment.created_at,
+        updated_at=attachment.updated_at,
     )
 
 
@@ -135,7 +136,7 @@ async def get_shared_plan(
     result = await db.execute(
         select(Card)
         .where(Card.plan_id == plan.id)
-        .order_by(Card.phase, Card.order)
+        .order_by(Card.phase_id, Card.order)
     )
     cards = result.scalars().all()
 
@@ -156,17 +157,17 @@ async def get_shared_plan(
     )
 
 
-@router.get("/share/{token}/artifacts", response_model=List[SharedArtifactResponse])
-async def get_shared_artifacts(
+@router.get("/share/{token}/attachments", response_model=List[SharedAttachmentResponse])
+async def get_shared_attachments(
     token: str,
     response: Response,
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Get all artifacts for a shared plan.
+    Get all attachments for a shared plan.
 
     This endpoint is public - no authentication required.
-    Returns artifacts for all cards in the plan.
+    Returns attachments for all cards in the plan.
     """
     # Find the share by token
     result = await db.execute(
@@ -181,30 +182,30 @@ async def get_shared_artifacts(
             detail="Share not found"
         )
 
-    # Get artifacts for all cards in the plan
+    # Get attachments for all cards in the plan
     result = await db.execute(
-        select(Artifact)
-        .join(Card, Artifact.card_id == Card.id)
+        select(Attachment)
+        .join(Card, Attachment.card_id == Card.id)
         .where(Card.plan_id == share.plan_id)
-        .order_by(Artifact.created_at)
+        .order_by(Attachment.created_at)
     )
-    artifacts = result.scalars().all()
+    attachments = result.scalars().all()
 
     # Set caching headers
     response.headers["Cache-Control"] = "public, max-age=60"
 
-    return [_shared_artifact_response(a) for a in artifacts]
+    return [_shared_attachment_response(a) for a in attachments]
 
 
-@router.get("/share/{token}/cards/{card_id}/artifacts", response_model=List[SharedArtifactResponse])
-async def get_shared_card_artifacts(
+@router.get("/share/{token}/cards/{card_id}/attachments", response_model=List[SharedAttachmentResponse])
+async def get_shared_card_attachments(
     token: str,
     card_id: str,
     response: Response,
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Get artifacts for a specific card in a shared plan.
+    Get attachments for a specific card in a shared plan.
 
     This endpoint is public - no authentication required.
     """
@@ -234,15 +235,15 @@ async def get_shared_card_artifacts(
             detail="Card not found"
         )
 
-    # Get artifacts for the card
+    # Get attachments for the card
     result = await db.execute(
-        select(Artifact)
-        .where(Artifact.card_id == card_id)
-        .order_by(Artifact.created_at)
+        select(Attachment)
+        .where(Attachment.card_id == card_id)
+        .order_by(Attachment.created_at)
     )
-    artifacts = result.scalars().all()
+    attachments = result.scalars().all()
 
     # Set caching headers
     response.headers["Cache-Control"] = "public, max-age=60"
 
-    return [_shared_artifact_response(a) for a in artifacts]
+    return [_shared_attachment_response(a) for a in attachments]

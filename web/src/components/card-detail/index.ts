@@ -4,4 +4,5 @@
 
 export { CardDetails } from './CardDetails'
 export { AgentPanel } from './AgentPanel'
-export { ArtifactsTray } from './ArtifactsTray'
+export { AttachmentGrid } from './AttachmentGrid'
+export { InlineCardDetail } from './InlineCardDetail'
