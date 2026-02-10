@@ -40,7 +40,7 @@ router = APIRouter()
 # =============================================================================
 
 class GeneratePlanRequest(BaseModel):
-    prompt: str = Field(..., min_length=3, max_length=2000)
+    prompt: str = Field(..., min_length=3, max_length=50000)
     team_size: Optional[int] = Field(None, ge=1, le=100)
     target_date: Optional[str] = None
     budget: Optional[float] = None
