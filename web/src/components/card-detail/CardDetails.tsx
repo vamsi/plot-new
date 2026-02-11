@@ -7,6 +7,14 @@ import { useState, useRef, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { Separator } from '@/components/ui/separator'
+import { Progress } from '@/components/ui/progress'
+import {
+  Tooltip,
+  TooltipTrigger,
+  TooltipContent,
+  TooltipProvider,
+} from '@/components/ui/tooltip'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,14 +23,15 @@ import {
   DropdownMenuSeparator,
   DropdownMenuLabel,
 } from '@/components/ui/dropdown-menu'
+import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import {
   CheckIcon,
   PlusIcon,
-  CalendarIcon,
-  ClockIcon,
   TextIcon,
   ChecklistIcon,
-  SparkIcon,
+  XIcon,
+  TrashIcon,
+  Logo,
 } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { MarkdownMessage } from '@/components/card-detail/MarkdownMessage'
@@ -58,6 +67,19 @@ const PRIORITY_OPTIONS = [
   { value: 'medium', label: 'Medium', variant: 'default' as const },
   { value: 'low', label: 'Low', variant: 'secondary' as const },
 ] as const
+
+// =============================================================================
+// PROPERTY ROW HELPER
+// =============================================================================
+
+function PropertyRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-center min-h-[36px] px-3 mx-1 rounded-lg hover:bg-muted/50 transition-colors">
+      <span className="text-[13px] text-muted-foreground w-24 flex-shrink-0">{label}</span>
+      <div className="flex-1 min-w-0">{children}</div>
+    </div>
+  )
+}
 
 // =============================================================================
 // EDITABLE TITLE
@@ -268,6 +290,8 @@ function DateSelector({
   date: string
   onSelect: (date: string) => void
 }) {
+  const [open, setOpen] = useState(false)
+
   const formattedDate = date
     ? new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
     : 'No date'
@@ -280,103 +304,59 @@ function DateSelector({
   const nextMonth = new Date(today)
   nextMonth.setMonth(nextMonth.getMonth() + 1)
 
-  const formatOption = (d: Date) => d.toISOString().split('T')[0]
+  const toDateString = (d: Date) => d.toISOString().split('T')[0]
+
+  const selectAndClose = (value: string) => {
+    onSelect(value)
+    setOpen(false)
+  }
+
+  const shortcuts = [
+    { label: 'Today', date: today },
+    { label: 'Tomorrow', date: tomorrow },
+    { label: 'Next week', date: nextWeek },
+    { label: 'Next month', date: nextMonth },
+  ]
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button className="flex items-center gap-2 text-sm text-foreground hover:text-primary transition-colors focus:outline-hidden">
-          <CalendarIcon size={14} className="text-muted-foreground" />
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button className="text-sm text-foreground hover:text-primary transition-colors focus:outline-hidden">
           {formattedDate}
         </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-48">
-        <DropdownMenuLabel className="text-xs">Set due date</DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => onSelect(formatOption(today))}>
-          <span className="flex-1">Today</span>
-          <span className="text-xs text-muted-foreground">{today.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => onSelect(formatOption(tomorrow))}>
-          <span className="flex-1">Tomorrow</span>
-          <span className="text-xs text-muted-foreground">{tomorrow.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => onSelect(formatOption(nextWeek))}>
-          <span className="flex-1">Next week</span>
-          <span className="text-xs text-muted-foreground">{nextWeek.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => onSelect(formatOption(nextMonth))}>
-          <span className="flex-1">Next month</span>
-          <span className="text-xs text-muted-foreground">{nextMonth.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
-// =============================================================================
-// ESTIMATE SELECTOR
-// =============================================================================
-
-function EstimateInput({
-  value,
-  onChange,
-}: {
-  value: string
-  onChange: (value: string) => void
-}) {
-  const [isEditing, setIsEditing] = useState(false)
-  const [editValue, setEditValue] = useState(value)
-  const inputRef = useRef<HTMLInputElement>(null)
-
-  useEffect(() => {
-    if (isEditing && inputRef.current) {
-      inputRef.current.focus()
-      inputRef.current.select()
-    }
-  }, [isEditing])
-
-  const handleSave = () => {
-    if (editValue.trim() !== value) {
-      onChange(editValue.trim())
-    }
-    setIsEditing(false)
-  }
-
-  if (isEditing) {
-    return (
-      <div className="flex items-center gap-2">
-        <ClockIcon size={14} className="text-muted-foreground" />
-        <input
-          ref={inputRef}
-          type="text"
-          value={editValue}
-          onChange={(e) => setEditValue(e.target.value)}
-          onBlur={handleSave}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') handleSave()
-            if (e.key === 'Escape') {
-              setEditValue(value)
-              setIsEditing(false)
-            }
-          }}
-          className="text-sm text-foreground bg-transparent border-b border-primary outline-hidden w-24"
-        />
-      </div>
-    )
-  }
-
-  return (
-    <button
-      onClick={() => {
-        setEditValue(value)
-        setIsEditing(true)
-      }}
-      className="flex items-center gap-2 text-sm text-foreground hover:text-primary transition-colors"
-    >
-      <ClockIcon size={14} className="text-muted-foreground" />
-      {value}
-    </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-56 p-0">
+        <div className="px-3 py-2">
+          <span className="text-xs font-medium text-muted-foreground">Set due date</span>
+        </div>
+        <Separator />
+        <div className="p-1">
+          {shortcuts.map((s) => (
+            <button
+              key={s.label}
+              onClick={() => selectAndClose(toDateString(s.date))}
+              className="flex items-center w-full px-2 py-1.5 text-sm rounded-md hover:bg-accent transition-colors"
+            >
+              <span className="flex-1 text-left">{s.label}</span>
+              <span className="text-xs text-muted-foreground">
+                {s.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+              </span>
+            </button>
+          ))}
+        </div>
+        <Separator />
+        <div className="p-2">
+          <input
+            type="date"
+            value={date || ''}
+            onChange={(e) => {
+              if (e.target.value) selectAndClose(e.target.value)
+            }}
+            className="w-full h-8 px-2 rounded-md border border-border bg-transparent text-sm text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/50 focus:border-primary cursor-pointer"
+          />
+        </div>
+      </PopoverContent>
+    </Popover>
   )
 }
 
@@ -395,9 +375,15 @@ function EditableDescription({
   const [editValue, setEditValue] = useState(value)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
+  const autoResize = (el: HTMLTextAreaElement) => {
+    el.style.height = 'auto'
+    el.style.height = el.scrollHeight + 'px'
+  }
+
   useEffect(() => {
     if (isEditing && textareaRef.current) {
       textareaRef.current.focus()
+      autoResize(textareaRef.current)
       const len = textareaRef.current.value.length
       textareaRef.current.setSelectionRange(len, len)
     }
@@ -416,9 +402,11 @@ function EditableDescription({
         <textarea
           ref={textareaRef}
           value={editValue}
-          onChange={(e) => setEditValue(e.target.value)}
-          className="w-full px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground resize-none focus:outline-hidden focus:ring-2 focus:ring-primary/50 focus:border-primary"
-          rows={4}
+          onChange={(e) => {
+            setEditValue(e.target.value)
+            autoResize(e.target)
+          }}
+          className="w-full px-3 py-2.5 rounded-lg border border-border bg-background text-sm text-foreground resize-none overflow-hidden min-h-[120px] focus:outline-hidden focus:ring-2 focus:ring-primary/50 focus:border-primary leading-relaxed"
         />
         <div className="flex items-center gap-2">
           <Button size="sm" onClick={handleSave}>
@@ -507,104 +495,111 @@ function ChecklistSection({
   const progress = items.length > 0 ? Math.round((items.filter((i) => i.checked).length / items.length) * 100) : 0
 
   return (
-    <div>
-      <div className="flex items-center justify-between mb-3">
-        <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-          <ChecklistIcon size={16} className="text-muted-foreground" />
-          Checklist
+    <TooltipProvider delayDuration={0}>
+      <div>
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+            <ChecklistIcon size={16} className="text-muted-foreground" />
+            Checklist
+          </div>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="ghost" size="xs" className="text-muted-foreground hover:text-destructive">
+                <TrashIcon size={14} />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Delete checklist</TooltipContent>
+          </Tooltip>
         </div>
-        <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive">
-          Delete
-        </Button>
-      </div>
 
-      {/* Progress Bar */}
-      <div className="flex items-center gap-3 mb-4 pl-6">
-        <span className="text-xs text-muted-foreground w-8">{progress}%</span>
-        <div className="flex-1 h-2 bg-secondary rounded-full overflow-hidden">
-          <div
-            className="h-full bg-primary rounded-full transition-all duration-300"
-            style={{ width: `${progress}%` }}
-          />
+        {/* Progress Bar */}
+        <div className="flex items-center gap-3 mb-4 pl-6">
+          <span className="text-xs text-muted-foreground w-8">{progress}%</span>
+          <Progress value={progress} className="flex-1 h-1.5" />
         </div>
-      </div>
 
-      {/* Checklist Items */}
-      <div className="space-y-1 pl-6 mb-3">
-        {items.map((item) => (
-          <div
-            key={item.id}
-            className="flex items-center gap-3 py-2 px-2 -mx-2 rounded-lg hover:bg-muted/30 group"
-          >
-            <button
-              onClick={() => toggleItem(item.id)}
-              className={cn(
-                'w-5 h-5 rounded border-2 flex items-center justify-center transition-colors flex-shrink-0',
-                item.checked ? 'bg-primary border-primary' : 'border-muted-foreground/40 hover:border-primary'
-              )}
+        {/* Checklist Items */}
+        <div className="space-y-1 pl-6 mb-3">
+          {items.map((item) => (
+            <div
+              key={item.id}
+              className="flex items-center gap-3 py-2 px-2 -mx-2 rounded-lg hover:bg-muted/30 group"
             >
-              {item.checked && <CheckIcon size={12} className="text-white" />}
-            </button>
-            {editingId === item.id ? (
-              <input
-                autoFocus
-                value={editText}
-                onChange={(e) => setEditText(e.target.value)}
-                onBlur={saveEdit}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') saveEdit()
-                  if (e.key === 'Escape') {
-                    setEditingId(null)
-                    setEditText('')
-                  }
-                }}
-                className="flex-1 px-2 py-1 text-sm rounded border border-primary bg-background focus:outline-hidden"
-              />
-            ) : (
-              <span
-                onClick={() => startEdit(item)}
+              <button
+                onClick={() => toggleItem(item.id)}
                 className={cn(
-                  'text-sm flex-1 cursor-text hover:bg-muted/50 rounded px-1 -mx-1 transition-colors',
-                  item.checked ? 'text-muted-foreground line-through' : 'text-foreground'
+                  'w-5 h-5 rounded border-2 flex items-center justify-center transition-colors flex-shrink-0',
+                  item.checked ? 'bg-primary border-primary' : 'border-muted-foreground/40 hover:border-primary'
                 )}
               >
-                {item.text}
-              </span>
-            )}
-            <button
-              onClick={() => deleteItem(item.id)}
-              className="opacity-0 group-hover:opacity-100 text-xs text-muted-foreground hover:text-destructive transition-all"
-            >
-              Delete
-            </button>
-          </div>
-        ))}
-      </div>
-
-      {/* Add Item */}
-      <div className="pl-6">
-        <div className="flex items-center gap-2">
-          <input
-            ref={addInputRef}
-            value={newItemText}
-            onChange={(e) => setNewItemText(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && addItem()}
-            placeholder="Add an item"
-            className="flex-1 h-9 px-3 rounded-lg border border-border bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/50"
-          />
+                {item.checked && <CheckIcon size={12} className="text-white" />}
+              </button>
+              {editingId === item.id ? (
+                <input
+                  autoFocus
+                  value={editText}
+                  onChange={(e) => setEditText(e.target.value)}
+                  onBlur={saveEdit}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') saveEdit()
+                    if (e.key === 'Escape') {
+                      setEditingId(null)
+                      setEditText('')
+                    }
+                  }}
+                  className="flex-1 px-2 py-1 text-sm rounded border border-primary bg-background focus:outline-hidden"
+                />
+              ) : (
+                <span
+                  onClick={() => startEdit(item)}
+                  className={cn(
+                    'text-sm flex-1 cursor-text hover:bg-muted/50 rounded px-1 -mx-1 transition-colors',
+                    item.checked ? 'text-muted-foreground line-through' : 'text-foreground'
+                  )}
+                >
+                  {item.text}
+                </span>
+              )}
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    onClick={() => deleteItem(item.id)}
+                    className="opacity-0 group-hover:opacity-100 p-1 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-all"
+                  >
+                    <XIcon size={14} />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>Remove item</TooltipContent>
+              </Tooltip>
+            </div>
+          ))}
         </div>
-        {newItemText && (
-          <div className="flex items-center gap-2 mt-2">
-            <Button size="sm" onClick={addItem}>
-              Add
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => setNewItemText('')}>
-              Cancel
-            </Button>
+
+        {/* Add Item */}
+        <div className="pl-6">
+          <div className="flex items-center gap-2">
+            <input
+              ref={addInputRef}
+              value={newItemText}
+              onChange={(e) => setNewItemText(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && addItem()}
+              placeholder="Add an item"
+              className="flex-1 h-9 px-3 rounded-lg border border-border bg-transparent text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-hidden focus:ring-2 focus:ring-primary/50 focus:border-primary transition-colors"
+            />
           </div>
-        )}
+          {newItemText && (
+            <div className="flex items-center gap-2 mt-2">
+              <Button size="sm" onClick={addItem}>
+                Add
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setNewItemText('')}>
+                Cancel
+              </Button>
+            </div>
+          )}
+        </div>
       </div>
-    </div>
+    </TooltipProvider>
   )
 }
 
@@ -620,11 +615,13 @@ export function CardDetails({ card, onUpdate, cardId, attachments, phases = [] }
     onUpdate?.(updates)
   }
 
+  const hasLabels = localCard.labels.length > 0
+
   return (
     <ScrollArea className="flex-1 min-h-0">
       <div className="p-6">
         {/* 1. TITLE */}
-        <div className="flex items-start gap-4 mb-5">
+        <div className="flex items-start gap-4 mb-6">
           <button
             onClick={() => handleUpdate({ status: localCard.status === 'done' ? 'todo' : 'done' })}
             className={cn(
@@ -642,70 +639,51 @@ export function CardDetails({ card, onUpdate, cardId, attachments, phases = [] }
           </div>
         </div>
 
-        {/* 2. PROPERTIES */}
-        <div className="bg-card border border-border rounded-xl p-4 mb-6">
-          <div className="grid grid-cols-2 gap-x-8 gap-y-4">
-            {/* Phase */}
-            {phases.length > 0 && (
-              <div className="flex items-center gap-3">
-                <span className="text-sm text-muted-foreground w-20">Phase</span>
-                <PhaseSelector
-                  phaseId={localCard.phase_id}
-                  phaseName={localCard.phaseName}
-                  phaseColor={localCard.phaseColor}
-                  phases={phases}
-                  onSelect={(phase_id) => {
-                    const phase = phases.find(p => p.id === phase_id)
-                    handleUpdate({
-                      phase_id,
-                      phaseName: phase?.name || 'Unassigned',
-                      phaseColor: phase?.color || '#6B7280',
-                    })
-                  }}
-                />
-              </div>
-            )}
-
-            {/* Status */}
-            <div className="flex items-center gap-3">
-              <span className="text-sm text-muted-foreground w-20">Status</span>
-              <StatusSelector
-                status={localCard.status}
-                onSelect={(status) => handleUpdate({ status })}
+        {/* 2. PROPERTIES — Contained box with separator rows */}
+        <div className="border border-border rounded-xl py-1 mb-8">
+          {phases.length > 0 && (
+            <PropertyRow label="Phase">
+              <PhaseSelector
+                phaseId={localCard.phase_id}
+                phaseName={localCard.phaseName}
+                phaseColor={localCard.phaseColor}
+                phases={phases}
+                onSelect={(phase_id) => {
+                  const phase = phases.find(p => p.id === phase_id)
+                  handleUpdate({
+                    phase_id,
+                    phaseName: phase?.name || 'Unassigned',
+                    phaseColor: phase?.color || '#6B7280',
+                  })
+                }}
               />
-            </div>
+            </PropertyRow>
+          )}
 
-            {/* Priority */}
-            <div className="flex items-center gap-3">
-              <span className="text-sm text-muted-foreground w-20">Priority</span>
-              <PrioritySelector
-                priority={localCard.priority}
-                onSelect={(priority) => handleUpdate({ priority })}
-              />
-            </div>
+          <PropertyRow label="Status">
+            <StatusSelector
+              status={localCard.status}
+              onSelect={(status) => handleUpdate({ status })}
+            />
+          </PropertyRow>
 
-            {/* Due Date */}
-            <div className="flex items-center gap-3">
-              <span className="text-sm text-muted-foreground w-20">Due Date</span>
-              <DateSelector
-                date={localCard.dueDate}
-                onSelect={(dueDate) => handleUpdate({ dueDate })}
-              />
-            </div>
+          <PropertyRow label="Priority">
+            <PrioritySelector
+              priority={localCard.priority}
+              onSelect={(priority) => handleUpdate({ priority })}
+            />
+          </PropertyRow>
 
-            {/* Estimate */}
-            <div className="flex items-center gap-3">
-              <span className="text-sm text-muted-foreground w-20">Estimate</span>
-              <EstimateInput
-                value={localCard.estimatedTime}
-                onChange={(estimatedTime) => handleUpdate({ estimatedTime })}
-              />
-            </div>
+          <PropertyRow label="Due Date">
+            <DateSelector
+              date={localCard.dueDate}
+              onSelect={(dueDate) => handleUpdate({ dueDate })}
+            />
+          </PropertyRow>
 
-            {/* Labels */}
-            <div className="flex items-center gap-3 col-span-2">
-              <span className="text-sm text-muted-foreground w-20">Labels</span>
-              <div className="flex items-center gap-2">
+          {hasLabels && (
+            <PropertyRow label="Labels">
+              <div className="flex items-center gap-2 flex-wrap">
                 {localCard.labels.map((label) => (
                   <div
                     key={label.id}
@@ -719,44 +697,12 @@ export function CardDetails({ card, onUpdate, cardId, attachments, phases = [] }
                   <PlusIcon size={12} />
                 </button>
               </div>
-            </div>
-
-            {/* Depends On */}
-            <div className="flex items-start gap-3 col-span-2">
-              <span className="text-sm text-muted-foreground w-20 pt-0.5">Depends on</span>
-              <div className="flex items-center gap-2 flex-wrap">
-                {localCard.dependsOn.map((dep) => (
-                  <div
-                    key={dep.id}
-                    className={cn(
-                      'flex items-center gap-1.5 px-2 py-1 rounded-md text-xs cursor-pointer hover:opacity-80 transition-opacity',
-                      dep.done ? 'bg-success/10 text-success' : 'bg-muted text-muted-foreground'
-                    )}
-                  >
-                    {dep.done && <CheckIcon size={10} />}
-                    <span className={cn(dep.done && 'line-through')}>{dep.title}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Blocking */}
-            <div className="flex items-start gap-3 col-span-2">
-              <span className="text-sm text-muted-foreground w-20 pt-0.5">Blocking</span>
-              <div className="flex items-center gap-2 flex-wrap">
-                {localCard.blocking.map((dep) => (
-                  <div key={dep.id} className="flex items-center gap-1.5 px-2 py-1 rounded-md text-xs bg-warning/10 text-warning cursor-pointer hover:opacity-80 transition-opacity">
-                    <span className="w-1.5 h-1.5 rounded-full bg-warning" />
-                    {dep.title}
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
+            </PropertyRow>
+          )}
         </div>
 
-        {/* 4. DESCRIPTION */}
-        <div className="mb-6">
+        {/* 3. DESCRIPTION */}
+        <div className="mb-8">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2 text-sm font-medium text-foreground">
               <TextIcon size={16} className="text-muted-foreground" />
@@ -771,17 +717,19 @@ export function CardDetails({ card, onUpdate, cardId, attachments, phases = [] }
           </div>
         </div>
 
-        {/* 5. CHECKLIST */}
-        <ChecklistSection
-          items={localCard.checklist}
-          onUpdate={(checklist) => handleUpdate({ checklist })}
-        />
+        {/* 4. CHECKLIST */}
+        <div className="mb-8">
+          <ChecklistSection
+            items={localCard.checklist}
+            onUpdate={(checklist) => handleUpdate({ checklist })}
+          />
+        </div>
 
-        {/* 6. ATTACHMENTS GRID */}
+        {/* 5. ATTACHMENTS GRID */}
         {attachments && attachments.length > 0 && (
-          <div className="mt-6 pb-4">
+          <div className="pb-4">
             <div className="flex items-center gap-2 text-sm font-medium text-foreground mb-3">
-              <SparkIcon size={14} />
+              <Logo size={16} />
               Attachments
             </div>
             <div className="pl-6">

@@ -156,7 +156,7 @@ export function InlineCardDetail({
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
       {/* Slim header */}
-      <header className="h-11 px-4 flex items-center gap-3 border-b border-border flex-shrink-0">
+      <header className="h-12 px-4 flex items-center gap-3 border-b border-border flex-shrink-0">
         <button
           onClick={onBack}
           className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors"
