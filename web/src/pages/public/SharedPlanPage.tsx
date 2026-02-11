@@ -382,7 +382,7 @@ export function SharedPlanPage() {
           className="flex items-center gap-2.5 hover:opacity-80 transition-opacity"
         >
           <Logo size={22} />
-          <span className="text-sm font-semibold text-foreground">Plane</span>
+          <span className="text-sm font-semibold text-foreground">Plot</span>
         </Link>
 
         <div className="w-px h-6 bg-border" />
@@ -430,7 +430,7 @@ export function SharedPlanPage() {
         <p className="text-xs text-muted-foreground">
           Shared via{' '}
           <Link to="/" className="text-primary hover:underline">
-            Plane
+            Plot
           </Link>
         </p>
       </footer>

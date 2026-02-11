@@ -175,15 +175,15 @@ type Complexity = typeof COMPLEXITY_OPTIONS[number]['value']
 type Intent = 'auto' | typeof INTENT_CATEGORIES[number]['value']
 
 const TAGLINES = [
-  "Describe your goal. Get a real plan with tasks, phases, and deadlines.",
-  "Not a slideshow. Not a doc. A plan you can actually execute.",
-  "Tell us what you're building. We'll break it into steps you can start today.",
-  "One sentence in, a full plan out \u2014 tasks, owners, timelines, done.",
-  "You bring the idea. We turn it into a plan you can run with.",
-  "Skip the blank page. Describe your goal and get straight to doing.",
-  "Plans that move. Tasks, phases, priorities \u2014 ready to execute.",
+  "Describe any goal. Get a real plan with tasks, phases, and deadlines.",
+  "Not a to-do list. Not a doc. A plan you can actually execute.",
+  "Tell us what you're planning. We'll break it into steps you can start today.",
+  "One goal in, a full plan out \u2014 tasks, timelines, and priorities.",
+  "You bring the goal. We turn it into a plan you can run with.",
+  "Skip the blank page. Describe what you want to do and get straight to it.",
+  "Plans that move. Tasks, phases, priorities \u2014 ready to go.",
   "From \u201CI want to...\u201D to a structured plan in seconds.",
-  "Describe it. We'll plan it. You'll ship it.",
+  "Describe it. We'll plan it. You'll make it happen.",
   "The fastest way from idea to actionable plan.",
 ] as const
 

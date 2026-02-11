@@ -123,7 +123,7 @@ export function OnboardingPage() {
 
         <div className="space-y-6">
           <div>
-            <h1 className="text-2xl font-semibold">Welcome to Plane!</h1>
+            <h1 className="text-2xl font-semibold">Welcome to Plot!</h1>
             <p className="mt-2 text-muted-foreground">Let's get to know you a bit.</p>
           </div>
 

@@ -12,8 +12,8 @@ import { Header } from '@/components/header'
 const POSTS = [
   {
     id: '1',
-    title: 'Introducing Plane: AI-Powered Planning for Everyone',
-    excerpt: 'We\'re excited to announce the launch of Plane, a new way to create detailed project plans in minutes using AI.',
+    title: 'Introducing Plot: AI-Powered Planning for Everyone',
+    excerpt: 'We\'re excited to announce the launch of Plot, a new way to create detailed project plans in minutes using AI.',
     date: 'Feb 1, 2025',
     category: 'Announcement',
     readTime: '3 min read',
@@ -21,7 +21,7 @@ const POSTS = [
   {
     id: '2',
     title: 'How to Plan a Product Launch in 10 Minutes',
-    excerpt: 'Learn how to use Plane to create a comprehensive product launch plan, from pre-launch prep to post-launch analysis.',
+    excerpt: 'Learn how to use Plot to create a comprehensive product launch plan, from pre-launch prep to post-launch analysis.',
     date: 'Jan 28, 2025',
     category: 'Tutorial',
     readTime: '5 min read',
@@ -75,7 +75,7 @@ export function BlogPage() {
           <div className="text-center mb-12">
             <h1 className="text-3xl font-semibold mb-3">Blog</h1>
             <p className="text-muted-foreground">
-              Insights, tutorials, and updates from the Plane team.
+              Insights, tutorials, and updates from the Plot team.
             </p>
           </div>
 

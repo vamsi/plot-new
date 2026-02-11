@@ -1,1 +1,1 @@
-"""Plane API application."""
+"""Plot API application."""

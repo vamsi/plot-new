@@ -115,7 +115,7 @@ export function AuthPage() {
             <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center">
               <span className="text-primary-foreground font-bold">P</span>
             </div>
-            Plane
+            Plot
           </Link>
         </div>
 
@@ -126,7 +126,7 @@ export function AuthPage() {
               {isSignup ? 'Create your account' : 'Welcome back'}
             </h1>
             <p className="mt-2 text-sm text-muted-foreground text-center">
-              {isSignup ? 'Get started with Plane' : 'Log in to your account'}
+              {isSignup ? 'Get started with Plot' : 'Log in to your account'}
             </p>
 
             <form onSubmit={handleSendCode} className="mt-6 space-y-4">

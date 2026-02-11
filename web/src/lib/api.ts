@@ -284,7 +284,7 @@ const tokenManager = new TokenManager()
 // =============================================================================
 
 /**
- * Type-safe HTTP client for the Plane API.
+ * Type-safe HTTP client for the Plot API.
  * Handles authentication, automatic token refresh, rate limiting, and error normalization.
  *
  * @example

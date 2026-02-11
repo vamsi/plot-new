@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     """Application settings."""
 
     # App
-    APP_NAME: str = "Plane API"
+    APP_NAME: str = "Plot API"
     APP_VERSION: str = "0.1.0"
     DEBUG: bool = False
     ENVIRONMENT: str = "development"
@@ -98,7 +98,7 @@ class Settings(BaseSettings):
 
     # Email (Resend)
     RESEND_API_KEY: Optional[str] = None
-    EMAIL_FROM: str = "Plane <noreply@plane.app>"
+    EMAIL_FROM: str = "Plot <noreply@plot.app>"
 
     # Rate limiting
     RATE_LIMIT_PER_MINUTE: int = 60

@@ -162,7 +162,7 @@ export function NewPlanPage() {
             What do you want to plan?
           </h1>
           <p className="text-sm text-muted-foreground mb-8 max-w-[420px] mx-auto">
-            Describe your goal and Plane will break it into an actionable plan.
+            Describe your goal and Plot will break it into an actionable plan.
           </p>
 
           {/* Input */}

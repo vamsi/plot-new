@@ -39,7 +39,7 @@ function LoggedOutHeader() {
       <div className="flex items-center gap-6">
         <Link to="/" className="flex items-center gap-2">
           <Logo size={20} />
-          <span className="text-sm font-semibold text-foreground">Plane</span>
+          <span className="text-sm font-semibold text-foreground">Plot</span>
         </Link>
 
         <nav className="hidden md:flex items-center gap-1">
@@ -86,7 +86,7 @@ function LoggedInHeader() {
       <div className="flex items-center gap-3">
         <Link to="/" className="flex items-center gap-2 px-2 py-1 rounded-md hover:bg-accent transition-colors">
           <Logo size={18} />
-          <span className="text-sm font-medium text-foreground">Plane</span>
+          <span className="text-sm font-medium text-foreground">Plot</span>
         </Link>
       </div>
 

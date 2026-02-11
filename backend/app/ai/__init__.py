@@ -1,5 +1,5 @@
 """
-AI Module for Plane
+AI Module for Plot
 ===================
 Single module handling all AI decomposition, planning, and generation.
 

@@ -45,7 +45,7 @@ export const PlanHeader = memo(function PlanHeader({
         aria-label="Go to home"
       >
         <Logo size={22} />
-        <span className="text-sm font-semibold text-foreground">Plane</span>
+        <span className="text-sm font-semibold text-foreground">Plot</span>
       </button>
 
       <div className="flex items-center gap-3 flex-1 min-w-0">

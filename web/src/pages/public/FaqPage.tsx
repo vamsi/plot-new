@@ -17,16 +17,16 @@ const FAQS = [
     category: 'General',
     questions: [
       {
-        q: 'What is Plane?',
-        a: 'Plane is an AI-powered planning tool that helps you create detailed, actionable plans for any project. Simply describe what you want to achieve, and Plane generates a complete plan with tasks, timelines, and dependencies.',
+        q: 'What is Plot?',
+        a: 'Plot is an AI-powered planning tool that helps you create detailed, actionable plans for any project. Simply describe what you want to achieve, and Plot generates a complete plan with tasks, timelines, and dependencies.',
       },
       {
-        q: 'Why was Plane created?',
-        a: 'We built Plane because creating comprehensive project plans is time-consuming and often overwhelming. Whether you\'re launching a startup, planning a marketing campaign, or organizing a team event, Plane helps you go from idea to actionable plan in minutes, not hours.',
+        q: 'Why was Plot created?',
+        a: 'We built Plot because creating comprehensive project plans is time-consuming and often overwhelming. Whether you\'re launching a startup, planning a marketing campaign, or organizing a team event, Plot helps you go from idea to actionable plan in minutes, not hours.',
       },
       {
-        q: 'Who is Plane for?',
-        a: 'Plane is designed for anyone who needs to plan projects: entrepreneurs, product managers, marketers, event planners, freelancers, and teams of all sizes. If you have a goal and need a roadmap to achieve it, Plane can help.',
+        q: 'Who is Plot for?',
+        a: 'Plot is designed for anyone who needs to plan projects: entrepreneurs, product managers, marketers, event planners, freelancers, and teams of all sizes. If you have a goal and need a roadmap to achieve it, Plot can help.',
       },
     ],
   },
@@ -131,7 +131,7 @@ export function FaqPage() {
           <div className="text-center mb-12">
             <h1 className="text-3xl font-semibold mb-3">Frequently Asked Questions</h1>
             <p className="text-muted-foreground">
-              Everything you need to know about Plane.
+              Everything you need to know about Plot.
             </p>
           </div>
 
