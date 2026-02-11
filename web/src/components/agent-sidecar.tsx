@@ -21,7 +21,7 @@ import {
   ExternalIcon,
   CopyIcon,
   TextIcon,
-  DownloadIcon,
+  SaveIcon,
   BoardIcon,
   TrashIcon,
 } from '@/components/icons'
@@ -172,7 +172,7 @@ function MessageActions({ content, cardId, onCardUpdated, onAttachmentCreated }:
         className="p-1 rounded hover:bg-muted/50 text-muted-foreground hover:text-foreground transition-colors"
         title="Save as attachment"
       >
-        <DownloadIcon size={13} />
+        <SaveIcon size={13} />
       </button>
     </div>
   )
