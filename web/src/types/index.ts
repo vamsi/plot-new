@@ -69,8 +69,12 @@ export interface Plan {
   tags: string[]
   total_cards: number
   completed_cards: number
-  workspace_id: string
+  workspace_id?: string
   forked_from_id?: string
+  created_by_id?: string
+  created_by_name?: string
+  created_by_avatar_url?: string
+  collaborator_role?: 'editor' | 'viewer'
   created_at: string
   updated_at: string
 }
@@ -360,6 +364,32 @@ export interface AIProgress {
   phases: AIPhase[]
   cards: AICard[]
   dependencies: AIDependency[]
+}
+
+// =============================================================================
+// COLLABORATOR TYPES
+// =============================================================================
+
+export type CollaboratorRole = 'editor' | 'viewer'
+
+export interface CollaboratorUser {
+  id: string
+  email: string
+  full_name?: string
+  avatar_url?: string
+}
+
+export interface PlanCollaborator {
+  id: string
+  plan_id: string
+  user_id: string | null
+  email: string
+  role: CollaboratorRole
+  added_by_id?: string
+  is_pending: boolean
+  user: CollaboratorUser | null
+  created_at: string
+  updated_at: string
 }
 
 // =============================================================================

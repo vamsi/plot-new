@@ -43,7 +43,6 @@ function cardToCardDetail(card: Card, phaseConfig?: { name: string; color: strin
 
 interface InlineCardDetailProps {
   cardId: string
-  workspaceSlug: string
   onBack: () => void
   onCardUpdated?: () => void
   onAttachmentCreated?: () => void
@@ -55,7 +54,6 @@ interface InlineCardDetailProps {
 
 export function InlineCardDetail({
   cardId,
-  workspaceSlug,
   onBack,
 }: InlineCardDetailProps) {
   const [card, setCard] = useState<Card | null>(null)
@@ -67,7 +65,7 @@ export function InlineCardDetail({
 
   // Fetch card data
   useEffect(() => {
-    if (!cardId || !workspaceSlug) return
+    if (!cardId) return
 
     const fetchData = async () => {
       setLoading(true)
@@ -75,8 +73,8 @@ export function InlineCardDetail({
 
       try {
         const [cardData, attachmentsData] = await Promise.all([
-          api.getCard(workspaceSlug, cardId),
-          api.getAttachments(workspaceSlug, cardId),
+          api.getCard(cardId),
+          api.getAttachments(cardId),
         ])
 
         setCard(cardData)
@@ -89,7 +87,7 @@ export function InlineCardDetail({
     }
 
     fetchData()
-  }, [cardId, workspaceSlug])
+  }, [cardId])
 
   const handleUpdate = async (updates: Partial<CardDetail>) => {
     if (!card) return
@@ -110,7 +108,7 @@ export function InlineCardDetail({
     usePlanStore.getState().updateCard(cardId, apiUpdates as Partial<Card>)
 
     try {
-      await api.updateCard(workspaceSlug, cardId, apiUpdates)
+      await api.updateCard(cardId, apiUpdates)
     } catch {
       toast.error('Failed to update card')
       setCard(card)
@@ -120,7 +118,7 @@ export function InlineCardDetail({
   const handleDelete = async () => {
     if (!confirm('Are you sure you want to delete this card?')) return
     try {
-      await api.deleteCard(workspaceSlug, cardId)
+      await api.deleteCard(cardId)
       usePlanStore.getState().removeCard(cardId)
       onBack()
     } catch {

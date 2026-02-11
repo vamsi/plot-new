@@ -82,12 +82,10 @@ export function AuthPage() {
     const success = await verifyCode(code)
     if (success) {
       // Get fresh state after verification
-      const { user, currentWorkspace } = useAuthStore.getState()
-      // Redirect to onboarding if new user, otherwise workspace
+      const { user } = useAuthStore.getState()
+      // Redirect to onboarding if new user, otherwise library
       if (user && !user.isOnboarded) {
         navigate('/onboarding')
-      } else if (currentWorkspace) {
-        navigate(`/${currentWorkspace.slug}`)
       } else {
         navigate('/')
       }

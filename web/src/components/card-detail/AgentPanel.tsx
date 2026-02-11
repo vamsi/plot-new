@@ -30,7 +30,6 @@ import {
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 import { AGENT_PANEL, ATTACHMENT_ICONS } from '@/constants'
-import { useWorkspace } from '@/providers/workspace-provider'
 import { api } from '@/lib/api'
 import { MarkdownMessage } from './MarkdownMessage'
 import type { Thread, Message, Attachment } from '@/types'
@@ -83,12 +82,11 @@ function stripMarkdown(text: string): string {
 interface MessageActionsProps {
   content: string
   cardId: string
-  workspaceSlug: string
   onCardUpdated?: () => void
   onAttachmentCreated?: () => void
 }
 
-function MessageActions({ content, cardId, workspaceSlug, onCardUpdated, onAttachmentCreated }: MessageActionsProps) {
+function MessageActions({ content, cardId, onCardUpdated, onAttachmentCreated }: MessageActionsProps) {
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(content)
@@ -100,7 +98,7 @@ function MessageActions({ content, cardId, workspaceSlug, onCardUpdated, onAttac
 
   const handleUseAsDescription = async () => {
     try {
-      await api.updateCard(workspaceSlug, cardId, { description: content })
+      await api.updateCard(cardId, { description: content })
       onCardUpdated?.()
       toast.success('Description updated')
     } catch {
@@ -112,7 +110,7 @@ function MessageActions({ content, cardId, workspaceSlug, onCardUpdated, onAttac
     const title = stripMarkdown(content.split('\n')[0]).slice(0, 80) || 'Untitled'
 
     try {
-      await api.createAttachment(workspaceSlug, cardId, {
+      await api.createAttachment(cardId, {
         title,
         attachment_type: 'document',
         content: { body: content },
@@ -158,8 +156,6 @@ function MessageActions({ content, cardId, workspaceSlug, onCardUpdated, onAttac
 // =============================================================================
 
 export function AgentPanel({ cardId, attachments, onAttachmentClick, isOpen: controlledIsOpen, onToggle, onCardUpdated, onAttachmentCreated }: AgentPanelProps) {
-  const { workspaceSlug } = useWorkspace()
-
   // State - support both controlled and uncontrolled modes
   const [internalIsOpen, setInternalIsOpen] = useState(true)
   const isOpen = controlledIsOpen !== undefined ? controlledIsOpen : internalIsOpen
@@ -194,12 +190,12 @@ export function AgentPanel({ cardId, attachments, onAttachmentClick, isOpen: con
 
   // Load threads on mount / cardId change
   useEffect(() => {
-    if (!cardId || !workspaceSlug) return
+    if (!cardId) return
 
     const loadThreads = async () => {
       setIsLoadingThreads(true)
       try {
-        const threadsData = await api.getThreads(workspaceSlug, cardId)
+        const threadsData = await api.getThreads(cardId)
 
         if (threadsData.length > 0) {
           setThreads(threadsData)
@@ -207,7 +203,7 @@ export function AgentPanel({ cardId, attachments, onAttachmentClick, isOpen: con
           setActiveThread(primary)
         } else {
           // Create a new thread
-          const newThread = await api.createThread(workspaceSlug, cardId)
+          const newThread = await api.createThread(cardId)
           setThreads([newThread])
           setActiveThread(newThread)
         }
@@ -219,11 +215,11 @@ export function AgentPanel({ cardId, attachments, onAttachmentClick, isOpen: con
     }
 
     loadThreads()
-  }, [cardId, workspaceSlug])
+  }, [cardId])
 
   // Load messages when active thread changes
   useEffect(() => {
-    if (!activeThread || !workspaceSlug) {
+    if (!activeThread) {
       setCurrentMessages([])
       return
     }
@@ -231,7 +227,7 @@ export function AgentPanel({ cardId, attachments, onAttachmentClick, isOpen: con
     const loadMessages = async () => {
       setIsLoadingMessages(true)
       try {
-        const msgs = await api.getMessages(workspaceSlug, activeThread.id)
+        const msgs = await api.getMessages(activeThread.id)
         setCurrentMessages(msgs)
       } catch (err) {
         console.error('Failed to load messages:', err)
@@ -241,7 +237,7 @@ export function AgentPanel({ cardId, attachments, onAttachmentClick, isOpen: con
     }
 
     loadMessages()
-  }, [activeThread?.id, workspaceSlug])
+  }, [activeThread?.id])
 
   // Handle drag resize
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
@@ -272,7 +268,7 @@ export function AgentPanel({ cardId, attachments, onAttachmentClick, isOpen: con
   // Handlers
   const sendMessage = useCallback(async () => {
     const content = input.trim()
-    if (!content || isTyping || !activeThread || !workspaceSlug) return
+    if (!content || isTyping || !activeThread) return
 
     // Optimistically add user message
     const userMessage: Message = {
@@ -289,7 +285,7 @@ export function AgentPanel({ cardId, attachments, onAttachmentClick, isOpen: con
     setIsTyping(true)
 
     try {
-      const response = await api.chatAI(workspaceSlug, activeThread.id, { message: content })
+      const response = await api.chatAI(activeThread.id, { message: content })
       const aiMessage: Message = {
         id: response.id,
         role: 'assistant',
@@ -315,7 +311,7 @@ export function AgentPanel({ cardId, attachments, onAttachmentClick, isOpen: con
     } finally {
       setIsTyping(false)
     }
-  }, [input, isTyping, activeThread, workspaceSlug])
+  }, [input, isTyping, activeThread])
 
   const switchThread = (thread: Thread) => {
     setActiveThread(thread)
@@ -323,9 +319,9 @@ export function AgentPanel({ cardId, attachments, onAttachmentClick, isOpen: con
   }
 
   const createNewThread = async () => {
-    if (!workspaceSlug || !cardId) return
+    if (!cardId) return
     try {
-      const newThread = await api.createThread(workspaceSlug, cardId)
+      const newThread = await api.createThread(cardId)
       setThreads(prev => [...prev, newThread])
       setActiveThread(newThread)
       setShowThreadDropdown(false)
@@ -478,7 +474,6 @@ export function AgentPanel({ cardId, attachments, onAttachmentClick, isOpen: con
                             <MessageActions
                               content={msg.content}
                               cardId={cardId}
-                              workspaceSlug={workspaceSlug}
                               onCardUpdated={onCardUpdated}
                               onAttachmentCreated={onAttachmentCreated}
                             />

@@ -1,7 +1,7 @@
 """
 Attachment Endpoints
 ==================
-All attachment operations. Workspace prefix added at registration.
+All attachment operations. Plan-first architecture — no workspace scope.
 """
 
 from typing import List
@@ -10,9 +10,11 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy import select
 
-from app.core.workspace import WorkspaceContext, require_workspace
+from app.core.auth_context import AuthContext, require_auth
 from app.models.attachment import Attachment
-from app.endpoints.dependencies import CardDep, CardWriteDep, AttachmentDep, AttachmentWriteDep
+from app.models.card import Card
+from app.models.plan import Plan
+from app.endpoints.dependencies import CardDep, CardWriteDep, AttachmentDep, AttachmentWriteDep, _plan_write_filter
 from app.schemas import (
     AttachmentCreate,
     AttachmentUpdate,
@@ -74,13 +76,13 @@ def attachment_to_list_response(attachment: Attachment) -> AttachmentListRespons
 
 @router.get("/cards/{card_id}/attachments", response_model=List[AttachmentListResponse])
 async def list_attachments(
-    card: CardDep,  # Auto-validated
-    workspace: WorkspaceContext = Depends(require_workspace),
+    card: CardDep,
+    auth: AuthContext = Depends(require_auth),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ):
     """List all attachments for a card."""
-    result = await workspace.db.execute(
+    result = await auth.db.execute(
         select(Attachment)
         .where(Attachment.card_id == card.id)
         .order_by(Attachment.created_at.desc())
@@ -95,8 +97,8 @@ async def list_attachments(
 @router.post("/cards/{card_id}/attachments", response_model=AttachmentResponse, status_code=201)
 async def create_attachment(
     data: AttachmentCreate,
-    card: CardWriteDep,  # Auto-validated + write permission
-    workspace: WorkspaceContext = Depends(require_workspace),
+    card: CardWriteDep,
+    auth: AuthContext = Depends(require_auth),
 ):
     """Create a new attachment for the card."""
     attachment = Attachment(
@@ -111,12 +113,12 @@ async def create_attachment(
         icon=data.icon,
         is_suggested=data.is_suggested,
         extra_data=data.metadata or {},
-        created_by_id=workspace.user_id,
+        created_by_id=auth.user_id,
     )
-    workspace.db.add(attachment)
-    await workspace.db.flush()
-    await workspace.db.commit()
-    await workspace.db.refresh(attachment)
+    auth.db.add(attachment)
+    await auth.db.flush()
+    await auth.db.commit()
+    await auth.db.refresh(attachment)
 
     return attachment_to_response(attachment)
 
@@ -124,10 +126,9 @@ async def create_attachment(
 @router.post("/cards/{card_id}/attachments/generate", response_model=AttachmentResponse, status_code=201)
 async def generate_attachment(
     data: AttachmentGenerateRequest,
-    card: CardWriteDep,  # Auto-validated + write permission
+    card: CardWriteDep,
 ):
     """Generate an attachment using AI."""
-    # TODO: Implement AI attachment generation
     raise HTTPException(
         status_code=status.HTTP_501_NOT_IMPLEMENTED,
         detail="AI attachment generation not implemented yet"
@@ -139,7 +140,7 @@ async def generate_attachment(
 # =============================================================================
 
 @router.get("/attachments/{attachment_id}", response_model=AttachmentResponse)
-async def get_attachment(attachment: AttachmentDep):  # Auto-validated
+async def get_attachment(attachment: AttachmentDep):
     """Get attachment by ID."""
     return attachment_to_response(attachment)
 
@@ -147,53 +148,48 @@ async def get_attachment(attachment: AttachmentDep):  # Auto-validated
 @router.patch("/attachments/{attachment_id}", response_model=AttachmentResponse)
 async def update_attachment(
     data: AttachmentUpdate,
-    attachment: AttachmentWriteDep,  # Auto-validated + write permission
-    workspace: WorkspaceContext = Depends(require_workspace),
+    attachment: AttachmentWriteDep,
+    auth: AuthContext = Depends(require_auth),
 ):
     """Update an attachment."""
     update_data = data.model_dump(exclude_unset=True)
     for field, value in update_data.items():
         setattr(attachment, field, value)
 
-    await workspace.db.commit()
-    await workspace.db.refresh(attachment)
+    await auth.db.commit()
+    await auth.db.refresh(attachment)
     return attachment_to_response(attachment)
 
 
 @router.delete("/attachments/{attachment_id}", status_code=204)
 async def delete_attachment(
-    attachment: AttachmentWriteDep,  # Auto-validated + write permission
-    workspace: WorkspaceContext = Depends(require_workspace),
+    attachment: AttachmentWriteDep,
+    auth: AuthContext = Depends(require_auth),
 ):
     """Delete an attachment."""
-    await workspace.db.delete(attachment)
-    await workspace.db.commit()
+    await auth.db.delete(attachment)
+    await auth.db.commit()
 
 
 @router.post("/attachments/{attachment_id}/copy", response_model=AttachmentResponse, status_code=201)
 async def copy_attachment(
     target_card_id: UUID,
-    attachment: AttachmentWriteDep,  # Auto-validated + write permission
-    workspace: WorkspaceContext = Depends(require_workspace),
+    attachment: AttachmentWriteDep,
+    auth: AuthContext = Depends(require_auth),
 ):
-    """Copy an attachment to another card in the same workspace."""
-    # Verify target card belongs to the same workspace
-    from app.models.card import Card
-    from app.models.plan import Plan
-
-    result = await workspace.db.execute(
+    """Copy an attachment to another card the user has write access to."""
+    result = await auth.db.execute(
         select(Card)
         .join(Plan, Card.plan_id == Plan.id)
         .where(
             Card.id == target_card_id,
-            Plan.workspace_id == workspace.workspace_id,
+            *_plan_write_filter(auth.user_id),
         )
     )
     target_card = result.scalar_one_or_none()
     if not target_card:
         raise HTTPException(status_code=404, detail="Target card not found")
 
-    # Create copy
     copy = Attachment(
         card_id=target_card_id,
         title=f"{attachment.title} (Copy)",
@@ -207,11 +203,11 @@ async def copy_attachment(
         is_generated=attachment.is_generated,
         is_suggested=attachment.is_suggested,
         extra_data=attachment.extra_data,
-        created_by_id=workspace.user_id,
+        created_by_id=auth.user_id,
     )
-    workspace.db.add(copy)
-    await workspace.db.flush()
-    await workspace.db.commit()
-    await workspace.db.refresh(copy)
+    auth.db.add(copy)
+    await auth.db.flush()
+    await auth.db.commit()
+    await auth.db.refresh(copy)
 
     return attachment_to_response(copy)

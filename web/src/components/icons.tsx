@@ -32,7 +32,7 @@ export function SparkIcon({ size = 14, className, ...props }: IconProps) {
       height={size}
       viewBox="0 0 16 16"
       fill="none"
-      className={cn("text-primary", className)}
+      className={className}
       {...props}
     >
       <path

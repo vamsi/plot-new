@@ -1,7 +1,7 @@
 """
 Card Endpoints
 ==============
-All card operations. Workspace prefix added at registration.
+All card operations. Plan-first architecture — no workspace scope.
 """
 
 from typing import List, Optional
@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select, func
 from sqlalchemy.orm import selectinload
 
-from app.core.workspace import WorkspaceContext, require_workspace
+from app.core.auth_context import AuthContext, require_auth
 from app.models.card import Card, CardActivity
 from app.models.attachment import Attachment
 from app.models.plan import Plan
@@ -84,8 +84,8 @@ def card_to_list_response(card: Card, attachment_count: int = 0) -> CardListResp
 
 @router.get("/plans/{plan_id}/cards", response_model=List[CardListResponse])
 async def list_cards(
-    plan: PlanDep,  # Auto-validated
-    workspace: WorkspaceContext = Depends(require_workspace),
+    plan: PlanDep,
+    auth: AuthContext = Depends(require_auth),
     status_filter: Optional[CardStatus] = Query(None, alias="status"),
     phase_id: Optional[str] = Query(None),
     limit: int = Query(100, ge=1, le=500),
@@ -111,7 +111,7 @@ async def list_cards(
         query = query.where(Card.phase_id == phase_id)
 
     query = query.order_by(Card.phase_id, Card.order).offset(offset).limit(limit)
-    result = await workspace.db.execute(query)
+    result = await auth.db.execute(query)
     rows = result.all()
 
     return [card_to_list_response(row[0], attachment_count=row[1]) for row in rows]
@@ -120,8 +120,8 @@ async def list_cards(
 @router.post("/plans/{plan_id}/cards", response_model=CardResponse, status_code=201)
 async def create_card(
     data: CardCreate,
-    plan: PlanWriteDep,  # Auto-validated + write permission
-    workspace: WorkspaceContext = Depends(require_workspace),
+    plan: PlanWriteDep,
+    auth: AuthContext = Depends(require_auth),
 ):
     """Create a new card in the plan."""
     card = Card(
@@ -139,20 +139,20 @@ async def create_card(
         plan_id=plan.id,
         assigned_to_id=data.assigned_to_id,
         parent_card_id=data.parent_card_id,
-        created_by_id=workspace.user_id,
+        created_by_id=auth.user_id,
         ai_generated=False,
         is_done=False,
     )
-    workspace.db.add(card)
-    await workspace.db.flush()
+    auth.db.add(card)
+    await auth.db.flush()
 
     # Increment plan.total_cards
     plan.total_cards = (plan.total_cards or 0) + 1
 
-    await workspace.db.commit()
+    await auth.db.commit()
 
-    # Re-fetch with dependencies eagerly loaded (required by card_to_response)
-    result = await workspace.db.execute(
+    # Re-fetch with dependencies eagerly loaded
+    result = await auth.db.execute(
         select(Card).options(selectinload(Card.dependencies)).where(Card.id == card.id)
     )
     card = result.scalar_one()
@@ -165,7 +165,7 @@ async def create_card(
 # =============================================================================
 
 @router.get("/cards/{card_id}", response_model=CardResponse)
-async def get_card(card: CardDep):  # Auto-validated
+async def get_card(card: CardDep):
     """Get a card by ID."""
     return card_to_response(card)
 
@@ -173,8 +173,8 @@ async def get_card(card: CardDep):  # Auto-validated
 @router.patch("/cards/{card_id}", response_model=CardResponse)
 async def update_card(
     data: CardUpdate,
-    card: CardWriteDep,  # Auto-validated + write permission
-    workspace: WorkspaceContext = Depends(require_workspace),
+    card: CardWriteDep,
+    auth: AuthContext = Depends(require_auth),
 ):
     """Update a card."""
     was_done = card.is_done
@@ -194,39 +194,38 @@ async def update_card(
 
     # Update plan.completed_cards if is_done changed
     if was_done != card.is_done:
-        plan = await workspace.db.get(Plan, card.plan_id)
+        plan = await auth.db.get(Plan, card.plan_id)
         if plan:
             plan.completed_cards = max(0, (plan.completed_cards or 0) + (1 if card.is_done else -1))
 
-    await workspace.db.commit()
-    await workspace.db.refresh(card)
+    await auth.db.commit()
+    await auth.db.refresh(card)
     return card_to_response(card)
 
 
 @router.delete("/cards/{card_id}", status_code=204)
 async def delete_card(
-    card: CardWriteDep,  # Auto-validated + write permission
-    workspace: WorkspaceContext = Depends(require_workspace),
+    card: CardWriteDep,
+    auth: AuthContext = Depends(require_auth),
 ):
     """Delete a card."""
-    # Decrement plan counters
-    plan = await workspace.db.get(Plan, card.plan_id)
+    plan = await auth.db.get(Plan, card.plan_id)
     if plan:
         plan.total_cards = max(0, (plan.total_cards or 0) - 1)
         if card.is_done:
             plan.completed_cards = max(0, (plan.completed_cards or 0) - 1)
 
-    await workspace.db.delete(card)
-    await workspace.db.commit()
+    await auth.db.delete(card)
+    await auth.db.commit()
 
 
 @router.get("/cards/{card_id}/activities", response_model=List[CardActivityResponse])
 async def list_card_activities(
-    card: CardDep,  # Auto-validated
-    workspace: WorkspaceContext = Depends(require_workspace),
+    card: CardDep,
+    auth: AuthContext = Depends(require_auth),
 ):
     """List activities for a card."""
-    result = await workspace.db.execute(
+    result = await auth.db.execute(
         select(CardActivity)
         .where(CardActivity.card_id == card.id)
         .order_by(CardActivity.created_at.desc())

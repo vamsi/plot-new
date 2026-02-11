@@ -27,7 +27,7 @@ interface UseAIGenerationOptions {
 }
 
 interface UseAIGenerationReturn {
-  generate: (workspaceSlug: string, request: AIGeneratePlanRequest) => Promise<void>
+  generate: (request: AIGeneratePlanRequest) => Promise<void>
   isGenerating: boolean
   progress: AIProgress
   error: string | null
@@ -103,13 +103,13 @@ export function useAIGeneration(options: UseAIGenerationOptions = {}): UseAIGene
   )
 
   const generate = useCallback(
-    async (workspaceSlug: string, request: AIGeneratePlanRequest) => {
+    async (request: AIGeneratePlanRequest) => {
       setIsGenerating(true)
       setError(null)
       setProgress(initialProgress)
 
       try {
-        await api.generatePlanAI(workspaceSlug, { ...request, stream: true }, handleEvent)
+        await api.generatePlanAI({ ...request, stream: true }, handleEvent)
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Generation failed'
         setError(message)

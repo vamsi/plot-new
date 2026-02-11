@@ -4,7 +4,6 @@
 
 import { useState, useEffect, memo, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useWorkspace } from '@/providers/workspace-provider'
 import { usePlanStore } from '@/stores/plan-store'
 import { AppLayout } from '@/components/app-layout'
 import { Button } from '@/components/ui/button'
@@ -175,42 +174,41 @@ const TABS: { value: PlanLifecycle; label: string }[] = [
 
 export function LibraryPage() {
   const navigate = useNavigate()
-  const { workspaceSlug } = useWorkspace()
   const { plans, plansTotal, plansLoading, plansError, fetchPlans, loadMorePlans, deletePlan, duplicatePlan, completePlan, archivePlan, activatePlan } = usePlanStore()
   const [activeTab, setActiveTab] = useState<PlanLifecycle>('active')
 
   useEffect(() => {
-    fetchPlans(workspaceSlug, { lifecycle: activeTab })
-  }, [fetchPlans, workspaceSlug, activeTab])
+    fetchPlans({ lifecycle: activeTab })
+  }, [fetchPlans, activeTab])
 
   const handleNavigate = useCallback((planId: string) => {
-    navigate(`/${workspaceSlug}/plans/${planId}`)
-  }, [navigate, workspaceSlug])
+    navigate(`/plans/${planId}`)
+  }, [navigate])
 
   const handleDelete = useCallback(async (planId: string) => {
     if (confirm('Are you sure you want to delete this plan?')) {
-      await deletePlan(workspaceSlug, planId)
+      await deletePlan(planId)
     }
-  }, [deletePlan, workspaceSlug])
+  }, [deletePlan])
 
   const handleDuplicate = useCallback(async (planId: string) => {
-    const plan = await duplicatePlan(workspaceSlug, planId)
+    const plan = await duplicatePlan(planId)
     if (plan) {
-      navigate(`/${workspaceSlug}/plans/${plan.id}`)
+      navigate(`/plans/${plan.id}`)
     }
-  }, [duplicatePlan, navigate, workspaceSlug])
+  }, [duplicatePlan, navigate])
 
   const handleComplete = useCallback(async (planId: string) => {
-    await completePlan(workspaceSlug, planId)
-  }, [completePlan, workspaceSlug])
+    await completePlan(planId)
+  }, [completePlan])
 
   const handleArchive = useCallback(async (planId: string) => {
-    await archivePlan(workspaceSlug, planId)
-  }, [archivePlan, workspaceSlug])
+    await archivePlan(planId)
+  }, [archivePlan])
 
   const handleActivate = useCallback(async (planId: string) => {
-    await activatePlan(workspaceSlug, planId)
-  }, [activatePlan, workspaceSlug])
+    await activatePlan(planId)
+  }, [activatePlan])
 
   const formatDate = useCallback((dateStr: string) => {
     const date = new Date(dateStr)
@@ -240,7 +238,7 @@ export function LibraryPage() {
             <h1 className="text-2xl font-semibold">All Plans</h1>
             <p className="text-muted-foreground">Browse and manage all your plans</p>
           </div>
-          <Button onClick={() => navigate(`/${workspaceSlug}/new`)}>
+          <Button onClick={() => navigate('/new')}>
             <Plus className="w-4 h-4 mr-2" />
             New Plan
           </Button>
@@ -278,7 +276,7 @@ export function LibraryPage() {
         {plansError && (
           <div className="text-center py-12">
             <p className="text-destructive">{plansError}</p>
-            <Button variant="outline" className="mt-4" onClick={() => fetchPlans(workspaceSlug, { lifecycle: activeTab })}>
+            <Button variant="outline" className="mt-4" onClick={() => fetchPlans({ lifecycle: activeTab })}>
               Try again
             </Button>
           </div>
@@ -293,7 +291,7 @@ export function LibraryPage() {
               {emptyMessage.desc}
             </p>
             {activeTab === 'active' && (
-              <Button className="mt-6" onClick={() => navigate(`/${workspaceSlug}/new`)}>
+              <Button className="mt-6" onClick={() => navigate('/new')}>
                 <Plus className="w-4 h-4 mr-2" />
                 Create your first plan
               </Button>
@@ -324,7 +322,7 @@ export function LibraryPage() {
               <div className="flex justify-center mt-6">
                 <Button
                   variant="outline"
-                  onClick={() => loadMorePlans(workspaceSlug, { lifecycle: activeTab })}
+                  onClick={() => loadMorePlans({ lifecycle: activeTab })}
                 >
                   <ChevronDown className="w-4 h-4 mr-2" />
                   Load more ({plansTotal - plans.length} remaining)

@@ -3,19 +3,21 @@
 // Global search and quick actions using cmdk
 // =============================================================================
 
-import { useEffect, useState, createContext, useContext } from 'react'
+import { useEffect, useState, useRef, useCallback, createContext, useContext } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Command } from 'cmdk'
 import { useAuthStore } from '@/stores/auth-store'
+import { api } from '@/lib/api'
+import type { Plan } from '@/types'
 import {
-  FileText,
   Plus,
   Home,
+  Users,
   Library,
   Settings,
   LogOut,
   Search,
-  LayoutTemplate,
+  FileText,
 } from 'lucide-react'
 
 // =============================================================================
@@ -33,13 +35,55 @@ interface CommandMenuProps {
 
 export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
   const navigate = useNavigate()
-  const { currentWorkspace, workspaces, logout, setCurrentWorkspace } = useAuthStore()
+  const { logout } = useAuthStore()
   const [search, setSearch] = useState('')
+  const [searchResults, setSearchResults] = useState<Plan[]>([])
+  const [isSearching, setIsSearching] = useState(false)
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Reset search when closing
   useEffect(() => {
-    if (!open) setSearch('')
+    if (!open) {
+      setSearch('')
+      setSearchResults([])
+      setIsSearching(false)
+    }
   }, [open])
+
+  // Debounced plan search
+  const searchPlans = useCallback(async (query: string) => {
+    if (query.length < 2) {
+      setSearchResults([])
+      setIsSearching(false)
+      return
+    }
+
+    setIsSearching(true)
+    try {
+      const result = await api.getPlans({ search: query, limit: 8 })
+      setSearchResults(result.items)
+    } catch {
+      setSearchResults([])
+    } finally {
+      setIsSearching(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current)
+
+    if (search.length >= 2) {
+      debounceRef.current = setTimeout(() => {
+        searchPlans(search)
+      }, 300)
+    } else {
+      setSearchResults([])
+    }
+
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current)
+    }
+  }, [search, searchPlans])
 
   const runCommand = (command: () => void) => {
     onOpenChange(false)
@@ -52,6 +96,7 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
       onOpenChange={onOpenChange}
       label="Command Menu"
       className="fixed inset-0 z-50"
+      shouldFilter={searchResults.length === 0}
     >
       {/* Backdrop */}
       <div
@@ -79,17 +124,28 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
           {/* Results */}
           <Command.List className="max-h-80 overflow-y-auto p-2">
             <Command.Empty className="py-6 text-center text-sm text-muted-foreground">
-              No results found.
+              {isSearching ? 'Searching...' : 'No results found.'}
             </Command.Empty>
+
+            {/* Plan Search Results */}
+            {searchResults.length > 0 && (
+              <Command.Group heading="Plans" className="mb-2">
+                {searchResults.map((plan) => (
+                  <CommandItem
+                    key={plan.id}
+                    onSelect={() => runCommand(() => navigate(`/plans/${plan.id}`))}
+                  >
+                    <FileText className="w-4 h-4" />
+                    <span className="truncate">{plan.name}</span>
+                  </CommandItem>
+                ))}
+              </Command.Group>
+            )}
 
             {/* Quick Actions */}
             <Command.Group heading="Quick Actions" className="mb-2">
               <CommandItem
-                onSelect={() => runCommand(() => {
-                  if (currentWorkspace) {
-                    navigate(`/${currentWorkspace.slug}/new`)
-                  }
-                })}
+                onSelect={() => runCommand(() => navigate('/'))}
               >
                 <Plus className="w-4 h-4" />
                 <span>New Plan</span>
@@ -99,59 +155,26 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
             {/* Navigation */}
             <Command.Group heading="Navigation" className="mb-2">
               <CommandItem
-                onSelect={() => runCommand(() => {
-                  if (currentWorkspace) {
-                    navigate(`/${currentWorkspace.slug}`)
-                  }
-                })}
+                onSelect={() => runCommand(() => navigate('/'))}
               >
                 <Home className="w-4 h-4" />
                 <span>Home</span>
               </CommandItem>
               <CommandItem
-                onSelect={() => runCommand(() => {
-                  if (currentWorkspace) {
-                    navigate(`/${currentWorkspace.slug}/library`)
-                  }
-                })}
+                onSelect={() => runCommand(() => navigate('/shared'))}
+              >
+                <Users className="w-4 h-4" />
+                <span>Shared with me</span>
+              </CommandItem>
+              <CommandItem
+                onSelect={() => runCommand(() => navigate('/plans'))}
               >
                 <Library className="w-4 h-4" />
                 <span>All Plans</span>
               </CommandItem>
-              <CommandItem
-                onSelect={() => runCommand(() => {
-                  if (currentWorkspace) {
-                    navigate(`/${currentWorkspace.slug}/templates`)
-                  }
-                })}
-              >
-                <LayoutTemplate className="w-4 h-4" />
-                <span>Templates</span>
-              </CommandItem>
             </Command.Group>
 
-            {/* Workspaces */}
-            {workspaces.length > 1 && (
-              <Command.Group heading="Switch Workspace" className="mb-2">
-                {workspaces.map((ws) => (
-                  <CommandItem
-                    key={ws.id}
-                    onSelect={() => runCommand(() => {
-                      setCurrentWorkspace(ws.slug)
-                      navigate(`/${ws.slug}`)
-                    })}
-                  >
-                    <FileText className="w-4 h-4" />
-                    <span>{ws.name}</span>
-                    {ws.id === currentWorkspace?.id && (
-                      <span className="ml-auto text-xs text-muted-foreground">Current</span>
-                    )}
-                  </CommandItem>
-                ))}
-              </Command.Group>
-            )}
-
-            {/* Settings */}
+            {/* Account */}
             <Command.Group heading="Account">
               <CommandItem onSelect={() => runCommand(() => navigate('/settings'))}>
                 <Settings className="w-4 h-4" />

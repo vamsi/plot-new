@@ -9,6 +9,7 @@ import type {
   Plan,
   Card,
   LayoutType,
+  PlanCollaborator,
   AIProgress,
   AIGeneratePlanRequest,
   AIUpdatePlanResponse,
@@ -36,6 +37,18 @@ interface PlanState {
   favorites: Plan[]
   favoritesLoading: boolean
 
+  // Recent plans
+  recentPlans: Plan[]
+  recentPlansLoading: boolean
+
+  // Shared with me
+  sharedPlans: Plan[]
+  sharedPlansLoading: boolean
+
+  // Collaborators for current plan
+  collaborators: PlanCollaborator[]
+  collaboratorsLoading: boolean
+
   // Current plan being viewed
   currentPlan: Plan | null
   cards: Card[]
@@ -53,32 +66,44 @@ interface PlanState {
 }
 
 interface PlanActions {
-  // Plan list operations (workspace-scoped)
-  fetchPlans: (workspaceSlug: string, options?: { limit?: number; lifecycle?: string }) => Promise<void>
-  loadMorePlans: (workspaceSlug: string, options?: { lifecycle?: string }) => Promise<void>
-  createPlan: (workspaceSlug: string, data: CreatePlanInput) => Promise<Plan | null>
-  generatePlan: (workspaceSlug: string, goal: string, budget?: number) => Promise<Plan | null>
-  deletePlan: (workspaceSlug: string, planId: string) => Promise<boolean>
-  duplicatePlan: (workspaceSlug: string, planId: string, newName?: string) => Promise<Plan | null>
+  // Plan list operations
+  fetchPlans: (options?: { limit?: number; lifecycle?: string }) => Promise<void>
+  loadMorePlans: (options?: { lifecycle?: string }) => Promise<void>
+  createPlan: (data: CreatePlanInput) => Promise<Plan | null>
+  generatePlan: (goal: string, budget?: number) => Promise<Plan | null>
+  deletePlan: (planId: string) => Promise<boolean>
+  duplicatePlan: (planId: string, newName?: string) => Promise<Plan | null>
 
   // Lifecycle operations
-  completePlan: (workspaceSlug: string, planId: string) => Promise<boolean>
-  archivePlan: (workspaceSlug: string, planId: string) => Promise<boolean>
-  activatePlan: (workspaceSlug: string, planId: string) => Promise<boolean>
+  completePlan: (planId: string) => Promise<boolean>
+  archivePlan: (planId: string) => Promise<boolean>
+  activatePlan: (planId: string) => Promise<boolean>
 
   // Favorites
-  fetchFavorites: (workspaceSlug: string) => Promise<void>
-  toggleFavorite: (workspaceSlug: string, planId: string) => Promise<boolean>
+  fetchFavorites: () => Promise<void>
+  toggleFavorite: (planId: string) => Promise<boolean>
 
-  // Current plan operations (workspace-scoped)
-  fetchPlan: (workspaceSlug: string, planId: string) => Promise<void>
-  updatePlan: (workspaceSlug: string, planId: string, data: Partial<CreatePlanInput>) => Promise<Plan | null>
+  // Recent plans
+  fetchRecentPlans: () => Promise<void>
+
+  // Shared with me
+  fetchSharedPlans: () => Promise<void>
+
+  // Collaborators
+  fetchCollaborators: (planId: string) => Promise<void>
+  addCollaborator: (planId: string, email: string, role?: string) => Promise<PlanCollaborator | null>
+  updateCollaborator: (planId: string, collaboratorId: string, role: string) => Promise<boolean>
+  removeCollaborator: (planId: string, collaboratorId: string) => Promise<boolean>
+
+  // Current plan operations
+  fetchPlan: (planId: string) => Promise<void>
+  updatePlan: (planId: string, data: Partial<CreatePlanInput>) => Promise<Plan | null>
   setCurrentPlan: (plan: Plan | null) => void
   clearCurrentPlan: () => void
 
   // Card operations
-  createCard: (workspaceSlug: string, planId: string, data: CreateCardInput) => Promise<Card | null>
-  deleteCard: (workspaceSlug: string, cardId: string) => Promise<boolean>
+  createCard: (planId: string, data: CreateCardInput) => Promise<Card | null>
+  deleteCard: (cardId: string) => Promise<boolean>
   setCards: (cards: Card[]) => void
   updateCard: (cardId: string, updates: Partial<Card>) => void
   addCard: (card: Card) => void
@@ -92,21 +117,15 @@ interface PlanActions {
   clearError: () => void
   clearPlansError: () => void
 
-  // Clear entire store (on workspace switch)
-  clearStore: () => void
-
   // AI operations
   generatePlanWithAI: (
-    workspaceSlug: string,
     request: AIGeneratePlanRequest
   ) => Promise<string | null>
   updatePlanWithAI: (
-    workspaceSlug: string,
     planId: string,
     instruction: string
   ) => Promise<AIUpdatePlanResponse | null>
   planChatAI: (
-    workspaceSlug: string,
     planId: string,
     threadId: string,
     message: string
@@ -159,6 +178,15 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
   favorites: [],
   favoritesLoading: false,
 
+  recentPlans: [],
+  recentPlansLoading: false,
+
+  sharedPlans: [],
+  sharedPlansLoading: false,
+
+  collaborators: [],
+  collaboratorsLoading: false,
+
   currentPlan: null,
   cards: [],
   isLoading: false,
@@ -172,14 +200,14 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
   aiError: null,
 
   // ---------------------------------------------------------------------------
-  // Plan List Operations (workspace-scoped)
+  // Plan List Operations
   // ---------------------------------------------------------------------------
 
-  fetchPlans: async (workspaceSlug: string, options?: { limit?: number; lifecycle?: string }) => {
+  fetchPlans: async (options?: { limit?: number; lifecycle?: string }) => {
     set({ plansLoading: true, plansError: null })
 
     try {
-      const result = await api.getPlans(workspaceSlug, {
+      const result = await api.getPlans({
         is_template: false,
         limit: options?.limit,
         lifecycle: options?.lifecycle,
@@ -191,10 +219,10 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
     }
   },
 
-  loadMorePlans: async (workspaceSlug: string, options?: { lifecycle?: string }) => {
+  loadMorePlans: async (options?: { lifecycle?: string }) => {
     const { plans } = get()
     try {
-      const result = await api.getPlans(workspaceSlug, {
+      const result = await api.getPlans({
         is_template: false,
         lifecycle: options?.lifecycle,
         offset: plans.length,
@@ -206,11 +234,11 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
     }
   },
 
-  createPlan: async (workspaceSlug: string, data: CreatePlanInput) => {
+  createPlan: async (data: CreatePlanInput) => {
     set({ isLoading: true, error: null })
 
     try {
-      const plan = await api.createPlan(workspaceSlug, data)
+      const plan = await api.createPlan(data)
       set((state) => ({
         plans: [plan, ...state.plans],
         isLoading: false,
@@ -223,11 +251,11 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
     }
   },
 
-  generatePlan: async (workspaceSlug: string, goal: string, budget?: number) => {
+  generatePlan: async (goal: string, budget?: number) => {
     set({ isLoading: true, error: null })
 
     try {
-      const plan = await api.generatePlan(workspaceSlug, { goal, budget })
+      const plan = await api.generatePlan({ goal, budget })
       set((state) => ({
         plans: [plan, ...state.plans],
         isLoading: false,
@@ -240,11 +268,11 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
     }
   },
 
-  deletePlan: async (workspaceSlug: string, planId: string) => {
+  deletePlan: async (planId: string) => {
     set({ isLoading: true, error: null })
 
     try {
-      await api.deletePlan(workspaceSlug, planId)
+      await api.deletePlan(planId)
       set((state) => ({
         plans: state.plans.filter((p) => p.id !== planId),
         currentPlan: state.currentPlan?.id === planId ? null : state.currentPlan,
@@ -258,11 +286,11 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
     }
   },
 
-  duplicatePlan: async (workspaceSlug: string, planId: string, newName?: string) => {
+  duplicatePlan: async (planId: string, newName?: string) => {
     set({ isLoading: true, error: null })
 
     try {
-      const plan = await api.duplicatePlan(workspaceSlug, planId, newName)
+      const plan = await api.duplicatePlan(planId, newName)
       set((state) => ({
         plans: [plan, ...state.plans],
         isLoading: false,
@@ -279,9 +307,9 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
   // Lifecycle Operations
   // ---------------------------------------------------------------------------
 
-  completePlan: async (workspaceSlug: string, planId: string) => {
+  completePlan: async (planId: string) => {
     try {
-      await api.completePlan(workspaceSlug, planId)
+      await api.completePlan(planId)
       set((state) => ({
         plans: state.plans.filter((p) => p.id !== planId),
       }))
@@ -293,9 +321,9 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
     }
   },
 
-  archivePlan: async (workspaceSlug: string, planId: string) => {
+  archivePlan: async (planId: string) => {
     try {
-      await api.archivePlan(workspaceSlug, planId)
+      await api.archivePlan(planId)
       set((state) => ({
         plans: state.plans.filter((p) => p.id !== planId),
       }))
@@ -307,9 +335,9 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
     }
   },
 
-  activatePlan: async (workspaceSlug: string, planId: string) => {
+  activatePlan: async (planId: string) => {
     try {
-      await api.activatePlan(workspaceSlug, planId)
+      await api.activatePlan(planId)
       set((state) => ({
         plans: state.plans.filter((p) => p.id !== planId),
       }))
@@ -325,17 +353,17 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
   // Favorites
   // ---------------------------------------------------------------------------
 
-  fetchFavorites: async (workspaceSlug: string) => {
+  fetchFavorites: async () => {
     set({ favoritesLoading: true })
     try {
-      const result = await api.getPlans(workspaceSlug, { is_favorite: true })
+      const result = await api.getPlans({ is_favorite: true })
       set({ favorites: result.items, favoritesLoading: false })
     } catch {
       set({ favoritesLoading: false })
     }
   },
 
-  toggleFavorite: async (workspaceSlug: string, planId: string) => {
+  toggleFavorite: async (planId: string) => {
     // Optimistic update
     const { plans, favorites, currentPlan } = get()
     const plan = plans.find((p) => p.id === planId) || currentPlan
@@ -353,7 +381,7 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
     })
 
     try {
-      await api.toggleFavorite(workspaceSlug, planId)
+      await api.toggleFavorite(planId)
       return true
     } catch (err) {
       // Revert on failure
@@ -372,17 +400,102 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
   },
 
   // ---------------------------------------------------------------------------
-  // Current Plan Operations (workspace-scoped)
+  // Recent Plans
   // ---------------------------------------------------------------------------
 
-  fetchPlan: async (workspaceSlug: string, planId: string) => {
+  fetchRecentPlans: async () => {
+    set({ recentPlansLoading: true })
+    try {
+      const result = await api.getPlans({ limit: 5 })
+      set({ recentPlans: result.items, recentPlansLoading: false })
+    } catch {
+      set({ recentPlansLoading: false })
+    }
+  },
+
+  // ---------------------------------------------------------------------------
+  // Shared with me
+  // ---------------------------------------------------------------------------
+
+  fetchSharedPlans: async () => {
+    set({ sharedPlansLoading: true })
+    try {
+      const result = await api.getSharedPlans()
+      set({ sharedPlans: result.items, sharedPlansLoading: false })
+    } catch {
+      set({ sharedPlansLoading: false })
+    }
+  },
+
+  // ---------------------------------------------------------------------------
+  // Collaborators
+  // ---------------------------------------------------------------------------
+
+  fetchCollaborators: async (planId: string) => {
+    set({ collaboratorsLoading: true })
+    try {
+      const collaborators = await api.getCollaborators(planId)
+      set({ collaborators, collaboratorsLoading: false })
+    } catch {
+      set({ collaboratorsLoading: false })
+    }
+  },
+
+  addCollaborator: async (planId: string, email: string, role?: string) => {
+    try {
+      const collaborator = await api.addCollaborator(planId, { email, role })
+      set((state) => ({ collaborators: [...state.collaborators, collaborator] }))
+      return collaborator
+    } catch (err) {
+      const message = err instanceof ApiError ? err.message : 'Failed to add collaborator'
+      throw new Error(message)
+    }
+  },
+
+  updateCollaborator: async (planId: string, collaboratorId: string, role: string) => {
+    // Optimistic update
+    const { collaborators } = get()
+    set({
+      collaborators: collaborators.map((c) =>
+        c.id === collaboratorId ? { ...c, role: role as PlanCollaborator['role'] } : c
+      ),
+    })
+    try {
+      await api.updateCollaborator(planId, collaboratorId, { role })
+      return true
+    } catch {
+      // Revert
+      set({ collaborators })
+      return false
+    }
+  },
+
+  removeCollaborator: async (planId: string, collaboratorId: string) => {
+    const { collaborators } = get()
+    // Optimistic removal
+    set({ collaborators: collaborators.filter((c) => c.id !== collaboratorId) })
+    try {
+      await api.removeCollaborator(planId, collaboratorId)
+      return true
+    } catch {
+      // Revert
+      set({ collaborators })
+      return false
+    }
+  },
+
+  // ---------------------------------------------------------------------------
+  // Current Plan Operations
+  // ---------------------------------------------------------------------------
+
+  fetchPlan: async (planId: string) => {
     set({ isLoading: true, error: null })
 
     try {
       // Fetch plan and cards in parallel
       const [plan, cards] = await Promise.all([
-        api.getPlan(workspaceSlug, planId),
-        api.getCards(workspaceSlug, planId),
+        api.getPlan(planId),
+        api.getCards(planId),
       ])
       set({ currentPlan: plan, cards, isLoading: false })
     } catch (err) {
@@ -391,11 +504,11 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
     }
   },
 
-  updatePlan: async (workspaceSlug: string, planId: string, data: Partial<CreatePlanInput>) => {
+  updatePlan: async (planId: string, data: Partial<CreatePlanInput>) => {
     set({ isLoading: true, error: null })
 
     try {
-      const plan = await api.updatePlan(workspaceSlug, planId, data)
+      const plan = await api.updatePlan(planId, data)
       set((state) => ({
         currentPlan: plan,
         plans: state.plans.map((p) => (p.id === planId ? plan : p)),
@@ -417,12 +530,12 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
   // Card Operations
   // ---------------------------------------------------------------------------
 
-  createCard: async (workspaceSlug: string, planId: string, data: CreateCardInput) => {
+  createCard: async (planId: string, data: CreateCardInput) => {
     try {
-      const card = await api.createCard(workspaceSlug, planId, data)
+      const card = await api.createCard(planId, data)
       set((state) => ({ cards: [...state.cards, card] }))
       // Refresh plan to update total_cards counter
-      const plan = await api.getPlan(workspaceSlug, planId)
+      const plan = await api.getPlan(planId)
       set({ currentPlan: plan })
       return card
     } catch (err) {
@@ -432,7 +545,7 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
     }
   },
 
-  deleteCard: async (workspaceSlug: string, cardId: string) => {
+  deleteCard: async (cardId: string) => {
     const { cards, currentPlan } = get()
     const removedCard = cards.find((c) => c.id === cardId)
 
@@ -440,10 +553,10 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
     set({ cards: cards.filter((c) => c.id !== cardId) })
 
     try {
-      await api.deleteCard(workspaceSlug, cardId)
+      await api.deleteCard(cardId)
       // Refresh plan to update total_cards counter
       if (currentPlan) {
-        const plan = await api.getPlan(workspaceSlug, currentPlan.id)
+        const plan = await api.getPlan(currentPlan.id)
         set({ currentPlan: plan })
       }
       return true
@@ -489,28 +602,11 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
 
   clearPlansError: () => set({ plansError: null }),
 
-  // Clear all data (called on workspace switch)
-  clearStore: () => set({
-    plans: [],
-    plansTotal: 0,
-    plansLoading: false,
-    plansError: null,
-    favorites: [],
-    favoritesLoading: false,
-    currentPlan: null,
-    cards: [],
-    isLoading: false,
-    error: null,
-    aiGenerating: false,
-    aiProgress: null,
-    aiError: null,
-  }),
-
   // ---------------------------------------------------------------------------
   // AI Operations
   // ---------------------------------------------------------------------------
 
-  generatePlanWithAI: async (workspaceSlug: string, request: AIGeneratePlanRequest) => {
+  generatePlanWithAI: async (request: AIGeneratePlanRequest) => {
     set({
       aiGenerating: true,
       aiProgress: { ...initialAIProgress },
@@ -521,7 +617,6 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
 
     try {
       await api.generatePlanAI(
-        workspaceSlug,
         { ...request, stream: true },
         (event) => {
           const eventType = event.type as AISSEEventType
@@ -604,7 +699,7 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
 
       // Refresh plans list after generation
       if (planId) {
-        const result = await api.getPlans(workspaceSlug, { is_template: false })
+        const result = await api.getPlans({ is_template: false })
         set({ plans: result.items, plansTotal: result.total })
       }
 
@@ -616,20 +711,20 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
     }
   },
 
-  updatePlanWithAI: async (workspaceSlug: string, planId: string, instruction: string) => {
+  updatePlanWithAI: async (planId: string, instruction: string) => {
     // Note: Don't set isLoading here - the AgentSidecar handles its own loading state
     // Setting isLoading would trigger the full-page "Loading plan..." spinner
     set({ error: null })
 
     try {
-      const result = await api.updatePlanAI(workspaceSlug, planId, { instruction })
+      const result = await api.updatePlanAI(planId, { instruction })
 
       // Refresh the current plan and cards silently
       const { currentPlan } = get()
       if (currentPlan?.id === planId) {
         const [plan, cards] = await Promise.all([
-          api.getPlan(workspaceSlug, planId),
-          api.getCards(workspaceSlug, planId),
+          api.getPlan(planId),
+          api.getCards(planId),
         ])
         set({ currentPlan: plan, cards })
       }
@@ -642,18 +737,18 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
     }
   },
 
-  planChatAI: async (workspaceSlug: string, planId: string, threadId: string, message: string) => {
+  planChatAI: async (planId: string, threadId: string, message: string) => {
     set({ error: null })
 
     try {
-      const result = await api.planChatAI(workspaceSlug, planId, threadId, message)
+      const result = await api.planChatAI(planId, threadId, message)
 
       // Refresh the current plan and cards silently
       const { currentPlan } = get()
       if (currentPlan?.id === planId) {
         const [plan, cards] = await Promise.all([
-          api.getPlan(workspaceSlug, planId),
-          api.getCards(workspaceSlug, planId),
+          api.getPlan(planId),
+          api.getCards(planId),
         ])
         set({ currentPlan: plan, cards })
       }

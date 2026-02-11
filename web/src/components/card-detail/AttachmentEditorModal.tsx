@@ -13,7 +13,6 @@ import {
 } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
-import { useWorkspace } from '@/providers/workspace-provider'
 import { api } from '@/lib/api'
 import type { Attachment } from '@/types'
 
@@ -88,7 +87,6 @@ export function extractText(content: Record<string, unknown> | undefined | null)
 // =============================================================================
 
 export function AttachmentEditorModal({ attachment, open, onClose }: { attachment: Attachment; open: boolean; onClose: () => void }) {
-  const { workspaceSlug } = useWorkspace()
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const [content, setContent] = useState('')
@@ -101,11 +99,11 @@ export function AttachmentEditorModal({ attachment, open, onClose }: { attachmen
     if (!open || !attachment.id) return
     setLoading(true)
     setEditing(false)
-    api.getAttachment(workspaceSlug, attachment.id)
+    api.getAttachment(attachment.id)
       .then((full) => setContent(extractText(full.content)))
       .catch(() => toast.error('Failed to load attachment'))
       .finally(() => setLoading(false))
-  }, [attachment.id, open, workspaceSlug])
+  }, [attachment.id, open])
 
   useEffect(() => {
     return () => { if (saveTimer.current) clearTimeout(saveTimer.current) }
@@ -131,7 +129,7 @@ export function AttachmentEditorModal({ attachment, open, onClose }: { attachmen
     // Debounced save
     if (saveTimer.current) clearTimeout(saveTimer.current)
     saveTimer.current = setTimeout(() => {
-      api.updateAttachment(workspaceSlug, attachment.id, {
+      api.updateAttachment(attachment.id, {
         content: { body: value },
       }).catch(() => toast.error('Failed to save attachment'))
     }, 800)

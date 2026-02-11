@@ -8,19 +8,21 @@ This file contains key architectural decisions, patterns, and rules for the Plan
 plot/
 ├── backend/          # FastAPI backend (Python)
 │   ├── app/
-│   │   ├── core/     # Database, auth, workspace context
+│   │   ├── core/     # Database, auth context, (legacy workspace context)
 │   │   ├── endpoints/# API routes
 │   │   ├── models/   # SQLAlchemy models
 │   │   ├── schemas/  # Pydantic schemas
-│   │   └── services/ # Business logic
+│   │   ├── services/ # Business logic
+│   │   └── ai/       # AI generation engine + endpoints
 │   └── main.py       # FastAPI app entry point
 │
 └── web/              # React frontend (TypeScript)
     └── src/
         ├── components/
         ├── pages/
-        ├── providers/ # Context providers (workspace, etc.)
+        ├── providers/ # Auth guard
         ├── stores/    # Zustand stores
+        ├── hooks/     # Custom hooks (useAIGeneration, usePlanData)
         ├── lib/       # API client, utilities
         └── types/
 ```
@@ -37,49 +39,63 @@ A Plan is the core domain object representing a user's project or campaign:
 
 Plans contain Cards (tasks), which have Threads (AI conversations) and Attachments (generated content).
 
-The workspace subscription tier (free/pro/team/enterprise) is stored in `workspace.settings.tier`. Don't confuse:
-- `Plan` model → Project/campaign (the main feature)
-- `workspace.settings.tier` → Subscription tier (billing)
+## Architecture: Plan-First
 
-## Critical Rule: Workspace-Scoped APIs
+Plans are the primary object. Users own plans directly. There is no workspace requirement — plans exist independently.
 
-**EVERY authenticated API endpoint MUST be scoped to a workspace via URL.**
+**Access control:** A user can access a plan if ANY of:
+1. `Plan.created_by_id == user.id` (they own it)
+2. `PlanCollaborator(plan_id, user_id)` exists (they're invited)
+3. `Plan.workspace_id IS NOT NULL` AND user is a member of that workspace/space
 
-This is non-negotiable. The workspace context ensures:
-1. Data isolation between workspaces
-2. Permission validation at the URL level
-3. Consistent API patterns
-4. No accidental cross-workspace data access
+**Write access:** owner, EDITOR collaborator, or space member with write role.
 
-### API URL Structure
+**Future Spaces feature:** When team grouping is needed, create a new `Space` model with a `space_plan` join table. Do NOT rename the existing workspace model — create fresh.
 
-All authenticated endpoints are prefixed with `/api/workspaces/{workspace_slug}`. No IDs in query params - all IDs in URL path.
+## API URL Structure
+
+All authenticated endpoints use flat paths — no workspace prefix. All IDs in URL path, not query params.
 
 ```
-# Public (no workspace)
+# Public
 /api/auth/*
 /api/users/*
 
-# Workspace management
-/api/workspaces/{workspace_slug}
-
 # Plans
-/api/workspaces/{workspace_slug}/plans                   # List/Create
-/api/workspaces/{workspace_slug}/plans/{plan_id}         # Get/Update/Delete
+/api/plans                              # List/Create
+/api/plans/shared                       # List shared-with-me plans
+/api/plans/{plan_id}                    # Get/Update/Delete
+/api/plans/{plan_id}/duplicate          # Duplicate
 
-# Cards (two patterns)
-/api/workspaces/{workspace_slug}/plans/{plan_id}/cards   # List/Create (need plan context)
-/api/workspaces/{workspace_slug}/cards/{card_id}         # Get/Update/Delete (card_id is unique)
+# Cards
+/api/plans/{plan_id}/cards              # List/Create (need plan context)
+/api/cards/{card_id}                    # Get/Update/Delete (card_id is unique)
 
-# Threads (two patterns)
-/api/workspaces/{workspace_slug}/cards/{card_id}/threads # List/Create (need card context)
-/api/workspaces/{workspace_slug}/threads/{thread_id}     # Get/Update/Delete (thread_id is unique)
-/api/workspaces/{workspace_slug}/threads/{thread_id}/messages  # Messages in thread
-/api/workspaces/{workspace_slug}/threads/{thread_id}/chat      # AI chat
+# Phases
+/api/plans/{plan_id}/phases             # List/Create
+/api/phases/{phase_id}                  # Get/Update/Delete
 
-# Attachments (two patterns)
-/api/workspaces/{workspace_slug}/cards/{card_id}/attachments     # List/Create (need card context)
-/api/workspaces/{workspace_slug}/attachments/{attachment_id}     # Get/Update/Delete (attachment_id is unique)
+# Threads
+/api/cards/{card_id}/threads            # List/Create (need card context)
+/api/plans/{plan_id}/threads            # List/Create plan-level threads
+/api/threads/{thread_id}               # Get/Update/Delete
+/api/threads/{thread_id}/messages      # Messages in thread
+/api/threads/{thread_id}/chat          # AI chat
+
+# Attachments
+/api/cards/{card_id}/attachments       # List/Create
+/api/attachments/{attachment_id}       # Get/Update/Delete
+
+# Collaborators & Sharing
+/api/plans/{plan_id}/collaborators     # List/Add/Remove
+/api/plans/{plan_id}/share             # Get/Create/Delete share link
+
+# AI
+/api/ai/generate                       # AI plan generation (SSE)
+/api/ai/plans/{plan_id}/update         # AI plan update
+/api/ai/plans/{plan_id}/chat           # AI plan chat
+/api/ai/cards/{card_id}/generate-attachment  # AI attachment generation
+/api/ai/threads/{thread_id}/chat       # AI thread chat
 ```
 
 ### Two URL Patterns for Child Resources
@@ -87,16 +103,14 @@ All authenticated endpoints are prefixed with `/api/workspaces/{workspace_slug}`
 Resources with globally unique UUIDs use two URL patterns:
 
 - **List/Create** → Nested under parent (need parent context)
-  - `/workspaces/{slug}/plans/{plan_id}/cards`
-  - `/workspaces/{slug}/cards/{card_id}/threads`
-  - `/workspaces/{slug}/cards/{card_id}/attachments`
+  - `/plans/{plan_id}/cards`
+  - `/cards/{card_id}/threads`
+  - `/cards/{card_id}/attachments`
 
 - **Get/Update/Delete** → Direct access by ID (UUID is unique)
-  - `/workspaces/{slug}/cards/{card_id}`
-  - `/workspaces/{slug}/threads/{thread_id}`
-  - `/workspaces/{slug}/attachments/{attachment_id}`
-
-Validation always joins through the hierarchy to ensure the resource belongs to the workspace.
+  - `/cards/{card_id}`
+  - `/threads/{thread_id}`
+  - `/attachments/{attachment_id}`
 
 ## Backend Patterns
 
@@ -106,47 +120,69 @@ Each resource has a single file with one router:
 
 ```
 app/endpoints/
-├── __init__.py       # Router registration with workspace prefix
-├── dependencies.py   # Resource dependencies (PlanDep, CardDep, etc.)
-├── plans.py          # Single router for plan endpoints
-├── cards.py          # Single router for card endpoints
-├── threads.py        # Single router for thread endpoints
-├── attachments.py    # Single router for attachment endpoints
-├── auth.py           # Public auth endpoints (no workspace)
-├── users.py          # User endpoints
-└── workspaces.py     # Workspace management
+├── __init__.py       # Router registration (no workspace prefix)
+├── dependencies.py   # Resource dependencies with plan-access filters
+├── plans.py
+├── cards.py
+├── threads.py
+├── attachments.py
+├── phases.py
+├── collaborators.py
+├── auth.py           # Public auth endpoints
+├── users.py
+└── workspaces.py     # Legacy workspace management
 ```
 
-### WorkspaceContext Dependency
+### AuthContext Dependency
 
-All workspace-scoped endpoints must use the `WorkspaceContext` dependency:
+All authenticated endpoints use the `AuthContext` dependency (replaces the old WorkspaceContext):
 
 ```python
-from app.core.workspace import WorkspaceContext, require_workspace
+from app.core.auth_context import AuthContext, require_auth
 
-@router.get("/something")
-async def get_something(
-    workspace: WorkspaceContext = Depends(require_workspace),
+@router.get("/plans")
+async def list_plans(
+    auth: AuthContext = Depends(require_auth),
 ):
-    # workspace.workspace_id - UUID of workspace
-    # workspace.workspace_slug - slug from URL
-    # workspace.user_id - authenticated user's ID
-    # workspace.can_write - bool for permission check
-    # workspace.require_write() - raises 403 if viewer
+    # auth.user - the authenticated User model
+    # auth.user_id - UUID shortcut
+    # auth.db - async database session
     pass
 ```
 
-### Dependency Injection for Workspace Validation
+### Plan-Access Filter Pattern
 
-All workspace-scoped resources use dependency injection for automatic validation. This prevents developers from forgetting to validate that resources belong to the workspace.
-
-**Dependencies** (defined in `app/endpoints/dependencies.py`):
+All resource dependencies use plan-access filters to validate that the authenticated user can access the resource. Defined in `app/endpoints/dependencies.py`:
 
 ```python
-PlanDep / PlanWriteDep        # Auto-validates plan belongs to workspace
-CardDep / CardWriteDep        # Auto-validates card -> plan -> workspace
-ThreadDep / ThreadWriteDep    # Auto-validates thread -> card -> plan -> workspace
-AttachmentDep / AttachmentWriteDep # Auto-validates attachment -> card -> plan -> workspace
+def _plan_access_filter(user_id: UUID) -> list:
+    """User is owner OR collaborator OR space member."""
+    return [or_(
+        Plan.created_by_id == user_id,
+        Plan.id.in_(select(PlanCollaborator.plan_id).where(PlanCollaborator.user_id == user_id)),
+        and_(
+            Plan.workspace_id.isnot(None),
+            Plan.workspace_id.in_(
+                select(UserWorkspace.workspace_id).where(UserWorkspace.user_id == user_id)
+            ),
+        ),
+    )]
+
+def _plan_write_filter(user_id: UUID) -> list:
+    """Same but requires EDITOR collab role or space write role."""
+    ...
+```
+
+### Dependency Injection for Access Validation
+
+All resources use dependency injection for automatic access validation:
+
+```python
+PlanDep / PlanWriteDep        # Auto-validates user can access plan
+PhaseDep / PhaseWriteDep      # Auto-validates phase -> plan access
+CardDep / CardWriteDep        # Auto-validates card -> plan access
+ThreadDep / ThreadWriteDep    # Auto-validates thread -> card -> plan access
+AttachmentDep / AttachmentWriteDep # Auto-validates attachment -> card -> plan access
 ```
 
 **Usage Pattern:**
@@ -154,106 +190,117 @@ AttachmentDep / AttachmentWriteDep # Auto-validates attachment -> card -> plan -
 ```python
 from app.endpoints.dependencies import CardDep, CardWriteDep
 
-# Read-only endpoint - uses CardDep
+# Read-only endpoint
 @router.get("/cards/{card_id}")
 async def get_card(card: CardDep):  # Auto-validated
     return card_to_response(card)
 
-# Write endpoint - uses CardWriteDep (auto-checks write permission)
+# Write endpoint
 @router.patch("/cards/{card_id}")
 async def update_card(
     data: CardUpdate,
     card: CardWriteDep,  # Auto-validated + write permission
-    workspace: WorkspaceContext = Depends(require_workspace),
+    auth: AuthContext = Depends(require_auth),
 ):
-    # card is already validated and write permission checked
     for field, value in data.model_dump(exclude_unset=True).items():
         setattr(card, field, value)
-    await workspace.db.commit()
+    await auth.db.commit()
     return card_to_response(card)
 
-# Creating child resources - use parent's WriteDep
+# Creating child resources
 @router.post("/cards/{card_id}/threads")
 async def create_thread(
     data: ThreadCreate,
-    card: CardWriteDep,  # Parent validated + write permission
-    workspace: WorkspaceContext = Depends(require_workspace),
+    card: CardWriteDep,
+    auth: AuthContext = Depends(require_auth),
 ):
     thread = Thread(card_id=card.id, ...)
-    workspace.db.add(thread)
-    await workspace.db.commit()
+    auth.db.add(thread)
+    await auth.db.commit()
     return thread
 ```
 
 **Key Benefits:**
-- Impossible to forget workspace validation - it's enforced by the type system
+- Impossible to forget access validation — enforced by the type system
 - Write permission automatically checked with `*WriteDep` variants
-- Join chain validates entire hierarchy (e.g., attachment → card → plan → workspace)
-- Returns 404 if resource doesn't exist or doesn't belong to workspace
-- No need to manually call helper functions in every endpoint
+- Join chain validates entire hierarchy (e.g., attachment -> card -> plan -> owner/collaborator check)
+- Returns 404 if resource doesn't exist or user doesn't have access
 
 ## Frontend Patterns
 
-### WorkspaceProvider
+### AuthGuard
 
-All authenticated routes are wrapped in `WorkspaceProvider`:
+All authenticated routes are wrapped in `AuthGuard` (in `providers/auth-guard.tsx`):
 
 ```tsx
 // App.tsx routes
-<Route path="/:workspaceSlug" element={<WorkspaceProvider />}>
-  <Route path="library" element={<LibraryPage />} />
-  <Route path="plans/:planId" element={<PlanPage />} />
-  {/* ... */}
+<Route element={<AuthGuard />}>
+  <Route path="/library" element={<LibraryPage />} />
+  <Route path="/plans/:planId" element={<PlanPage />} />
+  <Route path="/new" element={<NewPlanPage />} />
+  <Route path="/generating" element={<GeneratingPage />} />
+  <Route path="/templates" element={<TemplatesPage />} />
 </Route>
 ```
 
-### useWorkspace Hook
+### Frontend Route Structure
 
-Components inside workspace routes use the `useWorkspace()` hook:
-
-```tsx
-import { useWorkspace } from '@/providers/workspace-provider'
-
-function MyComponent() {
-  const { workspaceSlug, workspaceId } = useWorkspace()
-
-  // Use workspaceSlug in API calls
-  const plans = await api.getPlans(workspaceSlug)
-}
+```
+/                                    # Welcome (public)
+/login, /signup                      # Auth (public)
+/onboarding                          # Profile setup (no workspace creation)
+/library                             # All user's plans
+/new                                 # Create plan
+/generating                          # AI generation in progress
+/plans/:planId                       # Plan detail
+/plans/:planId/generating            # Plan AI generation
+/plans/:planId/cards/:cardId         # Card detail redirect
+/templates                           # Templates
 ```
 
 ### API Client Pattern
 
-All API methods that access workspace resources require `workspaceSlug` as first parameter:
+API methods use direct resource IDs — no workspace slug:
 
 ```typescript
-// Good - workspace scoped
-api.getPlans(workspaceSlug)
-api.getCard(workspaceSlug, cardId)
-api.getThreads(workspaceSlug, cardId)
+// Plans
+api.getPlans()
+api.getPlan(planId)
+api.createPlan(data)
+api.deletePlan(planId)
 
-// Bad - missing workspace scope
-api.getPlans()  // ❌ No workspace context
+// Cards
+api.getCards(planId)
+api.getCard(cardId)
+api.updateCard(cardId, data)
+
+// Threads
+api.getThreads(cardId)
+api.createThread(cardId)
+api.getMessages(threadId)
+
+// AI
+api.generatePlanAI(request, onEvent)
+api.chatAI(threadId, data)
 ```
 
 ### Store Actions
 
-Zustand store actions also require `workspaceSlug`:
+Zustand store actions take direct resource IDs:
 
 ```typescript
 // In store
-fetchPlans: async (workspaceSlug: string) => {
-  const plans = await api.getPlans(workspaceSlug)
+fetchPlans: async (opts) => {
+  const plans = await api.getPlans(opts)
   set({ plans })
 }
 
 // In component
 const { fetchPlans } = usePlanStore()
-const { workspaceSlug } = useWorkspace()
 
 useEffect(() => {
-  fetchPlans(workspaceSlug)
-}, [workspaceSlug])
+  fetchPlans({ limit: 50 })
+}, [])
 ```
 
 ## Adding New Endpoints
@@ -262,86 +309,53 @@ When adding a new resource type:
 
 1. **Backend:**
    - Create `app/endpoints/{resource}.py` with a single `router = APIRouter()`
-   - Define routes with full paths (e.g., `/things/{thing_id}`)
-   - Add dependencies to `app/endpoints/dependencies.py` for workspace validation
+   - Add dependencies to `app/endpoints/dependencies.py` using plan-access filters
    - Use dependency injection (`ThingDep`, `ThingWriteDep`) in endpoints
-   - Register in `__init__.py` with prefix `/workspaces/{workspace_slug}`
+   - Register in `__init__.py` (no workspace prefix)
 
    ```python
-   # dependencies.py - add new dependencies
+   # dependencies.py
    async def _get_thing(
        thing_id: UUID = Path(...),
-       workspace: WorkspaceContext = Depends(require_workspace),
+       auth: AuthContext = Depends(require_auth),
    ) -> Thing:
-       result = await workspace.db.execute(
+       result = await auth.db.execute(
            select(Thing)
            .join(Parent, Thing.parent_id == Parent.id)
-           .where(Thing.id == thing_id, Parent.workspace_id == workspace.workspace_id)
+           .join(Plan, Parent.plan_id == Plan.id)
+           .where(Thing.id == thing_id, *_plan_access_filter(auth.user_id))
        )
        thing = result.scalar_one_or_none()
        if not thing:
            raise HTTPException(status_code=404, detail="Thing not found")
        return thing
 
-   async def _get_thing_write(...) -> Thing:
-       workspace.require_write()
-       # ... same query ...
-
    ThingDep = Annotated[Thing, Depends(_get_thing)]
    ThingWriteDep = Annotated[Thing, Depends(_get_thing_write)]
    ```
 
    ```python
-   # things.py - use dependencies
-   from app.endpoints.dependencies import ThingDep, ThingWriteDep
-
-   router = APIRouter()
-
-   @router.get("/things/{thing_id}")
-   async def get_thing(thing: ThingDep):  # Auto-validated
-       return thing_to_response(thing)
-
-   @router.patch("/things/{thing_id}")
-   async def update_thing(
-       data: ThingUpdate,
-       thing: ThingWriteDep,  # Auto-validated + write permission
-       workspace: WorkspaceContext = Depends(require_workspace),
-   ):
-       # thing is already validated
-       ...
-   ```
-
-   ```python
-   # __init__.py - workspace prefix added once
-   router.include_router(things.router, prefix="/workspaces/{workspace_slug}", tags=["things"])
+   # __init__.py - no workspace prefix
+   router.include_router(things.router, tags=["things"])
    ```
 
 2. **Frontend:**
-   - Add API methods to `lib/api.ts` with `workspaceSlug` parameter
-   - Update relevant store to accept `workspaceSlug` in actions
-   - Use `useWorkspace()` hook in components
+   - Add API methods to `lib/api.ts` with direct resource IDs
+   - Update relevant store actions (no workspace slug)
 
 ## Common Mistakes to Avoid
 
-1. **Creating endpoints without workspace scope**
-   - ❌ `/api/cards/{card_id}`
-   - ✅ `/api/workspaces/{workspace_slug}/cards/{card_id}`
+1. **Adding workspace prefix to new endpoints**
+   - The app uses plan-first architecture. No workspace scoping.
 
 2. **Manual validation instead of dependency injection**
-   - ❌ `card = await get_card_in_workspace(card_id, workspace)` (manual helper call)
-   - ✅ `async def get_card(card: CardDep):` (dependency injection)
+   - Use `CardDep`/`CardWriteDep`, not manual helper calls
 
 3. **Forgetting write permission check**
-   - ❌ `card: CardDep` for PATCH/DELETE endpoints
-   - ✅ `card: CardWriteDep` for any mutating operation
+   - Use `*WriteDep` for PATCH/DELETE/POST endpoints
 
-4. **Frontend API calls without workspaceSlug**
-   - ❌ `api.getCard(cardId)`
-   - ✅ `api.getCard(workspaceSlug, cardId)`
-
-5. **Using useParams for workspaceSlug in nested routes**
-   - ❌ `const { workspaceSlug } = useParams()`
-   - ✅ `const { workspaceSlug } = useWorkspace()`
+4. **Using workspace context in new code**
+   - Use `AuthContext` from `app.core.auth_context`, not `WorkspaceContext`
 
 ## Alembic Migration Rules
 

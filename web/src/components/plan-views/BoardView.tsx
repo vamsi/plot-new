@@ -36,7 +36,7 @@ import { DollarIcon, PlusIcon } from '@/components/icons'
 import { MoreHorizontal, Expand, Paperclip } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { CARD } from '@/constants'
-import type { Card, Phase } from '@/types'
+import type { Card, Phase, PlanCollaborator } from '@/types'
 
 import {
   type LayoutProps,
@@ -60,9 +60,10 @@ interface TaskCardProps {
   onDelete?: (cardId: string) => void
   isDragging?: boolean
   isHighlighted?: boolean
+  collaborators?: PlanCollaborator[]
 }
 
-function TaskCard({ card, onClick, onUpdate, onDelete, isDragging, isHighlighted }: TaskCardProps) {
+function TaskCard({ card, onClick, onUpdate, onDelete, isDragging, isHighlighted, collaborators }: TaskCardProps) {
   const isDone = card.is_done
   const [confirmDelete, setConfirmDelete] = useState(false)
 
@@ -140,6 +141,7 @@ function TaskCard({ card, onClick, onUpdate, onDelete, isDragging, isHighlighted
         <AssigneeEditor
           assignedToId={card.assigned_to_id}
           onSelect={id => onUpdate({ assigned_to_id: id ?? undefined })}
+          collaborators={collaborators}
         />
         <DueDateEditor
           dueDate={card.due_date}
@@ -166,7 +168,7 @@ function TaskCard({ card, onClick, onUpdate, onDelete, isDragging, isHighlighted
 // Adds drag-and-drop capabilities to TaskCard
 // =============================================================================
 
-function SortableCard({ card, onClick, onUpdate, onDelete, isHighlighted }: Omit<TaskCardProps, 'isDragging'>) {
+function SortableCard({ card, onClick, onUpdate, onDelete, isHighlighted, collaborators }: Omit<TaskCardProps, 'isDragging'>) {
   const {
     attributes,
     listeners,
@@ -184,7 +186,7 @@ function SortableCard({ card, onClick, onUpdate, onDelete, isHighlighted }: Omit
 
   return (
     <div ref={setNodeRef} style={style} {...attributes} {...listeners}>
-      <TaskCard card={card} onClick={onClick} onUpdate={onUpdate} onDelete={onDelete} isDragging={isDragging} isHighlighted={isHighlighted} />
+      <TaskCard card={card} onClick={onClick} onUpdate={onUpdate} onDelete={onDelete} isDragging={isDragging} isHighlighted={isHighlighted} collaborators={collaborators} />
     </div>
   )
 }
@@ -203,9 +205,10 @@ interface PhaseColumnProps {
   onOpenCreateDialog?: (phaseId: string) => void
   onCardDelete?: (cardId: string) => void
   highlightedCardId?: string | null
+  collaborators?: PlanCollaborator[]
 }
 
-function PhaseColumn({ phase, cards, onCardClick, onCardUpdate, onCardCreate, onOpenCreateDialog, onCardDelete, highlightedCardId }: PhaseColumnProps) {
+function PhaseColumn({ phase, cards, onCardClick, onCardUpdate, onCardCreate, onOpenCreateDialog, onCardDelete, highlightedCardId, collaborators }: PhaseColumnProps) {
   const { setNodeRef, isOver } = useDroppable({
     id: `phase:${phase.id}`,
     data: { type: 'phase', phaseId: phase.id },
@@ -241,7 +244,6 @@ function PhaseColumn({ phase, cards, onCardClick, onCardUpdate, onCardCreate, on
       {/* Column Header */}
       <div className="flex items-center gap-2 mb-4 px-1">
         <span className={cn('column-header', colorClass)}>{phase.name}</span>
-        <span className="text-sm text-muted-foreground">{cards.length}</span>
       </div>
 
       {/* Cards */}
@@ -256,6 +258,7 @@ function PhaseColumn({ phase, cards, onCardClick, onCardUpdate, onCardCreate, on
                 onUpdate={updates => onCardUpdate(card.id, updates)}
                 onDelete={onCardDelete}
                 isHighlighted={highlightedCardId === card.id}
+                collaborators={collaborators}
               />
             ))}
           </div>
@@ -318,7 +321,7 @@ function PhaseColumn({ phase, cards, onCardClick, onCardUpdate, onCardCreate, on
 // BOARD VIEW (Main Export)
 // =============================================================================
 
-export function BoardView({ phases, cards, onCardClick, highlightedCardId, onCardUpdate: onCardUpdateProp, onCardCreate, onCardCreateFull, onCardDelete }: LayoutProps) {
+export function BoardView({ phases, cards, onCardClick, highlightedCardId, onCardUpdate: onCardUpdateProp, onCardCreate, onCardCreateFull, onCardDelete, collaborators }: LayoutProps) {
   const [localCards, setLocalCards] = useState(cards)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -442,6 +445,7 @@ export function BoardView({ phases, cards, onCardClick, highlightedCardId, onCar
                 onOpenCreateDialog={onCardCreateFull ? handleOpenCreateDialog : undefined}
                 onCardDelete={onCardDelete ? (cardId) => onCardDelete(cardId) : undefined}
                 highlightedCardId={highlightedCardId}
+                collaborators={collaborators}
               />
             ))}
           </div>

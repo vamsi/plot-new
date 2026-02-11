@@ -10,10 +10,9 @@ import type { Card } from '@/types'
 
 interface UsePlanDataOptions {
   planId: string | undefined
-  workspaceSlug: string
 }
 
-export function usePlanData({ planId, workspaceSlug }: UsePlanDataOptions) {
+export function usePlanData({ planId }: UsePlanDataOptions) {
   const navigate = useNavigate()
 
   const currentPlan = usePlanStore((state) => state.currentPlan)
@@ -29,22 +28,22 @@ export function usePlanData({ planId, workspaceSlug }: UsePlanDataOptions) {
 
   // Fetch plan from API
   useEffect(() => {
-    if (planId && workspaceSlug && fetchedPlanIdRef.current !== planId) {
+    if (planId && fetchedPlanIdRef.current !== planId) {
       fetchedPlanIdRef.current = planId
-      fetchPlan(workspaceSlug, planId)
+      fetchPlan(planId)
     }
     return () => {
       clearCurrentPlan()
       fetchedPlanIdRef.current = null
     }
-  }, [planId, workspaceSlug, fetchPlan, clearCurrentPlan])
+  }, [planId, fetchPlan, clearCurrentPlan])
 
   // Redirect to generating page if plan is still being generated
   useEffect(() => {
     if (currentPlan?.status === 'generating' && planId) {
-      navigate(`/${workspaceSlug}/plans/${planId}/generating`, { replace: true })
+      navigate(`/plans/${planId}/generating`, { replace: true })
     }
-  }, [currentPlan?.status, planId, workspaceSlug, navigate])
+  }, [currentPlan?.status, planId, navigate])
 
   // Build plan object with frontend shape
   const plan = useMemo(() => {

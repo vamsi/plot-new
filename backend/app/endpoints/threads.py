@@ -1,7 +1,7 @@
 """
 Thread Endpoints
 ================
-All thread operations. Workspace prefix added at registration.
+All thread operations. Plan-first architecture — no workspace scope.
 """
 
 from typing import List
@@ -9,7 +9,7 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 
-from app.core.workspace import WorkspaceContext, require_workspace
+from app.core.auth_context import AuthContext, require_auth
 from app.models.thread import Thread, Message
 from app.endpoints.dependencies import PlanDep, PlanWriteDep, CardDep, CardWriteDep, ThreadDep, ThreadWriteDep
 from app.schemas import (
@@ -51,13 +51,13 @@ def thread_to_response(thread: Thread, message_count: int = 0) -> ThreadResponse
 
 @router.get("/cards/{card_id}/threads", response_model=List[ThreadResponse])
 async def list_threads(
-    card: CardDep,  # Auto-validated
-    workspace: WorkspaceContext = Depends(require_workspace),
+    card: CardDep,
+    auth: AuthContext = Depends(require_auth),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ):
     """List all threads for a card."""
-    result = await workspace.db.execute(
+    result = await auth.db.execute(
         select(Thread)
         .where(Thread.card_id == card.id)
         .order_by(Thread.created_at.desc())
@@ -72,8 +72,8 @@ async def list_threads(
 @router.post("/cards/{card_id}/threads", response_model=ThreadResponse, status_code=201)
 async def create_thread(
     data: ThreadCreate,
-    card: CardWriteDep,  # Auto-validated + write permission
-    workspace: WorkspaceContext = Depends(require_workspace),
+    card: CardWriteDep,
+    auth: AuthContext = Depends(require_auth),
 ):
     """Create a new thread for the card."""
     thread = Thread(
@@ -82,12 +82,12 @@ async def create_thread(
         system_prompt=data.system_prompt,
         context=data.context,
         model=data.model,
-        created_by_id=workspace.user_id,
+        created_by_id=auth.user_id,
     )
-    workspace.db.add(thread)
-    await workspace.db.flush()
-    await workspace.db.commit()
-    await workspace.db.refresh(thread)
+    auth.db.add(thread)
+    await auth.db.flush()
+    await auth.db.commit()
+    await auth.db.refresh(thread)
 
     return thread_to_response(thread)
 
@@ -98,13 +98,13 @@ async def create_thread(
 
 @router.get("/plans/{plan_id}/threads", response_model=List[ThreadResponse])
 async def list_plan_threads(
-    plan: PlanDep,  # Auto-validated
-    workspace: WorkspaceContext = Depends(require_workspace),
+    plan: PlanDep,
+    auth: AuthContext = Depends(require_auth),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ):
     """List all threads for a plan."""
-    result = await workspace.db.execute(
+    result = await auth.db.execute(
         select(Thread)
         .where(Thread.plan_id == plan.id)
         .order_by(Thread.created_at.desc())
@@ -119,8 +119,8 @@ async def list_plan_threads(
 @router.post("/plans/{plan_id}/threads", response_model=ThreadResponse, status_code=201)
 async def create_plan_thread(
     data: ThreadCreate,
-    plan: PlanWriteDep,  # Auto-validated + write permission
-    workspace: WorkspaceContext = Depends(require_workspace),
+    plan: PlanWriteDep,
+    auth: AuthContext = Depends(require_auth),
 ):
     """Create a new thread for the plan."""
     thread = Thread(
@@ -129,12 +129,12 @@ async def create_plan_thread(
         system_prompt=data.system_prompt,
         context=data.context,
         model=data.model,
-        created_by_id=workspace.user_id,
+        created_by_id=auth.user_id,
     )
-    workspace.db.add(thread)
-    await workspace.db.flush()
-    await workspace.db.commit()
-    await workspace.db.refresh(thread)
+    auth.db.add(thread)
+    await auth.db.flush()
+    await auth.db.commit()
+    await auth.db.refresh(thread)
 
     return thread_to_response(thread)
 
@@ -144,7 +144,7 @@ async def create_plan_thread(
 # =============================================================================
 
 @router.get("/threads/{thread_id}", response_model=ThreadResponse)
-async def get_thread(thread: ThreadDep):  # Auto-validated
+async def get_thread(thread: ThreadDep):
     """Get thread by ID."""
     return thread_to_response(thread)
 
@@ -152,27 +152,27 @@ async def get_thread(thread: ThreadDep):  # Auto-validated
 @router.patch("/threads/{thread_id}", response_model=ThreadResponse)
 async def update_thread(
     data: ThreadUpdate,
-    thread: ThreadWriteDep,  # Auto-validated + write permission
-    workspace: WorkspaceContext = Depends(require_workspace),
+    thread: ThreadWriteDep,
+    auth: AuthContext = Depends(require_auth),
 ):
     """Update a thread."""
     update_data = data.model_dump(exclude_unset=True)
     for field, value in update_data.items():
         setattr(thread, field, value)
 
-    await workspace.db.commit()
-    await workspace.db.refresh(thread)
+    await auth.db.commit()
+    await auth.db.refresh(thread)
     return thread_to_response(thread)
 
 
 @router.delete("/threads/{thread_id}", status_code=204)
 async def delete_thread(
-    thread: ThreadWriteDep,  # Auto-validated + write permission
-    workspace: WorkspaceContext = Depends(require_workspace),
+    thread: ThreadWriteDep,
+    auth: AuthContext = Depends(require_auth),
 ):
     """Delete a thread."""
-    await workspace.db.delete(thread)
-    await workspace.db.commit()
+    await auth.db.delete(thread)
+    await auth.db.commit()
 
 
 # =============================================================================
@@ -181,11 +181,11 @@ async def delete_thread(
 
 @router.get("/threads/{thread_id}/messages", response_model=List[MessageResponse])
 async def list_messages(
-    thread: ThreadDep,  # Auto-validated
-    workspace: WorkspaceContext = Depends(require_workspace),
+    thread: ThreadDep,
+    auth: AuthContext = Depends(require_auth),
 ):
     """List all messages in a thread."""
-    result = await workspace.db.execute(
+    result = await auth.db.execute(
         select(Message)
         .where(Message.thread_id == thread.id)
         .order_by(Message.created_at)
@@ -213,20 +213,20 @@ async def list_messages(
 @router.post("/threads/{thread_id}/messages", response_model=MessageResponse, status_code=201)
 async def create_message(
     data: MessageCreate,
-    thread: ThreadWriteDep,  # Auto-validated + write permission
-    workspace: WorkspaceContext = Depends(require_workspace),
+    thread: ThreadWriteDep,
+    auth: AuthContext = Depends(require_auth),
 ):
     """Add a message to a thread."""
     message = Message(
         thread_id=thread.id,
         role=data.role,
         content=data.content,
-        user_id=workspace.user_id,
+        user_id=auth.user_id,
     )
-    workspace.db.add(message)
-    await workspace.db.flush()
-    await workspace.db.commit()
-    await workspace.db.refresh(message)
+    auth.db.add(message)
+    await auth.db.flush()
+    await auth.db.commit()
+    await auth.db.refresh(message)
 
     return MessageResponse(
         id=message.id,
@@ -246,10 +246,9 @@ async def create_message(
 @router.post("/threads/{thread_id}/chat", response_model=ChatResponse)
 async def chat(
     data: ChatRequest,
-    thread: ThreadWriteDep,  # Auto-validated + write permission
+    thread: ThreadWriteDep,
 ):
     """Send a message and get AI response."""
-    # TODO: Implement AI chat with attachment generation
     raise HTTPException(
         status_code=status.HTTP_501_NOT_IMPLEMENTED,
         detail="AI chat not implemented yet"

@@ -1,11 +1,10 @@
 // =============================================================================
-// APP SIDEBAR - Collapsible navigation
+// APP SIDEBAR - Navigation + Favourites + Recents
 // =============================================================================
 
-import { useEffect, useState, useCallback, useRef, memo } from 'react'
+import { useState, useCallback, useEffect, useRef, memo } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
 import {
   Tooltip,
   TooltipContent,
@@ -14,15 +13,15 @@ import {
 } from '@/components/ui/tooltip'
 import { useAuthStore } from '@/stores/auth-store'
 import { usePlanStore } from '@/stores/plan-store'
-import { useWorkspace } from '@/providers/workspace-provider'
 import { useCommandMenu } from '@/components/command-menu'
 import {
-  Plus,
   Search,
+  Pencil,
+  Home,
   Library,
-  LayoutTemplate,
-  FileText,
+  Users,
   Star,
+  FileText,
   PanelLeftClose,
   PanelLeft,
 } from 'lucide-react'
@@ -35,9 +34,8 @@ const DEFAULT_WIDTH = 240
 export function AppSidebar() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { workspaceSlug: slug } = useWorkspace()
   const { sidebarCollapsed, toggleSidebar } = useAuthStore()
-  const { plans, fetchPlans, favorites, fetchFavorites } = usePlanStore()
+  const { favorites, fetchFavorites, recentPlans, fetchRecentPlans } = usePlanStore()
   const { setOpen: openCommandMenu } = useCommandMenu()
   const sidebarRef = useRef<HTMLElement>(null)
 
@@ -47,17 +45,16 @@ export function AppSidebar() {
     return saved ? parseInt(saved, 10) : DEFAULT_WIDTH
   })
   const [isResizing, setIsResizing] = useState(false)
-  const isLibrary = location.pathname.includes('/library')
-  const isTemplates = location.pathname.includes('/templates')
-  const recentPlans = plans
+
+  const isHome = location.pathname === '/'
+  const isPlans = location.pathname === '/plans'
+  const isShared = location.pathname === '/shared'
   const collapsed = sidebarCollapsed
 
   useEffect(() => {
-    if (slug) {
-      fetchPlans(slug, { limit: 25 })
-      fetchFavorites(slug)
-    }
-  }, [slug, fetchPlans, fetchFavorites])
+    fetchFavorites()
+    fetchRecentPlans()
+  }, [fetchFavorites, fetchRecentPlans])
 
   useEffect(() => {
     if (!collapsed) {
@@ -94,7 +91,7 @@ export function AppSidebar() {
     }
   }, [isResizing])
 
-  const goTo = useCallback((path: string) => slug && navigate(`/${slug}${path}`), [slug, navigate])
+  const goTo = useCallback((path: string) => navigate(path), [navigate])
 
   return (
     <TooltipProvider delayDuration={0}>
@@ -108,69 +105,94 @@ export function AppSidebar() {
         role="navigation"
         aria-label="Main navigation"
       >
-        {/* New Plan */}
+        {/* Search bar + New plan pencil */}
         <div className={cn('p-2', collapsed && 'px-1.5')}>
           {collapsed ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button onClick={() => goTo('/new')} size="icon" className="w-full h-9">
-                  <Plus className="w-4 h-4" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="right">New Plan</TooltipContent>
-            </Tooltip>
+            <div className="space-y-1">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    onClick={() => openCommandMenu(true)}
+                    className="flex items-center justify-center w-full py-2 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+                    aria-label="Search"
+                  >
+                    <Search className="w-4 h-4" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="right">
+                  Search <span className="text-muted-foreground">&#8984;K</span>
+                </TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    onClick={() => goTo('/')}
+                    className="flex items-center justify-center w-full py-2 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+                    aria-label="New Plan"
+                  >
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="right">New Plan</TooltipContent>
+              </Tooltip>
+            </div>
           ) : (
-            <Button onClick={() => goTo('/new')} className="w-full justify-start gap-2 h-9">
-              <Plus className="w-4 h-4 flex-shrink-0" />
-              <span>New Plan</span>
-            </Button>
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={() => openCommandMenu(true)}
+                className="flex-1 flex items-center gap-2 px-3 py-2 rounded-lg border border-border bg-card text-sm text-muted-foreground hover:border-border-hover hover:bg-accent transition-colors"
+              >
+                <Search className="w-3.5 h-3.5 shrink-0" />
+                <span className="flex-1 text-left truncate">Search</span>
+                <kbd className="text-[10px] font-mono bg-muted px-1.5 py-0.5 rounded border border-border shrink-0">
+                  &#8984;K
+                </kbd>
+              </button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    onClick={() => goTo('/')}
+                    className="flex items-center justify-center w-9 h-9 rounded-lg border border-border bg-card text-muted-foreground hover:border-border-hover hover:bg-accent hover:text-foreground transition-colors shrink-0"
+                    aria-label="New Plan"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="right">New Plan</TooltipContent>
+              </Tooltip>
+            </div>
           )}
         </div>
 
-        {/* Navigation */}
+        {/* Navigation + Sections */}
         <div className="flex-1 overflow-y-auto overflow-x-hidden">
-          <nav className={cn('px-2 space-y-1', collapsed && 'px-1.5')}>
+          <nav className={cn('px-2 space-y-1 mt-1', collapsed && 'px-1.5')}>
             <NavItem
-              icon={Search}
-              label="Search"
+              icon={Home}
+              label="Home"
               collapsed={collapsed}
-              onClick={() => openCommandMenu(true)}
-              shortcut="⌘K"
+              active={isHome}
+              onClick={() => goTo('/')}
             />
             <NavItem
               icon={Library}
-              label="All Plans"
+              label="Plans"
               collapsed={collapsed}
-              active={isLibrary}
-              onClick={() => goTo('/library')}
+              active={isPlans}
+              onClick={() => goTo('/plans')}
             />
             <NavItem
-              icon={LayoutTemplate}
-              label="Templates"
+              icon={Users}
+              label="Shared with me"
               collapsed={collapsed}
-              active={isTemplates}
-              onClick={() => goTo('/templates')}
+              active={isShared}
+              onClick={() => goTo('/shared')}
             />
 
-            {/* Favorites */}
-            <Section title="Favorites" collapsed={collapsed}>
-              {favorites.length === 0 ? (
-                collapsed ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <div className="flex justify-center py-2">
-                        <Star className="w-4 h-4 text-muted-foreground/40" />
-                      </div>
-                    </TooltipTrigger>
-                    <TooltipContent side="right">No favorites</TooltipContent>
-                  </Tooltip>
-                ) : (
-                  <div className="py-2 px-3 text-xs text-muted-foreground">
-                    Star plans for quick access
-                  </div>
-                )
-              ) : (
-                favorites.map((plan) => (
+            {/* Favourites */}
+            {favorites.length > 0 && (
+              <Section title="Favourites" collapsed={collapsed}>
+                {favorites.map((plan) => (
                   <NavItem
                     key={plan.id}
                     icon={Star}
@@ -178,49 +200,29 @@ export function AppSidebar() {
                     collapsed={collapsed}
                     onClick={() => goTo(`/plans/${plan.id}`)}
                   />
-                ))
-              )}
-            </Section>
-
-            {/* Recent */}
-            <Section title="Recent" collapsed={collapsed}>
-              {recentPlans.length === 0 ? (
-                collapsed ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <div className="flex justify-center py-2">
-                        <FileText className="w-4 h-4 text-muted-foreground/40" />
-                      </div>
-                    </TooltipTrigger>
-                    <TooltipContent side="right">No recent plans</TooltipContent>
-                  </Tooltip>
-                ) : (
-                  <div className="py-2 px-3 text-xs text-muted-foreground">No plans yet</div>
-                )
-              ) : (
-                <>
-                {recentPlans.map((plan) => (
-                  <NavItem
-                    key={plan.id}
-                    icon={FileText}
-                    label={plan.name}
-                    collapsed={collapsed}
-                    onClick={() => goTo(`/plans/${plan.id}`)}
-                  />
                 ))}
-                {!collapsed && (
-                  <div className="pt-1">
+              </Section>
+            )}
+
+            {/* Recents (exclude favourites) */}
+            {(() => {
+              const favIds = new Set(favorites.map(f => f.id))
+              const filtered = recentPlans.filter(p => !favIds.has(p.id))
+              if (filtered.length === 0) return null
+              return (
+                <Section title="Recents" collapsed={collapsed}>
+                  {filtered.map((plan) => (
                     <NavItem
-                      icon={Library}
-                      label="All Plans"
+                      key={plan.id}
+                      icon={FileText}
+                      label={plan.name}
                       collapsed={collapsed}
-                      onClick={() => goTo('/library')}
+                      onClick={() => goTo(`/plans/${plan.id}`)}
                     />
-                  </div>
-                )}
-              </>
-              )}
-            </Section>
+                  ))}
+                </Section>
+              )
+            })()}
           </nav>
         </div>
 
@@ -278,10 +280,9 @@ interface NavItemProps {
   collapsed: boolean
   active?: boolean
   onClick: () => void
-  shortcut?: string
 }
 
-const NavItem = memo(function NavItem({ icon: Icon, label, collapsed, active, onClick, shortcut }: NavItemProps) {
+const NavItem = memo(function NavItem({ icon: Icon, label, collapsed, active, onClick }: NavItemProps) {
   if (collapsed) {
     return (
       <Tooltip>
@@ -300,10 +301,7 @@ const NavItem = memo(function NavItem({ icon: Icon, label, collapsed, active, on
             <Icon className="w-4 h-4" aria-hidden="true" />
           </button>
         </TooltipTrigger>
-        <TooltipContent side="right">
-          {label}
-          {shortcut && <span className="ml-2 text-muted-foreground">{shortcut}</span>}
-        </TooltipContent>
+        <TooltipContent side="right">{label}</TooltipContent>
       </Tooltip>
     )
   }
@@ -321,11 +319,6 @@ const NavItem = memo(function NavItem({ icon: Icon, label, collapsed, active, on
     >
       <Icon className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
       <span className="truncate flex-1 text-left">{label}</span>
-      {shortcut && (
-        <kbd className="ml-auto text-[10px] font-mono text-muted-foreground bg-muted px-1.5 py-0.5 rounded flex-shrink-0" aria-hidden="true">
-          {shortcut}
-        </kbd>
-      )}
     </button>
   )
 })

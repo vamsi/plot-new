@@ -91,7 +91,7 @@ export function ViewTabs({
   }
 
   return (
-    <nav className="border-b border-border px-5 flex items-center gap-1 bg-background">
+    <nav className="flex items-center gap-1 min-w-0">
       {/* All Views */}
       {views.map((view) => {
         const isActive = activeViewId === view.id
@@ -108,7 +108,7 @@ export function ViewTabs({
             {/* View Tab */}
             <button
               onClick={() => onViewSelect(view.id)}
-              className="flex items-center gap-2 px-3 py-3"
+              className="flex items-center gap-2 px-3 h-12 text-sm"
             >
               <LayoutIcon size={16} />
               {view.name}
@@ -222,7 +222,7 @@ export function ViewTabs({
       ) : (
         <button
           onClick={() => setIsAddingView(true)}
-          className="flex items-center gap-1 px-3 py-3 text-sm text-muted-foreground hover:text-foreground transition-colors"
+          className="flex items-center gap-1 px-3 h-12 text-sm text-muted-foreground hover:text-foreground transition-colors"
           title="Add view"
         >
           <PlusIcon size={14} />

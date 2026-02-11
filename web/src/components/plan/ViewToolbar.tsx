@@ -18,7 +18,6 @@ import {
   SearchIcon,
   FilterIcon,
   SortIcon,
-  SettingsIcon,
   CheckIcon,
   XIcon,
   ChevronDownIcon,
@@ -322,44 +321,6 @@ function SortDropdown({
 }
 
 // =============================================================================
-// SETTINGS DROPDOWN
-// =============================================================================
-
-function SettingsDropdown({
-  settings,
-  onChange,
-}: {
-  settings: ViewSettings
-  onChange: (settings: ViewSettings) => void
-}) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" className="gap-2 text-muted-foreground">
-          <SettingsIcon size={14} />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-48">
-        <DropdownMenuLabel className="text-xs">View Settings</DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuCheckboxItem
-          checked={settings.showCompleted}
-          onCheckedChange={(checked) => onChange({ ...settings, showCompleted: checked })}
-        >
-          Show completed
-        </DropdownMenuCheckboxItem>
-        <DropdownMenuCheckboxItem
-          checked={settings.compactMode}
-          onCheckedChange={(checked) => onChange({ ...settings, compactMode: checked })}
-        >
-          Compact mode
-        </DropdownMenuCheckboxItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
-// =============================================================================
 // MAIN COMPONENT
 // =============================================================================
 
@@ -370,7 +331,7 @@ export function ViewToolbar({
   resultCount,
   totalCount,
 }: ViewToolbarProps) {
-  const { searchQuery, filters, sort, settings } = config
+  const { searchQuery, filters, sort } = config
 
   const updateConfig = (updates: Partial<ViewConfig>) => {
     onConfigChange({ ...config, ...updates })
@@ -380,36 +341,25 @@ export function ViewToolbar({
   const isFiltered = searchQuery || hasActiveFilters
 
   return (
-    <div className="flex items-center justify-between px-5 py-2 border-b border-border/50">
-      {/* Left: Search + Filter + Sort */}
-      <div className="flex items-center gap-1">
-        <SearchInput
-          value={searchQuery}
-          onChange={(value) => updateConfig({ searchQuery: value })}
-        />
-        <FilterDropdown
-          phases={phases}
-          filters={filters}
-          onChange={(value) => updateConfig({ filters: value })}
-        />
-        <SortDropdown
-          sort={sort}
-          onChange={(value) => updateConfig({ sort: value })}
-        />
-      </div>
-
-      {/* Right: Result count + Settings */}
-      <div className="flex items-center gap-2">
-        {isFiltered && (
-          <span className="text-xs text-muted-foreground">
-            {resultCount} of {totalCount} tasks
-          </span>
-        )}
-        <SettingsDropdown
-          settings={settings}
-          onChange={(value) => updateConfig({ settings: value })}
-        />
-      </div>
+    <div className="flex items-center gap-1">
+      <SearchInput
+        value={searchQuery}
+        onChange={(value) => updateConfig({ searchQuery: value })}
+      />
+      <FilterDropdown
+        phases={phases}
+        filters={filters}
+        onChange={(value) => updateConfig({ filters: value })}
+      />
+      <SortDropdown
+        sort={sort}
+        onChange={(value) => updateConfig({ sort: value })}
+      />
+      {isFiltered && (
+        <span className="text-[11px] text-muted-foreground ml-1 tabular-nums">
+          {resultCount}/{totalCount}
+        </span>
+      )}
     </div>
   )
 }

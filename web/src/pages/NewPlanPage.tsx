@@ -4,7 +4,6 @@
 
 import { useState, useRef, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { useWorkspace } from '@/providers/workspace-provider'
 import { AppLayout } from '@/components/app-layout'
 import { Button } from '@/components/ui/button'
 import { SparkIcon, ChevronDownIcon } from '@/components/icons'
@@ -102,7 +101,6 @@ function Dropdown({ value, options, onChange }: DropdownProps) {
 export function NewPlanPage() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { workspaceSlug } = useWorkspace()
 
   // Check if coming from templates
   const templateName = location.state?.templateName as string | undefined
@@ -132,7 +130,7 @@ export function NewPlanPage() {
       const complexityOption = COMPLEXITY_OPTIONS.find(c => c.value === complexity)
       const cardTarget = complexityOption?.cards || undefined
 
-      navigate(`/${workspaceSlug}/generating`, {
+      navigate('/generating', {
         state: {
           prompt: value,
           complexity: complexity !== 'auto' ? complexity : undefined,

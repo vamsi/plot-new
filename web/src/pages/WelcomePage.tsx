@@ -1,9 +1,9 @@
 // =============================================================================
 // WELCOME PAGE - Landing page for unauthenticated users
-// Authenticated users are redirected to their workspace
+// Authenticated users are redirected to their library
 // =============================================================================
 
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Logo, SparkIcon } from '@/components/icons'
@@ -11,26 +11,28 @@ import { cn } from '@/lib/utils'
 import { VIEWS } from '@/constants'
 import { EXAMPLES } from '@/data'
 import { Header } from '@/components/header'
-import { useAuthStore } from '@/stores/auth-store'
+
+const TAGLINES = [
+  "Describe your goal. Get a real plan with tasks, phases, and deadlines.",
+  "Not a slideshow. Not a doc. A plan you can actually execute.",
+  "Tell us what you're building. We'll break it into steps you can start today.",
+  "One sentence in, a full plan out \u2014 tasks, owners, timelines, done.",
+  "You bring the idea. We turn it into a plan you can run with.",
+  "Skip the blank page. Describe your goal and get straight to doing.",
+  "Plans that move. Tasks, phases, priorities \u2014 ready to execute.",
+  "From \u201CI want to...\u201D to a structured plan in seconds.",
+  "Describe it. We'll plan it. You'll ship it.",
+  "The fastest way from idea to actionable plan.",
+] as const
 
 export function WelcomePage() {
   const navigate = useNavigate()
-  const { isAuthenticated, user, workspaces, currentWorkspace } = useAuthStore()
   const [value, setValue] = useState('')
   const [isFocused, setIsFocused] = useState(false)
   const [isVisible, setIsVisible] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const inputRef = useRef<HTMLTextAreaElement>(null)
-
-  // Redirect authenticated users to their workspace
-  useEffect(() => {
-    if (isAuthenticated && user?.isOnboarded) {
-      const workspace = currentWorkspace || workspaces[0]
-      if (workspace) {
-        navigate(`/${workspace.slug}/new`, { replace: true })
-      }
-    }
-  }, [isAuthenticated, user, workspaces, currentWorkspace, navigate])
+  const tagline = useMemo(() => TAGLINES[Math.floor(Math.random() * TAGLINES.length)], [])
 
   useEffect(() => {
     const timer = setTimeout(() => setIsVisible(true), 50)
@@ -40,11 +42,6 @@ export function WelcomePage() {
       clearTimeout(focusTimer)
     }
   }, [])
-
-  // Don't render anything while redirecting authenticated users
-  if (isAuthenticated && user?.isOnboarded) {
-    return null
-  }
 
   const handleSubmit = () => {
     if (value.trim() && !isSubmitting) {
@@ -79,12 +76,11 @@ export function WelcomePage() {
           </div>
 
           {/* Headline */}
-          <h1 className="text-3xl sm:text-4xl font-semibold text-foreground tracking-tight mb-3">
-            What do you want to plan?
+          <h1 className="text-4xl sm:text-5xl font-serif text-foreground tracking-tight mb-3">
+            What's the plan?
           </h1>
-          <p className="text-sm text-muted-foreground mb-8 max-w-[420px] mx-auto">
-            Describe your goal in one sentence. Get a complete, shareable plan with tasks,
-            timelines, and dependencies.
+          <p className="text-sm text-muted-foreground mb-8 max-w-[440px] mx-auto">
+            {tagline}
           </p>
 
           {/* Input */}

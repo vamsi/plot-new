@@ -355,10 +355,10 @@ class AuthService:
         """Get remaining time for a verification code."""
         return verification_store.get_remaining_time(email)
 
-    async def authenticate_or_create_user(self, email: str) -> Tuple[User, bool]:
+    async def authenticate_or_create_user(self, email: str) -> Tuple[User, bool, list]:
         """
         Get existing user or create new one for passwordless auth.
-        Returns (user, is_new_user).
+        Returns (user, is_new_user, resolved_invites).
         """
         user = await self.get_user_by_email(email)
         if user:
@@ -367,8 +367,53 @@ class AuthService:
                 user.is_verified = True
                 await self.db.commit()
                 await self.db.refresh(user)
-            return user, False
+            # Resolve any pending invites for this email
+            resolved = await self.resolve_pending_invites(user)
+            return user, False, resolved
 
         # Create new user
         user = await self.create_user_passwordless(email)
-        return user, True
+        # Resolve any pending invites for this email
+        resolved = await self.resolve_pending_invites(user)
+        return user, True, resolved
+
+    async def resolve_pending_invites(self, user: User) -> list:
+        """
+        Resolve pending plan collaborator invites for this user's email.
+
+        For each pending invite (user_id IS NULL, email matches):
+        - Set user_id to the user's ID
+
+        Returns list of {"plan_name": ...}
+        """
+        from app.models.plan_collaborator import PlanCollaborator
+        from app.models.plan import Plan
+
+        result = await self.db.execute(
+            select(PlanCollaborator).where(
+                PlanCollaborator.email == user.email,
+                PlanCollaborator.user_id.is_(None),
+            )
+        )
+        pending = result.scalars().all()
+        if not pending:
+            return []
+
+        resolved = []
+        for invite in pending:
+            invite.user_id = user.id
+
+            # Look up the plan name
+            plan_result = await self.db.execute(
+                select(Plan.name).where(Plan.id == invite.plan_id)
+            )
+            plan_name = plan_result.scalar_one_or_none()
+            if not plan_name:
+                continue
+
+            resolved.append({
+                "plan_name": plan_name,
+            })
+
+        await self.db.commit()
+        return resolved

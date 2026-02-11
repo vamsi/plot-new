@@ -4,7 +4,6 @@
 
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useWorkspace } from '@/providers/workspace-provider'
 import { AppLayout } from '@/components/app-layout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -67,7 +66,6 @@ const TEMPLATES = [
 
 export function TemplatesPage() {
   const navigate = useNavigate()
-  const { workspaceSlug } = useWorkspace()
 
   const [search, setSearch] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('all')
@@ -81,8 +79,8 @@ export function TemplatesPage() {
     return matchesCategory && matchesSearch
   })
 
-  const handleUseTemplate = (templateId: string, templateName: string) => {
-    navigate(`/${workspaceSlug}/new`, { state: { templateId, templateName } })
+  const handleUseTemplate = (_templateId: string, templateName: string) => {
+    navigate('/', { state: { templateName } })
   }
 
   return (

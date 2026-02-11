@@ -1,24 +1,29 @@
 // =============================================================================
-// SHARE DIALOG COMPONENT
-// Dialog for creating and managing public share links for plans
+// SHARE DIALOG
 // =============================================================================
 
 import { useState, useEffect } from 'react'
-import { Link2, Copy, Check, Eye, Trash2 } from 'lucide-react'
+import { Link2, Copy, Check, Eye, Trash2, ChevronDown, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Separator } from '@/components/ui/separator'
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
+import { usePlanStore } from '@/stores/plan-store'
 import type { PlanShare } from '@/types'
 
-// =============================================================================
-// PROPS
 // =============================================================================
 
 interface ShareDialogProps {
@@ -26,166 +31,194 @@ interface ShareDialogProps {
   onOpenChange: (open: boolean) => void
   planId: string
   planName: string
-  workspaceSlug: string
 }
 
-// =============================================================================
-// COMPONENT
-// =============================================================================
-
-export function ShareDialog({
-  open,
-  onOpenChange,
-  planId,
-  planName,
-  workspaceSlug,
-}: ShareDialogProps) {
+export function ShareDialog({ open, onOpenChange, planId, planName }: ShareDialogProps) {
   const [share, setShare] = useState<PlanShare | null>(null)
-  const [isLoading, setIsLoading] = useState(false)
-  const [isCopied, setIsCopied] = useState(false)
+  const [loadingShare, setLoadingShare] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const [email, setEmail] = useState('')
+  const [role, setRole] = useState<'editor' | 'viewer'>('editor')
+  const [adding, setAdding] = useState(false)
 
-  // Fetch existing share when dialog opens
+  const { collaborators, collaboratorsLoading, fetchCollaborators, addCollaborator, updateCollaborator, removeCollaborator } = usePlanStore()
+
   useEffect(() => {
-    if (open) {
-      fetchShare()
-    }
-  }, [open, planId, workspaceSlug])
+    if (!open) return
+    setLoadingShare(true)
+    api.getShare(planId).then(setShare).catch(() => {}).finally(() => setLoadingShare(false))
+    fetchCollaborators(planId)
+  }, [open, planId, fetchCollaborators])
 
-  const fetchShare = async () => {
+  const handleInvite = async () => {
+    const t = email.trim()
+    if (!t) return
+    setAdding(true)
     try {
-      setIsLoading(true)
-      const existingShare = await api.getShare(workspaceSlug, planId)
-      setShare(existingShare)
-    } catch {
-      toast.error('Failed to load share settings')
+      await addCollaborator(planId, t, role)
+      setEmail('')
+      toast.success('Invite sent')
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Failed to invite')
     } finally {
-      setIsLoading(false)
+      setAdding(false)
     }
   }
 
-  const createShare = async () => {
-    try {
-      setIsLoading(true)
-      const newShare = await api.createShare(workspaceSlug, planId)
-      setShare(newShare)
-    } catch {
-      toast.error('Failed to create share link')
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  const revokeShare = async () => {
-    try {
-      setIsLoading(true)
-      await api.deleteShare(workspaceSlug, planId)
-      setShare(null)
-    } catch {
-      toast.error('Failed to revoke share link')
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  const copyLink = async () => {
+  const handleCopy = async () => {
     if (!share) return
-    const shareUrl = `${window.location.origin}/share/${share.token}`
-    try {
-      await navigator.clipboard.writeText(shareUrl)
-      setIsCopied(true)
-      setTimeout(() => setIsCopied(false), 2000)
-      toast.success('Link copied!')
-    } catch {
-      toast.error('Failed to copy link')
-    }
+    await navigator.clipboard.writeText(`${location.origin}/share/${share.token}`)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+    toast.success('Link copied')
   }
 
-  const shareUrl = share ? `${window.location.origin}/share/${share.token}` : ''
+  const initials = (name?: string, addr?: string) =>
+    name ? name.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2) : (addr || '?')[0].toUpperCase()
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle>Share Plan</DialogTitle>
-          <DialogDescription>
-            Share "{planName}" with anyone using a public link. They'll be able to view the plan and cards in read-only mode.
-          </DialogDescription>
+      <DialogContent>
+        <DialogHeader className="min-w-0">
+          <DialogTitle className="truncate pr-8">Share "{planName}"</DialogTitle>
         </DialogHeader>
 
-        {/* Content */}
-        {isLoading && !share ? (
-          <div className="flex items-center justify-center py-8">
-            <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-          </div>
-        ) : share ? (
-          <div className="space-y-4">
-            {/* Share Link */}
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Share Link</label>
-              <div className="flex items-center gap-2">
-                <div className="flex-1 flex items-center gap-2 px-3 py-2 bg-muted rounded-lg text-sm overflow-hidden">
-                  <Link2 className="w-4 h-4 text-muted-foreground flex-shrink-0" />
-                  <span className="truncate text-muted-foreground">{shareUrl}</span>
-                </div>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  onClick={copyLink}
-                  aria-label={isCopied ? 'Copied!' : 'Copy link'}
-                >
-                  {isCopied ? (
-                    <Check className="w-4 h-4 text-green-500" />
-                  ) : (
-                    <Copy className="w-4 h-4" />
-                  )}
+        {/* ── Invite ── email full-width, controls below ── */}
+        <div className="space-y-2">
+          <Input
+            type="email"
+            placeholder="Email address"
+            value={email}
+            onChange={e => setEmail(e.target.value)}
+            onKeyDown={e => e.key === 'Enter' && handleInvite()}
+          />
+          <div className="flex items-center gap-2">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className="gap-1">
+                  {role === 'editor' ? 'Can edit' : 'Can view'}
+                  <ChevronDown className="size-3 opacity-60" />
                 </Button>
-              </div>
-            </div>
-
-            {/* View Count */}
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Eye className="w-4 h-4" />
-              <span>{share.view_count} {share.view_count === 1 ? 'view' : 'views'}</span>
-            </div>
-
-            {/* Revoke Button */}
-            <div className="pt-4 border-t border-border">
-              <Button
-                variant="outline"
-                className="w-full text-destructive hover:text-destructive hover:bg-destructive/10"
-                onClick={revokeShare}
-                disabled={isLoading}
-              >
-                <Trash2 className="w-4 h-4 mr-2" />
-                Stop Sharing
-              </Button>
-            </div>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                <DropdownMenuItem onClick={() => setRole('editor')}>
+                  Can edit {role === 'editor' && <Check className="ml-auto size-3.5" />}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setRole('viewer')}>
+                  Can view {role === 'viewer' && <Check className="ml-auto size-3.5" />}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Button size="sm" disabled={adding || !email.trim()} loading={adding} onClick={handleInvite}>
+              Send invite
+            </Button>
           </div>
-        ) : (
-          <div className="space-y-4">
-            <div className="text-center py-6">
-              <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mx-auto mb-4">
-                <Link2 className="w-6 h-6 text-muted-foreground" />
-              </div>
-              <p className="text-sm text-muted-foreground mb-4">
-                This plan is not shared yet. Create a public link to share it with others.
+        </div>
+
+        {/* ── People with access ── */}
+        <div>
+          <p className="text-xs text-muted-foreground mb-1.5">People with access</p>
+          {collaboratorsLoading ? (
+            <div className="flex justify-center py-4">
+              <div className="size-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+            </div>
+          ) : collaborators.length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-2">Only you have access</p>
+          ) : (
+            <div className="space-y-0.5 max-h-[160px] overflow-y-auto">
+              {collaborators.map(c => (
+                <div key={c.id} className="flex items-center gap-2 py-1.5 group">
+                  <div className="size-7 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+                    {c.user?.avatar_url
+                      ? <img src={c.user.avatar_url} alt="" className="size-7 rounded-full object-cover" />
+                      : <span className="text-[10px] font-semibold text-primary">{initials(c.user?.full_name, c.email)}</span>
+                    }
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm truncate">
+                      {c.user?.full_name || c.email}
+                      {c.is_pending && <span className="ml-1.5 text-[10px] text-warning">Pending</span>}
+                    </p>
+                    {c.user?.full_name && <p className="text-xs text-muted-foreground truncate">{c.email}</p>}
+                  </div>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="xs" className="capitalize text-muted-foreground gap-0.5">
+                        {c.role} <ChevronDown className="!size-2.5 opacity-50" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onClick={() => updateCollaborator(planId, c.id, 'editor').then(ok => ok ? toast.success('Updated') : toast.error('Failed'))}>
+                        Can edit {c.role === 'editor' && <Check className="ml-auto size-3.5" />}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => updateCollaborator(planId, c.id, 'viewer').then(ok => ok ? toast.success('Updated') : toast.error('Failed'))}>
+                        Can view {c.role === 'viewer' && <Check className="ml-auto size-3.5" />}
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                  <Button
+                    variant="ghost" size="icon-xs"
+                    className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive"
+                    onClick={() => removeCollaborator(planId, c.id).then(ok => ok ? toast.success('Removed') : toast.error('Failed'))}
+                  >
+                    <X />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <Separator />
+
+        {/* ── Public link ── */}
+        <div>
+          <p className="text-xs text-muted-foreground mb-2">Public link</p>
+          {loadingShare ? (
+            <div className="flex justify-center py-3">
+              <div className="size-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+            </div>
+          ) : share ? (
+            <div className="space-y-2.5">
+              <p className="text-xs text-muted-foreground truncate select-all">
+                {location.origin}/share/{share.token}
               </p>
-              <Button onClick={createShare} disabled={isLoading}>
-                {isLoading ? (
-                  <>
-                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
-                    Creating...
-                  </>
-                ) : (
-                  <>
-                    <Link2 className="w-4 h-4 mr-2" />
-                    Create Share Link
-                  </>
-                )}
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button variant="outline" size="sm" className="gap-1.5" onClick={handleCopy}>
+                  {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                  {copied ? 'Copied' : 'Copy link'}
+                </Button>
+                <button
+                  onClick={async () => {
+                    setLoadingShare(true)
+                    try { await api.deleteShare(planId); setShare(null); toast.success('Link revoked') }
+                    catch { toast.error('Failed') }
+                    finally { setLoadingShare(false) }
+                  }}
+                  className="flex items-center gap-1 text-xs text-muted-foreground hover:text-destructive transition-colors"
+                >
+                  <Trash2 className="size-3" /> Remove
+                </button>
+                <span className="ml-auto flex items-center gap-1 text-xs text-muted-foreground">
+                  <Eye className="size-3.5" /> {share.view_count}
+                </span>
+              </div>
             </div>
-          </div>
-        )}
+          ) : (
+            <Button
+              variant="outline" size="sm" className="gap-1.5"
+              disabled={loadingShare}
+              onClick={async () => {
+                setLoadingShare(true)
+                try { setShare(await api.createShare(planId)); toast.success('Link created') }
+                catch { toast.error('Failed') }
+                finally { setLoadingShare(false) }
+              }}
+            >
+              <Link2 className="size-3.5" /> Create public link
+            </Button>
+          )}
+        </div>
       </DialogContent>
     </Dialog>
   )

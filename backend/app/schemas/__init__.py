@@ -64,6 +64,12 @@ from app.schemas.attachment import (
     AttachmentListResponse,
     AttachmentGenerateRequest,
 )
+from app.schemas.plan_collaborator import (
+    CollaboratorAdd,
+    CollaboratorUpdate,
+    CollaboratorResponse,
+    CollaboratorUserInfo,
+)
 
 __all__ = [
     # Base
@@ -123,4 +129,9 @@ __all__ = [
     "AttachmentResponse",
     "AttachmentListResponse",
     "AttachmentGenerateRequest",
+    # Collaborator
+    "CollaboratorAdd",
+    "CollaboratorUpdate",
+    "CollaboratorResponse",
+    "CollaboratorUserInfo",
 ]

@@ -81,6 +81,12 @@ class VerifyCodeRequest(BaseSchema):
     code: str = Field(..., min_length=6, max_length=6)
 
 
+class ResolvedInvite(BaseSchema):
+    """A pending invite that was resolved on login."""
+
+    plan_name: str
+
+
 class VerifyCodeResponse(BaseSchema):
     """Response after successful code verification."""
 
@@ -88,11 +94,18 @@ class VerifyCodeResponse(BaseSchema):
     refresh_token: str
     token_type: str = "bearer"
     is_new_user: bool
+    resolved_invites: list[ResolvedInvite] = []
 
 
 # =============================================================================
 # ONBOARDING SCHEMAS
 # =============================================================================
+
+class ResolvedInvitePlanOnly(BaseSchema):
+    """A pending invite that was resolved on login (plan-first, no workspace)."""
+
+    plan_name: str
+
 
 class OnboardingRequest(BaseSchema):
     """Request to complete onboarding."""
@@ -107,17 +120,8 @@ class OnboardingRequest(BaseSchema):
     company_size: Optional[str] = Field(None, max_length=50)
     use_case: Optional[str] = Field(None, max_length=100)
 
-    # Step 3: Workspace
-    workspace_name: str = Field(..., min_length=1, max_length=255)
-
 
 class OnboardingResponse(BaseSchema):
     """Response after completing onboarding."""
 
     user: "UserResponse"
-    workspace: "WorkspaceResponse"
-
-
-# Import for forward reference
-from app.schemas.workspace import WorkspaceResponse
-OnboardingResponse.model_rebuild()

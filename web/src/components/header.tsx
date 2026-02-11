@@ -1,19 +1,10 @@
 import { memo } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import { Logo, ChevronDownIcon } from '@/components/icons'
+import { Logo } from '@/components/icons'
 import { useAuthStore } from '@/stores/auth-store'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { ProfileDropdown } from '@/components/profile-dropdown'
-import { Plus, Check } from 'lucide-react'
 
 // =============================================================================
 // ICONS
@@ -88,66 +79,15 @@ function LoggedOutHeader() {
 // =============================================================================
 
 function LoggedInHeader() {
-  const navigate = useNavigate()
-  const {
-    workspaces,
-    currentWorkspace,
-    credits,
-    setCurrentWorkspace,
-  } = useAuthStore()
-
-  const handleSwitchWorkspace = (slug: string) => {
-    setCurrentWorkspace(slug)
-    navigate(`/${slug}`)
-  }
-
-  const handleCreateWorkspace = () => {
-    navigate('/create-workspace')
-  }
+  const { credits } = useAuthStore()
 
   return (
     <header className="h-14 px-4 flex items-center justify-between border-b border-border bg-background">
       <div className="flex items-center gap-3">
-        {/* Workspace Dropdown */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              className="flex items-center gap-2 px-2 py-1 rounded-md hover:bg-accent transition-colors"
-              aria-label={`Switch workspace. Current: ${currentWorkspace?.name || 'None selected'}`}
-            >
-              <Logo size={18} />
-              <span className="text-sm font-medium text-foreground">
-                {currentWorkspace?.name || 'Select workspace'}
-              </span>
-              <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4">
-                {currentWorkspace?.tier === 'free' ? 'Free' : currentWorkspace?.tier}
-              </Badge>
-              <ChevronDownIcon size={12} className="text-muted-foreground" aria-hidden="true" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-64">
-            {workspaces.map((ws) => (
-              <DropdownMenuItem
-                key={ws.id}
-                onClick={() => handleSwitchWorkspace(ws.slug)}
-                className="flex items-center justify-between"
-              >
-                <div className="flex items-center gap-2">
-                  <Logo size={16} />
-                  <span>{ws.name}</span>
-                </div>
-                {currentWorkspace?.id === ws.id && <Check className="w-4 h-4" />}
-              </DropdownMenuItem>
-            ))}
-
-            <DropdownMenuSeparator />
-
-            <DropdownMenuItem onClick={handleCreateWorkspace}>
-              <Plus className="w-4 h-4 mr-2" />
-              Create workspace
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <Link to="/" className="flex items-center gap-2 px-2 py-1 rounded-md hover:bg-accent transition-colors">
+          <Logo size={18} />
+          <span className="text-sm font-medium text-foreground">Plane</span>
+        </Link>
       </div>
 
       <div className="flex items-center gap-1">

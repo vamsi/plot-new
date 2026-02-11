@@ -3,10 +3,6 @@ AI Endpoints
 =============
 FastAPI routes for AI plan generation, updates, attachments, and chat.
 Includes SSE streaming for real-time generation feedback.
-
-Register this router in your main app:
-    from app.ai.endpoints import router as ai_router
-    app.include_router(ai_router, prefix="/api/{workspace_slug}", tags=["ai"])
 """
 
 import json
@@ -22,13 +18,14 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from app.core.workspace import WorkspaceContext, require_workspace
+from app.core.auth_context import AuthContext, require_auth
 from app.models.plan import Plan
 from app.models.card import Card
 from app.models.thread import Thread, Message
 from app.models.attachment import Attachment
 from app.models.enum import MessageRole
 from app.ai import engine
+from app.endpoints.dependencies import PlanDep, PlanWriteDep, CardWriteDep, ThreadWriteDep
 
 logger = logging.getLogger("app.ai.endpoints")
 
@@ -46,7 +43,6 @@ class GeneratePlanRequest(BaseModel):
     budget: Optional[float] = None
     currency: str = "USD"
     stream: bool = Field(default=True, description="If true, stream SSE events")
-    # Optional pre-selected values to skip Router agent
     complexity: Optional[str] = Field(None, description="Pre-selected complexity: simple, medium, complex, massive")
     intent: Optional[str] = Field(None, description="Pre-selected intent: build, launch, campaign, pipeline, roadmap, ops, event, create, learn, personal")
     card_target: Optional[int] = Field(None, ge=5, le=100, description="Target number of cards to generate")
@@ -102,27 +98,13 @@ class UpdateResult(BaseModel):
 @router.post("/ai/generate")
 async def generate_plan(
     data: GeneratePlanRequest,
-    workspace: WorkspaceContext = Depends(require_workspace),
+    auth: AuthContext = Depends(require_auth),
 ):
-    """
-    Generate a plan from a natural language prompt.
-
-    If stream=true (default), returns SSE events:
-        {"type": "status", "message": "..."}
-        {"type": "classification", "data": {...}}
-        {"type": "phase", "data": {"name": "...", "slug": "...", "color": "..."}}
-        {"type": "card", "data": {"title": "...", "phase": "...", ...}}
-        {"type": "complete", "data": {"plan_id": "...", "total_cards": N, ...}}
-        {"type": "error", "message": "..."}
-
-    If stream=false, returns the plan directly as JSON.
-    """
-    workspace.require_write()
-
+    """Generate a plan from a natural language prompt."""
     if data.stream:
         return StreamingResponse(
             _stream_generation(
-                workspace=workspace,
+                auth=auth,
                 prompt=data.prompt,
                 team_size=data.team_size,
                 target_date=data.target_date,
@@ -140,11 +122,10 @@ async def generate_plan(
             },
         )
     else:
-        # Non-streaming: generate and return
         plan = await engine.generate_plan(
-            db=workspace.db,
-            workspace_id=workspace.workspace_id,
-            user_id=workspace.user_id,
+            db=auth.db,
+            workspace_id=None,
+            user_id=auth.user_id,
             prompt=data.prompt,
             team_size=data.team_size,
             target_date=data.target_date,
@@ -158,7 +139,7 @@ async def generate_plan(
 
 
 async def _stream_generation(
-    workspace: WorkspaceContext,
+    auth: AuthContext,
     prompt: str,
     team_size: int | None,
     target_date: str | None,
@@ -168,20 +149,14 @@ async def _stream_generation(
     intent: str | None = None,
     card_target: int | None = None,
 ):
-    """
-    SSE generator for plan creation.
-
-    Creates a stub plan, launches generation as a background asyncio task,
-    then streams progress events from the task registry. If the client
-    disconnects, the background task continues to completion.
-    """
+    """SSE generator for plan creation."""
     import uuid
     from app.bgtasks.generation import start_generation, stream_events
 
     plan_id = None
 
     try:
-        # ── Create stub plan ──
+        # Create stub plan
         stub_plan = Plan(
             name=prompt[:100],
             slug=str(uuid.uuid4()),
@@ -192,22 +167,20 @@ async def _stream_generation(
             is_template=False,
             total_cards=0,
             completed_cards=0,
-            workspace_id=workspace.workspace_id,
-            created_by_id=workspace.user_id,
+            workspace_id=None,
+            created_by_id=auth.user_id,
         )
-        workspace.db.add(stub_plan)
-        await workspace.db.flush()
-        await workspace.db.commit()
+        auth.db.add(stub_plan)
+        await auth.db.flush()
+        await auth.db.commit()
         plan_id = str(stub_plan.id)
 
-        # Emit plan_created immediately so the frontend can update the URL
         yield _sse({"type": "plan_created", "data": {"plan_id": plan_id}})
 
-        # Launch background task (runs independently of this HTTP connection)
         start_generation(
             plan_id=plan_id,
-            workspace_id=workspace.workspace_id,
-            user_id=workspace.user_id,
+            workspace_id=None,
+            user_id=auth.user_id,
             prompt=prompt,
             team_size=team_size,
             target_date=target_date,
@@ -218,20 +191,17 @@ async def _stream_generation(
             card_target=card_target,
         )
 
-        # Stream events from the background task until it completes.
-        # If the client disconnects, this loop stops but the task keeps running.
         async for event_str in stream_events(plan_id):
             yield event_str
 
     except Exception as e:
         logger.error(f"[SSE] Stream setup failed: {e}", exc_info=True)
-        # Mark stub plan as failed (only if error happened before bg task started)
         if plan_id:
             try:
-                failed_plan = await workspace.db.get(Plan, plan_id)
+                failed_plan = await auth.db.get(Plan, plan_id)
                 if failed_plan and failed_plan.status == "generating":
                     failed_plan.status = "failed"
-                    await workspace.db.commit()
+                    await auth.db.commit()
             except Exception:
                 logger.error(f"[SSE] Failed to mark plan {plan_id} as failed", exc_info=True)
         yield _sse({"type": "error", "message": str(e)})
@@ -243,45 +213,35 @@ async def _stream_generation(
 
 @router.post("/ai/plans/{plan_id}/update", response_model=UpdateResult)
 async def update_plan(
-    plan_id: UUID,
+    plan: PlanWriteDep,
     data: UpdatePlanRequest,
-    workspace: WorkspaceContext = Depends(require_workspace),
+    auth: AuthContext = Depends(require_auth),
 ):
     """Surgically update an existing plan based on a natural language instruction."""
-    workspace.require_write()
-
-    # Verify plan belongs to workspace
-    result = await workspace.db.execute(
-        select(Plan).where(Plan.id == plan_id, Plan.workspace_id == workspace.workspace_id)
-    )
-    plan = result.scalar_one_or_none()
-    if not plan:
-        raise HTTPException(status_code=404, detail="Plan not found")
-
     try:
         diff = await engine.update_plan(
-            db=workspace.db,
-            plan_id=plan_id,
+            db=auth.db,
+            plan_id=plan.id,
             instruction=data.instruction,
         )
         return UpdateResult(**diff)
     except asyncio.TimeoutError:
-        logger.error(f"[AI] Plan update timed out for plan_id={plan_id}")
+        logger.error(f"[AI] Plan update timed out for plan_id={plan.id}")
         raise HTTPException(
             status_code=504,
             detail="AI request timed out. Please try again with a simpler instruction."
         )
     except (anthropic.APIError, openai.APIError) as e:
-        logger.error(f"[AI] LLM API error for plan_id={plan_id}: {e}")
+        logger.error(f"[AI] LLM API error for plan_id={plan.id}: {e}")
         raise HTTPException(
             status_code=502,
             detail=f"AI service error: {e.message if hasattr(e, 'message') else str(e)}"
         )
     except ValueError as e:
-        logger.error(f"[AI] Validation error for plan_id={plan_id}: {e}")
+        logger.error(f"[AI] Validation error for plan_id={plan.id}: {e}")
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        logger.error(f"[AI] Unexpected error for plan_id={plan_id}: {e}", exc_info=True)
+        logger.error(f"[AI] Unexpected error for plan_id={plan.id}: {e}", exc_info=True)
         raise HTTPException(
             status_code=500,
             detail="Failed to update plan. Please try again."
@@ -294,25 +254,15 @@ async def update_plan(
 
 @router.post("/ai/plans/{plan_id}/chat")
 async def plan_chat(
-    plan_id: UUID,
+    plan: PlanWriteDep,
     data: PlanChatRequest,
-    workspace: WorkspaceContext = Depends(require_workspace),
+    auth: AuthContext = Depends(require_auth),
 ):
     """Send a message in a plan thread. Persists messages and applies plan updates."""
-    workspace.require_write()
-
-    # Verify plan belongs to workspace
-    result = await workspace.db.execute(
-        select(Plan).where(Plan.id == plan_id, Plan.workspace_id == workspace.workspace_id)
-    )
-    plan = result.scalar_one_or_none()
-    if not plan:
-        raise HTTPException(status_code=404, detail="Plan not found")
-
     # Verify thread belongs to this plan
     thread_id = UUID(data.thread_id) if isinstance(data.thread_id, str) else data.thread_id
-    result = await workspace.db.execute(
-        select(Thread).where(Thread.id == thread_id, Thread.plan_id == plan_id)
+    result = await auth.db.execute(
+        select(Thread).where(Thread.id == thread_id, Thread.plan_id == plan.id)
     )
     thread = result.scalar_one_or_none()
     if not thread:
@@ -323,21 +273,19 @@ async def plan_chat(
         thread_id=thread_id,
         role=MessageRole.USER,
         content=data.message,
-        user_id=workspace.user_id,
+        user_id=auth.user_id,
     )
-    workspace.db.add(user_msg)
-    await workspace.db.flush()
-    await workspace.db.refresh(user_msg)
+    auth.db.add(user_msg)
+    await auth.db.flush()
+    await auth.db.refresh(user_msg)
 
     try:
-        # Run the plan update via the existing surgeon engine
         diff = await engine.update_plan(
-            db=workspace.db,
-            plan_id=plan_id,
+            db=auth.db,
+            plan_id=plan.id,
             instruction=data.message,
         )
 
-        # Build assistant response text
         parts = ["I've updated the plan:"]
         if diff["added_count"] > 0:
             parts.append(f"- Added {diff['added_count']} card{'s' if diff['added_count'] > 1 else ''}")
@@ -347,7 +295,6 @@ async def plan_chat(
             parts.append(f"- Removed {diff['removed_count']} card{'s' if diff['removed_count'] > 1 else ''}")
         response_text = "\n".join(parts)
 
-        # Save assistant message with card_changes in extra_data
         assistant_msg = Message(
             thread_id=thread_id,
             role=MessageRole.ASSISTANT,
@@ -361,16 +308,14 @@ async def plan_chat(
                 "change_type": diff.get("change_type"),
             },
         )
-        workspace.db.add(assistant_msg)
-        await workspace.db.commit()
-        await workspace.db.refresh(assistant_msg)
+        auth.db.add(assistant_msg)
+        await auth.db.commit()
+        await auth.db.refresh(assistant_msg)
 
-        # Generate thread title from first message if not already set
-        # Wrapped in try/catch so title generation failure never breaks the chat response
         thread_title = None
         if not thread.title:
             try:
-                thread_title = await engine.generate_thread_title(workspace.db, thread_id)
+                thread_title = await engine.generate_thread_title(auth.db, thread_id)
             except Exception as e:
                 logger.warning(f"[AI] Thread title generation failed for thread_id={thread_id}: {e}")
 
@@ -397,22 +342,22 @@ async def plan_chat(
         }
 
     except asyncio.TimeoutError:
-        logger.error(f"[AI] Plan chat timed out for plan_id={plan_id}")
+        logger.error(f"[AI] Plan chat timed out for plan_id={plan.id}")
         raise HTTPException(
             status_code=504,
             detail="AI request timed out. Please try again with a simpler instruction."
         )
     except (anthropic.APIError, openai.APIError) as e:
-        logger.error(f"[AI] LLM API error for plan_id={plan_id}: {e}")
+        logger.error(f"[AI] LLM API error for plan_id={plan.id}: {e}")
         raise HTTPException(
             status_code=502,
             detail=f"AI service error: {e.message if hasattr(e, 'message') else str(e)}"
         )
     except ValueError as e:
-        logger.error(f"[AI] Validation error for plan_id={plan_id}: {e}")
+        logger.error(f"[AI] Validation error for plan_id={plan.id}: {e}")
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        logger.error(f"[AI] Unexpected error for plan_id={plan_id}: {e}", exc_info=True)
+        logger.error(f"[AI] Unexpected error for plan_id={plan.id}: {e}", exc_info=True)
         raise HTTPException(
             status_code=500,
             detail="Failed to update plan. Please try again."
@@ -425,28 +370,15 @@ async def plan_chat(
 
 @router.post("/ai/cards/{card_id}/attachment", status_code=201)
 async def generate_attachment(
-    card_id: UUID,
+    card: CardWriteDep,
     data: GenerateAttachmentRequest,
-    workspace: WorkspaceContext = Depends(require_workspace),
+    auth: AuthContext = Depends(require_auth),
 ):
     """Generate an AI attachment for a card."""
-    workspace.require_write()
-
-    # Verify card belongs to workspace
-    from app.models.plan import Plan as PlanModel
-    result = await workspace.db.execute(
-        select(Card)
-        .join(PlanModel, Card.plan_id == PlanModel.id)
-        .where(Card.id == card_id, PlanModel.workspace_id == workspace.workspace_id)
-    )
-    card = result.scalar_one_or_none()
-    if not card:
-        raise HTTPException(status_code=404, detail="Card not found")
-
     attachment = await engine.generate_attachment(
-        db=workspace.db,
-        card_id=card_id,
-        user_id=workspace.user_id,
+        db=auth.db,
+        card_id=card.id,
+        user_id=auth.user_id,
         attachment_type=data.attachment_type,
         attachment_title=data.title,
     )
@@ -467,47 +399,25 @@ async def generate_attachment(
 
 @router.post("/ai/threads/{thread_id}/chat")
 async def chat(
-    thread_id: UUID,
+    thread: ThreadWriteDep,
     data: ChatRequest,
-    workspace: WorkspaceContext = Depends(require_workspace),
+    auth: AuthContext = Depends(require_auth),
 ):
     """Send a message and get AI response in a card thread."""
-    workspace.require_write()
-
-    # Verify thread belongs to workspace (supports both card-scoped and plan-scoped threads)
-    from sqlalchemy import or_
-    from app.models.plan import Plan as PlanModel
-    result = await workspace.db.execute(
-        select(Thread)
-        .outerjoin(Card, Thread.card_id == Card.id)
-        .join(
-            PlanModel,
-            or_(
-                PlanModel.id == Card.plan_id,
-                PlanModel.id == Thread.plan_id,
-            ),
-        )
-        .where(Thread.id == thread_id, PlanModel.workspace_id == workspace.workspace_id)
-    )
-    thread = result.scalar_one_or_none()
-    if not thread:
-        raise HTTPException(status_code=404, detail="Thread not found")
-
     assistant_msg = await engine.chat(
-        db=workspace.db,
-        thread_id=thread_id,
-        user_id=workspace.user_id,
+        db=auth.db,
+        thread_id=thread.id,
+        user_id=auth.user_id,
         message=data.message,
     )
 
     # Generate thread title from first message if not already set
-    # Wrapped in try/catch so title generation failure never breaks the chat response
     thread_title = None
     if not thread.title:
         try:
-            thread_title = await engine.generate_thread_title(workspace.db, thread_id)
+            thread_title = await engine.generate_thread_title(auth.db, thread.id)
         except Exception as e:
-            logger.warning(f"[AI] Thread title generation failed for thread_id={thread_id}: {e}")
+            logger.warning(f"[AI] Thread title generation failed for thread_id={thread.id}: {e}")
 
     return {
         "id": str(assistant_msg.id),

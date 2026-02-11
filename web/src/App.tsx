@@ -3,7 +3,8 @@ import { Routes, Route, Navigate } from 'react-router-dom'
 import { CommandMenuProvider } from '@/components/command-menu'
 import { ErrorBoundary } from '@/components/error-boundary'
 import { Toaster } from '@/components/ui/sonner'
-import { WorkspaceProvider } from '@/providers/workspace-provider'
+import { AuthGuard } from '@/providers/auth-guard'
+import { AppLayout } from '@/components/app-layout'
 import { useAuthStore } from '@/stores/auth-store'
 
 // =============================================================================
@@ -14,10 +15,10 @@ import { useAuthStore } from '@/stores/auth-store'
 const WelcomePage = lazy(() => import('@/pages/WelcomePage').then(m => ({ default: m.WelcomePage })))
 const AuthPage = lazy(() => import('@/pages/AuthPage').then(m => ({ default: m.AuthPage })))
 const OnboardingPage = lazy(() => import('@/pages/OnboardingPage').then(m => ({ default: m.OnboardingPage })))
-const CreateWorkspacePage = lazy(() => import('@/pages/CreateWorkspacePage').then(m => ({ default: m.CreateWorkspacePage })))
-const LibraryPage = lazy(() => import('@/pages/LibraryPage').then(m => ({ default: m.LibraryPage })))
+const HomePage = lazy(() => import('@/pages/HomePage').then(m => ({ default: m.HomePage })))
+const PlansPage = lazy(() => import('@/pages/PlansPage').then(m => ({ default: m.PlansPage })))
+const SharedPlansPage = lazy(() => import('@/pages/SharedPlansPage').then(m => ({ default: m.SharedPlansPage })))
 const TemplatesPage = lazy(() => import('@/pages/TemplatesPage').then(m => ({ default: m.TemplatesPage })))
-const NewPlanPage = lazy(() => import('@/pages/NewPlanPage').then(m => ({ default: m.NewPlanPage })))
 const GeneratingPage = lazy(() => import('@/pages/GeneratingPage').then(m => ({ default: m.GeneratingPage })))
 const PlanPage = lazy(() => import('@/pages/PlanPage').then(m => ({ default: m.PlanPage })))
 const CardDetailRedirect = lazy(() => import('@/pages/CardDetailPage').then(m => ({ default: m.CardDetailRedirect })))
@@ -42,6 +43,24 @@ function PageLoader() {
   )
 }
 
+// =============================================================================
+// ROOT PAGE — Serves WelcomePage for unauthed, HomePage for authed
+// =============================================================================
+
+function RootPage() {
+  const { isAuthenticated, authChecked, user } = useAuthStore()
+
+  if (!authChecked) return <PageLoader />
+  if (!isAuthenticated) return <WelcomePage />
+  if (user && !user.isOnboarded) return <Navigate to="/onboarding" replace />
+
+  return (
+    <AppLayout>
+      <HomePage />
+    </AppLayout>
+  )
+}
+
 function App() {
   const checkAuth = useAuthStore((state) => state.checkAuth)
 
@@ -55,8 +74,10 @@ function App() {
       <div className="min-h-screen bg-background font-sans antialiased">
         <Suspense fallback={<PageLoader />}>
           <Routes>
+          {/* Root — dual-purpose: unauthed=WelcomePage, authed=HomePage */}
+          <Route path="/" element={<RootPage />} />
+
           {/* Public routes */}
-          <Route path="/" element={<WelcomePage />} />
           <Route path="/login" element={<AuthPage />} />
           <Route path="/signup" element={<AuthPage />} />
           <Route path="/register" element={<Navigate to="/signup" replace />} />
@@ -67,23 +88,20 @@ function App() {
           <Route path="/changelog" element={<ChangelogPage />} />
           <Route path="/share/:shareToken" element={<SharedPlanPage />} />
 
-          {/* Onboarding & workspace creation */}
+          {/* Onboarding (auth required but not onboarded) */}
           <Route path="/onboarding" element={<OnboardingPage />} />
-          <Route path="/create-workspace" element={<CreateWorkspacePage />} />
 
-          {/*
-            Workspace routes - ALL wrapped in WorkspaceProvider
-            This ensures workspace context is ALWAYS available
-          */}
-          <Route path="/:workspaceSlug" element={<WorkspaceProvider />}>
-            <Route index element={<Navigate to="new" replace />} />
-            <Route path="library" element={<LibraryPage />} />
-            <Route path="templates" element={<TemplatesPage />} />
-            <Route path="new" element={<NewPlanPage />} />
-            <Route path="generating" element={<GeneratingPage />} />
-            <Route path="plans/:planId/generating" element={<GeneratingPage />} />
-            <Route path="plans/:planId" element={<PlanPage />} />
-            <Route path="plans/:planId/cards/:cardId" element={<CardDetailRedirect />} />
+          {/* Authenticated routes - wrapped in AuthGuard */}
+          <Route element={<AuthGuard />}>
+            <Route path="/shared" element={<SharedPlansPage />} />
+            <Route path="/plans" element={<PlansPage />} />
+            <Route path="/library" element={<Navigate to="/plans" replace />} />
+            <Route path="/my-templates" element={<TemplatesPage />} />
+            <Route path="/new" element={<Navigate to="/" replace />} />
+            <Route path="/generating" element={<GeneratingPage />} />
+            <Route path="/plans/:planId/generating" element={<GeneratingPage />} />
+            <Route path="/plans/:planId" element={<PlanPage />} />
+            <Route path="/plans/:planId/cards/:cardId" element={<CardDetailRedirect />} />
           </Route>
 
           {/* Fallback - redirect to home */}

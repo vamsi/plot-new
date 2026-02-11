@@ -108,7 +108,7 @@ async def verify_code(
         )
 
     # Code verified - authenticate or create user
-    user, is_new_user = await auth_service.authenticate_or_create_user(data.email)
+    user, is_new_user, resolved_invites = await auth_service.authenticate_or_create_user(data.email)
 
     if not user.is_active:
         raise HTTPException(
@@ -127,6 +127,7 @@ async def verify_code(
         refresh_token=tokens["refresh_token"],
         token_type=tokens["token_type"],
         is_new_user=is_new_user,
+        resolved_invites=resolved_invites,
     )
 
 

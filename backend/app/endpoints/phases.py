@@ -1,7 +1,7 @@
 """
 Phase Endpoints
 ===============
-All phase operations. Workspace prefix added at registration.
+All phase operations. Plan-first architecture — no workspace scope.
 """
 
 from typing import List
@@ -9,9 +9,8 @@ from typing import List
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
 
-from app.core.workspace import WorkspaceContext, require_workspace
+from app.core.auth_context import AuthContext, require_auth
 from app.models.phase import Phase
-from app.models.plan import Plan
 from app.endpoints.dependencies import PlanDep, PlanWriteDep, PhaseDep, PhaseWriteDep
 from app.schemas.phase import PhaseCreate, PhaseUpdate, PhaseResponse, PhaseReorderItem
 
@@ -59,10 +58,10 @@ def phase_to_response(phase: Phase) -> PhaseResponse:
 @router.get("/plans/{plan_id}/phases", response_model=List[PhaseResponse])
 async def list_phases(
     plan: PlanDep,
-    workspace: WorkspaceContext = Depends(require_workspace),
+    auth: AuthContext = Depends(require_auth),
 ):
     """List all phases for a plan, ordered by `order`."""
-    result = await workspace.db.execute(
+    result = await auth.db.execute(
         select(Phase)
         .where(Phase.plan_id == plan.id)
         .order_by(Phase.order)
@@ -75,7 +74,7 @@ async def list_phases(
 async def create_phase(
     data: PhaseCreate,
     plan: PlanWriteDep,
-    workspace: WorkspaceContext = Depends(require_workspace),
+    auth: AuthContext = Depends(require_auth),
 ):
     """Create a new phase in the plan."""
     phase = Phase(
@@ -99,11 +98,11 @@ async def create_phase(
         learning_outcomes=data.learning_outcomes,
         meta=data.meta,
         plan_id=plan.id,
-        created_by_id=workspace.user_id,
+        created_by_id=auth.user_id,
     )
-    workspace.db.add(phase)
-    await workspace.db.flush()
-    await workspace.db.commit()
+    auth.db.add(phase)
+    await auth.db.flush()
+    await auth.db.commit()
     return phase_to_response(phase)
 
 
@@ -121,24 +120,24 @@ async def get_phase(phase: PhaseDep):
 async def update_phase(
     data: PhaseUpdate,
     phase: PhaseWriteDep,
-    workspace: WorkspaceContext = Depends(require_workspace),
+    auth: AuthContext = Depends(require_auth),
 ):
     """Update a phase."""
     update_data = data.model_dump(exclude_unset=True)
     for field, value in update_data.items():
         setattr(phase, field, value)
-    await workspace.db.commit()
+    await auth.db.commit()
     return phase_to_response(phase)
 
 
 @router.delete("/phases/{phase_id}", status_code=204)
 async def delete_phase(
     phase: PhaseWriteDep,
-    workspace: WorkspaceContext = Depends(require_workspace),
+    auth: AuthContext = Depends(require_auth),
 ):
     """Delete a phase. Cards in this phase become unphased (phase_id = NULL)."""
-    await workspace.db.delete(phase)
-    await workspace.db.commit()
+    await auth.db.delete(phase)
+    await auth.db.commit()
 
 
 # =============================================================================
@@ -149,11 +148,10 @@ async def delete_phase(
 async def reorder_phases(
     items: List[PhaseReorderItem],
     plan: PlanWriteDep,
-    workspace: WorkspaceContext = Depends(require_workspace),
+    auth: AuthContext = Depends(require_auth),
 ):
     """Bulk reorder phases within a plan."""
-    # Load all phases for this plan
-    result = await workspace.db.execute(
+    result = await auth.db.execute(
         select(Phase).where(Phase.plan_id == plan.id)
     )
     phases_by_id = {p.id: p for p in result.scalars().all()}
@@ -163,10 +161,9 @@ async def reorder_phases(
         if phase:
             phase.order = item.order
 
-    await workspace.db.commit()
+    await auth.db.commit()
 
-    # Return updated list
-    result = await workspace.db.execute(
+    result = await auth.db.execute(
         select(Phase).where(Phase.plan_id == plan.id).order_by(Phase.order)
     )
     return [phase_to_response(p) for p in result.scalars().all()]

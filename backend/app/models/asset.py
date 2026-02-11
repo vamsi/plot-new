@@ -36,7 +36,7 @@ class Asset(BaseModel):
     extra_data = Column(json_type, default=dict)  # dimensions, duration, etc.
 
     # Foreign keys
-    workspace_id = Column(uuid_fk_type, ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False)
+    workspace_id = Column(uuid_fk_type, ForeignKey("workspaces.id", ondelete="SET NULL"), nullable=True)
     uploaded_by_id = Column(uuid_fk_type, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
     # Relationships

@@ -1,10 +1,10 @@
 """
 Resource Dependencies
 =====================
-Dependency injection for workspace-scoped resources.
+Dependency injection for plan-scoped resources.
 
-These dependencies automatically validate that resources belong to the
-workspace in the URL. Endpoints receive validated objects, not raw IDs.
+These dependencies automatically validate that the authenticated user
+has access to the resource (owner, collaborator, or space member).
 
 Usage:
     @router.get("/cards/{card_id}")
@@ -21,15 +21,64 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends, HTTPException, Path
-from sqlalchemy import select
+from sqlalchemy import select, or_, and_
 from sqlalchemy.orm import selectinload
 
-from app.core.workspace import WorkspaceContext, require_workspace
+from app.core.auth_context import AuthContext, require_auth
 from app.models.plan import Plan
 from app.models.phase import Phase
 from app.models.card import Card
 from app.models.thread import Thread
 from app.models.attachment import Attachment
+from app.models.plan_collaborator import PlanCollaborator
+from app.models.user import UserWorkspace
+from app.models.enum import CollaboratorRole, WorkspaceRole
+
+
+# =============================================================================
+# PLAN ACCESS FILTERS
+# =============================================================================
+
+def _plan_access_filter(user_id: UUID) -> list:
+    """WHERE clauses: user is owner OR collaborator OR space member."""
+    return [or_(
+        Plan.created_by_id == user_id,
+        Plan.id.in_(
+            select(PlanCollaborator.plan_id).where(
+                PlanCollaborator.user_id == user_id
+            )
+        ),
+        and_(
+            Plan.workspace_id.isnot(None),
+            Plan.workspace_id.in_(
+                select(UserWorkspace.workspace_id).where(
+                    UserWorkspace.user_id == user_id
+                )
+            ),
+        ),
+    )]
+
+
+def _plan_write_filter(user_id: UUID) -> list:
+    """Same but requires owner, EDITOR collaborator, or space write role."""
+    return [or_(
+        Plan.created_by_id == user_id,
+        Plan.id.in_(
+            select(PlanCollaborator.plan_id).where(
+                PlanCollaborator.user_id == user_id,
+                PlanCollaborator.role == CollaboratorRole.EDITOR,
+            )
+        ),
+        and_(
+            Plan.workspace_id.isnot(None),
+            Plan.workspace_id.in_(
+                select(UserWorkspace.workspace_id).where(
+                    UserWorkspace.user_id == user_id,
+                    UserWorkspace.role.notin_([WorkspaceRole.VIEWER]),
+                )
+            ),
+        ),
+    )]
 
 
 # =============================================================================
@@ -38,13 +87,13 @@ from app.models.attachment import Attachment
 
 async def _get_plan(
     plan_id: UUID = Path(...),
-    workspace: WorkspaceContext = Depends(require_workspace),
+    auth: AuthContext = Depends(require_auth),
 ) -> Plan:
-    """Validate plan belongs to workspace."""
-    result = await workspace.db.execute(
+    """Validate user has access to plan."""
+    result = await auth.db.execute(
         select(Plan).where(
             Plan.id == plan_id,
-            Plan.workspace_id == workspace.workspace_id,
+            *_plan_access_filter(auth.user_id),
         )
     )
     plan = result.scalar_one_or_none()
@@ -55,14 +104,13 @@ async def _get_plan(
 
 async def _get_plan_write(
     plan_id: UUID = Path(...),
-    workspace: WorkspaceContext = Depends(require_workspace),
+    auth: AuthContext = Depends(require_auth),
 ) -> Plan:
-    """Validate plan belongs to workspace + write permission."""
-    workspace.require_write()
-    result = await workspace.db.execute(
+    """Validate user has write access to plan."""
+    result = await auth.db.execute(
         select(Plan).where(
             Plan.id == plan_id,
-            Plan.workspace_id == workspace.workspace_id,
+            *_plan_write_filter(auth.user_id),
         )
     )
     plan = result.scalar_one_or_none()
@@ -81,15 +129,15 @@ PlanWriteDep = Annotated[Plan, Depends(_get_plan_write)]
 
 async def _get_phase(
     phase_id: UUID = Path(...),
-    workspace: WorkspaceContext = Depends(require_workspace),
+    auth: AuthContext = Depends(require_auth),
 ) -> Phase:
-    """Validate phase belongs to workspace (via plan)."""
-    result = await workspace.db.execute(
+    """Validate phase belongs to an accessible plan."""
+    result = await auth.db.execute(
         select(Phase)
         .join(Plan, Phase.plan_id == Plan.id)
         .where(
             Phase.id == phase_id,
-            Plan.workspace_id == workspace.workspace_id,
+            *_plan_access_filter(auth.user_id),
         )
     )
     phase = result.scalar_one_or_none()
@@ -100,16 +148,15 @@ async def _get_phase(
 
 async def _get_phase_write(
     phase_id: UUID = Path(...),
-    workspace: WorkspaceContext = Depends(require_workspace),
+    auth: AuthContext = Depends(require_auth),
 ) -> Phase:
-    """Validate phase belongs to workspace + write permission."""
-    workspace.require_write()
-    result = await workspace.db.execute(
+    """Validate phase belongs to writable plan."""
+    result = await auth.db.execute(
         select(Phase)
         .join(Plan, Phase.plan_id == Plan.id)
         .where(
             Phase.id == phase_id,
-            Plan.workspace_id == workspace.workspace_id,
+            *_plan_write_filter(auth.user_id),
         )
     )
     phase = result.scalar_one_or_none()
@@ -128,16 +175,16 @@ PhaseWriteDep = Annotated[Phase, Depends(_get_phase_write)]
 
 async def _get_card(
     card_id: UUID = Path(...),
-    workspace: WorkspaceContext = Depends(require_workspace),
+    auth: AuthContext = Depends(require_auth),
 ) -> Card:
-    """Validate card belongs to workspace (via plan)."""
-    result = await workspace.db.execute(
+    """Validate card belongs to an accessible plan."""
+    result = await auth.db.execute(
         select(Card)
         .join(Plan, Card.plan_id == Plan.id)
         .options(selectinload(Card.dependencies))
         .where(
             Card.id == card_id,
-            Plan.workspace_id == workspace.workspace_id,
+            *_plan_access_filter(auth.user_id),
         )
     )
     card = result.scalar_one_or_none()
@@ -148,17 +195,16 @@ async def _get_card(
 
 async def _get_card_write(
     card_id: UUID = Path(...),
-    workspace: WorkspaceContext = Depends(require_workspace),
+    auth: AuthContext = Depends(require_auth),
 ) -> Card:
-    """Validate card belongs to workspace + write permission."""
-    workspace.require_write()
-    result = await workspace.db.execute(
+    """Validate card belongs to writable plan."""
+    result = await auth.db.execute(
         select(Card)
         .join(Plan, Card.plan_id == Plan.id)
         .options(selectinload(Card.dependencies))
         .where(
             Card.id == card_id,
-            Plan.workspace_id == workspace.workspace_id,
+            *_plan_write_filter(auth.user_id),
         )
     )
     card = result.scalar_one_or_none()
@@ -177,13 +223,10 @@ CardWriteDep = Annotated[Card, Depends(_get_card_write)]
 
 async def _get_thread(
     thread_id: UUID = Path(...),
-    workspace: WorkspaceContext = Depends(require_workspace),
+    auth: AuthContext = Depends(require_auth),
 ) -> Thread:
-    """Validate thread belongs to workspace (via card->plan or directly via plan)."""
-    from sqlalchemy import or_
-    from sqlalchemy.orm import outerjoin
-
-    result = await workspace.db.execute(
+    """Validate thread belongs to an accessible plan."""
+    result = await auth.db.execute(
         select(Thread)
         .outerjoin(Card, Thread.card_id == Card.id)
         .join(
@@ -195,7 +238,7 @@ async def _get_thread(
         )
         .where(
             Thread.id == thread_id,
-            Plan.workspace_id == workspace.workspace_id,
+            *_plan_access_filter(auth.user_id),
         )
     )
     thread = result.scalar_one_or_none()
@@ -206,13 +249,10 @@ async def _get_thread(
 
 async def _get_thread_write(
     thread_id: UUID = Path(...),
-    workspace: WorkspaceContext = Depends(require_workspace),
+    auth: AuthContext = Depends(require_auth),
 ) -> Thread:
-    """Validate thread belongs to workspace + write permission."""
-    from sqlalchemy import or_
-
-    workspace.require_write()
-    result = await workspace.db.execute(
+    """Validate thread belongs to writable plan."""
+    result = await auth.db.execute(
         select(Thread)
         .outerjoin(Card, Thread.card_id == Card.id)
         .join(
@@ -224,7 +264,7 @@ async def _get_thread_write(
         )
         .where(
             Thread.id == thread_id,
-            Plan.workspace_id == workspace.workspace_id,
+            *_plan_write_filter(auth.user_id),
         )
     )
     thread = result.scalar_one_or_none()
@@ -243,16 +283,16 @@ ThreadWriteDep = Annotated[Thread, Depends(_get_thread_write)]
 
 async def _get_attachment(
     attachment_id: UUID = Path(...),
-    workspace: WorkspaceContext = Depends(require_workspace),
+    auth: AuthContext = Depends(require_auth),
 ) -> Attachment:
-    """Validate attachment belongs to workspace (via card -> plan)."""
-    result = await workspace.db.execute(
+    """Validate attachment belongs to an accessible plan."""
+    result = await auth.db.execute(
         select(Attachment)
         .join(Card, Attachment.card_id == Card.id)
         .join(Plan, Card.plan_id == Plan.id)
         .where(
             Attachment.id == attachment_id,
-            Plan.workspace_id == workspace.workspace_id,
+            *_plan_access_filter(auth.user_id),
         )
     )
     attachment = result.scalar_one_or_none()
@@ -263,17 +303,16 @@ async def _get_attachment(
 
 async def _get_attachment_write(
     attachment_id: UUID = Path(...),
-    workspace: WorkspaceContext = Depends(require_workspace),
+    auth: AuthContext = Depends(require_auth),
 ) -> Attachment:
-    """Validate attachment belongs to workspace + write permission."""
-    workspace.require_write()
-    result = await workspace.db.execute(
+    """Validate attachment belongs to writable plan."""
+    result = await auth.db.execute(
         select(Attachment)
         .join(Card, Attachment.card_id == Card.id)
         .join(Plan, Card.plan_id == Plan.id)
         .where(
             Attachment.id == attachment_id,
-            Plan.workspace_id == workspace.workspace_id,
+            *_plan_write_filter(auth.user_id),
         )
     )
     attachment = result.scalar_one_or_none()
@@ -284,3 +323,49 @@ async def _get_attachment_write(
 
 AttachmentDep = Annotated[Attachment, Depends(_get_attachment)]
 AttachmentWriteDep = Annotated[Attachment, Depends(_get_attachment_write)]
+
+
+# =============================================================================
+# PLAN COLLABORATOR DEPENDENCIES
+# =============================================================================
+
+async def _get_plan_collaborator(
+    collaborator_id: UUID = Path(...),
+    auth: AuthContext = Depends(require_auth),
+) -> PlanCollaborator:
+    """Validate collaborator belongs to an accessible plan."""
+    result = await auth.db.execute(
+        select(PlanCollaborator)
+        .join(Plan, PlanCollaborator.plan_id == Plan.id)
+        .where(
+            PlanCollaborator.id == collaborator_id,
+            *_plan_access_filter(auth.user_id),
+        )
+    )
+    collaborator = result.scalar_one_or_none()
+    if not collaborator:
+        raise HTTPException(status_code=404, detail="Collaborator not found")
+    return collaborator
+
+
+async def _get_plan_collaborator_write(
+    collaborator_id: UUID = Path(...),
+    auth: AuthContext = Depends(require_auth),
+) -> PlanCollaborator:
+    """Validate collaborator belongs to writable plan."""
+    result = await auth.db.execute(
+        select(PlanCollaborator)
+        .join(Plan, PlanCollaborator.plan_id == Plan.id)
+        .where(
+            PlanCollaborator.id == collaborator_id,
+            *_plan_write_filter(auth.user_id),
+        )
+    )
+    collaborator = result.scalar_one_or_none()
+    if not collaborator:
+        raise HTTPException(status_code=404, detail="Collaborator not found")
+    return collaborator
+
+
+PlanCollaboratorDep = Annotated[PlanCollaborator, Depends(_get_plan_collaborator)]
+PlanCollaboratorWriteDep = Annotated[PlanCollaborator, Depends(_get_plan_collaborator_write)]

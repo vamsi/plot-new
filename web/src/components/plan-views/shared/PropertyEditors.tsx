@@ -13,6 +13,7 @@ import {
   DropdownMenuLabel,
 } from '@/components/ui/dropdown-menu'
 import { UserIcon, CalendarIcon, FlagIcon, CheckIcon } from '@/components/icons'
+import type { PlanCollaborator } from '@/types'
 import { cn } from '@/lib/utils'
 import {
   STATUS_OPTIONS,
@@ -32,13 +33,38 @@ interface AssigneeEditorProps {
   onSelect: (id: string | null) => void
   /** Display mode: 'full' shows name, 'compact' shows initials only, 'avatar' shows just the avatar */
   variant?: 'full' | 'compact' | 'avatar'
+  /** Plan collaborators available for assignment */
+  collaborators?: PlanCollaborator[]
 }
 
-export function AssigneeEditor({ assignedToId, onSelect, variant = 'full' }: AssigneeEditorProps) {
+export function AssigneeEditor({ assignedToId, onSelect, variant = 'full', collaborators = [] }: AssigneeEditorProps) {
+  // Only resolved collaborators (with user accounts) can be assigned to cards
+  const resolvedCollaborators = collaborators.filter(c => !c.is_pending)
   const hasAssignee = !!assignedToId
+  const assignedCollab = resolvedCollaborators.find(c => c.user_id === assignedToId)
+
+  const getInitials = (name?: string, email?: string) => {
+    if (name) return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)
+    return (email || '?')[0].toUpperCase()
+  }
 
   const renderTrigger = () => {
     if (variant === 'avatar') {
+      if (assignedCollab) {
+        return (
+          <button
+            onClick={e => e.stopPropagation()}
+            className="w-5 h-5 rounded-full flex items-center justify-center hover:ring-2 hover:ring-primary/30 transition-all"
+            title={assignedCollab.user?.full_name || assignedCollab.user?.email}
+          >
+            <div className="w-5 h-5 rounded-full bg-primary/10 flex items-center justify-center">
+              <span className="text-[8px] font-medium text-primary">
+                {getInitials(assignedCollab.user?.full_name, assignedCollab.user?.email)}
+              </span>
+            </div>
+          </button>
+        )
+      }
       return (
         <button
           onClick={e => e.stopPropagation()}
@@ -52,6 +78,23 @@ export function AssigneeEditor({ assignedToId, onSelect, variant = 'full' }: Ass
     }
 
     if (variant === 'compact') {
+      if (assignedCollab) {
+        return (
+          <button
+            onClick={e => e.stopPropagation()}
+            className="flex items-center gap-1.5 text-foreground hover:text-primary transition-colors"
+          >
+            <div className="w-4 h-4 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
+              <span className="text-[7px] font-medium text-primary">
+                {getInitials(assignedCollab.user?.full_name, assignedCollab.user?.email)}
+              </span>
+            </div>
+            <span className="text-xs truncate max-w-[60px]">
+              {assignedCollab.user?.full_name?.split(' ')[0] || assignedCollab.user?.email?.split('@')[0]}
+            </span>
+          </button>
+        )
+      }
       return (
         <button
           onClick={e => e.stopPropagation()}
@@ -64,6 +107,25 @@ export function AssigneeEditor({ assignedToId, onSelect, variant = 'full' }: Ass
     }
 
     // Full variant
+    if (assignedCollab) {
+      return (
+        <button
+          onClick={e => e.stopPropagation()}
+          className="property-row hover:bg-muted/50 rounded px-1 -mx-1 transition-colors w-full"
+        >
+          <UserIcon size={14} className="property-icon" />
+          <div className="w-5 h-5 rounded-full bg-primary/10 flex items-center justify-center">
+            <span className="text-[8px] font-medium text-primary">
+              {getInitials(assignedCollab.user?.full_name, assignedCollab.user?.email)}
+            </span>
+          </div>
+          <span className="text-sm text-foreground">
+            {assignedCollab.user?.full_name || assignedCollab.user?.email}
+          </span>
+        </button>
+      )
+    }
+
     return (
       <button
         onClick={e => e.stopPropagation()}
@@ -84,9 +146,31 @@ export function AssigneeEditor({ assignedToId, onSelect, variant = 'full' }: Ass
       <DropdownMenuContent align="start" className="w-48">
         <DropdownMenuLabel className="text-xs">Assign to</DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem disabled className="text-xs text-muted-foreground italic">
-          No workspace members yet
-        </DropdownMenuItem>
+        {resolvedCollaborators.length === 0 ? (
+          <DropdownMenuItem disabled className="text-xs text-muted-foreground italic">
+            No collaborators yet
+          </DropdownMenuItem>
+        ) : (
+          resolvedCollaborators.map(collab => (
+            <DropdownMenuItem
+              key={collab.id}
+              onClick={e => { e.stopPropagation(); onSelect(collab.user_id) }}
+              className="flex items-center gap-2"
+            >
+              <div className="w-5 h-5 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
+                <span className="text-[8px] font-medium text-primary">
+                  {getInitials(collab.user?.full_name, collab.user?.email)}
+                </span>
+              </div>
+              <span className="text-sm truncate">
+                {collab.user?.full_name || collab.user?.email}
+              </span>
+              {assignedToId === collab.user_id && (
+                <CheckIcon size={12} className="ml-auto text-primary flex-shrink-0" />
+              )}
+            </DropdownMenuItem>
+          ))
+        )}
         {hasAssignee && (
           <>
             <DropdownMenuSeparator />

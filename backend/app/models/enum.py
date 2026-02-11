@@ -70,8 +70,14 @@ class PlanIntent(str, enum.Enum):
 
 
 class WorkspaceRole(str, enum.Enum):
-    """User roles within a workspace."""
+    """User roles within a workspace (kept for future Spaces feature)."""
     OWNER = "owner"
     ADMIN = "admin"
     MEMBER = "member"
+    VIEWER = "viewer"
+
+
+class CollaboratorRole(str, enum.Enum):
+    """Roles for plan collaborators."""
+    EDITOR = "editor"
     VIEWER = "viewer"

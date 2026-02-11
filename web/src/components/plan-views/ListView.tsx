@@ -34,7 +34,7 @@ import {
 import { ChevronRightIcon, PlusIcon, DollarIcon } from '@/components/icons'
 import { MoreHorizontal, Expand, Paperclip } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import type { Card, Phase } from '@/types'
+import type { Card, Phase, PlanCollaborator } from '@/types'
 
 import {
   type LayoutProps,
@@ -59,9 +59,10 @@ interface TaskRowProps {
   onUpdate: (updates: Partial<Card>) => void
   onDelete?: (cardId: string) => void
   isDragging?: boolean
+  collaborators?: PlanCollaborator[]
 }
 
-function TaskRow({ card, onClick, onUpdate, onDelete, isDragging }: TaskRowProps) {
+function TaskRow({ card, onClick, onUpdate, onDelete, isDragging, collaborators }: TaskRowProps) {
   const status = getStatusConfig(card.status)
   const isDone = card.is_done
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -122,6 +123,7 @@ function TaskRow({ card, onClick, onUpdate, onDelete, isDragging }: TaskRowProps
           variant="compact"
           assignedToId={card.assigned_to_id}
           onSelect={id => onUpdate({ assigned_to_id: id ?? undefined })}
+          collaborators={collaborators}
         />
         <DueDateEditor
           variant="compact"
@@ -182,7 +184,7 @@ function TaskRow({ card, onClick, onUpdate, onDelete, isDragging }: TaskRowProps
 // SORTABLE ROW WRAPPER
 // =============================================================================
 
-function SortableRow({ card, onClick, onUpdate, onDelete }: Omit<TaskRowProps, 'isDragging'>) {
+function SortableRow({ card, onClick, onUpdate, onDelete, collaborators }: Omit<TaskRowProps, 'isDragging'>) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: card.id })
 
   const style = {
@@ -193,7 +195,7 @@ function SortableRow({ card, onClick, onUpdate, onDelete }: Omit<TaskRowProps, '
 
   return (
     <div ref={setNodeRef} style={style} {...attributes} {...listeners}>
-      <TaskRow card={card} onClick={onClick} onUpdate={onUpdate} onDelete={onDelete} isDragging={isDragging} />
+      <TaskRow card={card} onClick={onClick} onUpdate={onUpdate} onDelete={onDelete} isDragging={isDragging} collaborators={collaborators} />
     </div>
   )
 }
@@ -214,6 +216,7 @@ interface PhaseGroupProps {
   onCardCreate?: (phase: string, title: string) => Promise<void>
   onOpenCreateDialog?: (phaseId: string) => void
   onCardDelete?: (cardId: string) => void
+  collaborators?: PlanCollaborator[]
 }
 
 function PhaseGroup({
@@ -227,6 +230,7 @@ function PhaseGroup({
   onCardCreate,
   onOpenCreateDialog,
   onCardDelete,
+  collaborators,
 }: PhaseGroupProps) {
   const { setNodeRef } = useDroppable({
     id: `phase:${phase.id}`,
@@ -296,6 +300,7 @@ function PhaseGroup({
                 onClick={() => onCardClick(card.id)}
                 onUpdate={updates => onCardUpdate(card.id, updates)}
                 onDelete={onCardDelete}
+                collaborators={collaborators}
               />
             ))}
           </SortableContext>
@@ -358,7 +363,7 @@ function PhaseGroup({
 // LIST VIEW (Main Export)
 // =============================================================================
 
-export function ListView({ phases, cards, onCardClick, onCardUpdate: onCardUpdateProp, onCardCreate, onCardCreateFull, onCardDelete }: LayoutProps) {
+export function ListView({ phases, cards, onCardClick, onCardUpdate: onCardUpdateProp, onCardCreate, onCardCreateFull, onCardDelete, collaborators }: LayoutProps) {
   const [expandedPhases, setExpandedPhases] = useState<Set<string>>(() => new Set(phases.map(p => p.id)))
   const [localCards, setLocalCards] = useState(cards)
   const [activeId, setActiveId] = useState<string | null>(null)
@@ -500,6 +505,7 @@ export function ListView({ phases, cards, onCardClick, onCardUpdate: onCardUpdat
               onCardCreate={onCardCreate}
               onOpenCreateDialog={onCardCreateFull ? handleOpenCreateDialog : undefined}
               onCardDelete={onCardDelete ? (cardId) => onCardDelete(cardId) : undefined}
+              collaborators={collaborators}
             />
           ))}
         </div>

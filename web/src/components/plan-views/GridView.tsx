@@ -27,7 +27,7 @@ import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area'
 import { ChevronDownIcon, ChevronUpIcon, GripIcon, DollarIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { PRIORITY_ORDER, STATUS_ORDER } from '@/constants'
-import type { Card, Phase } from '@/types'
+import type { Card, Phase, PlanCollaborator } from '@/types'
 
 import {
   type LayoutProps,
@@ -84,9 +84,10 @@ interface RowProps {
   onClick: () => void
   onUpdate: (updates: Partial<Card>) => void
   isEven: boolean
+  collaborators?: PlanCollaborator[]
 }
 
-function SortableRow({ card, phase, onClick, onUpdate, isEven }: RowProps) {
+function SortableRow({ card, phase, onClick, onUpdate, isEven, collaborators }: RowProps) {
   const {
     attributes,
     listeners,
@@ -140,6 +141,7 @@ function SortableRow({ card, phase, onClick, onUpdate, isEven }: RowProps) {
           variant="avatar"
           assignedToId={card.assigned_to_id}
           onSelect={(id) => onUpdate({ assigned_to_id: id ?? undefined })}
+          collaborators={collaborators}
         />
         <span className={cn(
           'text-sm truncate',
@@ -251,7 +253,7 @@ function RowOverlay({ card, phase }: { card: Card; phase?: Phase }) {
 // GRID VIEW
 // =============================================================================
 
-export function GridView({ phases, cards, onCardClick }: LayoutProps) {
+export function GridView({ phases, cards, onCardClick, collaborators }: LayoutProps) {
   const [sortField, setSortField] = useState<SortField>('phase')
   const [sortDir, setSortDir] = useState<SortDir>('asc')
   const [localCards, setLocalCards] = useState(cards)
@@ -384,6 +386,7 @@ export function GridView({ phases, cards, onCardClick }: LayoutProps) {
                   onClick={() => onCardClick(card.id)}
                   onUpdate={updates => handleUpdate(card.id, updates)}
                   isEven={i % 2 === 0}
+                  collaborators={collaborators}
                 />
               ))}
             </SortableContext>

@@ -18,7 +18,6 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useNavigate, useLocation, useParams } from 'react-router-dom'
-import { useWorkspace } from '@/providers/workspace-provider'
 import { api } from '@/lib/api'
 import { Logo, SparkIcon, CheckIcon } from '@/components/icons'
 import { CONFIG } from '@/config'
@@ -65,10 +64,29 @@ const PROGRESS_MESSAGES = [
   'Adding checklists and acceptance criteria...',
   'Mapping dependencies between tasks...',
   'Assigning roles and tags...',
-  'Almost there — finalizing card details...',
+  'Almost there \u2014 finalizing card details...',
   'Generating attachment suggestions...',
-  'This can take 30-60 seconds for detailed plans...',
-  'Still working — large plans take longer...',
+  'This can take 30\u201360 seconds for detailed plans...',
+  'Still working \u2014 large plans take longer...',
+]
+
+// Fun rotating quotes shown in the header while generating
+const GENERATING_QUOTES = [
+  "A goal without a plan is just a wish.",
+  "Plans are nothing; planning is everything.",
+  "The best time to plan was yesterday. The next best time is now.",
+  "Give me six hours to chop down a tree, I'll spend four sharpening the axe.",
+  "By failing to prepare, you are preparing to fail.",
+  "Good fortune is what happens when opportunity meets planning.",
+  "Plan your work and work your plan.",
+  "It does not do to leave a live dragon out of your calculations.",
+  "Someone's sitting in the shade today because someone planted a tree long ago.",
+  "If you don't know where you're going, any road will get you there.",
+  "Reduce the scope, not the quality.",
+  "Strategy without tactics is the slowest route to victory.",
+  "Weeks of coding can save you hours of planning.",
+  "The secret of getting ahead is getting started.",
+  "First, solve the problem. Then, write the code.",
 ]
 
 // =============================================================================
@@ -235,7 +253,6 @@ export function GeneratingPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const { planId: urlPlanId } = useParams<{ planId?: string }>()
-  const { workspaceSlug } = useWorkspace()
 
   // Prevent double generation on React strict mode / fast refresh
   const generationStarted = useRef(false)
@@ -284,6 +301,17 @@ export function GeneratingPage() {
     return () => clearInterval(interval)
   }, [state.status, state.phases.length])
 
+  // Rotating quotes in the header (changes every 6s)
+  const [quoteIndex, setQuoteIndex] = useState(() => Math.floor(Math.random() * GENERATING_QUOTES.length))
+
+  useEffect(() => {
+    if (state.status !== 'generating') return
+    const interval = setInterval(() => {
+      setQuoteIndex(prev => (prev + 1) % GENERATING_QUOTES.length)
+    }, 6000)
+    return () => clearInterval(interval)
+  }, [state.status])
+
   // Track which card titles have been enriched (for glow animation)
   const [enrichedTitles, setEnrichedTitles] = useState<Set<string>>(new Set())
 
@@ -322,9 +350,9 @@ export function GeneratingPage() {
 
   // Update URL to include planId without navigation
   const updateUrlWithPlanId = useCallback((planId: string) => {
-    const newPath = `/${workspaceSlug}/plans/${planId}/generating`
+    const newPath = `/plans/${planId}/generating`
     window.history.replaceState(null, '', newPath)
-  }, [workspaceSlug])
+  }, [])
 
   // Poll plan status (for refresh recovery)
   const pollPlanStatus = useCallback(async (planId: string) => {
@@ -332,7 +360,7 @@ export function GeneratingPage() {
 
     const poll = async () => {
       try {
-        const result = await api.getPlanStatus(workspaceSlug, planId)
+        const result = await api.getPlanStatus(planId)
 
         if (result.status === 'active') {
           setState(prev => ({
@@ -383,7 +411,7 @@ export function GeneratingPage() {
       clearInterval(interval)
       clearTimeout(timeout)
     }
-  }, [workspaceSlug])
+  }, [])
 
   // Start generation with SSE
   const startGeneration = useCallback(async (params: GenerationParams) => {
@@ -400,7 +428,7 @@ export function GeneratingPage() {
     }
 
     try {
-      const url = `${CONFIG.API_BASE_URL}/workspaces/${workspaceSlug}/ai/generate`
+      const url = `${CONFIG.API_BASE_URL}/ai/generate`
       const token = localStorage.getItem(CONFIG.STORAGE_KEYS.ACCESS_TOKEN)
 
       const response = await fetch(url, {
@@ -557,7 +585,7 @@ export function GeneratingPage() {
       setState(prev => ({ ...prev, status: 'error', error: message }))
       clearSession()
     }
-  }, [workspaceSlug, updateUrlWithPlanId])
+  }, [updateUrlWithPlanId])
 
   // Initialize on mount
   useEffect(() => {
@@ -590,18 +618,18 @@ export function GeneratingPage() {
       clearSession()
     }
 
-    navigate(`/${workspaceSlug}/new`, { replace: true })
+    navigate('/', { replace: true })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Navigate to plan when complete
   useEffect(() => {
     if (state.status === 'complete' && state.planId) {
       const timer = setTimeout(() => {
-        navigate(`/${workspaceSlug}/plans/${state.planId}`, { replace: true })
+        navigate(`/plans/${state.planId}`, { replace: true })
       }, 2000)
       return () => clearTimeout(timer)
     }
-  }, [state.status, state.planId, navigate, workspaceSlug])
+  }, [state.status, state.planId, navigate])
 
   // Get current params for display
   const params = getParams()
@@ -627,7 +655,7 @@ export function GeneratingPage() {
           <button
             onClick={() => {
               clearSession()
-              navigate(`/${workspaceSlug}/new`)
+              navigate('/')
             }}
             className="text-primary hover:underline"
           >
@@ -647,7 +675,7 @@ export function GeneratingPage() {
       <div className="min-h-screen flex flex-col items-center justify-center px-6 bg-background">
         <div className="text-center max-w-md">
           <div className="w-16 h-16 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center mx-auto mb-6">
-            <SparkIcon size={28} className="animate-pulse" />
+            <SparkIcon size={28} className="text-primary animate-pulse" />
           </div>
           <h1 className="text-2xl font-semibold text-foreground mb-2">
             Resuming generation
@@ -672,73 +700,71 @@ export function GeneratingPage() {
   // The current rotating message (only used during the long LLM wait)
   const rotatingMessage = PROGRESS_MESSAGES[messageIndex]
 
+  const currentQuote = GENERATING_QUOTES[quoteIndex]
+
   return (
-    <div className="min-h-screen flex flex-col bg-background">
+    <div className="h-screen flex flex-col bg-background">
       {/* Header */}
-      <header className="border-b border-border px-6 py-4 flex items-center justify-between flex-shrink-0">
-        <div className="flex items-center gap-3 min-w-0">
-          <Logo size={24} />
-          <div className="min-w-0">
-            <h1 className="text-lg font-semibold text-foreground truncate">
-              {displayPrompt.length > 80 ? displayPrompt.slice(0, 80) + '...' : displayPrompt}
-            </h1>
-            <div className="flex items-center gap-3 text-sm text-muted-foreground">
-              {isComplete ? (
-                <span>Generation complete</span>
-              ) : (
-                <>
-                  <span>{state.statusMessage}</span>
-                  {totalCards > 0 && (
-                    <span>{totalCards} card{totalCards !== 1 ? 's' : ''}</span>
-                  )}
-                  {state.phases.length > 0 && (
-                    <span>{state.phases.length} phase{state.phases.length !== 1 ? 's' : ''}</span>
-                  )}
-                </>
-              )}
-            </div>
-          </div>
+      <header className="border-b border-border px-6 h-14 flex items-center justify-between flex-shrink-0">
+        <div className="flex items-center gap-3 min-w-0 flex-1">
+          <Logo size={20} />
+          <h1 className="text-sm font-medium text-foreground truncate min-w-0">
+            {displayPrompt}
+          </h1>
+          {totalCards > 0 && (
+            <span className="text-xs text-muted-foreground tabular-nums flex-shrink-0">
+              {totalCards} card{totalCards !== 1 ? 's' : ''}
+            </span>
+          )}
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 flex-shrink-0 ml-4">
           {isComplete ? (
             <div className="flex items-center gap-2 text-sm text-success animate-in fade-in duration-300">
-              <CheckIcon size={16} />
+              <CheckIcon size={14} />
               <span className="font-medium">Plan ready!</span>
             </div>
           ) : (
-            <div className="flex items-center gap-2">
-              <div className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-              <span className="text-sm text-muted-foreground">
-                Generating {elapsed > 0 && `(${formatElapsed(elapsed)})`}
+            <div className="flex items-center gap-3">
+              {/* Rotating quote */}
+              <span
+                key={quoteIndex}
+                className="text-xs text-muted-foreground/70 max-w-[360px] truncate hidden lg:block animate-in fade-in duration-500"
+              >
+                {currentQuote}
               </span>
+              {/* Status pill */}
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/10 border border-primary/20 min-w-[120px]">
+                <div className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse flex-shrink-0" />
+                <span className="text-xs font-medium text-primary whitespace-nowrap tabular-nums">
+                  Generating{elapsed > 0 ? ` (${formatElapsed(elapsed)})` : ''}
+                </span>
+              </div>
             </div>
           )}
         </div>
       </header>
 
       {/* Board area */}
-      <div className="flex-1 overflow-hidden">
+      <div className="flex-1 overflow-hidden flex flex-col">
         {hasBoard ? (
           /* Real columns + animated cards */
           <LiveBoard phases={state.phases} cards={visibleCards} enrichedTitles={enrichedTitles} cardRefs={cardRefs} />
         ) : isWaitingForPlanner ? (
-          /* Skeleton columns + overlay with progress info */
-          <div className="relative h-full">
+          /* Skeleton columns + centered overlay */
+          <div className="relative flex-1">
             <SkeletonBoard columnCount={state.skeletonCount} />
-            {/* Floating progress overlay */}
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-              <div className="bg-card/95 backdrop-blur-xs border border-border rounded-2xl p-8 shadow-lg max-w-sm text-center pointer-events-auto">
-                <div className="w-14 h-14 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center mx-auto mb-5">
-                  <SparkIcon size={26} className="animate-pulse" />
+              <div className="bg-card/95 backdrop-blur-sm border border-border rounded-2xl px-10 py-8 shadow-lg max-w-sm w-full text-center pointer-events-auto">
+                <div className="w-12 h-12 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center mx-auto mb-5">
+                  <SparkIcon size={22} className="text-primary animate-pulse" />
                 </div>
                 <h2 className="text-base font-semibold text-foreground mb-1">
                   Generating your plan
                 </h2>
-                <p className="text-sm text-muted-foreground mb-4">
+                <p className="text-sm text-muted-foreground mb-5">
                   {rotatingMessage}
                 </p>
-                {/* Progress bar */}
-                <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden mb-3">
+                <div className="w-full h-1 bg-muted rounded-full overflow-hidden mb-3">
                   <div className="h-full bg-primary rounded-full animate-progress-indeterminate" />
                 </div>
                 <div className="flex items-center justify-between text-xs text-muted-foreground">
@@ -751,20 +777,23 @@ export function GeneratingPage() {
             </div>
           </div>
         ) : (
-          /* Before classification arrives */
-          <div className="flex items-center justify-center h-full">
-            <div className="text-center">
-              <div className="w-14 h-14 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center mx-auto mb-5">
-                <SparkIcon size={26} className="animate-pulse" />
+          /* Before classification — clean centered state */
+          <div className="flex-1 flex items-center justify-center">
+            <div className="text-center max-w-sm w-full px-6">
+              <div className="w-12 h-12 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center mx-auto mb-5">
+                <SparkIcon size={22} className="text-primary animate-pulse" />
               </div>
               <h2 className="text-base font-semibold text-foreground mb-1">
                 Analyzing your plan
               </h2>
-              <p className="text-sm text-muted-foreground">
+              <p className="text-sm text-muted-foreground mb-5">
                 Understanding scope and complexity...
               </p>
+              <div className="w-full h-1 bg-muted rounded-full overflow-hidden">
+                <div className="h-full bg-primary rounded-full animate-progress-indeterminate" />
+              </div>
               {elapsed > 0 && (
-                <p className="text-xs text-muted-foreground mt-3">{formatElapsed(elapsed)}</p>
+                <p className="text-xs text-muted-foreground mt-3 tabular-nums">{formatElapsed(elapsed)}</p>
               )}
             </div>
           </div>

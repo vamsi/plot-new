@@ -43,6 +43,7 @@ class PlanCreate(BaseSchema):
     is_public: bool = False
     is_template: bool = False
     tags: Optional[List[str]] = None
+    space_id: Optional[UUID] = None
 
 
 class PlanGenerateRequest(BaseSchema):
@@ -95,8 +96,9 @@ class PlanResponse(BaseResponseSchema):
     lifecycle: str
     total_cards: int
     completed_cards: int
-    workspace_id: UUID
+    workspace_id: Optional[UUID] = None
     forked_from_id: Optional[UUID]
+    created_by_id: Optional[UUID] = None
 
 
 class PlanListResponse(BaseResponseSchema):
@@ -115,3 +117,7 @@ class PlanListResponse(BaseResponseSchema):
     is_favorite: bool
     total_cards: int
     completed_cards: int
+    created_by_id: Optional[UUID] = None
+    created_by_name: Optional[str] = None
+    created_by_avatar_url: Optional[str] = None
+    collaborator_role: Optional[str] = None

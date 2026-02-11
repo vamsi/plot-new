@@ -7,9 +7,8 @@ import { memo } from 'react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Logo, SparkIcon, ShareIcon, ChevronLeftIcon, ChevronRightIcon } from '@/components/icons'
-import { ProfileDropdown } from '@/components/profile-dropdown'
-import { Star } from 'lucide-react'
+import { Logo } from '@/components/icons'
+import { Star, Send } from 'lucide-react'
 
 // =============================================================================
 // PROPS
@@ -19,12 +18,8 @@ interface PlanHeaderProps {
   planName: string
   tasksComplete: number
   totalTasks: number
-  showInsights: boolean
-  showAgent: boolean
   isFavorite: boolean
   onLogoClick: () => void
-  onInsightsToggle: () => void
-  onAgentToggle: () => void
   onFavoriteToggle: () => void
   onShare?: () => void
 }
@@ -37,12 +32,8 @@ export const PlanHeader = memo(function PlanHeader({
   planName,
   tasksComplete,
   totalTasks,
-  showInsights,
-  showAgent,
   isFavorite,
   onLogoClick,
-  onInsightsToggle,
-  onAgentToggle,
   onFavoriteToggle,
   onShare,
 }: PlanHeaderProps) {
@@ -56,22 +47,6 @@ export const PlanHeader = memo(function PlanHeader({
         <Logo size={22} />
         <span className="text-sm font-semibold text-foreground">Plane</span>
       </button>
-
-      {/* Agent toggle (left side, after logo) */}
-      <Button
-        variant={showAgent ? 'secondary' : 'ghost'}
-        size="sm"
-        className="gap-2"
-        onClick={onAgentToggle}
-        aria-pressed={showAgent}
-        aria-label={showAgent ? 'Hide AI agent panel' : 'Show AI agent panel'}
-      >
-        {showAgent ? <ChevronLeftIcon size={12} aria-hidden="true" /> : <ChevronRightIcon size={12} aria-hidden="true" />}
-        <SparkIcon size={14} aria-hidden="true" />
-        Agent
-      </Button>
-
-      <div className="w-px h-6 bg-border" aria-hidden="true" />
 
       <div className="flex items-center gap-3 flex-1 min-w-0">
         <h1 className="text-sm font-medium text-foreground truncate">{planName}</h1>
@@ -94,24 +69,10 @@ export const PlanHeader = memo(function PlanHeader({
         </Badge>
       </div>
 
-      <nav className="flex items-center gap-2" aria-label="Plan controls">
-        <Button
-          variant={showInsights ? 'secondary' : 'ghost'}
-          size="sm"
-          className="gap-2"
-          onClick={onInsightsToggle}
-          aria-pressed={showInsights}
-          aria-label={showInsights ? 'Hide insights panel' : 'Show insights panel'}
-        >
-          <SparkIcon size={14} aria-hidden="true" />
-          Insights
-        </Button>
-        <Button variant="ghost" size="sm" className="gap-2" onClick={onShare} aria-label="Share plan">
-          <ShareIcon size={14} aria-hidden="true" />
-          Share
-        </Button>
-        <ProfileDropdown />
-      </nav>
+      <Button variant="outline" size="sm" className="gap-1.5" onClick={onShare} aria-label="Share plan">
+        <Send className="size-3.5" />
+        Share
+      </Button>
     </header>
   )
 })

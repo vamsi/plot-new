@@ -2,7 +2,7 @@
 // SHARED TYPES FOR LAYOUT COMPONENTS
 // =============================================================================
 
-import type { Card, Phase } from '@/types'
+import type { Card, Phase, PlanCollaborator } from '@/types'
 import type { CreateCardFormData } from '../CreateCardDialog'
 
 /**
@@ -28,6 +28,8 @@ export interface LayoutProps {
   onCardCreateFull?: (data: CreateCardFormData) => Promise<void>
   /** Optional: Callback to delete a card */
   onCardDelete?: (cardId: string) => Promise<void>
+  /** Optional: Plan collaborators for assignee selection */
+  collaborators?: PlanCollaborator[]
 }
 
 /**

@@ -18,6 +18,7 @@ import type {
   AIChatResponse,
   AIPlanChatResponse,
   PlanShare,
+  PlanCollaborator,
   SharedPlanWithCards,
   SharedAttachment,
 } from '@/types'
@@ -107,24 +108,10 @@ export interface OnboardingData {
   company?: string
   company_size?: string
   use_case?: string
-  workspace_name: string
-}
-
-export interface WorkspaceResponse {
-  id: string
-  name: string
-  slug: string
-  description: string | null
-  logo_url: string | null
-  is_public: boolean
-  settings: Record<string, unknown>
-  created_at: string
-  updated_at: string
 }
 
 export interface OnboardingResponse {
   user: UserResponse
-  workspace: WorkspaceResponse
 }
 
 export interface SendCodeResponse {
@@ -133,11 +120,16 @@ export interface SendCodeResponse {
   expires_in: number
 }
 
+export interface ResolvedInvite {
+  plan_name: string
+}
+
 export interface VerifyCodeResponse {
   access_token: string
   refresh_token: string
   token_type: string
   is_new_user: boolean
+  resolved_invites: ResolvedInvite[]
 }
 
 interface CreatePlanData {
@@ -414,7 +406,7 @@ class ApiClient {
    * @returns User profile and whether this is a new registration
    * @throws {ValidationError} If code is invalid or expired
    */
-  async verifyCode(email: string, code: string): Promise<{ user: UserResponse; isNewUser: boolean }> {
+  async verifyCode(email: string, code: string): Promise<{ user: UserResponse; isNewUser: boolean; resolvedInvites: ResolvedInvite[] }> {
     const response = await this.request<VerifyCodeResponse>('/auth/verify-code', {
       method: 'POST',
       body: JSON.stringify({ email, code }),
@@ -430,7 +422,7 @@ class ApiClient {
     // Fetch user profile
     const user = await this.getCurrentUser()
 
-    return { user, isNewUser: response.is_new_user }
+    return { user, isNewUser: response.is_new_user, resolvedInvites: response.resolved_invites || [] }
   }
 
   async logout(): Promise<void> {
@@ -472,30 +464,10 @@ class ApiClient {
   }
 
   // ---------------------------------------------------------------------------
-  // Workspaces
-  // ---------------------------------------------------------------------------
-
-  async getWorkspaces(): Promise<WorkspaceResponse[]> {
-    return this.request<WorkspaceResponse[]>('/workspaces')
-  }
-
-  async createWorkspace(data: { name: string; slug?: string; description?: string }): Promise<WorkspaceResponse> {
-    return this.request<WorkspaceResponse>('/workspaces', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    })
-  }
-
-  async getWorkspace(slug: string): Promise<WorkspaceResponse> {
-    return this.request<WorkspaceResponse>(`/workspaces/${slug}`)
-  }
-
-  // ---------------------------------------------------------------------------
-  // Plans (workspace-scoped)
+  // Plans
   // ---------------------------------------------------------------------------
 
   async getPlans(
-    workspaceSlug: string,
     params?: { search?: string; is_template?: boolean; is_favorite?: boolean; lifecycle?: string; limit?: number; offset?: number }
   ): Promise<{ items: Plan[]; total: number; limit: number; offset: number }> {
     const searchParams = new URLSearchParams()
@@ -507,238 +479,216 @@ class ApiClient {
     if (params?.offset) searchParams.set('offset', String(params.offset))
 
     const query = searchParams.toString()
-    return this.request<{ items: Plan[]; total: number; limit: number; offset: number }>(`/workspaces/${workspaceSlug}/plans${query ? `?${query}` : ''}`)
+    return this.request<{ items: Plan[]; total: number; limit: number; offset: number }>(`/plans${query ? `?${query}` : ''}`)
   }
 
-  async createPlan(workspaceSlug: string, data: CreatePlanData): Promise<Plan> {
-    return this.request<Plan>(`/workspaces/${workspaceSlug}/plans`, {
+  async createPlan(data: CreatePlanData): Promise<Plan> {
+    return this.request<Plan>('/plans', {
       method: 'POST',
       body: JSON.stringify(data),
     })
   }
 
-  /**
-   * Generates a plan using AI based on the provided goal.
-   * Creates cards and phases automatically based on the goal description.
-   * @param workspaceSlug - Workspace identifier
-   * @param data - Goal description and optional budget
-   * @returns Generated plan with cards and phases
-   */
-  async generatePlan(workspaceSlug: string, data: GeneratePlanData): Promise<Plan> {
-    return this.request<Plan>(`/workspaces/${workspaceSlug}/plans/generate`, {
+  async generatePlan(data: GeneratePlanData): Promise<Plan> {
+    return this.request<Plan>('/plans/generate', {
       method: 'POST',
       body: JSON.stringify(data),
     })
   }
 
-  async getPlan(workspaceSlug: string, planId: string): Promise<Plan> {
-    return this.request<Plan>(`/workspaces/${workspaceSlug}/plans/${planId}`)
+  async getPlan(planId: string): Promise<Plan> {
+    return this.request<Plan>(`/plans/${planId}`)
   }
 
-  async updatePlan(workspaceSlug: string, planId: string, data: Partial<CreatePlanData>): Promise<Plan> {
-    return this.request<Plan>(`/workspaces/${workspaceSlug}/plans/${planId}`, {
+  async updatePlan(planId: string, data: Partial<CreatePlanData>): Promise<Plan> {
+    return this.request<Plan>(`/plans/${planId}`, {
       method: 'PATCH',
       body: JSON.stringify(data),
     })
   }
 
-  async getPlanStatus(workspaceSlug: string, planId: string): Promise<{ id: string; status: string; name: string }> {
-    return this.request<{ id: string; status: string; name: string }>(`/workspaces/${workspaceSlug}/plans/${planId}/status`)
+  async getPlanStatus(planId: string): Promise<{ id: string; status: string; name: string }> {
+    return this.request<{ id: string; status: string; name: string }>(`/plans/${planId}/status`)
   }
 
-  async deletePlan(workspaceSlug: string, planId: string): Promise<void> {
-    return this.request<void>(`/workspaces/${workspaceSlug}/plans/${planId}`, {
+  async deletePlan(planId: string): Promise<void> {
+    return this.request<void>(`/plans/${planId}`, {
       method: 'DELETE',
     })
   }
 
-  async duplicatePlan(workspaceSlug: string, planId: string, newName?: string): Promise<Plan> {
+  async duplicatePlan(planId: string, newName?: string): Promise<Plan> {
     const params = newName ? `?new_name=${encodeURIComponent(newName)}` : ''
-    return this.request<Plan>(`/workspaces/${workspaceSlug}/plans/${planId}/duplicate${params}`, {
+    return this.request<Plan>(`/plans/${planId}/duplicate${params}`, {
       method: 'POST',
     })
   }
 
   // ---------------------------------------------------------------------------
-  // Plan Lifecycle (workspace-scoped)
+  // Plan Lifecycle
   // ---------------------------------------------------------------------------
 
-  async completePlan(workspaceSlug: string, planId: string): Promise<Plan> {
-    return this.request<Plan>(`/workspaces/${workspaceSlug}/plans/${planId}/complete`, {
+  async completePlan(planId: string): Promise<Plan> {
+    return this.request<Plan>(`/plans/${planId}/complete`, {
       method: 'POST',
     })
   }
 
-  async archivePlan(workspaceSlug: string, planId: string): Promise<Plan> {
-    return this.request<Plan>(`/workspaces/${workspaceSlug}/plans/${planId}/archive`, {
+  async archivePlan(planId: string): Promise<Plan> {
+    return this.request<Plan>(`/plans/${planId}/archive`, {
       method: 'POST',
     })
   }
 
-  async activatePlan(workspaceSlug: string, planId: string): Promise<Plan> {
-    return this.request<Plan>(`/workspaces/${workspaceSlug}/plans/${planId}/activate`, {
+  async activatePlan(planId: string): Promise<Plan> {
+    return this.request<Plan>(`/plans/${planId}/activate`, {
       method: 'POST',
     })
   }
 
-  async toggleFavorite(workspaceSlug: string, planId: string): Promise<Plan> {
-    return this.request<Plan>(`/workspaces/${workspaceSlug}/plans/${planId}/favorite`, {
+  async toggleFavorite(planId: string): Promise<Plan> {
+    return this.request<Plan>(`/plans/${planId}/favorite`, {
       method: 'POST',
     })
   }
 
   // ---------------------------------------------------------------------------
-  // Cards (workspace-scoped)
-  // List/Create: /workspaces/{slug}/plans/{planId}/cards
-  // Get/Update/Delete: /workspaces/{slug}/cards/{cardId}
+  // Cards
   // ---------------------------------------------------------------------------
 
-  async getCards(workspaceSlug: string, planId: string): Promise<Card[]> {
-    return this.request<Card[]>(`/workspaces/${workspaceSlug}/plans/${planId}/cards`)
+  async getCards(planId: string): Promise<Card[]> {
+    return this.request<Card[]>(`/plans/${planId}/cards`)
   }
 
-  async createCard(workspaceSlug: string, planId: string, data: CreateCardData): Promise<Card> {
-    return this.request<Card>(`/workspaces/${workspaceSlug}/plans/${planId}/cards`, {
+  async createCard(planId: string, data: CreateCardData): Promise<Card> {
+    return this.request<Card>(`/plans/${planId}/cards`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
   }
 
-  async getCard(workspaceSlug: string, cardId: string): Promise<Card> {
-    return this.request<Card>(`/workspaces/${workspaceSlug}/cards/${cardId}`)
+  async getCard(cardId: string): Promise<Card> {
+    return this.request<Card>(`/cards/${cardId}`)
   }
 
-  async updateCard(workspaceSlug: string, cardId: string, data: UpdateCardData): Promise<Card> {
-    return this.request<Card>(`/workspaces/${workspaceSlug}/cards/${cardId}`, {
+  async updateCard(cardId: string, data: UpdateCardData): Promise<Card> {
+    return this.request<Card>(`/cards/${cardId}`, {
       method: 'PATCH',
       body: JSON.stringify(data),
     })
   }
 
-  async deleteCard(workspaceSlug: string, cardId: string): Promise<void> {
-    return this.request<void>(`/workspaces/${workspaceSlug}/cards/${cardId}`, {
+  async deleteCard(cardId: string): Promise<void> {
+    return this.request<void>(`/cards/${cardId}`, {
       method: 'DELETE',
     })
   }
 
   // ---------------------------------------------------------------------------
-  // Threads (workspace-scoped)
-  // List/Create: /workspaces/{slug}/cards/{cardId}/threads
-  // Get/Update/Delete/Messages/Chat: /workspaces/{slug}/threads/{threadId}
+  // Threads
   // ---------------------------------------------------------------------------
 
-  async getThreads(workspaceSlug: string, cardId: string): Promise<Thread[]> {
-    return this.request<Thread[]>(`/workspaces/${workspaceSlug}/cards/${cardId}/threads`)
+  async getThreads(cardId: string): Promise<Thread[]> {
+    return this.request<Thread[]>(`/cards/${cardId}/threads`)
   }
 
-  async createThread(workspaceSlug: string, cardId: string, data?: CreateThreadData): Promise<Thread> {
-    return this.request<Thread>(`/workspaces/${workspaceSlug}/cards/${cardId}/threads`, {
+  async createThread(cardId: string, data?: CreateThreadData): Promise<Thread> {
+    return this.request<Thread>(`/cards/${cardId}/threads`, {
       method: 'POST',
       body: JSON.stringify(data || {}),
     })
   }
 
-  async getThread(workspaceSlug: string, threadId: string): Promise<Thread> {
-    return this.request<Thread>(`/workspaces/${workspaceSlug}/threads/${threadId}`)
+  async getThread(threadId: string): Promise<Thread> {
+    return this.request<Thread>(`/threads/${threadId}`)
   }
 
-  async updateThread(workspaceSlug: string, threadId: string, data: { title?: string }): Promise<Thread> {
-    return this.request<Thread>(`/workspaces/${workspaceSlug}/threads/${threadId}`, {
+  async updateThread(threadId: string, data: { title?: string }): Promise<Thread> {
+    return this.request<Thread>(`/threads/${threadId}`, {
       method: 'PATCH',
       body: JSON.stringify(data),
     })
   }
 
-  async deleteThread(workspaceSlug: string, threadId: string): Promise<void> {
-    return this.request<void>(`/workspaces/${workspaceSlug}/threads/${threadId}`, {
+  async deleteThread(threadId: string): Promise<void> {
+    return this.request<void>(`/threads/${threadId}`, {
       method: 'DELETE',
     })
   }
 
-  async getMessages(workspaceSlug: string, threadId: string): Promise<Message[]> {
-    return this.request<Message[]>(`/workspaces/${workspaceSlug}/threads/${threadId}/messages`)
+  async getMessages(threadId: string): Promise<Message[]> {
+    return this.request<Message[]>(`/threads/${threadId}/messages`)
   }
 
-  async chat(workspaceSlug: string, threadId: string, message: string): Promise<ChatResponse> {
-    return this.request<ChatResponse>(`/workspaces/${workspaceSlug}/threads/${threadId}/chat`, {
+  async chat(threadId: string, message: string): Promise<ChatResponse> {
+    return this.request<ChatResponse>(`/threads/${threadId}/chat`, {
       method: 'POST',
       body: JSON.stringify({ message }),
     })
   }
 
   // Plan-level threads
-  async getPlanThreads(workspaceSlug: string, planId: string): Promise<Thread[]> {
-    return this.request<Thread[]>(`/workspaces/${workspaceSlug}/plans/${planId}/threads`)
+  async getPlanThreads(planId: string): Promise<Thread[]> {
+    return this.request<Thread[]>(`/plans/${planId}/threads`)
   }
 
-  async createPlanThread(workspaceSlug: string, planId: string, data?: CreateThreadData): Promise<Thread> {
-    return this.request<Thread>(`/workspaces/${workspaceSlug}/plans/${planId}/threads`, {
+  async createPlanThread(planId: string, data?: CreateThreadData): Promise<Thread> {
+    return this.request<Thread>(`/plans/${planId}/threads`, {
       method: 'POST',
       body: JSON.stringify(data || {}),
     })
   }
 
   // ---------------------------------------------------------------------------
-  // Attachments (workspace-scoped)
-  // List/Create: /workspaces/{slug}/cards/{cardId}/attachments
-  // Get/Update/Delete: /workspaces/{slug}/attachments/{attachmentId}
+  // Attachments
   // ---------------------------------------------------------------------------
 
-  async getAttachments(workspaceSlug: string, cardId: string): Promise<Attachment[]> {
-    return this.request<Attachment[]>(`/workspaces/${workspaceSlug}/cards/${cardId}/attachments`)
+  async getAttachments(cardId: string): Promise<Attachment[]> {
+    return this.request<Attachment[]>(`/cards/${cardId}/attachments`)
   }
 
-  async createAttachment(workspaceSlug: string, cardId: string, data: CreateAttachmentData): Promise<Attachment> {
-    return this.request<Attachment>(`/workspaces/${workspaceSlug}/cards/${cardId}/attachments`, {
+  async createAttachment(cardId: string, data: CreateAttachmentData): Promise<Attachment> {
+    return this.request<Attachment>(`/cards/${cardId}/attachments`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
   }
 
-  async generateAttachment(workspaceSlug: string, cardId: string, data: GenerateAttachmentData): Promise<Attachment> {
-    return this.request<Attachment>(`/workspaces/${workspaceSlug}/cards/${cardId}/attachments/generate`, {
+  async generateAttachment(cardId: string, data: GenerateAttachmentData): Promise<Attachment> {
+    return this.request<Attachment>(`/cards/${cardId}/attachments/generate`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
   }
 
-  async getAttachment(workspaceSlug: string, attachmentId: string): Promise<Attachment> {
-    return this.request<Attachment>(`/workspaces/${workspaceSlug}/attachments/${attachmentId}`)
+  async getAttachment(attachmentId: string): Promise<Attachment> {
+    return this.request<Attachment>(`/attachments/${attachmentId}`)
   }
 
-  async updateAttachment(workspaceSlug: string, attachmentId: string, data: UpdateAttachmentData): Promise<Attachment> {
-    return this.request<Attachment>(`/workspaces/${workspaceSlug}/attachments/${attachmentId}`, {
+  async updateAttachment(attachmentId: string, data: UpdateAttachmentData): Promise<Attachment> {
+    return this.request<Attachment>(`/attachments/${attachmentId}`, {
       method: 'PATCH',
       body: JSON.stringify(data),
     })
   }
 
-  async deleteAttachment(workspaceSlug: string, attachmentId: string): Promise<void> {
-    return this.request<void>(`/workspaces/${workspaceSlug}/attachments/${attachmentId}`, {
+  async deleteAttachment(attachmentId: string): Promise<void> {
+    return this.request<void>(`/attachments/${attachmentId}`, {
       method: 'DELETE',
     })
   }
 
   // ---------------------------------------------------------------------------
-  // AI (workspace-scoped)
+  // AI
   // ---------------------------------------------------------------------------
 
-  /**
-   * Generate a plan using AI with SSE streaming support.
-   * Returns an EventSource URL for streaming, or JSON response for non-streaming.
-   * @param workspaceSlug - Workspace identifier
-   * @param data - Generation request with prompt and options
-   * @param onEvent - Optional callback for SSE events (when stream=true)
-   * @returns For non-streaming: { plan_id, title }. For streaming: use onEvent callback.
-   */
   async generatePlanAI(
-    workspaceSlug: string,
     data: AIGeneratePlanRequest,
     onEvent?: (event: { type: string; message?: string; data?: unknown }) => void
   ): Promise<{ plan_id: string; title: string } | void> {
     if (data.stream !== false && onEvent) {
       // SSE streaming mode
-      const url = `${this.baseUrl}/workspaces/${workspaceSlug}/ai/generate`
+      const url = `${this.baseUrl}/ai/generate`
       const token = this.getTokenManager().getAccessToken()
 
       const response = await fetch(url, {
@@ -787,121 +737,101 @@ class ApiClient {
     }
 
     // Non-streaming mode
-    return this.request<{ plan_id: string; title: string }>(`/workspaces/${workspaceSlug}/ai/generate`, {
+    return this.request<{ plan_id: string; title: string }>('/ai/generate', {
       method: 'POST',
       body: JSON.stringify({ ...data, stream: false }),
     })
   }
 
-  /**
-   * Update an existing plan using AI based on natural language instruction.
-   * @param workspaceSlug - Workspace identifier
-   * @param planId - Plan to update
-   * @param data - Update instruction
-   * @returns Update result with change counts
-   */
   async updatePlanAI(
-    workspaceSlug: string,
     planId: string,
     data: AIUpdatePlanRequest
   ): Promise<AIUpdatePlanResponse> {
-    return this.request<AIUpdatePlanResponse>(`/workspaces/${workspaceSlug}/ai/plans/${planId}/update`, {
+    return this.request<AIUpdatePlanResponse>(`/ai/plans/${planId}/update`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
   }
 
-  /**
-   * Generate an AI attachment for a card.
-   * @param workspaceSlug - Workspace identifier
-   * @param cardId - Card to generate attachment for
-   * @param data - Attachment type and title
-   * @returns Generated attachment
-   */
   async generateAttachmentAI(
-    workspaceSlug: string,
     cardId: string,
     data: AIGenerateAttachmentRequest
   ): Promise<Attachment> {
-    return this.request<Attachment>(`/workspaces/${workspaceSlug}/ai/cards/${cardId}/attachment`, {
+    return this.request<Attachment>(`/ai/cards/${cardId}/attachment`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
   }
 
-  /**
-   * Send a message to an AI chat thread.
-   * @param workspaceSlug - Workspace identifier
-   * @param threadId - Thread for the conversation
-   * @param data - Chat message
-   * @returns AI response message
-   */
   async chatAI(
-    workspaceSlug: string,
     threadId: string,
     data: AIChatRequest
   ): Promise<AIChatResponse> {
-    return this.request<AIChatResponse>(`/workspaces/${workspaceSlug}/ai/threads/${threadId}/chat`, {
+    return this.request<AIChatResponse>(`/ai/threads/${threadId}/chat`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
   }
 
-  /**
-   * Send a message in a plan-level AI chat thread.
-   * Persists messages and applies plan updates.
-   * @param workspaceSlug - Workspace identifier
-   * @param planId - Plan ID
-   * @param threadId - Thread ID for the conversation
-   * @param message - User message
-   * @returns AI response with message and update result
-   */
   async planChatAI(
-    workspaceSlug: string,
     planId: string,
     threadId: string,
     message: string
   ): Promise<AIPlanChatResponse> {
-    return this.request<AIPlanChatResponse>(`/workspaces/${workspaceSlug}/ai/plans/${planId}/chat`, {
+    return this.request<AIPlanChatResponse>(`/ai/plans/${planId}/chat`, {
       method: 'POST',
       body: JSON.stringify({ thread_id: threadId, message }),
     })
   }
 
   // ---------------------------------------------------------------------------
-  // Share Management (workspace-scoped)
+  // Collaborators
   // ---------------------------------------------------------------------------
 
-  /**
-   * Create a public share link for a plan.
-   * If a share already exists, returns the existing share.
-   * @param workspaceSlug - Workspace identifier
-   * @param planId - Plan to share
-   * @returns Share object with token for generating the link
-   */
-  async createShare(workspaceSlug: string, planId: string): Promise<PlanShare> {
-    return this.request<PlanShare>(`/workspaces/${workspaceSlug}/plans/${planId}/share`, {
+  async getCollaborators(planId: string): Promise<PlanCollaborator[]> {
+    return this.request<PlanCollaborator[]>(`/plans/${planId}/collaborators`)
+  }
+
+  async addCollaborator(planId: string, data: { email: string; role?: string }): Promise<PlanCollaborator> {
+    return this.request<PlanCollaborator>(`/plans/${planId}/collaborators`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  }
+
+  async updateCollaborator(planId: string, collaboratorId: string, data: { role: string }): Promise<PlanCollaborator> {
+    return this.request<PlanCollaborator>(`/plans/${planId}/collaborators/${collaboratorId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    })
+  }
+
+  async removeCollaborator(planId: string, collaboratorId: string): Promise<void> {
+    return this.request<void>(`/plans/${planId}/collaborators/${collaboratorId}`, {
+      method: 'DELETE',
+    })
+  }
+
+  async getSharedPlans(): Promise<{ items: Plan[]; total: number }> {
+    return this.request<{ items: Plan[]; total: number }>('/plans/shared')
+  }
+
+  // ---------------------------------------------------------------------------
+  // Share Management
+  // ---------------------------------------------------------------------------
+
+  async createShare(planId: string): Promise<PlanShare> {
+    return this.request<PlanShare>(`/plans/${planId}/share`, {
       method: 'POST',
     })
   }
 
-  /**
-   * Get the current share for a plan.
-   * @param workspaceSlug - Workspace identifier
-   * @param planId - Plan ID
-   * @returns Share object or null if no active share exists
-   */
-  async getShare(workspaceSlug: string, planId: string): Promise<PlanShare | null> {
-    return this.request<PlanShare | null>(`/workspaces/${workspaceSlug}/plans/${planId}/share`)
+  async getShare(planId: string): Promise<PlanShare | null> {
+    return this.request<PlanShare | null>(`/plans/${planId}/share`)
   }
 
-  /**
-   * Revoke a public share link for a plan.
-   * @param workspaceSlug - Workspace identifier
-   * @param planId - Plan ID
-   */
-  async deleteShare(workspaceSlug: string, planId: string): Promise<void> {
-    return this.request<void>(`/workspaces/${workspaceSlug}/plans/${planId}/share`, {
+  async deleteShare(planId: string): Promise<void> {
+    return this.request<void>(`/plans/${planId}/share`, {
       method: 'DELETE',
     })
   }

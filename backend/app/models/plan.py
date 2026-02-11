@@ -66,7 +66,7 @@ class Plan(BaseModel):
     completed_cards = Column(Integer, default=0)
 
     # Foreign keys (indexed for query performance)
-    workspace_id = Column(uuid_fk_type, ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False, index=True)
+    workspace_id = Column(uuid_fk_type, ForeignKey("workspaces.id", ondelete="SET NULL"), nullable=True, index=True)
     created_by_id = Column(uuid_fk_type, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     forked_from_id = Column(uuid_fk_type, ForeignKey("plans.id", ondelete="SET NULL"), nullable=True, index=True)
 
@@ -78,3 +78,4 @@ class Plan(BaseModel):
     cards = relationship("Card", back_populates="plan", lazy="dynamic", cascade="all, delete-orphan")
     threads = relationship("Thread", back_populates="plan", lazy="dynamic", cascade="all, delete-orphan")
     shares = relationship("PlanShare", back_populates="plan", lazy="dynamic", cascade="all, delete-orphan")
+    collaborators = relationship("PlanCollaborator", back_populates="plan", lazy="dynamic", cascade="all, delete-orphan")

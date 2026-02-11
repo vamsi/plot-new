@@ -65,7 +65,7 @@ class WorkspaceContext:
 
     @property
     def can_write(self) -> bool:
-        """Check if user has write access (not a viewer)."""
+        """Check if user has workspace-level write access (not a viewer)."""
         return self.role != WorkspaceRole.VIEWER
 
     @property

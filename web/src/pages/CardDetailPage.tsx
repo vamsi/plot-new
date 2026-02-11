@@ -4,15 +4,13 @@
 // =============================================================================
 
 import { Navigate, useParams } from 'react-router-dom'
-import { useWorkspace } from '@/providers/workspace-provider'
 
 export function CardDetailRedirect() {
   const { planId, cardId } = useParams<{ planId: string; cardId: string }>()
-  const { workspaceSlug } = useWorkspace()
 
   return (
     <Navigate
-      to={`/${workspaceSlug}/plans/${planId}?card=${cardId}`}
+      to={`/plans/${planId}?card=${cardId}`}
       replace
     />
   )

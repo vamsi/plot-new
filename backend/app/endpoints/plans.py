@@ -1,7 +1,7 @@
 """
 Plan Endpoints
 ==============
-All plan operations. Workspace prefix added at registration.
+All plan operations. Plan-first architecture — no workspace scope.
 """
 
 import secrets
@@ -11,13 +11,15 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select, or_
+from sqlalchemy.orm import selectinload
 
-from app.core.workspace import WorkspaceContext, require_workspace
+from app.core.auth_context import AuthContext, require_auth
 from app.models.plan import Plan
 from app.models.phase import Phase
 from app.models.plan_share import PlanShare
+from app.models.plan_collaborator import PlanCollaborator
 from app.models.card import Card
-from app.endpoints.dependencies import PlanDep, PlanWriteDep
+from app.endpoints.dependencies import PlanDep, PlanWriteDep, _plan_access_filter
 from app.services.sample_cards import generate_sample_cards
 from app.services.title_generator import generate_plan_title, generate_plan_description
 from app.schemas import (
@@ -40,7 +42,7 @@ router = APIRouter()
 
 @router.get("/plans")
 async def list_plans(
-    workspace: WorkspaceContext = Depends(require_workspace),
+    auth: AuthContext = Depends(require_auth),
     search: Optional[str] = Query(None),
     is_template: Optional[bool] = Query(None),
     is_favorite: Optional[bool] = Query(None),
@@ -49,14 +51,11 @@ async def list_plans(
     offset: int = Query(0, ge=0),
 ):
     """
-    List all plans in the workspace.
-
-    Plans are automatically scoped to the workspace in the URL.
-    Returns items with total count for pagination.
+    List all plans the user has access to (owned + collaborated + space).
     """
     base_filters = [
-        Plan.workspace_id == workspace.workspace_id,
         Plan.status != "generating",
+        *_plan_access_filter(auth.user_id),
     ]
 
     if lifecycle:
@@ -77,7 +76,7 @@ async def list_plans(
         base_filters.append(Plan.is_favorite == is_favorite)
 
     # Get total count
-    count_result = await workspace.db.execute(
+    count_result = await auth.db.execute(
         select(func.count(Plan.id)).where(*base_filters)
     )
     total = count_result.scalar_one()
@@ -90,7 +89,7 @@ async def list_plans(
         .offset(offset)
         .limit(limit)
     )
-    result = await workspace.db.execute(query)
+    result = await auth.db.execute(query)
     plans = result.scalars().all()
 
     return {
@@ -101,18 +100,64 @@ async def list_plans(
     }
 
 
+@router.get("/plans/shared")
+async def list_shared_plans(
+    auth: AuthContext = Depends(require_auth),
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+):
+    """
+    List plans shared with the current user (where they're a collaborator, not the creator).
+    """
+    base_filters = [
+        PlanCollaborator.user_id == auth.user_id,
+        Plan.status != "generating",
+    ]
+
+    # Get total count
+    count_result = await auth.db.execute(
+        select(func.count(Plan.id))
+        .join(PlanCollaborator, PlanCollaborator.plan_id == Plan.id)
+        .where(*base_filters)
+    )
+    total = count_result.scalar_one()
+
+    # Get paginated results with creator eager-loaded
+    query = (
+        select(Plan, PlanCollaborator.role)
+        .join(PlanCollaborator, PlanCollaborator.plan_id == Plan.id)
+        .options(selectinload(Plan.created_by))
+        .where(*base_filters)
+        .order_by(Plan.updated_at.desc())
+        .offset(offset)
+        .limit(limit)
+    )
+    result = await auth.db.execute(query)
+    rows = result.all()
+
+    items = []
+    for plan, collab_role in rows:
+        resp = _plan_list_response(plan)
+        if plan.created_by:
+            resp.created_by_name = plan.created_by.full_name or plan.created_by.username or plan.created_by.email
+            resp.created_by_avatar_url = plan.created_by.avatar_url
+        resp.collaborator_role = collab_role
+        items.append(resp)
+
+    return {
+        "items": items,
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+    }
+
+
 @router.post("/plans", response_model=PlanResponse, status_code=201)
 async def create_plan(
     data: PlanCreate,
-    workspace: WorkspaceContext = Depends(require_workspace),
+    auth: AuthContext = Depends(require_auth),
 ):
-    """
-    Create a new plan in the workspace.
-
-    Requires write access to the workspace.
-    """
-    workspace.require_write()
-
+    """Create a new plan."""
     plan = Plan(
         name=data.name,
         slug=str(uuid.uuid4()),
@@ -125,27 +170,21 @@ async def create_plan(
         end_date=data.end_date,
         is_public=data.is_public or False,
         is_template=data.is_template or False,
-        workspace_id=workspace.workspace_id,
-        created_by_id=workspace.user_id,
+        workspace_id=data.space_id,
+        created_by_id=auth.user_id,
     )
-    workspace.db.add(plan)
-    await workspace.db.flush()
-    await workspace.db.commit()
+    auth.db.add(plan)
+    await auth.db.flush()
+    await auth.db.commit()
     return _plan_response(plan)
 
 
 @router.post("/plans/generate", response_model=PlanResponse, status_code=201)
 async def generate_plan(
     data: PlanGenerateRequest,
-    workspace: WorkspaceContext = Depends(require_workspace),
+    auth: AuthContext = Depends(require_auth),
 ):
-    """
-    Generate a plan from a goal description with auto-generated cards.
-
-    Requires write access to the workspace.
-    """
-    workspace.require_write()
-
+    """Generate a plan from a goal description with auto-generated cards."""
     # Generate creative title and description from the goal
     name = generate_plan_title(data.goal)
     description = generate_plan_description(data.goal)
@@ -159,11 +198,11 @@ async def generate_plan(
         currency=data.currency or "USD",
         is_public=False,
         is_template=False,
-        workspace_id=workspace.workspace_id,
-        created_by_id=workspace.user_id,
+        workspace_id=None,
+        created_by_id=auth.user_id,
     )
-    workspace.db.add(plan)
-    await workspace.db.flush()
+    auth.db.add(plan)
+    await auth.db.flush()
 
     # Create phase rows
     phase_defs = [
@@ -176,32 +215,32 @@ async def generate_plan(
     for pname, pslug, pcolor, porder in phase_defs:
         phase = Phase(
             name=pname, slug=pslug, color=pcolor, order=porder,
-            plan_id=plan.id, created_by_id=workspace.user_id,
+            plan_id=plan.id, created_by_id=auth.user_id,
         )
-        workspace.db.add(phase)
+        auth.db.add(phase)
         phases_to_add.append(phase)
 
-    await workspace.db.flush()  # Single round-trip for all phases
+    await auth.db.flush()
     slug_to_phase_id = {p.slug: p.id for p in phases_to_add}
 
     # Generate sample cards based on the goal
-    sample_cards = generate_sample_cards(data.goal, plan.id, workspace.user_id, slug_to_phase_id)
+    sample_cards = generate_sample_cards(data.goal, plan.id, auth.user_id, slug_to_phase_id)
     for card_data in sample_cards:
         card = Card(**card_data)
-        workspace.db.add(card)
+        auth.db.add(card)
 
     # Update plan card counts
     plan.total_cards = len(sample_cards)
     plan.completed_cards = 0
 
-    await workspace.db.commit()
-    await workspace.db.refresh(plan)
+    await auth.db.commit()
+    await auth.db.refresh(plan)
     return _plan_response(plan)
 
 
 @router.get("/plans/{plan_id}", response_model=PlanResponse)
-async def get_plan(plan: PlanDep):  # Auto-validated
-    """Get a plan by ID within the workspace."""
+async def get_plan(plan: PlanDep):
+    """Get a plan by ID."""
     return _plan_response(plan)
 
 
@@ -214,23 +253,18 @@ async def get_plan_status(plan: PlanDep):
 @router.patch("/plans/{plan_id}", response_model=PlanResponse)
 async def update_plan(
     data: PlanUpdate,
-    plan: PlanWriteDep,  # Auto-validated + write permission
-    workspace: WorkspaceContext = Depends(require_workspace),
+    plan: PlanWriteDep,
+    auth: AuthContext = Depends(require_auth),
 ):
-    """
-    Update a plan.
-
-    Requires write access to the workspace.
-    """
+    """Update a plan."""
     update_data = data.model_dump(exclude_unset=True)
 
     # Handle phases separately — sync Phase rows
     if "phases" in update_data:
         phases_input = update_data.pop("phases")
         if phases_input is not None:
-            # Load existing phases
             from sqlalchemy import select as sa_select
-            result = await workspace.db.execute(
+            result = await auth.db.execute(
                 sa_select(Phase).where(Phase.plan_id == plan.id)
             )
             existing_phases = {p.slug: p for p in result.scalars().all()}
@@ -240,7 +274,6 @@ async def update_plan(
                 slug = pc["slug"]
                 incoming_slugs.add(slug)
                 if slug in existing_phases:
-                    # Update existing
                     p = existing_phases[slug]
                     p.name = pc.get("name", p.name)
                     p.color = pc.get("color", p.color)
@@ -248,54 +281,43 @@ async def update_plan(
                     p.description = pc.get("description", p.description)
                     p.weeks_label = pc.get("weeks_label", p.weeks_label)
                 else:
-                    # Create new
                     new_phase = Phase(
                         name=pc["name"], slug=slug, color=pc.get("color"),
                         order=i, description=pc.get("description"),
                         weeks_label=pc.get("weeks_label"),
-                        plan_id=plan.id, created_by_id=workspace.user_id,
+                        plan_id=plan.id, created_by_id=auth.user_id,
                     )
-                    workspace.db.add(new_phase)
+                    auth.db.add(new_phase)
 
-            # Delete phases not in incoming list
             for slug, p in existing_phases.items():
                 if slug not in incoming_slugs:
-                    await workspace.db.delete(p)
+                    await auth.db.delete(p)
 
     for field, value in update_data.items():
         setattr(plan, field, value)
 
-    await workspace.db.commit()
-    # Refresh to reload phases relationship
-    await workspace.db.refresh(plan)
+    await auth.db.commit()
+    await auth.db.refresh(plan)
     return _plan_response(plan)
 
 
 @router.delete("/plans/{plan_id}", status_code=204)
 async def delete_plan(
-    plan: PlanWriteDep,  # Auto-validated + write permission
-    workspace: WorkspaceContext = Depends(require_workspace),
+    plan: PlanWriteDep,
+    auth: AuthContext = Depends(require_auth),
 ):
-    """
-    Delete a plan.
-
-    Requires write access to the workspace.
-    """
-    await workspace.db.delete(plan)
-    await workspace.db.commit()
+    """Delete a plan."""
+    await auth.db.delete(plan)
+    await auth.db.commit()
 
 
 @router.post("/plans/{plan_id}/duplicate", response_model=PlanResponse, status_code=201)
 async def duplicate_plan(
-    original: PlanWriteDep,  # Auto-validated + write permission
-    workspace: WorkspaceContext = Depends(require_workspace),
+    original: PlanWriteDep,
+    auth: AuthContext = Depends(require_auth),
     new_name: Optional[str] = Query(None),
 ):
-    """
-    Duplicate a plan within the same workspace.
-
-    Requires write access to the workspace.
-    """
+    """Duplicate a plan."""
     name = new_name or f"{original.name} (Copy)"
 
     duplicate = Plan(
@@ -310,14 +332,14 @@ async def duplicate_plan(
         end_date=original.end_date,
         is_public=False,
         is_template=False,
-        workspace_id=workspace.workspace_id,
-        created_by_id=workspace.user_id,
+        workspace_id=None,
+        created_by_id=auth.user_id,
         forked_from_id=original.id,
     )
-    workspace.db.add(duplicate)
-    await workspace.db.flush()
+    auth.db.add(duplicate)
+    await auth.db.flush()
 
-    # Duplicate Phase rows (batch — single flush for all phases)
+    # Duplicate Phase rows
     new_phases = []
     for orig_phase in original.phases:
         new_phase = Phase(
@@ -330,16 +352,15 @@ async def duplicate_plan(
             weeks_label=orig_phase.weeks_label,
             icon=orig_phase.icon,
             plan_id=duplicate.id,
-            created_by_id=workspace.user_id,
+            created_by_id=auth.user_id,
         )
-        workspace.db.add(new_phase)
+        auth.db.add(new_phase)
         new_phases.append((orig_phase.id, new_phase))
 
-    await workspace.db.flush()  # Single round-trip for all phases
-    old_phase_to_new = {orig_id: np.id for orig_id, np in new_phases}
+    await auth.db.flush()
 
-    await workspace.db.commit()
-    await workspace.db.refresh(duplicate)
+    await auth.db.commit()
+    await auth.db.refresh(duplicate)
     return _plan_response(duplicate)
 
 
@@ -350,33 +371,33 @@ async def duplicate_plan(
 @router.post("/plans/{plan_id}/complete", response_model=PlanResponse)
 async def complete_plan(
     plan: PlanWriteDep,
-    workspace: WorkspaceContext = Depends(require_workspace),
+    auth: AuthContext = Depends(require_auth),
 ):
     """Mark a plan as completed."""
     plan.lifecycle = "completed"
-    await workspace.db.commit()
+    await auth.db.commit()
     return _plan_response(plan)
 
 
 @router.post("/plans/{plan_id}/archive", response_model=PlanResponse)
 async def archive_plan(
     plan: PlanWriteDep,
-    workspace: WorkspaceContext = Depends(require_workspace),
+    auth: AuthContext = Depends(require_auth),
 ):
     """Archive a plan."""
     plan.lifecycle = "archived"
-    await workspace.db.commit()
+    await auth.db.commit()
     return _plan_response(plan)
 
 
 @router.post("/plans/{plan_id}/activate", response_model=PlanResponse)
 async def activate_plan(
     plan: PlanWriteDep,
-    workspace: WorkspaceContext = Depends(require_workspace),
+    auth: AuthContext = Depends(require_auth),
 ):
     """Reactivate a plan (move back to active)."""
     plan.lifecycle = "active"
-    await workspace.db.commit()
+    await auth.db.commit()
     return _plan_response(plan)
 
 
@@ -387,11 +408,11 @@ async def activate_plan(
 @router.post("/plans/{plan_id}/favorite", response_model=PlanResponse)
 async def toggle_favorite(
     plan: PlanWriteDep,
-    workspace: WorkspaceContext = Depends(require_workspace),
+    auth: AuthContext = Depends(require_auth),
 ):
     """Toggle the is_favorite flag on a plan."""
     plan.is_favorite = not plan.is_favorite
-    await workspace.db.commit()
+    await auth.db.commit()
     return _plan_response(plan)
 
 
@@ -401,17 +422,11 @@ async def toggle_favorite(
 
 @router.post("/plans/{plan_id}/share", response_model=PlanShareResponse, status_code=201)
 async def create_share(
-    plan: PlanWriteDep,  # Auto-validated + write permission
-    workspace: WorkspaceContext = Depends(require_workspace),
+    plan: PlanWriteDep,
+    auth: AuthContext = Depends(require_auth),
 ):
-    """
-    Create a public share link for a plan.
-
-    If a share already exists, returns the existing share.
-    Requires write access to the workspace.
-    """
-    # Check if share already exists
-    result = await workspace.db.execute(
+    """Create a public share link for a plan."""
+    result = await auth.db.execute(
         select(PlanShare).where(
             PlanShare.plan_id == plan.id,
             PlanShare.is_active == True,
@@ -422,32 +437,27 @@ async def create_share(
     if existing_share:
         return _share_response(existing_share)
 
-    # Create new share with 128-bit entropy token
     share = PlanShare(
-        token=secrets.token_urlsafe(16),  # 22 chars, 128 bits
+        token=secrets.token_urlsafe(16),
         plan_id=plan.id,
         is_active=True,
         view_count=0,
-        created_by_id=workspace.user_id,
+        created_by_id=auth.user_id,
     )
-    workspace.db.add(share)
-    await workspace.db.commit()
-    await workspace.db.refresh(share)
+    auth.db.add(share)
+    await auth.db.commit()
+    await auth.db.refresh(share)
 
     return _share_response(share)
 
 
 @router.get("/plans/{plan_id}/share", response_model=Optional[PlanShareResponse])
 async def get_share(
-    plan: PlanDep,  # Auto-validated
-    workspace: WorkspaceContext = Depends(require_workspace),
+    plan: PlanDep,
+    auth: AuthContext = Depends(require_auth),
 ):
-    """
-    Get the current share for a plan.
-
-    Returns null if no active share exists.
-    """
-    result = await workspace.db.execute(
+    """Get the current share for a plan."""
+    result = await auth.db.execute(
         select(PlanShare).where(
             PlanShare.plan_id == plan.id,
             PlanShare.is_active == True,
@@ -463,16 +473,11 @@ async def get_share(
 
 @router.delete("/plans/{plan_id}/share", status_code=204)
 async def revoke_share(
-    plan: PlanWriteDep,  # Auto-validated + write permission
-    workspace: WorkspaceContext = Depends(require_workspace),
+    plan: PlanWriteDep,
+    auth: AuthContext = Depends(require_auth),
 ):
-    """
-    Revoke the public share link for a plan.
-
-    This deactivates the share - the token will no longer work.
-    Requires write access to the workspace.
-    """
-    result = await workspace.db.execute(
+    """Revoke the public share link for a plan."""
+    result = await auth.db.execute(
         select(PlanShare).where(
             PlanShare.plan_id == plan.id,
             PlanShare.is_active == True,
@@ -487,7 +492,7 @@ async def revoke_share(
         )
 
     share.is_active = False
-    await workspace.db.commit()
+    await auth.db.commit()
 
 
 # =============================================================================
@@ -495,7 +500,6 @@ async def revoke_share(
 # =============================================================================
 
 def _plan_list_response(plan: Plan) -> PlanListResponse:
-    """Convert Plan to list response."""
     return PlanListResponse(
         id=plan.id,
         name=plan.name,
@@ -511,13 +515,13 @@ def _plan_list_response(plan: Plan) -> PlanListResponse:
         is_favorite=plan.is_favorite or False,
         total_cards=plan.total_cards or 0,
         completed_cards=plan.completed_cards or 0,
+        created_by_id=plan.created_by_id,
         created_at=plan.created_at,
         updated_at=plan.updated_at,
     )
 
 
 def _plan_response(plan: Plan) -> PlanResponse:
-    """Convert Plan to full response."""
     return PlanResponse(
         id=plan.id,
         name=plan.name,
@@ -548,13 +552,13 @@ def _plan_response(plan: Plan) -> PlanResponse:
         completed_cards=plan.completed_cards or 0,
         workspace_id=plan.workspace_id,
         forked_from_id=plan.forked_from_id,
+        created_by_id=plan.created_by_id,
         created_at=plan.created_at,
         updated_at=plan.updated_at,
     )
 
 
 def _share_response(share: PlanShare) -> PlanShareResponse:
-    """Convert PlanShare to response."""
     return PlanShareResponse(
         id=share.id,
         token=share.token,
