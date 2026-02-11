@@ -18,12 +18,18 @@ plot/
 │
 └── web/              # React frontend (TypeScript)
     └── src/
-        ├── components/
-        ├── pages/
-        ├── providers/ # Auth guard
-        ├── stores/    # Zustand stores
-        ├── hooks/     # Custom hooks (useAIGeneration, usePlanData)
-        ├── lib/       # API client, utilities
+        ├── components/   # kebab-case files (see naming rules below)
+        │   ├── ui/           # shadcn primitives (lowercase: button.tsx, dialog.tsx)
+        │   ├── card-detail/  # Card detail components + barrel index.ts
+        │   ├── plan-views/   # Layout views (board, list, etc.) + barrel index.ts
+        │   │   └── shared/   # Shared types, utils, constants for views
+        │   └── plan/         # Plan-level UI (header, toolbar, etc.) + barrel index.ts
+        ├── pages/        # kebab-case (home-page.tsx, plan-page.tsx)
+        │   └── public/   # Public/unauthenticated pages
+        ├── providers/    # Auth guard
+        ├── stores/       # Zustand stores (kebab-case: plan-store.ts)
+        ├── hooks/        # Custom hooks (kebab-case: use-plan-data.ts, use-view-manager.ts)
+        ├── lib/          # API client, utilities (lowercase: api.ts, utils.ts)
         └── types/
 ```
 
@@ -228,6 +234,91 @@ async def create_thread(
 
 ## Frontend Patterns
 
+### File Naming Convention
+
+**All frontend files use kebab-case.** This is strictly enforced.
+
+| Directory | Convention | Examples |
+|-----------|-----------|----------|
+| `components/` | **kebab-case** | `agent-sidecar.tsx`, `error-boundary.tsx` |
+| `components/ui/` | **lowercase** (shadcn convention) | `button.tsx`, `dialog.tsx`, `dropdown-menu.tsx` |
+| `pages/` | **kebab-case** | `plan-page.tsx`, `home-page.tsx` |
+| `hooks/` | **kebab-case** | `use-plan-data.ts`, `use-view-manager.ts` |
+| `stores/` | **kebab-case** | `plan-store.ts`, `auth-store.ts` |
+| `lib/` | **lowercase** | `api.ts`, `utils.ts` |
+| `types/` | **lowercase** | `index.ts` |
+
+**Rules:**
+- **NEVER use PascalCase or camelCase for file names.** Only the exported component/function names are PascalCase (e.g., `export function PlanHeader` inside `plan-header.tsx`).
+- New component files → `kebab-case.tsx`
+- New hook files → `use-{name}.ts` (kebab-case with `use-` prefix)
+- New page files → `{name}-page.tsx`
+- Barrel exports use `index.ts` in each component subdirectory
+
+### Component Organization
+
+Components are grouped by feature domain with barrel `index.ts` files:
+
+```
+components/
+├── card-detail/          # Card detail feature
+│   ├── index.ts          # Barrel: exports CardDetails, AttachmentGrid, InlineCardDetail
+│   ├── card-details.tsx
+│   ├── inline-card-detail.tsx
+│   ├── attachment-grid.tsx
+│   ├── attachment-editor-modal.tsx
+│   └── markdown-message.tsx
+├── plan-views/           # Plan layout views
+│   ├── index.ts          # Barrel: exports BoardView, ListView, etc.
+│   ├── board-view.tsx
+│   ├── list-view.tsx
+│   ├── calendar-view.tsx
+│   ├── timeline-view.tsx
+│   ├── grid-view.tsx
+│   ├── create-card-dialog.tsx
+│   └── shared/           # Shared view utilities
+│       ├── index.ts
+│       ├── types.ts
+│       ├── constants.ts
+│       ├── utils.ts
+│       └── property-editors.tsx
+├── plan/                 # Plan-level UI
+│   ├── index.ts          # Barrel: exports PlanHeader, ViewTabs, ViewToolbar, etc.
+│   ├── plan-header.tsx
+│   ├── view-tabs.tsx
+│   ├── view-toolbar.tsx
+│   ├── share-dialog.tsx
+│   └── insights-panel.tsx
+├── ui/                   # shadcn/radix primitives (don't modify unless necessary)
+├── agent-sidecar.tsx     # AI agent panel (left sidebar in PlanPage)
+├── app-layout.tsx        # Authenticated app shell
+├── app-sidebar.tsx       # Navigation sidebar
+├── icons.tsx             # All custom SVG icons
+└── ...
+```
+
+**Import rules:**
+- External consumers import from barrel `index.ts`: `import { CardDetails } from '@/components/card-detail'`
+- Internal siblings use relative paths: `import { MarkdownMessage } from './markdown-message'`
+- Cross-domain components use absolute paths: `import { MarkdownMessage } from '@/components/card-detail/markdown-message'`
+
+### Key Components
+
+| Component | File | Purpose |
+|-----------|------|---------|
+| `AgentSidecar` | `agent-sidecar.tsx` | Left sidebar AI chat panel in PlanPage. Handles plan-level and card-level threads. |
+| `InlineCardDetail` | `card-detail/inline-card-detail.tsx` | Card detail view rendered inline in PlanPage (replaces main view area). |
+| `CardDetails` | `card-detail/card-details.tsx` | The actual card content: title, properties, description, attachments, checklist. |
+| `AttachmentGrid` | `card-detail/attachment-grid.tsx` | Grid of attachment tiles with mini previews and editor modal. |
+| `PlanPage` | `pages/plan-page.tsx` | Main plan workspace. Orchestrates agent sidebar, views, and inline card detail. |
+
+### Adding New Components
+
+1. **Create file** in the appropriate feature directory using kebab-case
+2. **Export** the component with PascalCase name: `export function MyComponent() {}`
+3. **Add to barrel** `index.ts` if the component is used outside its directory
+4. **Never create standalone files** that duplicate existing functionality — check first
+
 ### AuthGuard
 
 All authenticated routes are wrapped in `AuthGuard` (in `providers/auth-guard.tsx`):
@@ -342,6 +433,8 @@ When adding a new resource type:
 2. **Frontend:**
    - Add API methods to `lib/api.ts` with direct resource IDs
    - Update relevant store actions (no workspace slug)
+   - New component files must use **kebab-case** (e.g., `my-component.tsx`)
+   - Add to barrel `index.ts` if used outside the directory
 
 ## Common Mistakes to Avoid
 
@@ -356,6 +449,17 @@ When adding a new resource type:
 
 4. **Using workspace context in new code**
    - Use `AuthContext` from `app.core.auth_context`, not `WorkspaceContext`
+
+5. **Using PascalCase or camelCase for file names**
+   - All frontend files use **kebab-case**: `my-component.tsx`, not `MyComponent.tsx`
+   - Only the exported symbols are PascalCase
+
+6. **Creating duplicate components**
+   - Check existing components before creating new ones. Use barrel imports to discover what exists.
+   - The `agent-sidecar.tsx` is the active AI panel — there is no separate AgentPanel component.
+
+7. **Leaving dead code / unused files**
+   - Remove files that are no longer imported anywhere. Don't leave stale components around.
 
 ## Alembic Migration Rules
 
