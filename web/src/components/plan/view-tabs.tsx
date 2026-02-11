@@ -25,7 +25,7 @@ import {
   DropdownMenuLabel,
 } from '@/components/ui/dropdown-menu'
 import type { LayoutType } from '@/types'
-import type { View } from './ViewToolbar'
+import type { View } from './view-toolbar'
 
 // =============================================================================
 // CONSTANTS

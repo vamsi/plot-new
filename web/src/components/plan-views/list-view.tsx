@@ -46,7 +46,7 @@ import {
   DueDateEditor,
   PriorityEditor,
 } from './shared'
-import { CreateCardDialog, type CreateCardFormData } from './CreateCardDialog'
+import { CreateCardDialog, type CreateCardFormData } from './create-card-dialog'
 
 // =============================================================================
 // TASK ROW

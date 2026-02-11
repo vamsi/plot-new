@@ -12,24 +12,24 @@ import { useAuthStore } from '@/stores/auth-store'
 // Code splitting - each page is loaded only when navigated to
 // =============================================================================
 
-const WelcomePage = lazy(() => import('@/pages/WelcomePage').then(m => ({ default: m.WelcomePage })))
-const AuthPage = lazy(() => import('@/pages/AuthPage').then(m => ({ default: m.AuthPage })))
-const OnboardingPage = lazy(() => import('@/pages/OnboardingPage').then(m => ({ default: m.OnboardingPage })))
-const HomePage = lazy(() => import('@/pages/HomePage').then(m => ({ default: m.HomePage })))
-const PlansPage = lazy(() => import('@/pages/PlansPage').then(m => ({ default: m.PlansPage })))
-const SharedPlansPage = lazy(() => import('@/pages/SharedPlansPage').then(m => ({ default: m.SharedPlansPage })))
-const TemplatesPage = lazy(() => import('@/pages/TemplatesPage').then(m => ({ default: m.TemplatesPage })))
-const GeneratingPage = lazy(() => import('@/pages/GeneratingPage').then(m => ({ default: m.GeneratingPage })))
-const PlanPage = lazy(() => import('@/pages/PlanPage').then(m => ({ default: m.PlanPage })))
-const CardDetailRedirect = lazy(() => import('@/pages/CardDetailPage').then(m => ({ default: m.CardDetailRedirect })))
+const WelcomePage = lazy(() => import('@/pages/welcome-page').then(m => ({ default: m.WelcomePage })))
+const AuthPage = lazy(() => import('@/pages/auth-page').then(m => ({ default: m.AuthPage })))
+const OnboardingPage = lazy(() => import('@/pages/onboarding-page').then(m => ({ default: m.OnboardingPage })))
+const HomePage = lazy(() => import('@/pages/home-page').then(m => ({ default: m.HomePage })))
+const PlansPage = lazy(() => import('@/pages/plans-page').then(m => ({ default: m.PlansPage })))
+const SharedPlansPage = lazy(() => import('@/pages/shared-plans-page').then(m => ({ default: m.SharedPlansPage })))
+const TemplatesPage = lazy(() => import('@/pages/templates-page').then(m => ({ default: m.TemplatesPage })))
+const GeneratingPage = lazy(() => import('@/pages/generating-page').then(m => ({ default: m.GeneratingPage })))
+const PlanPage = lazy(() => import('@/pages/plan-page').then(m => ({ default: m.PlanPage })))
+const CardDetailRedirect = lazy(() => import('@/pages/card-detail-page').then(m => ({ default: m.CardDetailRedirect })))
 
 // Public pages (no auth required) - in pages/public/
-const PublicTemplatesPage = lazy(() => import('@/pages/public/TemplatesPage').then(m => ({ default: m.TemplatesPage })))
-const PricingPage = lazy(() => import('@/pages/public/PricingPage').then(m => ({ default: m.PricingPage })))
-const FaqPage = lazy(() => import('@/pages/public/FaqPage').then(m => ({ default: m.FaqPage })))
-const BlogPage = lazy(() => import('@/pages/public/BlogPage').then(m => ({ default: m.BlogPage })))
-const ChangelogPage = lazy(() => import('@/pages/public/ChangelogPage').then(m => ({ default: m.ChangelogPage })))
-const SharedPlanPage = lazy(() => import('@/pages/public/SharedPlanPage').then(m => ({ default: m.SharedPlanPage })))
+const PublicTemplatesPage = lazy(() => import('@/pages/public/templates-page').then(m => ({ default: m.TemplatesPage })))
+const PricingPage = lazy(() => import('@/pages/public/pricing-page').then(m => ({ default: m.PricingPage })))
+const FaqPage = lazy(() => import('@/pages/public/faq-page').then(m => ({ default: m.FaqPage })))
+const BlogPage = lazy(() => import('@/pages/public/blog-page').then(m => ({ default: m.BlogPage })))
+const ChangelogPage = lazy(() => import('@/pages/public/changelog-page').then(m => ({ default: m.ChangelogPage })))
+const SharedPlanPage = lazy(() => import('@/pages/public/shared-plan-page').then(m => ({ default: m.SharedPlanPage })))
 
 // =============================================================================
 // LOADING FALLBACK

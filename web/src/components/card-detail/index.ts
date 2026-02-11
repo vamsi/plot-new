@@ -2,7 +2,6 @@
 // CARD DETAIL COMPONENTS EXPORTS
 // =============================================================================
 
-export { CardDetails } from './CardDetails'
-export { AgentPanel } from './AgentPanel'
-export { AttachmentGrid } from './AttachmentGrid'
-export { InlineCardDetail } from './InlineCardDetail'
+export { CardDetails } from './card-details'
+export { AttachmentGrid } from './attachment-grid'
+export { InlineCardDetail } from './inline-card-detail'

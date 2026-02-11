@@ -5,7 +5,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { CopyIcon } from '@/components/icons'
-import { MarkdownMessage } from './MarkdownMessage'
+import { MarkdownMessage } from './markdown-message'
 import {
   Dialog,
   DialogContent,

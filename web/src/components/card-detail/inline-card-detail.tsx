@@ -6,7 +6,7 @@
 import { useState, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { ChevronLeftIcon } from '@/components/icons'
-import { CardDetails } from './CardDetails'
+import { CardDetails } from './card-details'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { usePlanStore } from '@/stores/plan-store'
@@ -43,6 +43,7 @@ function cardToCardDetail(card: Card, phaseConfig?: { name: string; color: strin
 
 interface InlineCardDetailProps {
   cardId: string
+  refreshKey?: number
   onBack: () => void
   onCardUpdated?: () => void
   onAttachmentCreated?: () => void
@@ -54,6 +55,7 @@ interface InlineCardDetailProps {
 
 export function InlineCardDetail({
   cardId,
+  refreshKey,
   onBack,
 }: InlineCardDetailProps) {
   const [card, setCard] = useState<Card | null>(null)
@@ -87,7 +89,7 @@ export function InlineCardDetail({
     }
 
     fetchData()
-  }, [cardId])
+  }, [cardId, refreshKey])
 
   const handleUpdate = async (updates: Partial<CardDetail>) => {
     if (!card) return

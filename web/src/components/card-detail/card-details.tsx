@@ -34,8 +34,8 @@ import {
   Logo,
 } from '@/components/icons'
 import { cn } from '@/lib/utils'
-import { MarkdownMessage } from '@/components/card-detail/MarkdownMessage'
-import { AttachmentGrid } from './AttachmentGrid'
+import { MarkdownMessage } from '@/components/card-detail/markdown-message'
+import { AttachmentGrid } from './attachment-grid'
 import type { CardDetail, ChecklistItem as ChecklistItemType, Attachment, PhaseConfig } from '@/types'
 
 // =============================================================================
@@ -717,17 +717,9 @@ export function CardDetails({ card, onUpdate, cardId, attachments, phases = [] }
           </div>
         </div>
 
-        {/* 4. CHECKLIST */}
-        <div className="mb-8">
-          <ChecklistSection
-            items={localCard.checklist}
-            onUpdate={(checklist) => handleUpdate({ checklist })}
-          />
-        </div>
-
-        {/* 5. ATTACHMENTS GRID */}
+        {/* 4. ATTACHMENTS GRID */}
         {attachments && attachments.length > 0 && (
-          <div className="pb-4">
+          <div className="mb-8">
             <div className="flex items-center gap-2 text-sm font-medium text-foreground mb-3">
               <Logo size={16} />
               Attachments
@@ -737,6 +729,14 @@ export function CardDetails({ card, onUpdate, cardId, attachments, phases = [] }
             </div>
           </div>
         )}
+
+        {/* 5. CHECKLIST */}
+        <div className="mb-8">
+          <ChecklistSection
+            items={localCard.checklist}
+            onUpdate={(checklist) => handleUpdate({ checklist })}
+          />
+        </div>
       </div>
     </ScrollArea>
   )

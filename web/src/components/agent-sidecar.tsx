@@ -19,10 +19,9 @@ import {
   PlusIcon,
   XIcon,
   ExternalIcon,
-  MoreIcon,
   CopyIcon,
   TextIcon,
-  DocumentIcon,
+  DownloadIcon,
   BoardIcon,
   TrashIcon,
 } from '@/components/icons'
@@ -30,7 +29,7 @@ import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { usePlanStore } from '@/stores/plan-store'
-import { MarkdownMessage } from '@/components/card-detail/MarkdownMessage'
+import { MarkdownMessage } from '@/components/card-detail/markdown-message'
 import { ATTACHMENT_ICONS } from '@/constants'
 import type { AttachmentIconType } from '@/constants'
 import type { Thread, Message as APIMessage, CardChange, Attachment } from '@/types'
@@ -153,28 +152,29 @@ function MessageActions({ content, cardId, onCardUpdated, onAttachmentCreated }:
   }
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-muted/50 text-muted-foreground hover:text-foreground transition-all">
-          <MoreIcon size={14} />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-48">
-        <DropdownMenuItem onClick={handleCopy}>
-          <CopyIcon size={14} className="mr-2" />
-          Copy
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={handleUseAsDescription}>
-          <TextIcon size={14} className="mr-2" />
-          Use as Description
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={handleSaveAsAttachment}>
-          <DocumentIcon size={14} className="mr-2" />
-          Save as Attachment
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <div className="flex items-center gap-0.5">
+      <button
+        onClick={handleCopy}
+        className="p-1 rounded hover:bg-muted/50 text-muted-foreground hover:text-foreground transition-colors"
+        title="Copy"
+      >
+        <CopyIcon size={13} />
+      </button>
+      <button
+        onClick={handleUseAsDescription}
+        className="p-1 rounded hover:bg-muted/50 text-muted-foreground hover:text-foreground transition-colors"
+        title="Use as description"
+      >
+        <TextIcon size={13} />
+      </button>
+      <button
+        onClick={handleSaveAsAttachment}
+        className="p-1 rounded hover:bg-muted/50 text-muted-foreground hover:text-foreground transition-colors"
+        title="Save as attachment"
+      >
+        <DownloadIcon size={13} />
+      </button>
+    </div>
   )
 }
 

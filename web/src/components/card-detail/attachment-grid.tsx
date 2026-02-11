@@ -6,7 +6,7 @@
 import { useState } from 'react'
 import { ATTACHMENT_ICONS } from '@/constants'
 import type { AttachmentIconType } from '@/constants'
-import { extractText, AttachmentEditorModal } from './AttachmentEditorModal'
+import { extractText, AttachmentEditorModal } from './attachment-editor-modal'
 import type { Attachment } from '@/types'
 
 // =============================================================================

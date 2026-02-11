@@ -92,6 +92,7 @@ export function PlanPage() {
 
   // Card-level state for inline detail
   const [cardAttachments, setCardAttachments] = useState<Attachment[]>([])
+  const [cardRefreshKey, setCardRefreshKey] = useState(0)
 
   // Collaborators
   const { collaborators, fetchCollaborators } = usePlanStore()
@@ -340,11 +341,15 @@ export function PlanPage() {
               onCardClick={handleCardClick}
               attachments={cardAttachments}
               onCardUpdated={() => {
-                if (agentContext.cardId) {
-                  api.getCard(agentContext.cardId).catch(() => {})
+                setCardRefreshKey(k => k + 1)
+                if (planId) {
+                  api.getCards(planId)
+                    .then(cards => usePlanStore.getState().setCards(cards))
+                    .catch(() => {})
                 }
               }}
               onAttachmentCreated={() => {
+                setCardRefreshKey(k => k + 1)
                 if (agentContext.cardId) {
                   api.getAttachments(agentContext.cardId)
                     .then(setCardAttachments)
@@ -376,6 +381,7 @@ export function PlanPage() {
             /* Inline Card Detail */
             <InlineCardDetail
               cardId={agentContext.cardId!}
+              refreshKey={cardRefreshKey}
               onBack={handleInlineCardBack}
               onCardUpdated={() => {
                 // Refresh plan cards

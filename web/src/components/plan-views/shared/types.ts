@@ -3,7 +3,7 @@
 // =============================================================================
 
 import type { Card, Phase, PlanCollaborator } from '@/types'
-import type { CreateCardFormData } from '../CreateCardDialog'
+import type { CreateCardFormData } from '../create-card-dialog'
 
 /**
  * Common props shared by all layout components.

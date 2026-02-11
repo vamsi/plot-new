@@ -2,10 +2,10 @@
 // PLAN COMPONENTS EXPORTS
 // =============================================================================
 
-export { InsightsPanel } from './InsightsPanel'
-export { PlanHeader } from './PlanHeader'
-export { ShareDialog } from './ShareDialog'
-export { ViewTabs } from './ViewTabs'
+export { InsightsPanel } from './insights-panel'
+export { PlanHeader } from './plan-header'
+export { ShareDialog } from './share-dialog'
+export { ViewTabs } from './view-tabs'
 export {
   ViewToolbar,
   filterCards,
@@ -18,4 +18,4 @@ export {
   type ViewConfig,
   type View,
   type SavedView, // Legacy alias
-} from './ViewToolbar'
+} from './view-toolbar'
