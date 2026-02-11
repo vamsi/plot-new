@@ -467,6 +467,7 @@ function ChecklistSection({
   const [newItemText, setNewItemText] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editText, setEditText] = useState('')
+  const addInputRef = useRef<HTMLInputElement>(null)
 
   const updateItems = (newItems: ChecklistItemType[]) => {
     setItems(newItems)
@@ -481,6 +482,9 @@ function ChecklistSection({
     if (!newItemText.trim()) return
     updateItems([...items, { id: `${Date.now()}`, text: newItemText, checked: false }])
     setNewItemText('')
+    requestAnimationFrame(() => {
+      addInputRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    })
   }
 
   const deleteItem = (id: string) => {
@@ -581,6 +585,7 @@ function ChecklistSection({
       <div className="pl-6">
         <div className="flex items-center gap-2">
           <input
+            ref={addInputRef}
             value={newItemText}
             onChange={(e) => setNewItemText(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && addItem()}
@@ -616,7 +621,7 @@ export function CardDetails({ card, onUpdate, cardId, attachments, phases = [] }
   }
 
   return (
-    <ScrollArea className="flex-1">
+    <ScrollArea className="flex-1 min-h-0">
       <div className="p-6">
         {/* 1. TITLE */}
         <div className="flex items-start gap-4 mb-5">
