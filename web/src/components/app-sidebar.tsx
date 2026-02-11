@@ -17,7 +17,6 @@ import { useCommandMenu } from '@/components/command-menu'
 import {
   Search,
   Pencil,
-  Home,
   Library,
   Users,
   Star,
@@ -105,62 +104,34 @@ export function AppSidebar() {
         role="navigation"
         aria-label="Main navigation"
       >
-        {/* Search bar + New plan pencil */}
+        {/* Search bar */}
         <div className={cn('p-2', collapsed && 'px-1.5')}>
           {collapsed ? (
-            <div className="space-y-1">
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    onClick={() => openCommandMenu(true)}
-                    className="flex items-center justify-center w-full py-2 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-                    aria-label="Search"
-                  >
-                    <Search className="w-4 h-4" />
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent side="right">
-                  Search <span className="text-muted-foreground">&#8984;K</span>
-                </TooltipContent>
-              </Tooltip>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    onClick={() => goTo('/')}
-                    className="flex items-center justify-center w-full py-2 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-                    aria-label="New Plan"
-                  >
-                    <Pencil className="w-4 h-4" />
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent side="right">New Plan</TooltipContent>
-              </Tooltip>
-            </div>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  onClick={() => openCommandMenu(true)}
+                  className="flex items-center justify-center w-full py-2 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+                  aria-label="Search"
+                >
+                  <Search className="w-4 h-4" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="right">
+                Search <span className="text-muted-foreground">&#8984;K</span>
+              </TooltipContent>
+            </Tooltip>
           ) : (
-            <div className="flex items-center gap-1.5">
-              <button
-                onClick={() => openCommandMenu(true)}
-                className="flex-1 flex items-center gap-2 px-3 py-2 rounded-lg border border-border bg-card text-sm text-muted-foreground hover:border-border-hover hover:bg-accent transition-colors"
-              >
-                <Search className="w-3.5 h-3.5 shrink-0" />
-                <span className="flex-1 text-left truncate">Search</span>
-                <kbd className="text-[10px] font-mono bg-muted px-1.5 py-0.5 rounded border border-border shrink-0">
-                  &#8984;K
-                </kbd>
-              </button>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    onClick={() => goTo('/')}
-                    className="flex items-center justify-center w-9 h-9 rounded-lg border border-border bg-card text-muted-foreground hover:border-border-hover hover:bg-accent hover:text-foreground transition-colors shrink-0"
-                    aria-label="New Plan"
-                  >
-                    <Pencil className="w-3.5 h-3.5" />
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent side="right">New Plan</TooltipContent>
-              </Tooltip>
-            </div>
+            <button
+              onClick={() => openCommandMenu(true)}
+              className="flex items-center gap-2 px-3 py-2 rounded-lg border border-border bg-card text-sm text-muted-foreground hover:border-border-hover hover:bg-accent transition-colors w-full"
+            >
+              <Search className="w-3.5 h-3.5 shrink-0" />
+              <span className="flex-1 text-left truncate">Search</span>
+              <kbd className="text-[10px] font-mono bg-muted px-1.5 py-0.5 rounded border border-border shrink-0">
+                &#8984;K
+              </kbd>
+            </button>
           )}
         </div>
 
@@ -168,8 +139,8 @@ export function AppSidebar() {
         <div className="flex-1 overflow-y-auto overflow-x-hidden">
           <nav className={cn('px-2 space-y-1 mt-1', collapsed && 'px-1.5')}>
             <NavItem
-              icon={Home}
-              label="Home"
+              icon={Pencil}
+              label="New plan"
               collapsed={collapsed}
               active={isHome}
               onClick={() => goTo('/')}
