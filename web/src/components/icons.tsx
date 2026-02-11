@@ -541,6 +541,21 @@ export function DownloadIcon({ size = 16, className, ...props }: IconProps) {
   )
 }
 
+export function ExpandIcon({ size = 16, className, ...props }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      className={className}
+      {...props}
+    >
+      <path d="M10 2h4v4M6 14H2v-4M14 2L9.5 6.5M2 14l4.5-4.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
 export function SaveIcon({ size = 16, className, ...props }: IconProps) {
   return (
     <svg

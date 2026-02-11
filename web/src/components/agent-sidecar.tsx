@@ -22,9 +22,15 @@ import {
   CopyIcon,
   TextIcon,
   SaveIcon,
+  ExpandIcon,
   BoardIcon,
   TrashIcon,
 } from '@/components/icons'
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
@@ -109,11 +115,12 @@ function stripMarkdown(text: string): string {
 interface MessageActionsProps {
   content: string
   cardId: string
+  onExpand?: () => void
   onCardUpdated?: () => void
   onAttachmentCreated?: () => void
 }
 
-function MessageActions({ content, cardId, onCardUpdated, onAttachmentCreated }: MessageActionsProps) {
+function MessageActions({ content, cardId, onExpand, onCardUpdated, onAttachmentCreated }: MessageActionsProps) {
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(content)
@@ -153,6 +160,13 @@ function MessageActions({ content, cardId, onCardUpdated, onAttachmentCreated }:
 
   return (
     <div className="flex items-center gap-0.5">
+      <button
+        onClick={onExpand}
+        className="p-1 rounded hover:bg-muted/50 text-muted-foreground hover:text-foreground transition-colors"
+        title="Expand"
+      >
+        <ExpandIcon size={13} />
+      </button>
       <button
         onClick={handleCopy}
         className="p-1 rounded hover:bg-muted/50 text-muted-foreground hover:text-foreground transition-colors"
@@ -241,6 +255,7 @@ function MessageBubble({
   onAttachmentCreated,
 }: MessageBubbleProps) {
   const isUser = message.role === 'user'
+  const [expanded, setExpanded] = useState(false)
   const hasChanges = message.cardChanges && (
     message.cardChanges.added.length > 0 ||
     message.cardChanges.modified.length > 0 ||
@@ -248,84 +263,101 @@ function MessageBubble({
   )
 
   return (
-    <div className={cn('flex gap-2.5 group', isUser ? 'flex-row-reverse' : 'flex-row')}>
-      {!isUser && (
-        <div className="w-6 h-6 rounded-md bg-primary/10 flex items-center justify-center flex-shrink-0 mt-0.5">
-          <Logo size={14} className="text-primary" />
-        </div>
-      )}
-      <div className={cn('min-w-0 max-w-[85%]', isUser && 'text-right')}>
-        <div
-          className={cn(
-            'inline-block rounded-xl px-3.5 py-2.5 text-sm leading-relaxed max-w-full wrap-break-word',
-            isUser
-              ? 'bg-primary text-primary-foreground rounded-br-sm'
-              : 'bg-card border border-border rounded-bl-sm'
-          )}
-        >
-          {!isUser && isCardContext ? (
-            <MarkdownMessage content={message.content} />
-          ) : !isUser ? (
-            <MarkdownMessage content={message.content} />
-          ) : (
-            <p className="whitespace-pre-wrap">{message.content}</p>
-          )}
-        </div>
-
-        {/* Card change chips */}
-        {hasChanges && message.cardChanges && (
-          <div className="mt-2 space-y-0.5 min-w-0">
-            {message.cardChanges.added.map(card => (
-              <CardChangeChip key={card.id} card={card} type="added" onHover={onHighlightCard || (() => {})} onClick={onCardClick || (() => {})} />
-            ))}
-            {message.cardChanges.modified.map(card => (
-              <CardChangeChip key={card.id} card={card} type="modified" onHover={onHighlightCard || (() => {})} onClick={onCardClick || (() => {})} />
-            ))}
-            {message.cardChanges.removed.map(card => (
-              <CardChangeChip key={card.id} card={card} type="removed" onHover={onHighlightCard || (() => {})} onClick={onCardClick || (() => {})} />
-            ))}
+    <>
+      <div className={cn('flex gap-2.5 group', isUser ? 'flex-row-reverse' : 'flex-row')}>
+        {!isUser && (
+          <div className="w-6 h-6 rounded-md bg-primary/10 flex items-center justify-center flex-shrink-0 mt-0.5">
+            <Logo size={14} className="text-primary" />
           </div>
         )}
-
-        {/* Attachment chips */}
-        {message.attachment_ids && message.attachment_ids.length > 0 && attachments && (
-          <div className={cn('flex gap-1.5 mt-2 flex-wrap', isUser && 'justify-end')}>
-            {message.attachment_ids.map((aid) => {
-              const attachment = attachments.find((x) => x.id === aid)
-              if (!attachment) return null
-              const iconKey = capitalize(attachment.attachment_type) as AttachmentIconType
-              const Icon = ATTACHMENT_ICONS[iconKey] || ATTACHMENT_ICONS.Document
-              return (
-                <button
-                  key={aid}
-                  onClick={() => onAttachmentClick?.(aid)}
-                  className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-card border border-border hover:border-border-hover text-xs transition-colors"
-                >
-                  <Icon size={11} style={{ color: attachment.type_color || '#6B7280' }} />
-                  <span className="font-medium">{attachment.title}</span>
-                  <ExternalIcon size={9} className="text-muted-foreground" />
-                </button>
-              )
-            })}
+        <div className={cn('min-w-0 max-w-[85%]', isUser && 'text-right')}>
+          <div
+            className={cn(
+              'inline-block rounded-xl px-3.5 py-2.5 text-sm leading-relaxed max-w-full wrap-break-word',
+              isUser
+                ? 'bg-primary text-primary-foreground rounded-br-sm'
+                : 'bg-card border border-border rounded-bl-sm'
+            )}
+          >
+            {!isUser ? (
+              <MarkdownMessage content={message.content} />
+            ) : (
+              <p className="whitespace-pre-wrap">{message.content}</p>
+            )}
           </div>
-        )}
 
-        {/* Timestamp + actions */}
-        <div className={cn('flex items-center gap-1.5 mt-1', isUser && 'justify-end')}>
-          {message.created_at && (
-            <span className="text-[10px] text-muted-foreground/60">{formatTime(message.created_at)}</span>
+          {/* Card change chips */}
+          {hasChanges && message.cardChanges && (
+            <div className="mt-2 space-y-0.5 min-w-0">
+              {message.cardChanges.added.map(card => (
+                <CardChangeChip key={card.id} card={card} type="added" onHover={onHighlightCard || (() => {})} onClick={onCardClick || (() => {})} />
+              ))}
+              {message.cardChanges.modified.map(card => (
+                <CardChangeChip key={card.id} card={card} type="modified" onHover={onHighlightCard || (() => {})} onClick={onCardClick || (() => {})} />
+              ))}
+              {message.cardChanges.removed.map(card => (
+                <CardChangeChip key={card.id} card={card} type="removed" onHover={onHighlightCard || (() => {})} onClick={onCardClick || (() => {})} />
+              ))}
+            </div>
           )}
-          {!isUser && isCardContext && cardId && (
-            <MessageActions
-              content={message.content}
-              cardId={cardId}
-              onCardUpdated={onCardUpdated}
-              onAttachmentCreated={onAttachmentCreated}
-            />
+
+          {/* Attachment chips */}
+          {message.attachment_ids && message.attachment_ids.length > 0 && attachments && (
+            <div className={cn('flex gap-1.5 mt-2 flex-wrap', isUser && 'justify-end')}>
+              {message.attachment_ids.map((aid) => {
+                const attachment = attachments.find((x) => x.id === aid)
+                if (!attachment) return null
+                const iconKey = capitalize(attachment.attachment_type) as AttachmentIconType
+                const Icon = ATTACHMENT_ICONS[iconKey] || ATTACHMENT_ICONS.Document
+                return (
+                  <button
+                    key={aid}
+                    onClick={() => onAttachmentClick?.(aid)}
+                    className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-card border border-border hover:border-border-hover text-xs transition-colors"
+                  >
+                    <Icon size={11} style={{ color: attachment.type_color || '#6B7280' }} />
+                    <span className="font-medium">{attachment.title}</span>
+                    <ExternalIcon size={9} className="text-muted-foreground" />
+                  </button>
+                )
+              })}
+            </div>
           )}
+
+          {/* Timestamp + actions */}
+          <div className={cn('flex items-center gap-1.5 mt-1', isUser && 'justify-end')}>
+            {message.created_at && (
+              <span className="text-[10px] text-muted-foreground/60">{formatTime(message.created_at)}</span>
+            )}
+            {!isUser && isCardContext && cardId && (
+              <MessageActions
+                content={message.content}
+                cardId={cardId}
+                onExpand={() => setExpanded(true)}
+                onCardUpdated={onCardUpdated}
+                onAttachmentCreated={onAttachmentCreated}
+              />
+            )}
+          </div>
         </div>
       </div>
-    </div>
+
+      {/* Expanded message modal */}
+      {expanded && (
+        <Dialog open={expanded} onOpenChange={setExpanded}>
+          <DialogContent className="sm:max-w-4xl h-[85vh] flex flex-col gap-0 p-0">
+            <div className="px-5 pt-5 pb-3 pr-10">
+              <DialogTitle className="text-base font-semibold">Message</DialogTitle>
+            </div>
+            <div className="flex-1 overflow-y-auto px-6 py-4 border-t border-border">
+              <div className="text-sm leading-relaxed prose prose-sm dark:prose-invert max-w-none">
+                <MarkdownMessage content={message.content} />
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+    </>
   )
 }
 

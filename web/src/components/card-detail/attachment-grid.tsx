@@ -76,17 +76,30 @@ function AttachmentTile({ attachment, onClick }: { attachment: Attachment; onCli
   const iconKey = (attachment.attachment_type.charAt(0).toUpperCase() + attachment.attachment_type.slice(1)) as AttachmentIconType
   const Icon = ATTACHMENT_ICONS[iconKey] || ATTACHMENT_ICONS.Document
   const previewContent = attachment.preview_content ?? attachment.content
+  const previewText = extractText(previewContent)
 
-  let Preview: React.ReactNode
+  // Use structured preview for checklist/spreadsheet if available, otherwise show text snippet
+  let Preview: React.ReactNode = null
   switch (attachment.attachment_type) {
     case 'checklist':
-      Preview = <ChecklistPreview content={previewContent} />
+      if (previewContent && Array.isArray(previewContent.items)) {
+        Preview = <ChecklistPreview content={previewContent} />
+      }
       break
     case 'spreadsheet':
-      Preview = <TablePreview content={previewContent} />
+      if (previewContent && Array.isArray(previewContent.headers)) {
+        Preview = <TablePreview content={previewContent} />
+      }
       break
-    default:
-      Preview = <TextPreview content={previewContent} />
+  }
+
+  // Fallback: show text snippet if we have content
+  if (!Preview && previewText) {
+    Preview = (
+      <p className="text-[11px] leading-relaxed text-muted-foreground line-clamp-3">
+        {previewText}
+      </p>
+    )
   }
 
   return (
@@ -102,15 +115,17 @@ function AttachmentTile({ attachment, onClick }: { attachment: Attachment; onCli
         </span>
       </div>
 
-      {/* Middle: preview */}
-      <div className="flex-1 overflow-hidden">
-        {Preview}
-      </div>
-
-      {/* Bottom: title */}
-      <div className="text-xs font-medium text-foreground truncate">
+      {/* Title — right below the type label, wraps up to 2 lines */}
+      <div className="text-xs font-medium text-foreground line-clamp-2">
         {attachment.title}
       </div>
+
+      {/* Preview — fills remaining space */}
+      {Preview && (
+        <div className="flex-1 overflow-hidden">
+          {Preview}
+        </div>
+      )}
     </button>
   )
 }

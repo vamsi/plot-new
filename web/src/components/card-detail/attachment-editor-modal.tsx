@@ -145,7 +145,7 @@ export function AttachmentEditorModal({ attachment, open, onClose }: { attachmen
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) onClose() }}>
-      <DialogContent className="max-w-2xl max-h-[80vh] flex flex-col gap-0 p-0">
+      <DialogContent className="sm:max-w-4xl h-[85vh] flex flex-col gap-0 p-0">
         {/* Title bar */}
         <div className="px-5 pt-5 pb-3 pr-10">
           <DialogTitle className="text-base font-semibold">{attachment.title}</DialogTitle>

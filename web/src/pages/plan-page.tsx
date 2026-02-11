@@ -148,6 +148,8 @@ export function PlanPage() {
     if (!isResizing) return
 
     const doc = containerRef.current?.ownerDocument ?? document
+    doc.body.style.userSelect = 'none'
+
     const handleMouseMove = (e: MouseEvent) => {
       const newWidth = e.clientX
       setAgentWidth(Math.min(AGENT_PANEL.MAX_WIDTH, Math.max(AGENT_PANEL.MIN_WIDTH, newWidth)))
@@ -158,6 +160,7 @@ export function PlanPage() {
     doc.addEventListener('mousemove', handleMouseMove)
     doc.addEventListener('mouseup', handleMouseUp)
     return () => {
+      doc.body.style.userSelect = ''
       doc.removeEventListener('mousemove', handleMouseMove)
       doc.removeEventListener('mouseup', handleMouseUp)
     }
