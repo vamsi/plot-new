@@ -8,7 +8,7 @@ import {
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu'
 import {
-  SparkIcon,
+  Logo,
   SendIcon,
   ChevronLeftIcon,
   ChevronUpIcon,
@@ -251,7 +251,7 @@ function MessageBubble({
     <div className={cn('flex gap-2.5 group', isUser ? 'flex-row-reverse' : 'flex-row')}>
       {!isUser && (
         <div className="w-6 h-6 rounded-md bg-primary/10 flex items-center justify-center flex-shrink-0 mt-0.5">
-          <SparkIcon size={12} className="text-primary" />
+          <Logo size={14} className="text-primary" />
         </div>
       )}
       <div className={cn('min-w-0 max-w-[85%]', isUser && 'text-right')}>
@@ -337,7 +337,7 @@ function TypingIndicator() {
   return (
     <div className="flex gap-2.5">
       <div className="w-6 h-6 rounded-md bg-primary/10 flex items-center justify-center flex-shrink-0 mt-0.5">
-        <SparkIcon size={12} className="text-primary" />
+        <Logo size={14} className="text-primary" />
       </div>
       <div className="bg-card border border-border rounded-xl rounded-bl-sm px-3.5 py-2.5">
         <div className="flex gap-1">
@@ -801,7 +801,7 @@ export function AgentSidecar({
     <div className="h-full flex flex-col bg-background border-r border-border overflow-hidden">
       {/* Header — compact single row */}
       <header className="flex items-center gap-2 px-3 h-12 border-b border-border flex-shrink-0">
-        <SparkIcon size={14} className="text-primary flex-shrink-0" />
+        <Logo size={16} className="text-primary flex-shrink-0" />
         <span className="text-xs font-medium text-foreground">Agent</span>
         <div className="w-px h-4 bg-border flex-shrink-0" />
 
@@ -845,9 +845,7 @@ export function AgentSidecar({
           ) : messages.length === 0 && !isTyping ? (
             /* Empty state — minimal and inviting */
             <div className="flex flex-col items-center justify-center pt-24 pb-12">
-              <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center mb-4">
-                <SparkIcon size={18} className="text-primary" />
-              </div>
+              <Logo size={28} className="text-primary mb-4" />
               <p className="text-sm text-muted-foreground mb-1">
                 {isCardContext ? 'Ask about this task' : 'Ask about this plan'}
               </p>

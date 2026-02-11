@@ -17,7 +17,7 @@ import {
   ViewTabs,
   ViewToolbar,
 } from '@/components/plan'
-import { SparkIcon } from '@/components/icons'
+import { Logo } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { AGENT_PANEL } from '@/constants'
 import { usePlanStore } from '@/stores/plan-store'
@@ -363,7 +363,7 @@ export function PlanPage() {
             className="flex-shrink-0 w-10 border-r border-border bg-background hover:bg-muted/30 transition-colors flex flex-col items-center pt-3 gap-2 group"
             title="Open Agent"
           >
-            <SparkIcon size={14} className="text-muted-foreground group-hover:text-primary transition-colors" />
+            <Logo size={16} className="text-muted-foreground group-hover:text-primary transition-colors" />
             <span className="text-[10px] font-medium text-muted-foreground group-hover:text-foreground transition-colors [writing-mode:vertical-lr] tracking-wider">
               Agent
             </span>

@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import {
-  SparkIcon,
+  Logo,
   SendIcon,
   MessageIcon,
   PlusIcon,
@@ -348,7 +348,7 @@ export function AgentPanel({ cardId, attachments, onAttachmentClick, isOpen: con
           isDragging && 'bg-primary/10'
         )}
       >
-        <SparkIcon size={14} className="text-primary" />
+        <Logo size={16} className="text-primary" />
         <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Agent</span>
 
         {isOpen && (
@@ -431,7 +431,7 @@ export function AgentPanel({ cardId, attachments, onAttachmentClick, isOpen: con
                         )}
                       >
                         {msg.role === 'assistant' ? (
-                          <SparkIcon size={14} className="text-primary" />
+                          <Logo size={16} className="text-primary" />
                         ) : (
                           <span className="text-xs font-medium text-muted-foreground">U</span>
                         )}
@@ -487,7 +487,7 @@ export function AgentPanel({ cardId, attachments, onAttachmentClick, isOpen: con
                   {isTyping && (
                     <div className="flex gap-3">
                       <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 bg-primary/10">
-                        <SparkIcon size={14} className="text-primary" />
+                        <Logo size={16} className="text-primary" />
                       </div>
                       <div className="bg-card border border-border rounded-xl px-4 py-2.5">
                         <div className="flex gap-1.5">

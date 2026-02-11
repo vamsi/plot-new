@@ -19,7 +19,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useNavigate, useLocation, useParams } from 'react-router-dom'
 import { api } from '@/lib/api'
-import { Logo, SparkIcon, CheckIcon } from '@/components/icons'
+import { Logo, CheckIcon } from '@/components/icons'
 import { CONFIG } from '@/config'
 import { CARD } from '@/constants'
 import type { AIGeneratePlanRequest, Card, Phase } from '@/types'
@@ -674,9 +674,7 @@ export function GeneratingPage() {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center px-6 bg-background">
         <div className="text-center max-w-md">
-          <div className="w-16 h-16 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center mx-auto mb-6">
-            <SparkIcon size={28} className="text-primary animate-pulse" />
-          </div>
+          <Logo size={36} className="text-primary animate-spin-slow mx-auto mb-6" />
           <h1 className="text-2xl font-semibold text-foreground mb-2">
             Resuming generation
           </h1>
@@ -755,9 +753,7 @@ export function GeneratingPage() {
             <SkeletonBoard columnCount={state.skeletonCount} />
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
               <div className="bg-card/95 backdrop-blur-sm border border-border rounded-2xl px-10 py-8 shadow-lg max-w-sm w-full text-center pointer-events-auto">
-                <div className="w-12 h-12 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center mx-auto mb-5">
-                  <SparkIcon size={22} className="text-primary animate-pulse" />
-                </div>
+                <Logo size={32} className="text-primary animate-spin-slow mx-auto mb-5" />
                 <h2 className="text-base font-semibold text-foreground mb-1">
                   Generating your plan
                 </h2>
@@ -780,9 +776,7 @@ export function GeneratingPage() {
           /* Before classification — clean centered state */
           <div className="flex-1 flex items-center justify-center">
             <div className="text-center max-w-sm w-full px-6">
-              <div className="w-12 h-12 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center mx-auto mb-5">
-                <SparkIcon size={22} className="text-primary animate-pulse" />
-              </div>
+              <Logo size={32} className="text-primary animate-spin-slow mx-auto mb-5" />
               <h2 className="text-base font-semibold text-foreground mb-1">
                 Analyzing your plan
               </h2>
