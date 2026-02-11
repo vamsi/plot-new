@@ -406,7 +406,7 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
   fetchRecentPlans: async () => {
     set({ recentPlansLoading: true })
     try {
-      const result = await api.getPlans({ limit: 5 })
+      const result = await api.getPlans({ limit: 25 })
       set({ recentPlans: result.items, recentPlansLoading: false })
     } catch {
       set({ recentPlansLoading: false })
