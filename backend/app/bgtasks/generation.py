@@ -43,6 +43,8 @@ class GenerationTask:
     error: str | None = None
     _asyncio_task: asyncio.Task | None = field(default=None, repr=False)
     _done_at: float | None = field(default=None, repr=False)
+    _phase_confirmed: asyncio.Event = field(default_factory=asyncio.Event, repr=False)
+    _phase_correction: str | None = field(default=None, repr=False)
 
     def emit(self, event: dict):
         self.events.append(event)
@@ -50,6 +52,19 @@ class GenerationTask:
 
 def get_task(plan_id: str) -> GenerationTask | None:
     return _tasks.get(plan_id)
+
+
+def confirm_phases(plan_id: str, correction: str | None = None) -> bool:
+    """Signal confirmation (or correction) of proposed phases for a running task.
+
+    Returns True if a waiting task was found and signalled, False otherwise.
+    """
+    task = _tasks.get(plan_id)
+    if not task or task.done:
+        return False
+    task._phase_correction = correction
+    task._phase_confirmed.set()
+    return True
 
 
 def start_generation(
@@ -136,13 +151,12 @@ async def _run_generation(
     from app.ai import engine
     from app.ai.agents import (
         RouterAgent,
-        ArchitectAgent,
         EnricherAgent,
         SchedulerAgent,
         ValidatorAgent,
     )
     from app.ai.client import LLMClient
-    from app.ai.schemas import EnrichedCard
+    from app.ai.schemas import EnrichedCard, ArchitectOutput
 
     async with async_session_maker() as db:
         try:
@@ -211,32 +225,132 @@ async def _run_generation(
                 },
             })
 
-            # ── Step 2a: Architect (phases + card skeletons, ~5-8s) ──
-            logger.info("[BG] ══ Step 2a: Architect ══")
+            # ── Step 2a: Phase Proposal (fast, ~3-5s) ──
+            logger.info("[BG] ══ Step 2a: Phase Proposal ══")
             step_start = time.monotonic()
-            task.emit({"type": "status", "message": "Generating cards..."})
+            task.emit({"type": "status", "message": "Designing plan structure..."})
 
             generation_start = time.monotonic()
 
-            architect_agent = ArchitectAgent()
-            skeleton = await architect_agent.run(prompt=prompt, classification=classification)
+            from app.ai.schemas import PhaseProposalOutput, CardSkeletonOutput
+            from app.ai.prompts import PHASE_PROPOSER_SYSTEM, CARD_SKELETON_PHASE_SYSTEM
+            from app.ai.domains import get_intent_adapter
 
-            logger.info(
-                f"[BG]   Generated {len(skeleton.phases)} phases, {len(skeleton.cards)} skeleton cards"
+            adapter = get_intent_adapter(classification.intent)
+            intent_block = adapter.to_prompt_block() if adapter else "No domain-specific knowledge available."
+            assumptions_block = ""
+            if classification.assumptions:
+                assumptions_block = "ASSUMPTIONS BEING MADE:\n" + "\n".join(
+                    f"- {a}" for a in classification.assumptions
+                )
+
+            group_target = classification.group_target
+            if classification.output_shape == "checklist":
+                group_target = 1
+
+            phase_proposal = await LLMClient().generate_structured(
+                system=PHASE_PROPOSER_SYSTEM.format(
+                    prompt=prompt,
+                    intent=classification.intent,
+                    complexity=classification.complexity,
+                    group_target=group_target,
+                    time_horizon_days=classification.time_horizon_days,
+                    intent_knowledge=intent_block,
+                    assumptions_block=assumptions_block,
+                    shape_guidance=f"OUTPUT SHAPE: {shape_spec.name}\n- Phases represent: {shape_spec.phase_semantics}\n- Card details should emphasize: {shape_spec.card_detail_focus}",
+                ),
+                user=f"Propose phases for: {prompt}",
+                output_model=PhaseProposalOutput,
+                temperature=0.6,
             )
+
+            proposed_phases = phase_proposal.phases
+            logger.info(f"[BG]   Proposed {len(proposed_phases)} phases")
             logger.info(f"[BG]   Duration: {time.monotonic() - step_start:.1f}s")
 
-            # Pre-generate UUIDs for each phase so SSE clients can use them
+            # ── Phase Confirmation Pause ──
+            logger.info("[BG] ══ Phase Confirmation ══")
             import uuid as _uuid
-            phase_id_map: dict[str, str] = {}
-            for phase in skeleton.phases:
-                phase_id_map[phase.slug] = str(_uuid.uuid4())
 
-            # Build slug→id map for card events
+            while True:
+                task.emit({
+                    "type": "phases_proposed",
+                    "data": {
+                        "phases": [
+                            {
+                                "name": p.name,
+                                "slug": p.slug,
+                                "color": p.color,
+                                "description": p.description,
+                            }
+                            for p in proposed_phases
+                        ],
+                        "classification": {
+                            "title": classification.title,
+                            "summary": classification.summary,
+                            "assumptions": classification.assumptions,
+                            "output_shape": classification.output_shape,
+                        },
+                    },
+                })
+
+                task._phase_confirmed.clear()
+                task._phase_correction = None
+
+                try:
+                    await asyncio.wait_for(task._phase_confirmed.wait(), timeout=600)
+                except asyncio.TimeoutError:
+                    raise Exception("Phase confirmation timed out after 10 minutes")
+
+                if task._phase_correction:
+                    logger.info(f"[BG]   Phase correction: {task._phase_correction!r}")
+                    task.emit({"type": "status", "message": "Adjusting phases..."})
+                    phase_proposal = await LLMClient().generate_structured(
+                        system=PHASE_PROPOSER_SYSTEM.format(
+                            prompt=f"{prompt}\n\nPHASE CORRECTION FROM USER: {task._phase_correction}",
+                            intent=classification.intent,
+                            complexity=classification.complexity,
+                            group_target=group_target,
+                            time_horizon_days=classification.time_horizon_days,
+                            intent_knowledge=intent_block,
+                            assumptions_block=assumptions_block,
+                            shape_guidance=f"OUTPUT SHAPE: {shape_spec.name}\n- Phases represent: {shape_spec.phase_semantics}\n- Card details should emphasize: {shape_spec.card_detail_focus}",
+                        ),
+                        user=f"Propose phases for: {prompt}\n\nUser correction: {task._phase_correction}",
+                        output_model=PhaseProposalOutput,
+                        temperature=0.6,
+                    )
+                    proposed_phases = phase_proposal.phases
+                    logger.info(f"[BG]   Re-proposed {len(proposed_phases)} phases")
+                    continue
+                else:
+                    logger.info("[BG]   Phases confirmed")
+                    break
+
+            # Build phase ID map from confirmed phases
+            phase_id_map: dict[str, str] = {}
+            for phase in proposed_phases:
+                phase_id_map[phase.slug] = str(_uuid.uuid4())
             slug_to_phase_id = phase_id_map
 
-            # Emit phases immediately — columns appear on the board
-            for phase in skeleton.phases:
+            task.emit({
+                "type": "phases_confirmed",
+                "data": {
+                    "phases": [
+                        {
+                            "id": phase_id_map[p.slug],
+                            "name": p.name,
+                            "slug": p.slug,
+                            "color": p.color,
+                            "description": p.description,
+                        }
+                        for p in proposed_phases
+                    ],
+                },
+            })
+
+            # Emit phases — columns appear on the board
+            for phase in proposed_phases:
                 task.emit({
                     "type": "phase",
                     "data": {
@@ -248,7 +362,102 @@ async def _run_generation(
                     },
                 })
 
-            # Emit skeleton cards immediately — titles appear on the board
+            # ── Step 2b: Parallel Per-Phase Card Skeletons ──
+            logger.info("[BG] ══ Step 2b: Card Skeletons (parallel per-phase) ══")
+            step_start = time.monotonic()
+            task.emit({"type": "status", "message": "Generating cards..."})
+
+            # Distribute card target across phases (roughly equal, min 3 per phase)
+            num_phases = len(proposed_phases)
+            base_per_phase = max(3, classification.card_target // num_phases)
+            remainder = max(0, classification.card_target - (base_per_phase * num_phases))
+
+            # Build the full phase list string (shared context for all parallel calls)
+            all_phases_block = "\n".join(
+                f"- {p.name} (slug: {p.slug}) — {p.description}"
+                for p in proposed_phases
+            )
+
+            shape_guidance = (
+                f"OUTPUT SHAPE: {shape_spec.name}\n"
+                f"- Phases represent: {shape_spec.phase_semantics}\n"
+                f"- Card details should emphasize: {shape_spec.card_detail_focus}"
+            )
+
+            skeleton_semaphore = asyncio.Semaphore(num_phases)  # all phases in parallel
+
+            async def _generate_phase_cards(idx: int, phase) -> list:
+                """Generate card skeletons for a single phase."""
+                # First phases get +1 card to absorb remainder
+                phase_target = base_per_phase + (1 if idx < remainder else 0)
+
+                async with skeleton_semaphore:
+                    result = await LLMClient().generate_structured(
+                        system=CARD_SKELETON_PHASE_SYSTEM.format(
+                            prompt=prompt,
+                            intent=classification.intent,
+                            complexity=classification.complexity,
+                            time_horizon_days=classification.time_horizon_days,
+                            intent_knowledge=intent_block,
+                            shape_guidance=shape_guidance,
+                            all_phases_block=all_phases_block,
+                            target_phase_name=phase.name,
+                            target_phase_slug=phase.slug,
+                            target_phase_description=phase.description,
+                            phase_card_target=phase_target,
+                        ),
+                        user=f"Generate {phase_target} card titles for phase \"{phase.name}\" in the project: {prompt}",
+                        output_model=CardSkeletonOutput,
+                        temperature=0.6,
+                    )
+                    # Force correct phase_slug on all cards (defensive)
+                    from app.ai.schemas import CardSkeleton
+                    cards = []
+                    for card in result.cards:
+                        cards.append(CardSkeleton(
+                            title=card.title,
+                            phase_slug=phase.slug,
+                            order=card.order,
+                        ))
+                    logger.info(f"[BG]   Phase '{phase.name}': {len(cards)} cards")
+                    return cards
+
+            phase_results = await asyncio.gather(
+                *[_generate_phase_cards(idx, phase) for idx, phase in enumerate(proposed_phases)],
+                return_exceptions=True,
+            )
+
+            # Merge results, assign global ordering
+            all_skeleton_cards = []
+            for idx, result in enumerate(phase_results):
+                if isinstance(result, Exception):
+                    logger.error(f"[BG]   Phase {idx} skeleton failed: {result}")
+                else:
+                    all_skeleton_cards.extend(result)
+
+            # Re-number order globally (1-based, phase-by-phase)
+            for i, card in enumerate(all_skeleton_cards):
+                card.order = i + 1
+
+            # Deduplicate titles (keep first occurrence)
+            seen_titles: set[str] = set()
+            unique_cards = []
+            for card in all_skeleton_cards:
+                key = card.title.lower().strip()
+                if key not in seen_titles:
+                    seen_titles.add(key)
+                    unique_cards.append(card)
+            all_skeleton_cards = unique_cards
+
+            # Build ArchitectOutput for downstream compatibility
+            skeleton = ArchitectOutput(phases=proposed_phases, cards=all_skeleton_cards)
+
+            logger.info(
+                f"[BG]   Total: {len(skeleton.cards)} card skeletons across {num_phases} phases"
+            )
+            logger.info(f"[BG]   Duration: {time.monotonic() - step_start:.1f}s")
+
+            # Emit skeleton cards — titles appear on the board
             for card in skeleton.cards:
                 task.emit({
                     "type": "card",
@@ -262,8 +471,8 @@ async def _run_generation(
                     },
                 })
 
-            # ── Step 2b: Enricher (full card details, ~15-20s) ──
-            logger.info("[BG] ══ Step 2b: Enrichment ══")
+            # ── Step 2c: Enricher (full card details, ~15-20s) ──
+            logger.info("[BG] ══ Step 2c: Enrichment ══")
             step_start = time.monotonic()
             task.emit({"type": "status", "message": "Adding details and estimates..."})
 

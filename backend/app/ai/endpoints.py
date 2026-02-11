@@ -71,6 +71,10 @@ class PlanGenerationResult(BaseModel):
     groups: list[str]
 
 
+class ConfirmPhasesRequest(BaseModel):
+    correction: Optional[str] = Field(None, max_length=2000, description="Optional correction text; null means 'looks good'")
+
+
 class PlanChatRequest(BaseModel):
     thread_id: str = Field(..., description="Thread UUID for the plan conversation")
     message: str = Field(..., min_length=1, max_length=5000)
@@ -205,6 +209,37 @@ async def _stream_generation(
             except Exception:
                 logger.error(f"[SSE] Failed to mark plan {plan_id} as failed", exc_info=True)
         yield _sse({"type": "error", "message": str(e)})
+
+
+# =============================================================================
+# PHASE CONFIRMATION (during generation)
+# =============================================================================
+
+@router.post("/ai/generate/{plan_id}/confirm-phases")
+async def confirm_generation_phases(
+    plan_id: str,
+    data: ConfirmPhasesRequest,
+    auth: AuthContext = Depends(require_auth),
+):
+    """Confirm or correct proposed phases during plan generation."""
+    from app.bgtasks.generation import confirm_phases, get_task
+
+    # Verify plan exists and belongs to user
+    plan = await auth.db.get(Plan, plan_id)
+    if not plan or plan.created_by_id != auth.user_id:
+        raise HTTPException(status_code=404, detail="Plan not found")
+    if plan.status != "generating":
+        raise HTTPException(status_code=400, detail="Plan is not currently generating")
+
+    task = get_task(plan_id)
+    if not task:
+        raise HTTPException(status_code=400, detail="No active generation task for this plan")
+
+    success = confirm_phases(plan_id, correction=data.correction)
+    if not success:
+        raise HTTPException(status_code=400, detail="Generation task is not awaiting confirmation")
+
+    return {"status": "confirmed", "corrected": data.correction is not None}
 
 
 # =============================================================================

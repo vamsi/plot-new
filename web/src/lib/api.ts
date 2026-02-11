@@ -743,6 +743,16 @@ class ApiClient {
     })
   }
 
+  async confirmGenerationPhases(
+    planId: string,
+    correction?: string
+  ): Promise<{ status: string; corrected: boolean }> {
+    return this.request<{ status: string; corrected: boolean }>(`/ai/generate/${planId}/confirm-phases`, {
+      method: 'POST',
+      body: JSON.stringify({ correction: correction || null }),
+    })
+  }
+
   async updatePlanAI(
     planId: string,
     data: AIUpdatePlanRequest

@@ -282,11 +282,30 @@ export interface AIGenerationComplete {
   risks: string[]
 }
 
+export interface AIProposedPhase {
+  name: string
+  slug: string
+  color: string
+  description: string
+}
+
+export interface AIPhasesProposedData {
+  phases: AIProposedPhase[]
+  classification: {
+    title: string
+    summary: string
+    assumptions: string[]
+    output_shape: string
+  }
+}
+
 export type AISSEEventType =
   | 'status'
   | 'plan_created'
   | 'classification'
   | 'heartbeat'
+  | 'phases_proposed'
+  | 'phases_confirmed'
   | 'phase'
   | 'card'
   | 'card_enriched'
@@ -297,7 +316,7 @@ export type AISSEEventType =
 export interface AISSEEvent {
   type: AISSEEventType
   message?: string
-  data?: AIPlanCreated | AIClassification | AIPhase | AICard | AIDependency | AIGenerationComplete
+  data?: AIPlanCreated | AIClassification | AIPhase | AICard | AIDependency | AIGenerationComplete | AIPhasesProposedData
 }
 
 export interface AIUpdatePlanRequest {

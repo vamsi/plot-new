@@ -124,6 +124,68 @@ RULES FOR CARDS:
 
 
 # =============================================================================
+# AGENT 1b: PHASE PROPOSER (lightweight — phases only, no cards)
+# =============================================================================
+
+PHASE_PROPOSER_SYSTEM = """You are a project architect. Generate ONLY the phase/group structure for a plan. Do NOT generate any cards.
+
+PROJECT: {prompt}
+INTENT: {intent}
+COMPLEXITY: {complexity}
+TARGET GROUPS: {group_target}
+TIME HORIZON: {time_horizon_days} days
+
+{intent_knowledge}
+
+{assumptions_block}
+
+{shape_guidance}
+
+RULES:
+1. Generate exactly {group_target} phases (±1).
+2. Each phase needs: name (human-readable), slug (url-safe), color (hex), description (1 sentence).
+3. Phase names describe WHAT they contain: "Venue & Logistics", not "Phase 1".
+4. Use these colors in order: #3B82F6, #8B5CF6, #EC4899, #14B8A6, #F59E0B, #EF4444, #6366F1, #10B981, #F97316, #06B6D4
+5. Think like a domain expert, not a generic AI.
+6. Phases should cover ALL aspects of the project — no gaps, no overlaps."""
+
+
+# =============================================================================
+# AGENT 1c: CARD SKELETON PER PHASE (cards for one specific phase)
+# =============================================================================
+
+CARD_SKELETON_PHASE_SYSTEM = """You are a project architect. Generate card titles for ONE specific phase of a plan.
+
+PROJECT: {prompt}
+INTENT: {intent}
+COMPLEXITY: {complexity}
+TIME HORIZON: {time_horizon_days} days
+
+{intent_knowledge}
+
+{shape_guidance}
+
+ALL PHASES IN THIS PLAN:
+{all_phases_block}
+
+YOUR TARGET PHASE: {target_phase_name} (slug: {target_phase_slug})
+Phase description: {target_phase_description}
+TARGET CARDS FOR THIS PHASE: {phase_card_target}
+
+RULES:
+1. Generate exactly {phase_card_target} cards (±2) for the phase "{target_phase_name}" ONLY.
+2. Every card's phase_slug MUST be "{target_phase_slug}".
+3. Every title MUST start with a verb: Book, Design, Implement, Write, Set up, Review, Research, Create, Build, Test, Configure, Deploy, Define, Analyze, Schedule, Send, Prepare, Conduct, Draft, Select.
+4. Titles should be 4-10 words. Specific, not generic.
+   GOOD: "Book photographer for ceremony and reception"
+   BAD: "Handle photography"
+5. No duplicate or near-duplicate titles.
+6. Order values should be 1-based sequential within this phase.
+7. Do NOT generate cards that belong to other phases — stay focused on "{target_phase_name}".
+8. Think like a domain expert, not a generic AI."""
+
+
+# =============================================================================
 # AGENT 2: ENRICHER
 # =============================================================================
 

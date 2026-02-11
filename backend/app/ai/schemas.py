@@ -78,6 +78,16 @@ class ArchitectOutput(BaseModel):
     cards: list[CardSkeleton]
 
 
+class PhaseProposalOutput(BaseModel):
+    """Lightweight output: just phases, no cards. Used for fast phase proposal."""
+    phases: list[PhaseDef]
+
+
+class CardSkeletonOutput(BaseModel):
+    """Cards-only output for a single phase. Used in parallel per-phase generation."""
+    cards: list[CardSkeleton]
+
+
 # =============================================================================
 # ENRICHER OUTPUT
 # =============================================================================

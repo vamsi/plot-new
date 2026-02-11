@@ -16,13 +16,15 @@
 //
 // =============================================================================
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { useNavigate, useLocation, useParams } from 'react-router-dom'
 import { api } from '@/lib/api'
 import { Logo, CheckIcon } from '@/components/icons'
+import { PhaseConfirmationChat } from '@/components/phase-confirmation-chat'
 import { CONFIG } from '@/config'
-import { CARD } from '@/constants'
-import type { AIGeneratePlanRequest, Card, Phase } from '@/types'
+import { cn } from '@/lib/utils'
+import { CARD, AGENT_PANEL } from '@/constants'
+import type { AIGeneratePlanRequest, AIProposedPhase, Card, Phase } from '@/types'
 
 // =============================================================================
 // TYPES
@@ -68,25 +70,6 @@ const PROGRESS_MESSAGES = [
   'Generating attachment suggestions...',
   'This can take 30\u201360 seconds for detailed plans...',
   'Still working \u2014 large plans take longer...',
-]
-
-// Fun rotating quotes shown in the header while generating
-const GENERATING_QUOTES = [
-  "A goal without a plan is just a wish.",
-  "Plans are nothing; planning is everything.",
-  "The best time to plan was yesterday. The next best time is now.",
-  "Give me six hours to chop down a tree, I'll spend four sharpening the axe.",
-  "By failing to prepare, you are preparing to fail.",
-  "Good fortune is what happens when opportunity meets planning.",
-  "Plan your work and work your plan.",
-  "It does not do to leave a live dragon out of your calculations.",
-  "Someone's sitting in the shade today because someone planted a tree long ago.",
-  "If you don't know where you're going, any road will get you there.",
-  "Reduce the scope, not the quality.",
-  "Strategy without tactics is the slowest route to victory.",
-  "Weeks of coding can save you hours of planning.",
-  "The secret of getting ahead is getting started.",
-  "First, solve the problem. Then, write the code.",
 ]
 
 // =============================================================================
@@ -142,6 +125,48 @@ function SkeletonBoard({ columnCount }: { columnCount: number }) {
               <div
                 key={j}
                 className="mb-2 rounded-lg border border-border bg-card p-4 space-y-3"
+              >
+                <div className="h-4 w-3/4 bg-muted rounded" />
+                <div className="h-3 w-1/2 bg-muted/60 rounded" />
+                <div className="h-3 w-1/3 bg-muted/40 rounded" />
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+// =============================================================================
+// PHASE PREVIEW BOARD — Labeled columns with shimmer cards during confirmation
+// =============================================================================
+
+function PhasePreviewBoard({ phases }: { phases: AIProposedPhase[] }) {
+  return (
+    <div className="p-5 pb-8 overflow-x-auto h-full">
+      <div className="flex gap-6">
+        {phases.map((phase, idx) => (
+          <div
+            key={phase.slug}
+            style={{ width: CARD.COLUMN_WIDTH, animationDelay: `${idx * 80}ms` }}
+            className="flex-shrink-0 flex flex-col animate-in fade-in slide-in-from-bottom-2 duration-300"
+          >
+            {/* Column Header — real phase name + color */}
+            <div className="flex items-center gap-2 mb-4 px-1">
+              <span
+                className="text-xs font-semibold uppercase tracking-wider px-2 py-0.5 rounded"
+                style={{ color: phase.color, backgroundColor: `${phase.color}15` }}
+              >
+                {phase.name}
+              </span>
+            </div>
+            {/* Skeleton cards */}
+            {Array.from({ length: 3 + (idx % 2) }).map((_, j) => (
+              <div
+                key={j}
+                style={{ animationDelay: `${idx * 80 + j * 40}ms` }}
+                className="mb-2 rounded-lg border border-border bg-card p-4 space-y-3 animate-pulse animate-in fade-in duration-300"
               >
                 <div className="h-4 w-3/4 bg-muted rounded" />
                 <div className="h-3 w-1/2 bg-muted/60 rounded" />
@@ -270,6 +295,17 @@ export function GeneratingPage() {
     error: null,
   })
 
+  // Resizable sidecar
+  const [agentWidth, setAgentWidth] = useState<number>(AGENT_PANEL.DEFAULT_WIDTH)
+  const [isResizing, setIsResizing] = useState(false)
+
+  // Phase confirmation state
+  const [proposedPhases, setProposedPhases] = useState<AIProposedPhase[] | null>(null)
+  const [awaitingConfirmation, setAwaitingConfirmation] = useState(false)
+  const [classificationData, setClassificationData] = useState<{
+    title: string; summary: string; assumptions: string[]; output_shape: string
+  } | null>(null)
+
   // Elapsed time counter (frontend-side, ticks every second)
   const [elapsed, setElapsed] = useState(0)
   const elapsedRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -301,17 +337,6 @@ export function GeneratingPage() {
     return () => clearInterval(interval)
   }, [state.status, state.phases.length])
 
-  // Rotating quotes in the header (changes every 6s)
-  const [quoteIndex, setQuoteIndex] = useState(() => Math.floor(Math.random() * GENERATING_QUOTES.length))
-
-  useEffect(() => {
-    if (state.status !== 'generating') return
-    const interval = setInterval(() => {
-      setQuoteIndex(prev => (prev + 1) % GENERATING_QUOTES.length)
-    }, 6000)
-    return () => clearInterval(interval)
-  }, [state.status])
-
   // Track which card titles have been enriched (for glow animation)
   const [enrichedTitles, setEnrichedTitles] = useState<Set<string>>(new Set())
 
@@ -331,6 +356,26 @@ export function GeneratingPage() {
   }, [state.cards.length, visibleCardCount])
 
   const visibleCards = state.cards.slice(0, visibleCardCount)
+
+  // Resize handler for sidecar panel
+  useEffect(() => {
+    if (!isResizing) return
+    document.body.style.userSelect = 'none'
+
+    const handleMouseMove = (e: MouseEvent) => {
+      const newWidth = e.clientX
+      setAgentWidth(Math.min(AGENT_PANEL.MAX_WIDTH, Math.max(AGENT_PANEL.MIN_WIDTH, newWidth)))
+    }
+    const handleMouseUp = () => setIsResizing(false)
+
+    document.addEventListener('mousemove', handleMouseMove)
+    document.addEventListener('mouseup', handleMouseUp)
+    return () => {
+      document.body.style.userSelect = ''
+      document.removeEventListener('mousemove', handleMouseMove)
+      document.removeEventListener('mouseup', handleMouseUp)
+    }
+  }, [isResizing])
 
   // Get params from location.state or session storage
   const getParams = useCallback((): GenerationParams | null => {
@@ -499,6 +544,20 @@ export function GeneratingPage() {
                 // Heartbeat from server — confirms generation is alive.
                 // We track our own elapsed frontend-side, but this is proof
                 // the backend task hasn't crashed.
+              } else if (event.type === 'phases_proposed') {
+                const data = event.data
+                setProposedPhases(data.phases)
+                setAwaitingConfirmation(true)
+                if (data.classification) {
+                  setClassificationData(data.classification)
+                  setState(prev => ({
+                    ...prev,
+                    planTitle: data.classification.title || prev.planTitle,
+                  }))
+                }
+              } else if (event.type === 'phases_confirmed') {
+                setAwaitingConfirmation(false)
+                setProposedPhases(null)
               } else if (event.type === 'phase') {
                 setState(prev => ({
                   ...prev,
@@ -698,7 +757,24 @@ export function GeneratingPage() {
   // The current rotating message (only used during the long LLM wait)
   const rotatingMessage = PROGRESS_MESSAGES[messageIndex]
 
-  const currentQuote = GENERATING_QUOTES[quoteIndex]
+  // Multi-stage progress (memoised — only recomputes when inputs change)
+  const enrichedCount = enrichedTitles.size
+  const progressPercent = useMemo<number | null>(() => {
+    if (isComplete) return 100
+    if (state.status !== 'generating') return null
+    if (enrichedCount > 0) {
+      const target = totalCards || state.cardTarget
+      return target > 0 ? Math.round(30 + Math.min(65, (enrichedCount / target) * 65)) : 30
+    }
+    if (totalCards > 0) {
+      const frac = state.cardTarget > 0 ? totalCards / state.cardTarget : 0.5
+      return Math.round(15 + Math.min(15, frac * 15))
+    }
+    if (hasBoard) return 15
+    if (awaitingConfirmation) return 10
+    if (state.cardTarget > 0) return 5
+    return null
+  }, [isComplete, state.status, enrichedCount, totalCards, state.cardTarget, hasBoard, awaitingConfirmation])
 
   return (
     <div className="h-screen flex flex-col bg-background">
@@ -723,20 +799,40 @@ export function GeneratingPage() {
             </div>
           ) : (
             <div className="flex items-center gap-3">
-              {/* Rotating quote */}
-              <span
-                key={quoteIndex}
-                className="text-xs text-muted-foreground/70 max-w-[360px] truncate hidden lg:block animate-in fade-in duration-500"
-              >
-                {currentQuote}
-              </span>
-              {/* Status pill */}
-              <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/10 border border-primary/20 min-w-[120px]">
-                <div className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse flex-shrink-0" />
-                <span className="text-xs font-medium text-primary whitespace-nowrap tabular-nums">
-                  Generating{elapsed > 0 ? ` (${formatElapsed(elapsed)})` : ''}
-                </span>
+              {/* Progress bar — visible through ALL generation stages */}
+              <div className="flex items-center gap-2.5 flex-shrink-0 hidden sm:flex">
+                <div className="w-48 lg:w-64 h-3 bg-muted/60 rounded overflow-hidden border border-border/50">
+                  {progressPercent !== null ? (
+                    <div
+                      className="h-full bg-emerald-500 rounded-sm transition-[width] duration-700 ease-out"
+                      style={{ width: `${progressPercent}%` }}
+                    />
+                  ) : (
+                    <div className="h-full bg-emerald-500 rounded-sm animate-progress-indeterminate" />
+                  )}
+                </div>
+                {progressPercent !== null && (
+                  <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums w-8">
+                    {progressPercent}%
+                  </span>
+                )}
               </div>
+              {/* Status pill — amber during confirmation, green otherwise */}
+              {awaitingConfirmation ? (
+                <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/20">
+                  <div className="w-1.5 h-1.5 rounded-full bg-amber-500 flex-shrink-0" />
+                  <span className="text-xs font-medium text-amber-600 dark:text-amber-400 whitespace-nowrap">
+                    Review phases
+                  </span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20">
+                  <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse flex-shrink-0" />
+                  <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400 whitespace-nowrap tabular-nums">
+                    Generating{elapsed > 0 ? ` (${formatElapsed(elapsed)})` : ''}
+                  </span>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -744,7 +840,31 @@ export function GeneratingPage() {
 
       {/* Board area */}
       <div className="flex-1 overflow-hidden flex flex-col">
-        {hasBoard ? (
+        {awaitingConfirmation && proposedPhases && classificationData && state.planId ? (
+          /* Phase confirmation — sidecar LEFT (matches plan-page agent position), board RIGHT */
+          <div className="flex-1 flex overflow-hidden">
+            <aside style={{ width: agentWidth }} className="flex-shrink-0 relative">
+              {/* Resize Handle */}
+              <div
+                onMouseDown={() => setIsResizing(true)}
+                className={cn(
+                  'absolute right-0 top-0 bottom-0 w-1 cursor-col-resize z-10',
+                  'hover:bg-primary/40 transition-colors',
+                  isResizing && 'bg-primary/40'
+                )}
+              />
+              <PhaseConfirmationChat
+                proposedPhases={proposedPhases}
+                classification={classificationData}
+                planId={state.planId}
+                onPhasesUpdated={(phases) => setProposedPhases(phases)}
+              />
+            </aside>
+            <div className="flex-1 overflow-y-auto">
+              <PhasePreviewBoard phases={proposedPhases} />
+            </div>
+          </div>
+        ) : hasBoard ? (
           /* Real columns + animated cards */
           <LiveBoard phases={state.phases} cards={visibleCards} enrichedTitles={enrichedTitles} cardRefs={cardRefs} />
         ) : isWaitingForPlanner ? (
