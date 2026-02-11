@@ -49,6 +49,7 @@ interface AuthState {
   sendCode: (email: string) => Promise<boolean>
   verifyCode: (code: string) => Promise<boolean>
   completeOnboarding: (data: OnboardingData) => Promise<{ success: boolean }>
+  updateProfile: (data: { full_name?: string }) => Promise<boolean>
   logout: () => Promise<void>
   checkAuth: () => Promise<void>
   resetAuthFlow: () => void
@@ -252,6 +253,17 @@ export const useAuthStore = create<AuthState>()(
           })
 
           return { success: false }
+        }
+      },
+
+      // Update profile
+      updateProfile: async (data: { full_name?: string }): Promise<boolean> => {
+        try {
+          const response = await api.updateProfile(data)
+          set({ user: mapUserResponse(response) })
+          return true
+        } catch {
+          return false
         }
       },
 

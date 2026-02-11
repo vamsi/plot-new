@@ -1,76 +1,21 @@
 import { useNavigate } from 'react-router-dom'
-import { Moon, Sun, Monitor, BookOpen } from 'lucide-react'
+import { BookOpen, Settings } from 'lucide-react'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import {
-  UserIcon,
   DollarIcon,
   UsersIcon,
   MessageIcon,
   ExternalIcon,
 } from '@/components/icons'
 import { useAuthStore } from '@/stores/auth-store'
-import { useThemeStore } from '@/stores/theme-store'
-import { cn } from '@/lib/utils'
-
-// =============================================================================
-// SEGMENTED CONTROL
-// =============================================================================
-
-interface SegmentedOption<T extends string> {
-  value: T
-  label: React.ReactNode
-}
-
-function SegmentedControl<T extends string>({
-  options,
-  value,
-  onChange,
-}: {
-  options: SegmentedOption<T>[]
-  value: T
-  onChange: (value: T) => void
-}) {
-  return (
-    <div className="flex bg-secondary rounded-md p-0.5">
-      {options.map((option) => (
-        <button
-          key={option.value}
-          onClick={(e) => {
-            e.preventDefault()
-            e.stopPropagation()
-            onChange(option.value)
-          }}
-          className={cn(
-            'flex-1 flex items-center justify-center gap-1 px-2 py-1 rounded text-xs transition-all',
-            value === option.value
-              ? 'bg-background text-foreground shadow-xs'
-              : 'text-muted-foreground hover:text-foreground'
-          )}
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-// =============================================================================
-// THEME OPTIONS
-// =============================================================================
-
-const THEME_OPTIONS: SegmentedOption<'system' | 'light' | 'dark'>[] = [
-  { value: 'system', label: <Monitor className="h-3.5 w-3.5" /> },
-  { value: 'light', label: <Sun className="h-3.5 w-3.5" /> },
-  { value: 'dark', label: <Moon className="h-3.5 w-3.5" /> },
-]
+import { useSettingsModal } from '@/components/settings-modal'
 
 // =============================================================================
 // PROFILE DROPDOWN
@@ -79,7 +24,7 @@ const THEME_OPTIONS: SegmentedOption<'system' | 'light' | 'dark'>[] = [
 export function ProfileDropdown() {
   const navigate = useNavigate()
   const { user, logout } = useAuthStore()
-  const { theme, setTheme } = useThemeStore()
+  const { setOpen: openSettings } = useSettingsModal()
   const handleLogout = async () => {
     await logout()
     navigate('/')
@@ -106,9 +51,9 @@ export function ProfileDropdown() {
         <DropdownMenuSeparator />
 
         {/* Navigation */}
-        <DropdownMenuItem onClick={() => navigate('/profile')}>
-          <UserIcon size={16} className="mr-2 text-muted-foreground" />
-          Profile
+        <DropdownMenuItem onClick={() => openSettings(true)}>
+          <Settings className="h-4 w-4 mr-2 text-muted-foreground" />
+          Settings
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
           <a href="https://plane.so/pricing" target="_blank" rel="noopener noreferrer">
@@ -135,31 +80,6 @@ export function ProfileDropdown() {
           <MessageIcon size={16} className="mr-2 text-muted-foreground" />
           Feedback
         </DropdownMenuItem>
-        <DropdownMenuSeparator />
-
-        {/* Preferences */}
-        <DropdownMenuLabel className="text-xs text-muted-foreground font-medium">
-          Preferences
-        </DropdownMenuLabel>
-
-        {/* Theme */}
-        <div className="px-2 py-1.5 flex items-center justify-between">
-          <span className="text-sm">Theme</span>
-          <div className="w-28">
-            <SegmentedControl
-              options={THEME_OPTIONS}
-              value={theme}
-              onChange={setTheme}
-            />
-          </div>
-        </div>
-
-        {/* Language */}
-        <div className="px-2 py-1.5 flex items-center justify-between">
-          <span className="text-sm">Language</span>
-          <span className="text-sm text-muted-foreground">English</span>
-        </div>
-
         <DropdownMenuSeparator />
 
         {/* Sign out */}

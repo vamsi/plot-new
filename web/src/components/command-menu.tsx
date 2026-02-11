@@ -9,6 +9,7 @@ import { Command } from 'cmdk'
 import { useAuthStore } from '@/stores/auth-store'
 import { api } from '@/lib/api'
 import type { Plan } from '@/types'
+import { useSettingsModal } from '@/components/settings-modal'
 import {
   Plus,
   Home,
@@ -36,6 +37,7 @@ interface CommandMenuProps {
 export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
   const navigate = useNavigate()
   const { logout } = useAuthStore()
+  const { setOpen: openSettings } = useSettingsModal()
   const [search, setSearch] = useState('')
   const [searchResults, setSearchResults] = useState<Plan[]>([])
   const [isSearching, setIsSearching] = useState(false)
@@ -176,7 +178,7 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
 
             {/* Account */}
             <Command.Group heading="Account">
-              <CommandItem onSelect={() => runCommand(() => navigate('/settings'))}>
+              <CommandItem onSelect={() => runCommand(() => openSettings(true))}>
                 <Settings className="w-4 h-4" />
                 <span>Settings</span>
               </CommandItem>

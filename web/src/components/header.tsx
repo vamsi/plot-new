@@ -82,14 +82,7 @@ function LoggedInHeader() {
   const { credits } = useAuthStore()
 
   return (
-    <header className="h-14 px-4 flex items-center justify-between border-b border-border bg-background">
-      <div className="flex items-center gap-3">
-        <Link to="/" className="flex items-center gap-2 px-2 py-1 rounded-md hover:bg-accent transition-colors">
-          <Logo size={18} />
-          <span className="text-sm font-medium text-foreground">Plot</span>
-        </Link>
-      </div>
-
+    <header className="h-12 px-4 flex items-center justify-end bg-background">
       <div className="flex items-center gap-1">
         <Button variant="outline" size="sm" className="h-8 text-xs">Upgrade</Button>
         <Button variant="ghost" size="sm" className="h-8 text-xs text-muted-foreground">Feedback</Button>

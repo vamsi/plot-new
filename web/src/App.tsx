@@ -1,6 +1,7 @@
 import { useEffect, lazy, Suspense } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { CommandMenuProvider } from '@/components/command-menu'
+import { SettingsModalProvider } from '@/components/settings-modal'
 import { ErrorBoundary } from '@/components/error-boundary'
 import { Toaster } from '@/components/ui/sonner'
 import { AuthGuard } from '@/providers/auth-guard'
@@ -71,6 +72,7 @@ function App() {
   return (
     <ErrorBoundary>
     <CommandMenuProvider>
+    <SettingsModalProvider>
       <div className="min-h-screen bg-background font-sans antialiased">
         <Suspense fallback={<PageLoader />}>
           <Routes>
@@ -109,6 +111,7 @@ function App() {
         </Routes>
         </Suspense>
       </div>
+    </SettingsModalProvider>
     </CommandMenuProvider>
     <Toaster />
     </ErrorBoundary>

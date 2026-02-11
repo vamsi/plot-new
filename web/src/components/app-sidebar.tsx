@@ -1,9 +1,9 @@
 // =============================================================================
-// APP SIDEBAR - Navigation + Favourites + Recents
+// APP SIDEBAR - Logo + Navigation + Favourites + Recents + Utilities
 // =============================================================================
 
 import { useState, useCallback, useEffect, useRef, memo } from 'react'
-import { useNavigate, useLocation } from 'react-router-dom'
+import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import {
   Tooltip,
@@ -11,9 +11,17 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover'
 import { useAuthStore } from '@/stores/auth-store'
+import { useThemeStore } from '@/stores/theme-store'
 import { usePlanStore } from '@/stores/plan-store'
 import { useCommandMenu } from '@/components/command-menu'
+import { useSettingsModal } from '@/components/settings-modal'
+import { Logo } from '@/components/icons'
 import {
   Search,
   Pencil,
@@ -22,7 +30,12 @@ import {
   Star,
   FileText,
   PanelLeftClose,
-  PanelLeft,
+  Settings,
+  Sun,
+  Moon,
+  Monitor,
+  Smartphone,
+  BookOpen,
 } from 'lucide-react'
 
 const COLLAPSED_WIDTH = 56
@@ -98,14 +111,46 @@ export function AppSidebar() {
         ref={sidebarRef}
         style={{ width: collapsed ? COLLAPSED_WIDTH : width }}
         className={cn(
-          'h-[calc(100vh-56px)] bg-background border-r border-border flex flex-col flex-shrink-0 overflow-hidden relative',
+          'h-screen bg-muted/40 border-r border-border flex flex-col flex-shrink-0 overflow-hidden relative',
           !isResizing && 'transition-all duration-200'
         )}
         role="navigation"
         aria-label="Main navigation"
       >
+        {/* Logo Header Row */}
+        <div className={cn('h-12 mb-1 flex items-center flex-shrink-0', collapsed ? 'justify-center px-1.5' : 'justify-between px-3')}>
+          {collapsed ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  onClick={toggleSidebar}
+                  className="flex items-center justify-center w-8 h-8 rounded-md text-foreground hover:bg-accent transition-colors"
+                  aria-label="Expand sidebar"
+                >
+                  <Logo size={18} />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="right">Expand sidebar</TooltipContent>
+            </Tooltip>
+          ) : (
+            <>
+              <Link to="/" className="flex items-center gap-2 px-1 py-1 rounded-md hover:bg-accent transition-colors">
+                <Logo size={18} />
+                <span className="text-sm font-semibold text-foreground">Plot</span>
+              </Link>
+              <button
+                onClick={toggleSidebar}
+                className="flex items-center justify-center w-7 h-7 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+                aria-label="Collapse sidebar"
+              >
+                <PanelLeftClose className="w-4 h-4" />
+              </button>
+            </>
+          )}
+        </div>
+
         {/* Search bar */}
-        <div className={cn('p-2', collapsed && 'px-1.5')}>
+        <div className={cn('px-2 pb-3', collapsed && 'px-1.5')}>
           {collapsed ? (
             <Tooltip>
               <TooltipTrigger asChild>
@@ -124,7 +169,7 @@ export function AppSidebar() {
           ) : (
             <button
               onClick={() => openCommandMenu(true)}
-              className="flex items-center gap-2 px-3 py-2 rounded-lg border border-border bg-card text-sm text-muted-foreground hover:border-border-hover hover:bg-accent transition-colors w-full"
+              className="flex items-center gap-2 px-3 py-2 rounded-lg border border-border bg-background text-sm text-muted-foreground hover:border-border-hover hover:bg-accent transition-colors w-full"
             >
               <Search className="w-3.5 h-3.5 shrink-0" />
               <span className="flex-1 text-left truncate">Search</span>
@@ -137,7 +182,7 @@ export function AppSidebar() {
 
         {/* Navigation + Sections */}
         <div className="flex-1 overflow-y-auto overflow-x-hidden">
-          <nav className={cn('px-2 space-y-1 mt-1', collapsed && 'px-1.5')}>
+          <nav className={cn('px-2 space-y-1', collapsed && 'px-1.5')}>
             <NavItem
               icon={Pencil}
               label="New plan"
@@ -197,34 +242,8 @@ export function AppSidebar() {
           </nav>
         </div>
 
-        {/* Collapse Toggle */}
-        <div className={cn('p-2 border-t border-border', collapsed && 'px-1.5')}>
-          {collapsed ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  onClick={toggleSidebar}
-                  className="flex items-center justify-center w-full py-2 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-                  aria-label="Expand sidebar"
-                  aria-expanded={false}
-                >
-                  <PanelLeft className="w-4 h-4" aria-hidden="true" />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent side="right">Expand</TooltipContent>
-            </Tooltip>
-          ) : (
-            <button
-              onClick={toggleSidebar}
-              className="flex items-center gap-3 w-full px-3 py-2 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors text-sm"
-              aria-label="Collapse sidebar"
-              aria-expanded={true}
-            >
-              <PanelLeftClose className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
-              <span>Collapse</span>
-            </button>
-          )}
-        </div>
+        {/* Bottom Utility Row */}
+        <UtilityRow collapsed={collapsed} />
 
         {/* Resize Handle */}
         {!collapsed && (
@@ -240,6 +259,126 @@ export function AppSidebar() {
     </TooltipProvider>
   )
 }
+
+// =============================================================================
+// UTILITY ROW — Bottom icons (Settings, Theme, Download, Docs)
+// =============================================================================
+
+const UtilityRow = memo(function UtilityRow({ collapsed }: { collapsed: boolean }) {
+  const { theme, setTheme } = useThemeStore()
+  const { setOpen: openSettings } = useSettingsModal()
+
+  return (
+    <div className={cn(
+      'flex-shrink-0 p-2 border-t border-border',
+      collapsed ? 'flex flex-col items-center gap-1 px-1.5' : 'flex items-center gap-1 px-2'
+    )}>
+      <UtilityButton
+        icon={Settings}
+        label="Settings"
+        collapsed={collapsed}
+        onClick={() => openSettings(true)}
+      />
+      <ThemeUtilityButton collapsed={collapsed} theme={theme} setTheme={setTheme} />
+      <UtilityButton
+        icon={Smartphone}
+        label="Download App"
+        collapsed={collapsed}
+        onClick={() => window.open('https://plane.so/download', '_blank')}
+      />
+      <UtilityButton
+        icon={BookOpen}
+        label="Documentation"
+        collapsed={collapsed}
+        onClick={() => window.open('https://docs.plane.so', '_blank')}
+      />
+    </div>
+  )
+})
+
+// =============================================================================
+// UTILITY BUTTON — Icon button with tooltip
+// =============================================================================
+
+interface UtilityButtonProps {
+  icon: React.ComponentType<{ className?: string }>
+  label: string
+  collapsed: boolean
+  onClick: () => void
+}
+
+const UtilityButton = memo(function UtilityButton({ icon: Icon, label, collapsed, onClick }: UtilityButtonProps) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          onClick={onClick}
+          className="flex items-center justify-center w-8 h-8 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+          aria-label={label}
+        >
+          <Icon className="w-4 h-4" />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side={collapsed ? 'right' : 'top'}>{label}</TooltipContent>
+    </Tooltip>
+  )
+})
+
+// =============================================================================
+// THEME UTILITY BUTTON — With popover for theme selection
+// =============================================================================
+
+const ThemeUtilityButton = memo(function ThemeUtilityButton({
+  collapsed,
+  theme,
+  setTheme,
+}: {
+  collapsed: boolean
+  theme: 'system' | 'light' | 'dark'
+  setTheme: (t: 'system' | 'light' | 'dark') => void
+}) {
+  const ThemeIcon = theme === 'dark' ? Moon : theme === 'light' ? Sun : Monitor
+
+  return (
+    <Popover>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <button
+              className="flex items-center justify-center w-8 h-8 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+              aria-label="Theme"
+            >
+              <ThemeIcon className="w-4 h-4" />
+            </button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent side={collapsed ? 'right' : 'top'}>Theme</TooltipContent>
+      </Tooltip>
+      <PopoverContent side={collapsed ? 'right' : 'top'} align="center" className="w-auto p-1.5">
+        <div className="flex bg-secondary rounded-md p-0.5">
+          {([
+            { value: 'system' as const, icon: Monitor },
+            { value: 'light' as const, icon: Sun },
+            { value: 'dark' as const, icon: Moon },
+          ]).map((opt) => (
+            <button
+              key={opt.value}
+              onClick={() => setTheme(opt.value)}
+              className={cn(
+                'flex items-center justify-center px-2.5 py-1.5 rounded text-xs transition-all',
+                theme === opt.value
+                  ? 'bg-background text-foreground shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground'
+              )}
+            >
+              <opt.icon className="h-3.5 w-3.5" />
+            </button>
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+})
 
 // =============================================================================
 // NAV ITEM
@@ -306,7 +445,7 @@ interface SectionProps {
 
 const Section = memo(function Section({ title, collapsed, children }: SectionProps) {
   return (
-    <div className="pt-4">
+    <div className="pt-5">
       {!collapsed && (
         <h3 className="px-3 mb-1 text-xs font-medium text-muted-foreground uppercase tracking-wider">
           {title}
