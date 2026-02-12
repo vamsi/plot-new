@@ -461,6 +461,11 @@ When adding a new resource type:
 7. **Leaving dead code / unused files**
    - Remove files that are no longer imported anywhere. Don't leave stale components around.
 
+8. **Hardcoding or overriding LLM models**
+   - NEVER pass a specific model to `LLMClient()` unless the code already does so. The default model is configured via `LLMClient` and should not be overridden.
+   - Do not swap models for performance optimization (e.g., replacing Sonnet with Haiku). Model selection is an explicit user decision.
+   - Only use `ANTHROPIC_FAST_MODEL` where the existing code already uses it (e.g., phase proposals via Haiku).
+
 ## Alembic Migration Rules
 
 Migrations run on **PostgreSQL** via async SQLAlchemy. Follow these rules:

@@ -485,6 +485,39 @@ async def _run_generation(
                     unique_cards.append(card)
             all_skeleton_cards = unique_cards
 
+            # Check for empty phases and retry (max 1 retry per empty phase)
+            phases_with_cards = {card.phase_slug for card in all_skeleton_cards}
+            empty_phases = [p for p in proposed_phases if p.slug not in phases_with_cards]
+
+            if empty_phases:
+                logger.warning(f"[BG]   {len(empty_phases)} empty phases detected, retrying: {[p.name for p in empty_phases]}")
+                retry_tasks = []
+                for ep in empty_phases:
+                    ep_idx = next(i for i, p in enumerate(proposed_phases) if p.slug == ep.slug)
+                    retry_tasks.append(_generate_phase_cards(ep_idx, ep))
+
+                retry_results = await asyncio.gather(*retry_tasks, return_exceptions=True)
+                for idx, result in enumerate(retry_results):
+                    if isinstance(result, Exception):
+                        logger.error(f"[BG]   Retry for phase '{empty_phases[idx].name}' also failed: {result}")
+                    elif result:
+                        all_skeleton_cards.extend(result)
+                        logger.info(f"[BG]   Retry for phase '{empty_phases[idx].name}': {len(result)} cards")
+
+                # Re-number order globally after retry
+                for i, card in enumerate(all_skeleton_cards):
+                    card.order = i + 1
+
+                # Re-deduplicate
+                seen_titles = set()
+                unique_cards = []
+                for card in all_skeleton_cards:
+                    key = card.title.lower().strip()
+                    if key not in seen_titles:
+                        seen_titles.add(key)
+                        unique_cards.append(card)
+                all_skeleton_cards = unique_cards
+
             # Build ArchitectOutput for downstream compatibility
             skeleton = ArchitectOutput(phases=proposed_phases, cards=all_skeleton_cards)
 
@@ -529,7 +562,7 @@ async def _run_generation(
             heartbeat_task = asyncio.create_task(_heartbeat())
             try:
                 enricher_agent = EnricherAgent(client=LLMClient(timeout=180.0))
-                enricher_agent.BATCH_SIZE = 5
+                enricher_agent.BATCH_SIZE = 10
 
                 # Build enricher system prompt (replicates EnricherAgent.run)
                 from app.ai.schemas import EnricherOutput
@@ -611,6 +644,23 @@ async def _run_generation(
             # If enrichment failed (partially or fully), fill gaps from skeletons
             # so the plan still saves with at least titles and phases.
             enriched_cards = enricher_result.cards
+
+            # After enrichment, coerce phase_slugs back to skeleton ground truth
+            title_to_skeleton_slug = {
+                s.title.lower().strip(): s.phase_slug for s in skeleton.cards
+            }
+            valid_slugs = set(slug_to_phase_id.keys())
+
+            for ec in enriched_cards:
+                if ec.phase_slug not in valid_slugs:
+                    correct_slug = title_to_skeleton_slug.get(ec.title.lower().strip())
+                    if correct_slug:
+                        logger.warning(f"[BG] Coerced phase_slug '{ec.phase_slug}' → '{correct_slug}' for card '{ec.title}'")
+                        ec.phase_slug = correct_slug
+                    else:
+                        # Card title was also changed by enricher — assign to first phase
+                        logger.warning(f"[BG] Unknown slug '{ec.phase_slug}' for card '{ec.title}', assigning to first phase")
+                        ec.phase_slug = proposed_phases[0].slug
 
             if len(enriched_cards) < len(skeleton.cards):
                 fallback_count = len(skeleton.cards) - len(enriched_cards)

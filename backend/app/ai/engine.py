@@ -328,12 +328,17 @@ class DecompositionEngine:
 
         # Modify cards
         modified_count = 0
+        first_phase_id = slug_to_phase_id[next(iter(slug_to_phase_id))] if slug_to_phase_id else None
         for mod in surgeon_result["modified"]:
             card = title_to_card.get(mod.original_title.lower().strip())
             if card:
                 card.title = mod.title
                 card.description = mod.description
-                card.phase_id = slug_to_phase_id.get(mod.phase_slug)
+                mod_phase_id = slug_to_phase_id.get(mod.phase_slug)
+                if mod_phase_id is None and first_phase_id is not None:
+                    logger.warning(f"Modified card '{mod.title}' had unknown phase slug '{mod.phase_slug}', assigned to first phase")
+                    mod_phase_id = first_phase_id
+                card.phase_id = mod_phase_id
                 card.tags = mod.tags
                 suggestions = card.ai_suggestions or {}
                 suggestions["checklist"] = [item.model_dump() for item in mod.checklist]
@@ -347,12 +352,16 @@ class DecompositionEngine:
         max_order = max((c.order or 0 for c in cards), default=0)
         for nc in surgeon_result["new_cards"]:
             max_order += 1
+            nc_phase_id = slug_to_phase_id.get(nc.phase_slug)
+            if nc_phase_id is None and first_phase_id is not None:
+                logger.warning(f"New card '{nc.title}' had unknown phase slug '{nc.phase_slug}', assigned to first phase")
+                nc_phase_id = first_phase_id
             new_card = Card(
                 title=nc.title,
                 description=nc.description,
                 status=_STATUS_MAP.get(nc.status, CardStatus.TODO),
                 priority=_PRIORITY_MAP.get(nc.priority, CardPriority.MEDIUM),
-                phase_id=slug_to_phase_id.get(nc.phase_slug),
+                phase_id=nc_phase_id,
                 order=max_order,
                 tags=nc.tags,
                 ai_generated=True,
@@ -733,14 +742,19 @@ class DecompositionEngine:
             slug_to_phase_id = {p.slug: p.id for p in phase_objects}
 
         # Create Cards (batch — single flush for all cards)
+        first_phase_id = slug_to_phase_id[next(iter(slug_to_phase_id))] if slug_to_phase_id else None
         temp_to_card: list[tuple[str, Card]] = []
         for cd in card_data_list:
+            phase_id = slug_to_phase_id.get(cd.get("phase"))
+            if phase_id is None and first_phase_id is not None:
+                logger.warning(f"Card '{cd['title']}' had unknown phase slug '{cd.get('phase')}', assigned to first phase")
+                phase_id = first_phase_id
             card = Card(
                 title=cd["title"],
                 description=cd["description"],
                 status=_STATUS_MAP.get(cd.get("status", "todo"), CardStatus.TODO),
                 priority=_PRIORITY_MAP.get(cd.get("priority", "medium"), CardPriority.MEDIUM),
-                phase_id=slug_to_phase_id.get(cd.get("phase")),
+                phase_id=phase_id,
                 order=cd.get("order", 0),
                 start_day=cd.get("start_day"),
                 end_day=cd.get("end_day"),

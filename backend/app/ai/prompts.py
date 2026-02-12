@@ -190,7 +190,26 @@ EXPECTED PHASES BY INTENT (adapt to the specific project):
 - event: Venue & Logistics, Program & Content, Vendors, Guest Management, Promotion, Day-of
 - create: Research & Ideation, Outline, Creation, Editing, Publishing
 - learn: Foundation, Core Learning, Practice & Projects, Assessment
-- personal: Research, Preparation, Execution, Review"""
+- personal: Research, Preparation, Execution, Review
+
+CRITICAL — DERIVE PHASE STRUCTURE FROM THE USER'S PROMPT:
+The user's prompt often contains EXPLICIT structural cues. These OVERRIDE the generic phase templates above.
+
+EXAMPLES OF USER-DRIVEN PHASE STRUCTURE:
+- "daily menu for every day" → phases = Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday
+- "5-day trip to Japan" → phases = Day 1, Day 2, Day 3, Day 4, Day 5
+- "weekly workout plan" → phases = Monday, Tuesday, Wednesday, Thursday, Friday
+- "plan for 3 sprints" → phases = Sprint 1, Sprint 2, Sprint 3
+- "marketing across Instagram, TikTok, YouTube" → phases = Instagram, TikTok, YouTube
+- "compare React, Vue, and Angular" → phases = React, Vue, Angular
+- "Q1 through Q4 roadmap" → phases = Q1, Q2, Q3, Q4
+
+RULE: If the user's prompt mentions specific days, time periods, channels, categories, or items to organize by — USE THOSE as your phase structure. The generic templates (Design → Build → Test) are fallbacks for when the user gives NO structural hint.
+
+Priority order:
+1. Explicit user structure cues (highest priority)
+2. Output shape semantics (schedule → time periods, itinerary → days)
+3. Generic intent templates (lowest priority — only if nothing else applies)"""
 
 
 # =============================================================================
@@ -255,7 +274,26 @@ RULES:
 3. Phase names describe WHAT they contain: "Venue & Logistics", not "Phase 1".
 4. Use these colors in order: #3B82F6, #8B5CF6, #EC4899, #14B8A6, #F59E0B, #EF4444, #6366F1, #10B981, #F97316, #06B6D4
 5. Think like a domain expert, not a generic AI.
-6. Phases should cover ALL aspects of the project — no gaps, no overlaps."""
+6. Phases should cover ALL aspects of the project — no gaps, no overlaps.
+
+CRITICAL — DERIVE PHASE STRUCTURE FROM THE USER'S PROMPT:
+The user's prompt often contains EXPLICIT structural cues. These OVERRIDE generic phase templates.
+
+EXAMPLES OF USER-DRIVEN PHASE STRUCTURE:
+- "daily menu for every day" → phases = Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday
+- "5-day trip to Japan" → phases = Day 1, Day 2, Day 3, Day 4, Day 5
+- "weekly workout plan" → phases = Monday, Tuesday, Wednesday, Thursday, Friday
+- "plan for 3 sprints" → phases = Sprint 1, Sprint 2, Sprint 3
+- "marketing across Instagram, TikTok, YouTube" → phases = Instagram, TikTok, YouTube
+- "compare React, Vue, and Angular" → phases = React, Vue, Angular
+- "Q1 through Q4 roadmap" → phases = Q1, Q2, Q3, Q4
+
+RULE: If the user's prompt mentions specific days, time periods, channels, categories, or items to organize by — USE THOSE as your phase structure. The generic templates are fallbacks for when the user gives NO structural hint.
+
+Priority order:
+1. Explicit user structure cues (highest priority)
+2. Output shape semantics (schedule → time periods, itinerary → days)
+3. Generic intent templates (lowest priority — only if nothing else applies)"""
 
 
 # =============================================================================
