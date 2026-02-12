@@ -35,33 +35,33 @@ const CreditIcon = memo(function CreditIcon({ size = 16, className }: { size?: n
 
 function LoggedOutHeader() {
   return (
-    <header className="h-14 px-4 flex items-center justify-between border-b border-border bg-background">
-      <div className="flex items-center gap-6">
+    <header className="h-14 px-4 grid grid-cols-[1fr_auto_1fr] items-center border-b border-border bg-background">
+      <div className="flex items-center">
         <Link to="/" className="flex items-center gap-2">
           <Logo size={20} />
           <span className="text-sm font-semibold text-foreground">Plot</span>
         </Link>
-
-        <nav className="hidden md:flex items-center gap-1">
-          <Button variant="ghost" size="sm" className="text-muted-foreground" asChild>
-            <Link to="/templates">Templates</Link>
-          </Button>
-          <Button variant="ghost" size="sm" className="text-muted-foreground" asChild>
-            <Link to="/blog">Blog</Link>
-          </Button>
-          <Button variant="ghost" size="sm" className="text-muted-foreground" asChild>
-            <Link to="/changelog">Changelog</Link>
-          </Button>
-          <Button variant="ghost" size="sm" className="text-muted-foreground" asChild>
-            <Link to="/pricing">Pricing</Link>
-          </Button>
-          <Button variant="ghost" size="sm" className="text-muted-foreground" asChild>
-            <Link to="/faq">FAQ</Link>
-          </Button>
-        </nav>
       </div>
 
-      <div className="flex items-center gap-2">
+      <nav className="hidden md:flex items-center gap-1">
+        <Button variant="ghost" size="sm" className="text-muted-foreground" asChild>
+          <Link to="/templates">Templates</Link>
+        </Button>
+        <Button variant="ghost" size="sm" className="text-muted-foreground" asChild>
+          <Link to="/blog">Blog</Link>
+        </Button>
+        <Button variant="ghost" size="sm" className="text-muted-foreground" asChild>
+          <Link to="/changelog">Changelog</Link>
+        </Button>
+        <Button variant="ghost" size="sm" className="text-muted-foreground" asChild>
+          <Link to="/pricing">Pricing</Link>
+        </Button>
+        <Button variant="ghost" size="sm" className="text-muted-foreground" asChild>
+          <Link to="/faq">FAQ</Link>
+        </Button>
+      </nav>
+
+      <div className="flex items-center gap-2 justify-end">
         <ThemeToggle />
         <Button variant="ghost" size="sm" asChild>
           <Link to="/login">Sign In</Link>
