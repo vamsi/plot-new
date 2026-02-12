@@ -36,7 +36,6 @@ interface GenerationState {
   status: GenerationStatus
   phases: Phase[]
   cards: Card[]
-  skeletonCount: number
   cardTarget: number
   planTitle: string
   statusMessage: string
@@ -58,19 +57,6 @@ const STORAGE_KEY = 'plane_generation_state'
 
 // Polling interval for checking plan status on refresh
 const POLL_INTERVAL_MS = 3000
-
-// Rotating messages shown while LLM is working (cycled every 5s)
-const PROGRESS_MESSAGES = [
-  'Building plan structure...',
-  'Detailing cards with priorities and estimates...',
-  'Adding checklists and acceptance criteria...',
-  'Mapping dependencies between tasks...',
-  'Assigning roles and tags...',
-  'Almost there \u2014 finalizing card details...',
-  'Generating attachment suggestions...',
-  'This can take 30\u201360 seconds for detailed plans...',
-  'Still working \u2014 large plans take longer...',
-]
 
 // =============================================================================
 // HELPERS
@@ -99,43 +85,6 @@ function formatElapsed(seconds: number): string {
   const m = Math.floor(seconds / 60)
   const s = seconds % 60
   return `${m}m ${s}s`
-}
-
-// =============================================================================
-// SKELETON BOARD — Shimmer columns while waiting for Planner
-// =============================================================================
-
-function SkeletonBoard({ columnCount }: { columnCount: number }) {
-  return (
-    <div className="p-5 pb-8 overflow-x-auto">
-      <div className="flex gap-6">
-        {Array.from({ length: columnCount }).map((_, i) => (
-          <div
-            key={i}
-            style={{ width: CARD.COLUMN_WIDTH }}
-            className="flex-shrink-0 flex flex-col animate-pulse"
-          >
-            {/* Column header skeleton */}
-            <div className="flex items-center gap-2 mb-4 px-1">
-              <div className="h-5 w-28 bg-muted rounded" />
-              <div className="h-4 w-4 bg-muted rounded" />
-            </div>
-            {/* Card skeletons */}
-            {Array.from({ length: 3 + (i % 2) }).map((_, j) => (
-              <div
-                key={j}
-                className="mb-2 rounded-lg border border-border bg-card p-4 space-y-3"
-              >
-                <div className="h-4 w-3/4 bg-muted rounded" />
-                <div className="h-3 w-1/2 bg-muted/60 rounded" />
-                <div className="h-3 w-1/3 bg-muted/40 rounded" />
-              </div>
-            ))}
-          </div>
-        ))}
-      </div>
-    </div>
-  )
 }
 
 // =============================================================================
@@ -189,9 +138,10 @@ interface LiveBoardProps {
   cards: Card[]
   enrichedTitles: Set<string>
   cardRefs: React.MutableRefObject<Map<string, HTMLDivElement>>
+  isGenerating?: boolean
 }
 
-function LiveBoard({ phases, cards, enrichedTitles, cardRefs }: LiveBoardProps) {
+function LiveBoard({ phases, cards, enrichedTitles, cardRefs, isGenerating }: LiveBoardProps) {
   return (
     <div className="p-5 pb-8 overflow-x-auto h-full">
       <div className="flex gap-6">
@@ -214,58 +164,74 @@ function LiveBoard({ phases, cards, enrichedTitles, cardRefs }: LiveBoardProps) 
                 <span className="text-sm text-muted-foreground">{phaseCards.length}</span>
               </div>
 
-              {/* Cards */}
+              {/* Cards or skeleton shimmers */}
               <div className="flex-1 space-y-2">
-                {phaseCards.map((card, cardIdx) => (
-                  <div
-                    key={card.id}
-                    ref={(el) => { if (el) cardRefs.current.set(card.title, el) }}
-                    style={{ animationDelay: `${cardIdx * 40}ms` }}
-                    className="relative animate-in fade-in slide-in-from-bottom-1 duration-200 rounded-lg border border-border bg-card p-4 cursor-default"
-                  >
-                    <h4 className="text-sm font-medium text-foreground leading-snug">
-                      {card.title}
-                    </h4>
-                    {/* Glow overlay — layered effect: outer glow + border highlight + shimmer */}
-                    {enrichedTitles.has(card.title) && (
-                      <>
-                        {/* Outer glow */}
-                        <div
-                          className="absolute inset-0 rounded-[inherit] pointer-events-none"
-                          style={{
-                            animation: 'cardGlow 2.4s ease-out forwards',
-                          }}
-                        />
-                        {/* Border highlight */}
-                        <div
-                          className="absolute inset-0 rounded-[inherit] pointer-events-none"
-                          style={{
-                            border: '1.5px solid rgba(99, 102, 241, 0.5)',
-                            animation: 'cardGlowBorder 2.4s ease-out forwards',
-                          }}
-                        />
-                        {/* Shimmer sweep */}
-                        <div
-                          className="absolute inset-0 rounded-[inherit] pointer-events-none overflow-hidden"
-                          style={{ animation: 'cardGlowBorder 2.4s ease-out forwards' }}
-                        >
+                {phaseCards.length === 0 && isGenerating ? (
+                  /* Skeleton shimmer cards — bridge the gap while cards generate */
+                  Array.from({ length: 3 + (idx % 2) }).map((_, j) => (
+                    <div
+                      key={`skel-${j}`}
+                      style={{ animationDelay: `${idx * 80 + j * 40}ms` }}
+                      className="mb-2 rounded-lg border border-border bg-card p-4 space-y-3 animate-pulse animate-in fade-in duration-300"
+                    >
+                      <div className="h-4 w-3/4 bg-muted rounded" />
+                      <div className="h-3 w-1/2 bg-muted/60 rounded" />
+                      <div className="h-3 w-1/3 bg-muted/40 rounded" />
+                    </div>
+                  ))
+                ) : (
+                  phaseCards.map((card, cardIdx) => (
+                    <div
+                      key={card.id}
+                      ref={(el) => { if (el) cardRefs.current.set(card.title, el) }}
+                      style={{ animationDelay: `${cardIdx * 40}ms` }}
+                      className="relative animate-in fade-in slide-in-from-bottom-1 duration-200 rounded-lg border border-border bg-card p-4 cursor-default"
+                    >
+                      <h4 className="text-sm font-medium text-foreground leading-snug">
+                        {card.title}
+                      </h4>
+                      {/* Glow overlay — layered effect: outer glow + border highlight + shimmer */}
+                      {enrichedTitles.has(card.title) && (
+                        <>
+                          {/* Outer glow */}
                           <div
-                            className="absolute inset-0"
+                            className="absolute inset-0 rounded-[inherit] pointer-events-none"
                             style={{
-                              background: 'linear-gradient(90deg, transparent 0%, rgba(139, 92, 246, 0.12) 40%, rgba(99, 102, 241, 0.18) 50%, rgba(139, 92, 246, 0.12) 60%, transparent 100%)',
-                              animation: 'cardGlowShimmer 1.2s ease-in-out 0.2s forwards',
+                              animation: 'cardGlow 2.4s ease-out forwards',
                             }}
                           />
-                        </div>
-                      </>
-                    )}
-                  </div>
-                ))}
+                          {/* Border highlight */}
+                          <div
+                            className="absolute inset-0 rounded-[inherit] pointer-events-none"
+                            style={{
+                              border: '1.5px solid rgba(99, 102, 241, 0.5)',
+                              animation: 'cardGlowBorder 2.4s ease-out forwards',
+                            }}
+                          />
+                          {/* Shimmer sweep */}
+                          <div
+                            className="absolute inset-0 rounded-[inherit] pointer-events-none overflow-hidden"
+                            style={{ animation: 'cardGlowBorder 2.4s ease-out forwards' }}
+                          >
+                            <div
+                              className="absolute inset-0"
+                              style={{
+                                background: 'linear-gradient(90deg, transparent 0%, rgba(139, 92, 246, 0.12) 40%, rgba(99, 102, 241, 0.18) 50%, rgba(139, 92, 246, 0.12) 60%, transparent 100%)',
+                                animation: 'cardGlowShimmer 1.2s ease-in-out 0.2s forwards',
+                              }}
+                            />
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           )
         })}
       </div>
+
     </div>
   )
 }
@@ -287,7 +253,6 @@ export function GeneratingPage() {
     status: 'idle',
     phases: [],
     cards: [],
-    skeletonCount: 0,
     cardTarget: 0,
     planTitle: '',
     statusMessage: '',
@@ -325,17 +290,6 @@ export function GeneratingPage() {
       }
     }
   }, [state.status])
-
-  // Rotating progress message (changes every 5s during generation)
-  const [messageIndex, setMessageIndex] = useState(0)
-
-  useEffect(() => {
-    if (state.status !== 'generating' || state.phases.length > 0) return
-    const interval = setInterval(() => {
-      setMessageIndex(prev => (prev + 1) % PROGRESS_MESSAGES.length)
-    }, 5000)
-    return () => clearInterval(interval)
-  }, [state.status, state.phases.length])
 
   // Track which card titles have been enriched (for glow animation)
   const [enrichedTitles, setEnrichedTitles] = useState<Set<string>>(new Set())
@@ -536,7 +490,6 @@ export function GeneratingPage() {
                 setState(prev => ({
                   ...prev,
                   planTitle: event.data?.title || prev.planTitle,
-                  skeletonCount: event.data?.group_target || prev.skeletonCount,
                   cardTarget: event.data?.card_target || prev.cardTarget,
                   statusMessage: 'Generating cards...',
                 }))
@@ -752,10 +705,6 @@ export function GeneratingPage() {
   const isComplete = state.status === 'complete'
   const totalCards = state.cards.length
   const hasBoard = state.phases.length > 0
-  const isWaitingForPlanner = state.status === 'generating' && !hasBoard && state.skeletonCount > 0
-
-  // The current rotating message (only used during the long LLM wait)
-  const rotatingMessage = PROGRESS_MESSAGES[messageIndex]
 
   // Multi-stage progress (memoised — only recomputes when inputs change)
   const enrichedCount = enrichedTitles.size
@@ -866,34 +815,9 @@ export function GeneratingPage() {
           </div>
         ) : hasBoard ? (
           /* Real columns + animated cards */
-          <LiveBoard phases={state.phases} cards={visibleCards} enrichedTitles={enrichedTitles} cardRefs={cardRefs} />
-        ) : isWaitingForPlanner ? (
-          /* Skeleton columns + centered overlay */
-          <div className="relative flex-1">
-            <SkeletonBoard columnCount={state.skeletonCount} />
-            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-              <div className="bg-card/95 backdrop-blur-sm border border-border rounded-2xl px-10 py-8 shadow-lg max-w-sm w-full text-center pointer-events-auto">
-                <Logo size={32} className="text-primary animate-spin-slow mx-auto mb-5" />
-                <h2 className="text-base font-semibold text-foreground mb-1">
-                  Generating your plan
-                </h2>
-                <p className="text-sm text-muted-foreground mb-5">
-                  {rotatingMessage}
-                </p>
-                <div className="w-full h-1 bg-muted rounded-full overflow-hidden mb-3">
-                  <div className="h-full bg-primary rounded-full animate-progress-indeterminate" />
-                </div>
-                <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span>{formatElapsed(elapsed)}</span>
-                  {state.cardTarget > 0 && (
-                    <span>~{state.cardTarget} cards</span>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
+          <LiveBoard phases={state.phases} cards={visibleCards} enrichedTitles={enrichedTitles} cardRefs={cardRefs} isGenerating={state.status === 'generating'} />
         ) : (
-          /* Before classification — clean centered state */
+          /* Before phases arrive — clean centered state */
           <div className="flex-1 flex items-center justify-center">
             <div className="text-center max-w-sm w-full px-6">
               <Logo size={32} className="text-primary animate-spin-slow mx-auto mb-5" />
@@ -913,6 +837,20 @@ export function GeneratingPage() {
           </div>
         )}
       </div>
+
+      {/* T-Rex walking bar — position synced with progress bar */}
+      {state.status === 'generating' && (
+        <div className="h-12 relative overflow-hidden flex-shrink-0 bg-emerald-50/60 dark:bg-emerald-950/30 border-t border-emerald-200/40 dark:border-emerald-800/20">
+          <div className="absolute bottom-0 left-0 right-0 h-3 bg-emerald-100/50 dark:bg-emerald-950/40" />
+          <div className="absolute bottom-3 left-0 right-0 h-px bg-emerald-400/25 dark:bg-emerald-500/15" />
+          <div
+            className="absolute bottom-2 text-2xl leading-none select-none transition-[left] duration-700 ease-out"
+            style={{ left: `${progressPercent ?? 0}%`, transform: 'scaleX(-1)' }}
+          >
+            🦖
+          </div>
+        </div>
+      )}
     </div>
   )
 }

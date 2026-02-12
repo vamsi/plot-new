@@ -83,6 +83,52 @@ class PhaseProposalOutput(BaseModel):
     phases: list[PhaseDef]
 
 
+class ClassificationWithPhases(BaseModel):
+    """Combined output: classification + proposed phases in ONE LLM call.
+
+    Merges Router + Phase Proposer to eliminate a sequential call (~3-8s saved).
+    """
+
+    intent: str = Field(
+        description="One of: build, launch, campaign, pipeline, roadmap, ops, event, create, learn, personal"
+    )
+    complexity: str = Field(
+        description="One of: simple, medium, complex, massive"
+    )
+    certainty: str = Field(
+        description="One of: high, medium, low"
+    )
+    time_horizon_days: int = Field(
+        description="Expected total duration in calendar days"
+    )
+    is_work: bool = Field(
+        description="True for professional projects, False for personal"
+    )
+    card_target: int = Field(
+        description="Target number of cards to generate"
+    )
+    group_target: int = Field(
+        description="Target number of phase groups"
+    )
+    title: str = Field(
+        description="Generated plan title, specific and clear"
+    )
+    summary: str = Field(
+        description="1-2 sentence plan summary"
+    )
+    assumptions: list[str] = Field(
+        default_factory=list,
+        description="Assumptions made when certainty is not high (max 5)"
+    )
+    output_shape: str = Field(
+        default="project",
+        description="One of: project, schedule, itinerary, calendar, routine, budget, curriculum, checklist"
+    )
+    phases: list[PhaseDef] = Field(
+        description="Proposed phases for the plan"
+    )
+
+
 class CardSkeletonOutput(BaseModel):
     """Cards-only output for a single phase. Used in parallel per-phase generation."""
     cards: list[CardSkeleton]

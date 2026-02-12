@@ -164,12 +164,18 @@ async def _run_generation(
 
             pipeline_start = time.monotonic()
 
-            # ── Step 1: Classify ──
-            logger.info("[BG] ══ Step 1: Classification ══")
+            # ── Step 1+2a: Classify + Propose Phases (ONE LLM call) ──
+            logger.info("[BG] ══ Step 1+2a: Classification + Phase Proposal ══")
             step_start = time.monotonic()
             task.emit({"type": "status", "message": "Understanding your plan..."})
 
+            generation_start = time.monotonic()
+
+            from app.ai.domains import get_intent_adapter
+            from app.ai.shapes import get_shape_spec
+
             if complexity and intent:
+                # Pre-selected: instant classification + fast phase proposal (Haiku)
                 complexity_targets = {
                     "simple": (8, 3),
                     "medium": (20, 4),
@@ -192,22 +198,89 @@ async def _run_generation(
                     assumptions=[],
                     output_shape="project",
                 )
+
+                shape_spec = get_shape_spec(classification.output_shape)
+                adapter = get_intent_adapter(classification.intent)
+                intent_block = adapter.to_prompt_block() if adapter else "No domain-specific knowledge available."
+                assumptions_block = ""
+
+                _group_target = classification.group_target
+                if classification.output_shape == "checklist":
+                    _group_target = 1
+
+                from app.ai.schemas import PhaseProposalOutput
+                from app.ai.prompts import PHASE_PROPOSER_SYSTEM
+                from app.ai.client import ANTHROPIC_FAST_MODEL
+
+                phase_proposal = await LLMClient(model=ANTHROPIC_FAST_MODEL).generate_structured(
+                    system=PHASE_PROPOSER_SYSTEM.format(
+                        prompt=prompt,
+                        intent=classification.intent,
+                        complexity=classification.complexity,
+                        group_target=_group_target,
+                        time_horizon_days=classification.time_horizon_days,
+                        intent_knowledge=intent_block,
+                        assumptions_block=assumptions_block,
+                        shape_guidance=f"OUTPUT SHAPE: {shape_spec.name}\n- Phases represent: {shape_spec.phase_semantics}\n- Card details should emphasize: {shape_spec.card_detail_focus}",
+                    ),
+                    user=f"Propose phases for: {prompt}",
+                    output_model=PhaseProposalOutput,
+                    temperature=0.6,
+                )
+                proposed_phases = phase_proposal.phases
+
                 logger.info(f"[BG] Using pre-selected: intent={intent}, complexity={complexity}, cards={final_card_target}")
             else:
-                router_agent = RouterAgent()
-                classification = await router_agent.run(
-                    prompt=prompt,
-                    team_size=team_size,
-                    target_date=target_date,
+                # Normal flow: ONE combined call (classification + phase proposal)
+                from app.ai.schemas import ClassificationWithPhases
+                from app.ai.prompts import ROUTER_WITH_PHASES_SYSTEM
+
+                user_msg = f"Classify and propose phases for:\n\n{prompt}"
+                if team_size:
+                    user_msg += f"\n\nTeam size: {team_size}"
+                if target_date:
+                    user_msg += f"\n\nTarget completion date: {target_date}"
+
+                combined = await LLMClient().generate_structured(
+                    system=ROUTER_WITH_PHASES_SYSTEM,
+                    user=user_msg,
+                    output_model=ClassificationWithPhases,
+                    temperature=0.4,
                 )
 
-            from app.ai.shapes import get_shape_spec
-            shape_spec = get_shape_spec(classification.output_shape)
+                classification = Classification(
+                    intent=combined.intent,
+                    complexity=combined.complexity,
+                    certainty=combined.certainty,
+                    time_horizon_days=combined.time_horizon_days,
+                    is_work=combined.is_work,
+                    card_target=combined.card_target,
+                    group_target=combined.group_target,
+                    title=combined.title,
+                    summary=combined.summary,
+                    assumptions=combined.assumptions,
+                    output_shape=combined.output_shape,
+                )
+                proposed_phases = combined.phases
+
+                shape_spec = get_shape_spec(classification.output_shape)
+                adapter = get_intent_adapter(classification.intent)
+                intent_block = adapter.to_prompt_block() if adapter else "No domain-specific knowledge available."
+                assumptions_block = ""
+                if classification.assumptions:
+                    assumptions_block = "ASSUMPTIONS BEING MADE:\n" + "\n".join(
+                        f"- {a}" for a in classification.assumptions
+                    )
+
+            # For potential phase re-proposals during confirmation
+            group_target = classification.group_target
+            if classification.output_shape == "checklist":
+                group_target = 1
 
             logger.info(
                 f"[BG]   intent={classification.intent}, complexity={classification.complexity}, "
                 f"cards={classification.card_target}, groups={classification.group_target}, "
-                f"shape={classification.output_shape}"
+                f"shape={classification.output_shape}, phases={len(proposed_phases)}"
             )
             logger.info(f"[BG]   Duration: {time.monotonic() - step_start:.1f}s")
 
@@ -224,49 +297,6 @@ async def _run_generation(
                     "output_shape": classification.output_shape,
                 },
             })
-
-            # ── Step 2a: Phase Proposal (fast, ~3-5s) ──
-            logger.info("[BG] ══ Step 2a: Phase Proposal ══")
-            step_start = time.monotonic()
-            task.emit({"type": "status", "message": "Designing plan structure..."})
-
-            generation_start = time.monotonic()
-
-            from app.ai.schemas import PhaseProposalOutput, CardSkeletonOutput
-            from app.ai.prompts import PHASE_PROPOSER_SYSTEM, CARD_SKELETON_PHASE_SYSTEM
-            from app.ai.domains import get_intent_adapter
-
-            adapter = get_intent_adapter(classification.intent)
-            intent_block = adapter.to_prompt_block() if adapter else "No domain-specific knowledge available."
-            assumptions_block = ""
-            if classification.assumptions:
-                assumptions_block = "ASSUMPTIONS BEING MADE:\n" + "\n".join(
-                    f"- {a}" for a in classification.assumptions
-                )
-
-            group_target = classification.group_target
-            if classification.output_shape == "checklist":
-                group_target = 1
-
-            phase_proposal = await LLMClient().generate_structured(
-                system=PHASE_PROPOSER_SYSTEM.format(
-                    prompt=prompt,
-                    intent=classification.intent,
-                    complexity=classification.complexity,
-                    group_target=group_target,
-                    time_horizon_days=classification.time_horizon_days,
-                    intent_knowledge=intent_block,
-                    assumptions_block=assumptions_block,
-                    shape_guidance=f"OUTPUT SHAPE: {shape_spec.name}\n- Phases represent: {shape_spec.phase_semantics}\n- Card details should emphasize: {shape_spec.card_detail_focus}",
-                ),
-                user=f"Propose phases for: {prompt}",
-                output_model=PhaseProposalOutput,
-                temperature=0.6,
-            )
-
-            proposed_phases = phase_proposal.phases
-            logger.info(f"[BG]   Proposed {len(proposed_phases)} phases")
-            logger.info(f"[BG]   Duration: {time.monotonic() - step_start:.1f}s")
 
             # ── Phase Confirmation Pause ──
             logger.info("[BG] ══ Phase Confirmation ══")
@@ -305,7 +335,10 @@ async def _run_generation(
                 if task._phase_correction:
                     logger.info(f"[BG]   Phase correction: {task._phase_correction!r}")
                     task.emit({"type": "status", "message": "Adjusting phases..."})
-                    phase_proposal = await LLMClient().generate_structured(
+                    from app.ai.prompts import PHASE_PROPOSER_SYSTEM
+                    from app.ai.schemas import PhaseProposalOutput
+                    from app.ai.client import ANTHROPIC_FAST_MODEL
+                    phase_proposal = await LLMClient(model=ANTHROPIC_FAST_MODEL).generate_structured(
                         system=PHASE_PROPOSER_SYSTEM.format(
                             prompt=f"{prompt}\n\nPHASE CORRECTION FROM USER: {task._phase_correction}",
                             intent=classification.intent,
@@ -366,6 +399,9 @@ async def _run_generation(
             logger.info("[BG] ══ Step 2b: Card Skeletons (parallel per-phase) ══")
             step_start = time.monotonic()
             task.emit({"type": "status", "message": "Generating cards..."})
+
+            from app.ai.schemas import CardSkeletonOutput
+            from app.ai.prompts import CARD_SKELETON_PHASE_SYSTEM
 
             # Distribute card target across phases (roughly equal, min 3 per phase)
             num_phases = len(proposed_phases)
