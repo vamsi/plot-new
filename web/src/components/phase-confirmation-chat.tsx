@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { Logo, SendIcon, CheckIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
-import { api } from '@/lib/api'
+import { api, ApiError } from '@/lib/api'
 import type { AIProposedPhase } from '@/types'
 
 interface PhaseConfirmationChatProps {
@@ -69,8 +69,16 @@ export function PhaseConfirmationChat({
     try {
       await api.confirmGenerationPhases(planId)
       // The SSE phases_confirmed event will dismiss this panel
-    } catch {
+    } catch (err) {
+      console.error('[PhaseConfirmation] Confirm failed:', err)
       setIsWaiting(false)
+      const message = err instanceof ApiError
+        ? err.message
+        : 'Something went wrong. Please try again.'
+      setMessages(prev => [
+        ...prev,
+        { role: 'assistant', content: message },
+      ])
     }
   }
 
@@ -85,11 +93,26 @@ export function PhaseConfirmationChat({
     try {
       await api.confirmGenerationPhases(planId, correction)
       // The phases_proposed SSE event will trigger the useEffect above
-    } catch {
+    } catch (err) {
+      console.error('[PhaseConfirmation] Correction failed:', err)
+      // Retry once for non-4xx errors (network issues, 5xx)
+      const isClientError = err instanceof ApiError && err.status >= 400 && err.status < 500
+      if (!isClientError) {
+        try {
+          await new Promise(r => setTimeout(r, 1000))
+          await api.confirmGenerationPhases(planId, correction)
+          return // retry succeeded
+        } catch (retryErr) {
+          console.error('[PhaseConfirmation] Retry also failed:', retryErr)
+        }
+      }
       setIsWaiting(false)
+      const message = err instanceof ApiError
+        ? err.message
+        : 'Something went wrong. Please try again.'
       setMessages(prev => [
         ...prev,
-        { role: 'assistant', content: 'Something went wrong. Please try again.' },
+        { role: 'assistant', content: message },
       ])
     }
   }

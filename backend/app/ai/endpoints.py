@@ -224,21 +224,28 @@ async def confirm_generation_phases(
     """Confirm or correct proposed phases during plan generation."""
     from app.bgtasks.generation import confirm_phases, get_task
 
+    logger.info(f"[ConfirmPhases] plan_id={plan_id}, correction={'yes' if data.correction else 'no'}")
+
     # Verify plan exists and belongs to user
     plan = await auth.db.get(Plan, plan_id)
     if not plan or plan.created_by_id != auth.user_id:
+        logger.warning(f"[ConfirmPhases] Plan not found or not owned: plan_id={plan_id}")
         raise HTTPException(status_code=404, detail="Plan not found")
     if plan.status != "generating":
-        raise HTTPException(status_code=400, detail="Plan is not currently generating")
+        logger.warning(f"[ConfirmPhases] Plan not generating: plan_id={plan_id}, status={plan.status}")
+        raise HTTPException(status_code=400, detail=f"Plan is not currently generating (status: {plan.status})")
 
     task = get_task(plan_id)
     if not task:
+        logger.warning(f"[ConfirmPhases] No active generation task: plan_id={plan_id}")
         raise HTTPException(status_code=400, detail="No active generation task for this plan")
 
     success = confirm_phases(plan_id, correction=data.correction)
     if not success:
+        logger.warning(f"[ConfirmPhases] Task not awaiting confirmation: plan_id={plan_id}, task.done={task.done}")
         raise HTTPException(status_code=400, detail="Generation task is not awaiting confirmation")
 
+    logger.info(f"[ConfirmPhases] Success: plan_id={plan_id}")
     return {"status": "confirmed", "corrected": data.correction is not None}
 
 

@@ -210,9 +210,8 @@ async def _run_generation(
 
                 from app.ai.schemas import PhaseProposalOutput
                 from app.ai.prompts import PHASE_PROPOSER_SYSTEM
-                from app.ai.client import ANTHROPIC_FAST_MODEL
 
-                phase_proposal = await LLMClient(model=ANTHROPIC_FAST_MODEL).generate_structured(
+                phase_proposal = await LLMClient().generate_structured(
                     system=PHASE_PROPOSER_SYSTEM.format(
                         prompt=prompt,
                         intent=classification.intent,
@@ -302,63 +301,85 @@ async def _run_generation(
             logger.info("[BG] ══ Phase Confirmation ══")
             import uuid as _uuid
 
-            while True:
-                task.emit({
-                    "type": "phases_proposed",
-                    "data": {
-                        "phases": [
-                            {
-                                "name": p.name,
-                                "slug": p.slug,
-                                "color": p.color,
-                                "description": p.description,
-                            }
-                            for p in proposed_phases
-                        ],
-                        "classification": {
-                            "title": classification.title,
-                            "summary": classification.summary,
-                            "assumptions": classification.assumptions,
-                            "output_shape": classification.output_shape,
+            # Heartbeat keeps SSE alive during user think-time
+            confirm_heartbeat_stop = asyncio.Event()
+
+            async def _confirm_heartbeat():
+                while not confirm_heartbeat_stop.is_set():
+                    await asyncio.sleep(5)
+                    if confirm_heartbeat_stop.is_set():
+                        break
+                    elapsed = int(time.monotonic() - generation_start)
+                    task.emit({
+                        "type": "heartbeat",
+                        "data": {"elapsed_seconds": elapsed},
+                    })
+
+            confirm_heartbeat_task = asyncio.create_task(_confirm_heartbeat())
+            try:
+                while True:
+                    task.emit({
+                        "type": "phases_proposed",
+                        "data": {
+                            "phases": [
+                                {
+                                    "name": p.name,
+                                    "slug": p.slug,
+                                    "color": p.color,
+                                    "description": p.description,
+                                }
+                                for p in proposed_phases
+                            ],
+                            "classification": {
+                                "title": classification.title,
+                                "summary": classification.summary,
+                                "assumptions": classification.assumptions,
+                                "output_shape": classification.output_shape,
+                            },
                         },
-                    },
-                })
+                    })
 
-                task._phase_confirmed.clear()
-                task._phase_correction = None
+                    task._phase_confirmed.clear()
+                    task._phase_correction = None
 
+                    try:
+                        await asyncio.wait_for(task._phase_confirmed.wait(), timeout=600)
+                    except asyncio.TimeoutError:
+                        raise Exception("Phase confirmation timed out after 10 minutes")
+
+                    if task._phase_correction:
+                        logger.info(f"[BG]   Phase correction: {task._phase_correction!r}")
+                        task.emit({"type": "status", "message": "Adjusting phases..."})
+                        from app.ai.prompts import PHASE_PROPOSER_SYSTEM
+                        from app.ai.schemas import PhaseProposalOutput
+                        phase_proposal = await LLMClient().generate_structured(
+                            system=PHASE_PROPOSER_SYSTEM.format(
+                                prompt=f"{prompt}\n\nPHASE CORRECTION FROM USER: {task._phase_correction}",
+                                intent=classification.intent,
+                                complexity=classification.complexity,
+                                group_target=group_target,
+                                time_horizon_days=classification.time_horizon_days,
+                                intent_knowledge=intent_block,
+                                assumptions_block=assumptions_block,
+                                shape_guidance=f"OUTPUT SHAPE: {shape_spec.name}\n- Phases represent: {shape_spec.phase_semantics}\n- Card details should emphasize: {shape_spec.card_detail_focus}",
+                            ),
+                            user=f"Propose phases for: {prompt}\n\nUser correction: {task._phase_correction}",
+                            output_model=PhaseProposalOutput,
+                            temperature=0.6,
+                        )
+                        proposed_phases = phase_proposal.phases
+                        logger.info(f"[BG]   Re-proposed {len(proposed_phases)} phases")
+                        continue
+                    else:
+                        logger.info("[BG]   Phases confirmed")
+                        break
+            finally:
+                confirm_heartbeat_stop.set()
+                confirm_heartbeat_task.cancel()
                 try:
-                    await asyncio.wait_for(task._phase_confirmed.wait(), timeout=600)
-                except asyncio.TimeoutError:
-                    raise Exception("Phase confirmation timed out after 10 minutes")
-
-                if task._phase_correction:
-                    logger.info(f"[BG]   Phase correction: {task._phase_correction!r}")
-                    task.emit({"type": "status", "message": "Adjusting phases..."})
-                    from app.ai.prompts import PHASE_PROPOSER_SYSTEM
-                    from app.ai.schemas import PhaseProposalOutput
-                    from app.ai.client import ANTHROPIC_FAST_MODEL
-                    phase_proposal = await LLMClient(model=ANTHROPIC_FAST_MODEL).generate_structured(
-                        system=PHASE_PROPOSER_SYSTEM.format(
-                            prompt=f"{prompt}\n\nPHASE CORRECTION FROM USER: {task._phase_correction}",
-                            intent=classification.intent,
-                            complexity=classification.complexity,
-                            group_target=group_target,
-                            time_horizon_days=classification.time_horizon_days,
-                            intent_knowledge=intent_block,
-                            assumptions_block=assumptions_block,
-                            shape_guidance=f"OUTPUT SHAPE: {shape_spec.name}\n- Phases represent: {shape_spec.phase_semantics}\n- Card details should emphasize: {shape_spec.card_detail_focus}",
-                        ),
-                        user=f"Propose phases for: {prompt}\n\nUser correction: {task._phase_correction}",
-                        output_model=PhaseProposalOutput,
-                        temperature=0.6,
-                    )
-                    proposed_phases = phase_proposal.phases
-                    logger.info(f"[BG]   Re-proposed {len(proposed_phases)} phases")
-                    continue
-                else:
-                    logger.info("[BG]   Phases confirmed")
-                    break
+                    await confirm_heartbeat_task
+                except asyncio.CancelledError:
+                    pass
 
             # Build phase ID map from confirmed phases
             phase_id_map: dict[str, str] = {}
