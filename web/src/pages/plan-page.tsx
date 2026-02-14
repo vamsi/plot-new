@@ -13,6 +13,7 @@ import { BoardView, ListView, CalendarView, TimelineView, GridView } from '@/com
 import { InlineCardDetail } from '@/components/card-detail'
 import {
   PlanHeader,
+  PlanSettingsDialog,
   ShareDialog,
   ViewTabs,
   ViewToolbar,
@@ -72,12 +73,14 @@ export function PlanPage() {
     planId,
     cards: plan?.cards ?? [],
     phases: plan?.phases ?? [],
+    serverViews: currentPlan?.views as unknown[] | undefined,
   })
 
   // UI State
   const [isVisible, setIsVisible] = useState(false)
   const [showAgent, setShowAgent] = useState(true)
   const [showShareDialog, setShowShareDialog] = useState(false)
+  const [showPlanSettings, setShowPlanSettings] = useState(false)
   const [agentWidth, setAgentWidth] = useState<number>(AGENT_PANEL.DEFAULT_WIDTH)
   const [isResizing, setIsResizing] = useState(false)
   const [highlightedCardId, setHighlightedCardId] = useState<string | null>(null)
@@ -291,6 +294,7 @@ export function PlanPage() {
     onCardCreateFull: handleCardCreateFull,
     onCardDelete: handleCardDelete,
     collaborators,
+    properties: activeView?.config.settings.properties,
   }
 
   return (
@@ -309,6 +313,7 @@ export function PlanPage() {
         isFavorite={currentPlan?.is_favorite ?? false}
         onLogoClick={handleLogoClick}
         onFavoriteToggle={() => planId && toggleFavorite(planId)}
+        onSettings={() => setShowPlanSettings(true)}
         onShare={() => setShowShareDialog(true)}
       />
 
@@ -319,6 +324,15 @@ export function PlanPage() {
           onOpenChange={setShowShareDialog}
           planId={planId}
           planName={plan.name}
+        />
+      )}
+
+      {/* Plan Settings Dialog */}
+      {planId && (
+        <PlanSettingsDialog
+          open={showPlanSettings}
+          onOpenChange={setShowPlanSettings}
+          planId={planId}
         />
       )}
 
@@ -406,7 +420,7 @@ export function PlanPage() {
             /* Normal plan views */
             <>
               {/* View bar — tabs + tools in one row */}
-              <div className="flex items-center justify-between border-b border-border px-5 bg-background h-12 flex-shrink-0">
+              <div className="flex items-center gap-4 border-b border-border px-5 bg-background h-12 flex-shrink-0">
                 <ViewTabs
                   views={views}
                   activeViewId={activeViewId}
@@ -416,13 +430,15 @@ export function PlanPage() {
                   onViewDelete={handleViewDelete}
                 />
                 {activeView && (
-                  <ViewToolbar
-                    phases={plan.phases}
-                    config={activeView.config}
-                    onConfigChange={handleConfigChange}
-                    resultCount={sortedCards.length}
-                    totalCount={plan.cards.length}
-                  />
+                  <div className="flex-shrink-0">
+                    <ViewToolbar
+                      phases={plan.phases}
+                      config={activeView.config}
+                      onConfigChange={handleConfigChange}
+                      resultCount={sortedCards.length}
+                      totalCount={plan.cards.length}
+                    />
+                  </div>
                 )}
               </div>
 

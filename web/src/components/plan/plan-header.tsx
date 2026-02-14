@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Logo } from '@/components/icons'
-import { Star, Send } from 'lucide-react'
+import { Star, Send, Settings } from 'lucide-react'
 
 // =============================================================================
 // PROPS
@@ -21,6 +21,7 @@ interface PlanHeaderProps {
   isFavorite: boolean
   onLogoClick: () => void
   onFavoriteToggle: () => void
+  onSettings?: () => void
   onShare?: () => void
 }
 
@@ -35,6 +36,7 @@ export const PlanHeader = memo(function PlanHeader({
   isFavorite,
   onLogoClick,
   onFavoriteToggle,
+  onSettings,
   onShare,
 }: PlanHeaderProps) {
   return (
@@ -68,6 +70,10 @@ export const PlanHeader = memo(function PlanHeader({
           {tasksComplete}/{totalTasks}
         </Badge>
       </div>
+
+      <Button variant="ghost" size="icon-sm" onClick={onSettings} aria-label="Plan settings">
+        <Settings className="size-4" />
+      </Button>
 
       <Button variant="outline" size="sm" className="gap-1.5" onClick={onShare} aria-label="Share plan">
         <Send className="size-3.5" />

@@ -31,14 +31,14 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { ChevronRightIcon, PlusIcon, DollarIcon } from '@/components/icons'
+import { ChevronRightIcon, PlusIcon } from '@/components/icons'
 import { MoreHorizontal, Expand, Paperclip } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { Card, Phase, PlanCollaborator } from '@/types'
 
+import type { PropertiesVisibility } from '@/components/plan'
 import {
   type LayoutProps,
-  formatBudget,
   calculateProgress,
   getProgressColorClass,
   getStatusConfig,
@@ -60,9 +60,11 @@ interface TaskRowProps {
   onDelete?: (cardId: string) => void
   isDragging?: boolean
   collaborators?: PlanCollaborator[]
+  properties?: PropertiesVisibility
+  compactMode?: boolean
 }
 
-function TaskRow({ card, onClick, onUpdate, onDelete, isDragging, collaborators }: TaskRowProps) {
+function TaskRow({ card, onClick, onUpdate, onDelete, isDragging, collaborators, properties, compactMode }: TaskRowProps) {
   const status = getStatusConfig(card.status)
   const isDone = card.is_done
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -78,8 +80,9 @@ function TaskRow({ card, onClick, onUpdate, onDelete, isDragging, collaborators 
   return (
     <div
       className={cn(
-        'flex items-center gap-4 px-4 py-3 transition-all border-b border-border/30 group',
+        'flex items-center gap-4 px-4 transition-all border-b border-border/30 group',
         'hover:bg-card-hover',
+        compactMode ? 'py-1.5' : 'py-3',
         isDragging && 'bg-card-hover shadow-xs',
         isDone && 'opacity-60'
       )}
@@ -100,9 +103,11 @@ function TaskRow({ card, onClick, onUpdate, onDelete, isDragging, collaborators 
       </button>
 
       {/* Status Badge */}
-      <div className={cn('flex-shrink-0 px-2 py-0.5 rounded text-[10px] font-medium', status.badgeClass)}>
-        {status.label}
-      </div>
+      {properties?.phase !== false && (
+        <div className={cn('flex-shrink-0 px-2 py-0.5 rounded text-[10px] font-medium', status.badgeClass)}>
+          {status.label}
+        </div>
+      )}
 
       {/* Title */}
       <div className="flex-1 min-w-0">
@@ -117,40 +122,41 @@ function TaskRow({ card, onClick, onUpdate, onDelete, isDragging, collaborators 
         </span>
       </div>
 
-      {/* Properties */}
+      {/* Properties (hidden in compact mode) */}
       <div className="flex items-center gap-4 flex-shrink-0">
-        <AssigneeEditor
-          variant="compact"
-          assignedToId={card.assigned_to_id}
-          onSelect={id => onUpdate({ assigned_to_id: id ?? undefined })}
-          collaborators={collaborators}
-        />
-        <DueDateEditor
-          variant="compact"
-          dueDate={card.due_date}
-          status={card.status}
-          onSelect={date => onUpdate({ due_date: date ?? undefined })}
-        />
-        <PriorityEditor
-          variant="compact"
-          priority={card.priority}
-          onSelect={priority => onUpdate({ priority: priority as Card['priority'] })}
-        />
-        {/* Attachment count */}
-        {(card.attachment_count ?? 0) > 0 && (
-          <div className="flex items-center gap-1 text-muted-foreground">
-            <Paperclip className="w-3.5 h-3.5 opacity-60" />
-            <span className="text-xs">{card.attachment_count}</span>
-          </div>
-        )}
-        {/* Budget */}
-        {card.budget ? (
-          <div className="flex items-center gap-1.5 text-muted-foreground w-16 justify-end">
-            <DollarIcon size={14} className="opacity-60" />
-            <span className="text-xs font-mono">{formatBudget(card.budget)}</span>
-          </div>
-        ) : (
-          <div className="w-16" />
+        {!compactMode && (
+          <>
+            {properties?.assignee !== false && (
+              <AssigneeEditor
+                variant="compact"
+                assignedToId={card.assigned_to_id}
+                onSelect={id => onUpdate({ assigned_to_id: id ?? undefined })}
+                collaborators={collaborators}
+              />
+            )}
+            {properties?.due_date !== false && (
+              <DueDateEditor
+                variant="compact"
+                dueDate={card.due_date}
+                status={card.status}
+                onSelect={date => onUpdate({ due_date: date ?? undefined })}
+              />
+            )}
+            {properties?.priority !== false && (
+              <PriorityEditor
+                variant="compact"
+                priority={card.priority}
+                onSelect={priority => onUpdate({ priority: priority as Card['priority'] })}
+              />
+            )}
+            {/* Attachment count */}
+            {properties?.attachments !== false && (card.attachment_count ?? 0) > 0 && (
+              <div className="flex items-center gap-1 text-muted-foreground">
+                <Paperclip className="w-3.5 h-3.5 opacity-60" />
+                <span className="text-xs">{card.attachment_count}</span>
+              </div>
+            )}
+          </>
         )}
         {/* Delete Menu */}
         {onDelete && (
@@ -184,7 +190,7 @@ function TaskRow({ card, onClick, onUpdate, onDelete, isDragging, collaborators 
 // SORTABLE ROW WRAPPER
 // =============================================================================
 
-function SortableRow({ card, onClick, onUpdate, onDelete, collaborators }: Omit<TaskRowProps, 'isDragging'>) {
+function SortableRow({ card, onClick, onUpdate, onDelete, collaborators, properties, compactMode }: Omit<TaskRowProps, 'isDragging'>) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: card.id })
 
   const style = {
@@ -195,7 +201,7 @@ function SortableRow({ card, onClick, onUpdate, onDelete, collaborators }: Omit<
 
   return (
     <div ref={setNodeRef} style={style} {...attributes} {...listeners}>
-      <TaskRow card={card} onClick={onClick} onUpdate={onUpdate} onDelete={onDelete} isDragging={isDragging} collaborators={collaborators} />
+      <TaskRow card={card} onClick={onClick} onUpdate={onUpdate} onDelete={onDelete} isDragging={isDragging} collaborators={collaborators} properties={properties} compactMode={compactMode} />
     </div>
   )
 }
@@ -217,6 +223,8 @@ interface PhaseGroupProps {
   onOpenCreateDialog?: (phaseId: string) => void
   onCardDelete?: (cardId: string) => void
   collaborators?: PlanCollaborator[]
+  properties?: PropertiesVisibility
+  compactMode?: boolean
 }
 
 function PhaseGroup({
@@ -231,6 +239,8 @@ function PhaseGroup({
   onOpenCreateDialog,
   onCardDelete,
   collaborators,
+  properties,
+  compactMode,
 }: PhaseGroupProps) {
   const { setNodeRef } = useDroppable({
     id: `phase:${phase.id}`,
@@ -301,6 +311,8 @@ function PhaseGroup({
                 onUpdate={updates => onCardUpdate(card.id, updates)}
                 onDelete={onCardDelete}
                 collaborators={collaborators}
+                properties={properties}
+                compactMode={compactMode}
               />
             ))}
           </SortableContext>
@@ -363,7 +375,7 @@ function PhaseGroup({
 // LIST VIEW (Main Export)
 // =============================================================================
 
-export function ListView({ phases, cards, onCardClick, onCardUpdate: onCardUpdateProp, onCardCreate, onCardCreateFull, onCardDelete, collaborators }: LayoutProps) {
+export function ListView({ phases, cards, onCardClick, onCardUpdate: onCardUpdateProp, onCardCreate, onCardCreateFull, onCardDelete, collaborators, properties, compactMode }: LayoutProps) {
   const [expandedPhases, setExpandedPhases] = useState<Set<string>>(() => new Set(phases.map(p => p.id)))
   const [localCards, setLocalCards] = useState(cards)
   const [activeId, setActiveId] = useState<string | null>(null)
@@ -506,6 +518,8 @@ export function ListView({ phases, cards, onCardClick, onCardUpdate: onCardUpdat
               onOpenCreateDialog={onCardCreateFull ? handleOpenCreateDialog : undefined}
               onCardDelete={onCardDelete ? (cardId) => onCardDelete(cardId) : undefined}
               collaborators={collaborators}
+              properties={properties}
+              compactMode={compactMode}
             />
           ))}
         </div>

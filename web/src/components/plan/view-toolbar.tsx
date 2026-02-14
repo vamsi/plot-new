@@ -1,6 +1,6 @@
 // =============================================================================
 // VIEW TOOLBAR
-// Notion-style database controls: Search, Filter, Sort, Settings, Save View
+// Notion-style database controls: Search, Filter, Display
 // =============================================================================
 
 import { useState, useRef, useEffect } from 'react'
@@ -8,20 +8,19 @@ import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuTrigger,
   DropdownMenuSeparator,
   DropdownMenuLabel,
   DropdownMenuCheckboxItem,
 } from '@/components/ui/dropdown-menu'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
   SearchIcon,
   FilterIcon,
-  SortIcon,
-  CheckIcon,
   XIcon,
-  ChevronDownIcon,
 } from '@/components/icons'
+import { SlidersHorizontal } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import type { Phase, LayoutType } from '@/types'
 
 // =============================================================================
@@ -39,9 +38,19 @@ export interface SortState {
   direction: 'asc' | 'desc'
 }
 
+export interface PropertiesVisibility {
+  phase: boolean
+  priority: boolean
+  due_date: boolean
+  attachments: boolean
+  assignee: boolean
+}
+
 export interface ViewSettings {
   showCompleted: boolean
   compactMode: boolean
+  groupBy: 'phase'
+  properties: PropertiesVisibility
 }
 
 // Configuration for a view (filters, sort, display settings)
@@ -100,6 +109,14 @@ const SORT_OPTIONS = [
   { value: 'phase', label: 'Phase' },
 ] as const
 
+const PROPERTY_LABELS: Record<keyof PropertiesVisibility, string> = {
+  phase: 'Phase',
+  priority: 'Priority',
+  due_date: 'Due date',
+  attachments: 'Attachments',
+  assignee: 'Assignee',
+}
+
 // =============================================================================
 // SEARCH INPUT
 // =============================================================================
@@ -148,7 +165,7 @@ function SearchInput({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onBlur={() => !value && setIsExpanded(false)}
-        placeholder="Search tasks..."
+        placeholder="Search..."
         className="h-8 w-48 pl-8 pr-8 text-sm bg-secondary rounded-lg border-none outline-hidden focus:ring-2 focus:ring-primary/50 placeholder:text-muted-foreground"
       />
       {value && (
@@ -193,17 +210,16 @@ function FilterDropdown({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" className="gap-2 text-muted-foreground">
+        <Button variant="ghost" size="icon" className="relative h-8 w-8 text-muted-foreground">
           <FilterIcon size={14} />
-          Filter
           {activeCount > 0 && (
-            <span className="ml-1 px-1.5 py-0.5 text-xs bg-primary text-primary-foreground rounded-full">
+            <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 text-[10px] font-medium bg-primary text-primary-foreground rounded-full flex items-center justify-center">
               {activeCount}
             </span>
           )}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-56">
+      <DropdownMenuContent align="start" className="w-64">
         <div className="flex items-center justify-between px-2 py-1.5">
           <DropdownMenuLabel className="p-0 text-xs">Filters</DropdownMenuLabel>
           {activeCount > 0 && (
@@ -222,6 +238,7 @@ function FilterDropdown({
         {STATUS_OPTIONS.map((option) => (
           <DropdownMenuCheckboxItem
             key={option.value}
+            className="pl-6"
             checked={filters.status.includes(option.value)}
             onCheckedChange={() => toggleFilter('status', option.value)}
           >
@@ -236,6 +253,7 @@ function FilterDropdown({
         {PRIORITY_OPTIONS.map((option) => (
           <DropdownMenuCheckboxItem
             key={option.value}
+            className="pl-6"
             checked={filters.priority.includes(option.value)}
             onCheckedChange={() => toggleFilter('priority', option.value)}
           >
@@ -250,12 +268,13 @@ function FilterDropdown({
         {phases.map((phase) => (
           <DropdownMenuCheckboxItem
             key={phase.id}
+            className="pl-6"
             checked={filters.phase.includes(phase.id)}
             onCheckedChange={() => toggleFilter('phase', phase.id)}
           >
-            <div className="flex items-center gap-2">
-              <div className="w-2 h-2 rounded-full" style={{ backgroundColor: phase.color }} />
-              {phase.name}
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: phase.color }} />
+              <span className="truncate">{phase.name}</span>
             </div>
           </DropdownMenuCheckboxItem>
         ))}
@@ -265,58 +284,124 @@ function FilterDropdown({
 }
 
 // =============================================================================
-// SORT DROPDOWN
+// DISPLAY POPOVER
 // =============================================================================
 
-function SortDropdown({
+function DisplayPopover({
   sort,
-  onChange,
+  settings,
+  onSortChange,
+  onSettingsChange,
 }: {
   sort: SortState
-  onChange: (sort: SortState) => void
+  settings: ViewSettings
+  onSortChange: (sort: SortState) => void
+  onSettingsChange: (settings: ViewSettings) => void
 }) {
-  const currentLabel = SORT_OPTIONS.find((o) => o.value === sort.field)?.label || 'Sort'
+  const properties = settings.properties ?? DEFAULT_PROPERTIES
+
+  const toggleProperty = (key: keyof PropertiesVisibility) => {
+    onSettingsChange({
+      ...settings,
+      properties: { ...properties, [key]: !properties[key] },
+    })
+  }
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" className="gap-2 text-muted-foreground">
-          <SortIcon size={14} />
-          {currentLabel}
-          <ChevronDownIcon size={12} />
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground">
+          <SlidersHorizontal className="w-3.5 h-3.5" />
         </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-44">
-        <DropdownMenuLabel className="text-xs">Sort by</DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        {SORT_OPTIONS.map((option) => (
-          <DropdownMenuItem
-            key={option.value}
-            onClick={() => onChange({ ...sort, field: option.value })}
-            className="flex items-center justify-between"
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-72 p-0">
+        {/* Properties — pill buttons */}
+        <div className="px-3 pt-3 pb-2">
+          <label className="text-xs font-medium text-muted-foreground">Properties</label>
+          <div className="flex flex-wrap gap-1.5 mt-2">
+            {(Object.keys(PROPERTY_LABELS) as (keyof PropertiesVisibility)[]).map((key) => {
+              const active = properties[key] !== false
+              return (
+                <button
+                  key={key}
+                  onClick={() => toggleProperty(key)}
+                  className={cn(
+                    'px-2.5 py-1 text-xs font-medium rounded-md transition-colors',
+                    active
+                      ? 'bg-primary text-primary-foreground'
+                      : 'bg-secondary text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  {PROPERTY_LABELS[key]}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        {/* Order by */}
+        <div className="border-t border-border px-3 py-3 space-y-1.5">
+          <label className="text-xs font-medium text-muted-foreground">Order by</label>
+          <div className="flex items-center gap-2">
+            <select
+              value={sort.field}
+              onChange={(e) => onSortChange({ ...sort, field: e.target.value as SortState['field'] })}
+              className="flex-1 h-8 px-2 text-sm bg-secondary rounded-md border-none outline-hidden focus:ring-2 focus:ring-primary/50 text-foreground"
+            >
+              {SORT_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              ))}
+            </select>
+            <select
+              value={sort.direction}
+              onChange={(e) => onSortChange({ ...sort, direction: e.target.value as SortState['direction'] })}
+              className="w-20 h-8 px-2 text-sm bg-secondary rounded-md border-none outline-hidden focus:ring-2 focus:ring-primary/50 text-foreground"
+            >
+              <option value="asc">Asc</option>
+              <option value="desc">Desc</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Group by */}
+        <div className="border-t border-border px-3 py-3 space-y-1.5">
+          <label className="text-xs font-medium text-muted-foreground">Group by</label>
+          <select
+            value={settings.groupBy ?? 'phase'}
+            onChange={() => {/* only phase for now */}}
+            className="w-full h-8 px-2 text-sm bg-secondary rounded-md border-none outline-hidden focus:ring-2 focus:ring-primary/50 text-foreground"
           >
-            {option.label}
-            {sort.field === option.value && <CheckIcon size={12} className="text-primary" />}
-          </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel className="text-xs">Direction</DropdownMenuLabel>
-        <DropdownMenuItem
-          onClick={() => onChange({ ...sort, direction: 'asc' })}
-          className="flex items-center justify-between"
-        >
-          Ascending
-          {sort.direction === 'asc' && <CheckIcon size={12} className="text-primary" />}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={() => onChange({ ...sort, direction: 'desc' })}
-          className="flex items-center justify-between"
-        >
-          Descending
-          {sort.direction === 'desc' && <CheckIcon size={12} className="text-primary" />}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+            <option value="phase">Phase</option>
+          </select>
+        </div>
+
+        {/* Show completed & Compact mode */}
+        <div className="border-t border-border px-3 py-3 space-y-1">
+          <button
+            role="switch"
+            aria-checked={settings.showCompleted}
+            onClick={() => onSettingsChange({ ...settings, showCompleted: !settings.showCompleted })}
+            className="w-full flex items-center justify-between py-1.5 px-1 rounded hover:bg-secondary/50 transition-colors"
+          >
+            <span className="text-sm text-foreground">Show completed</span>
+            <div className={cn('w-8 h-[18px] rounded-full transition-colors relative', settings.showCompleted ? 'bg-primary' : 'bg-muted-foreground/30')}>
+              <div className={cn('absolute top-[2px] w-[14px] h-[14px] rounded-full bg-white transition-transform', settings.showCompleted ? 'translate-x-[16px]' : 'translate-x-[2px]')} />
+            </div>
+          </button>
+          <button
+            role="switch"
+            aria-checked={settings.compactMode}
+            onClick={() => onSettingsChange({ ...settings, compactMode: !settings.compactMode })}
+            className="w-full flex items-center justify-between py-1.5 px-1 rounded hover:bg-secondary/50 transition-colors"
+          >
+            <span className="text-sm text-foreground">Compact mode</span>
+            <div className={cn('w-8 h-[18px] rounded-full transition-colors relative', settings.compactMode ? 'bg-primary' : 'bg-muted-foreground/30')}>
+              <div className={cn('absolute top-[2px] w-[14px] h-[14px] rounded-full bg-white transition-transform', settings.compactMode ? 'translate-x-[16px]' : 'translate-x-[2px]')} />
+            </div>
+          </button>
+        </div>
+      </PopoverContent>
+    </Popover>
   )
 }
 
@@ -331,7 +416,7 @@ export function ViewToolbar({
   resultCount,
   totalCount,
 }: ViewToolbarProps) {
-  const { searchQuery, filters, sort } = config
+  const { searchQuery, filters, sort, settings } = config
 
   const updateConfig = (updates: Partial<ViewConfig>) => {
     onConfigChange({ ...config, ...updates })
@@ -351,9 +436,11 @@ export function ViewToolbar({
         filters={filters}
         onChange={(value) => updateConfig({ filters: value })}
       />
-      <SortDropdown
+      <DisplayPopover
         sort={sort}
-        onChange={(value) => updateConfig({ sort: value })}
+        settings={settings}
+        onSortChange={(value) => updateConfig({ sort: value })}
+        onSettingsChange={(value) => updateConfig({ settings: value })}
       />
       {isFiltered && (
         <span className="text-[11px] text-muted-foreground ml-1 tabular-nums">
@@ -456,6 +543,15 @@ export function sortCards(cards: Card[], sort: SortState, phases: Phase[]): Card
 // DEFAULT VALUES
 // =============================================================================
 
+// eslint-disable-next-line react-refresh/only-export-components -- constant default properties
+const DEFAULT_PROPERTIES: PropertiesVisibility = {
+  phase: true,
+  priority: true,
+  due_date: true,
+  attachments: true,
+  assignee: true,
+}
+
 // eslint-disable-next-line react-refresh/only-export-components -- constant config export
 export const DEFAULT_VIEW_CONFIG: ViewConfig = {
   searchQuery: '',
@@ -471,6 +567,8 @@ export const DEFAULT_VIEW_CONFIG: ViewConfig = {
   settings: {
     showCompleted: true,
     compactMode: false,
+    groupBy: 'phase',
+    properties: { ...DEFAULT_PROPERTIES },
   },
 }
 

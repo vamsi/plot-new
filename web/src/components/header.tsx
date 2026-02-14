@@ -51,9 +51,6 @@ function LoggedOutHeader() {
           <Link to="/blog">Blog</Link>
         </Button>
         <Button variant="ghost" size="sm" className="text-muted-foreground" asChild>
-          <Link to="/changelog">Changelog</Link>
-        </Button>
-        <Button variant="ghost" size="sm" className="text-muted-foreground" asChild>
           <Link to="/pricing">Pricing</Link>
         </Button>
         <Button variant="ghost" size="sm" className="text-muted-foreground" asChild>

@@ -10,6 +10,7 @@ import type {
   Thread,
   Message,
   Attachment,
+  PhaseConfig,
   AIGeneratePlanRequest,
   AIUpdatePlanRequest,
   AIUpdatePlanResponse,
@@ -552,6 +553,13 @@ class ApiClient {
     })
   }
 
+  async updatePlanViews(planId: string, views: unknown[]): Promise<{ views: unknown[] }> {
+    return this.request<{ views: unknown[] }>(`/plans/${planId}/views`, {
+      method: 'PUT',
+      body: JSON.stringify(views),
+    })
+  }
+
   // ---------------------------------------------------------------------------
   // Cards
   // ---------------------------------------------------------------------------
@@ -675,6 +683,41 @@ class ApiClient {
   async deleteAttachment(attachmentId: string): Promise<void> {
     return this.request<void>(`/attachments/${attachmentId}`, {
       method: 'DELETE',
+    })
+  }
+
+  // ---------------------------------------------------------------------------
+  // Phases
+  // ---------------------------------------------------------------------------
+
+  async getPhases(planId: string): Promise<PhaseConfig[]> {
+    return this.request<PhaseConfig[]>(`/plans/${planId}/phases`)
+  }
+
+  async createPhase(planId: string, data: { name: string; slug: string; order?: number; color?: string; description?: string }): Promise<PhaseConfig> {
+    return this.request<PhaseConfig>(`/plans/${planId}/phases`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  }
+
+  async updatePhase(phaseId: string, data: { name?: string; color?: string; description?: string; order?: number }): Promise<PhaseConfig> {
+    return this.request<PhaseConfig>(`/phases/${phaseId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    })
+  }
+
+  async deletePhase(phaseId: string): Promise<void> {
+    return this.request<void>(`/phases/${phaseId}`, {
+      method: 'DELETE',
+    })
+  }
+
+  async reorderPhases(planId: string, items: { id: string; order: number }[]): Promise<PhaseConfig[]> {
+    return this.request<PhaseConfig[]>(`/plans/${planId}/phases/reorder`, {
+      method: 'PUT',
+      body: JSON.stringify(items),
     })
   }
 

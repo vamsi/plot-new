@@ -1,9 +1,10 @@
 // =============================================================================
 // useViewManager
 // Manages views state, URL sync, view CRUD operations
+// Server-first persistence with localStorage migration
 // =============================================================================
 
-import { useState, useCallback, useMemo, useEffect } from 'react'
+import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   createDefaultViews,
@@ -14,33 +15,83 @@ import {
   type ViewConfig,
 } from '@/components/plan'
 import { usePreferencesStore } from '@/stores/preferences-store'
+import { api } from '@/lib/api'
 import type { Card, LayoutType, Phase } from '@/types'
 
 interface UseViewManagerOptions {
   planId?: string
   cards: Card[]
   phases: Phase[]
+  serverViews?: unknown[]
 }
 
-export function useViewManager({ planId, cards, phases }: UseViewManagerOptions) {
+/** Strip ephemeral searchQuery before persisting to server */
+function stripEphemeral(views: View[]): View[] {
+  return views.map(v => ({
+    ...v,
+    config: { ...v.config, searchQuery: '' },
+  }))
+}
+
+export function useViewManager({ planId, cards, phases, serverViews }: UseViewManagerOptions) {
   const [searchParams, setSearchParams] = useSearchParams()
   const { getPlanViews, setPlanViews } = usePreferencesStore()
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const initializedRef = useRef<string | null>(null)
 
-  // All views (default + custom), restored from preferences if available
-  const [views, setViews] = useState<View[]>(() => {
-    if (planId) {
-      const saved = getPlanViews(planId)
-      if (saved && saved.length > 0) return saved
-    }
-    return createDefaultViews()
-  })
+  // All views (default + custom), initialized from server or localStorage
+  const [views, setViews] = useState<View[]>(() => createDefaultViews())
 
-  // Persist views when they change
+  // Initialize views from server data or migrate from localStorage
   useEffect(() => {
-    if (planId) {
-      setPlanViews(planId, views)
+    if (!planId || initializedRef.current === planId) return
+    initializedRef.current = planId
+
+    // 1. Server has views → use them
+    if (serverViews && Array.isArray(serverViews) && serverViews.length > 0) {
+      setViews(serverViews as View[])
+      return
     }
-  }, [planId, views, setPlanViews])
+
+    // 2. localStorage has views → migrate to server
+    const localViews = getPlanViews(planId)
+    if (localViews && localViews.length > 0) {
+      setViews(localViews)
+      // Seed server from localStorage, then clear localStorage entry
+      const cleaned = stripEphemeral(localViews)
+      api.updatePlanViews(planId, cleaned)
+        .then(() => {
+          // Clear this plan's entry from localStorage preferences
+          setPlanViews(planId, [])
+        })
+        .catch(() => {
+          // Silently fail — views are still usable from local state
+        })
+      return
+    }
+
+    // 3. No saved views → use defaults
+    setViews(createDefaultViews())
+  }, [planId, serverViews, getPlanViews, setPlanViews])
+
+  // Debounced save to server on view changes
+  const saveToServer = useCallback((updatedViews: View[]) => {
+    if (!planId) return
+    if (debounceRef.current) clearTimeout(debounceRef.current)
+    debounceRef.current = setTimeout(() => {
+      const cleaned = stripEphemeral(updatedViews)
+      api.updatePlanViews(planId, cleaned).catch(() => {
+        // Silently fail — local state is the source of truth during the session
+      })
+    }, 1000)
+  }, [planId])
+
+  // Cleanup debounce on unmount
+  useEffect(() => {
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current)
+    }
+  }, [])
 
   // Active view ID from URL, default to first view
   const viewIdParam = searchParams.get('view')
@@ -56,10 +107,12 @@ export function useViewManager({ planId, cards, phases }: UseViewManagerOptions)
 
   // Update a view (layout, name, config, etc.)
   const handleViewUpdate = useCallback((viewId: string, updates: Partial<View>) => {
-    setViews(prev => prev.map(v =>
-      v.id === viewId ? { ...v, ...updates } : v
-    ))
-  }, [])
+    setViews(prev => {
+      const next = prev.map(v => v.id === viewId ? { ...v, ...updates } : v)
+      saveToServer(next)
+      return next
+    })
+  }, [saveToServer])
 
   // Update current view's config (from toolbar)
   const handleConfigChange = useCallback((newConfig: ViewConfig) => {
@@ -76,16 +129,24 @@ export function useViewManager({ planId, cards, phases }: UseViewManagerOptions)
       layout,
       config: { ...DEFAULT_VIEW_CONFIG },
     }
-    setViews(prev => [...prev, newView])
+    setViews(prev => {
+      const next = [...prev, newView]
+      saveToServer(next)
+      return next
+    })
     setSearchParams({ view: newView.id }, { replace: true })
-  }, [setSearchParams])
+  }, [setSearchParams, saveToServer])
 
   // Delete a view
   const handleViewDelete = useCallback((viewId: string) => {
     const viewToDelete = views.find(v => v.id === viewId)
     if (viewToDelete?.isDefault) return
 
-    setViews(prev => prev.filter(v => v.id !== viewId))
+    setViews(prev => {
+      const next = prev.filter(v => v.id !== viewId)
+      saveToServer(next)
+      return next
+    })
 
     if (activeViewId === viewId) {
       const firstView = views.find(v => v.id !== viewId)
@@ -93,7 +154,7 @@ export function useViewManager({ planId, cards, phases }: UseViewManagerOptions)
         setSearchParams({ view: firstView.id }, { replace: true })
       }
     }
-  }, [views, activeViewId, setSearchParams])
+  }, [views, activeViewId, setSearchParams, saveToServer])
 
   // Filter and sort cards using active view's config
   const filteredCards = useMemo(

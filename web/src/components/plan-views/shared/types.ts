@@ -3,6 +3,7 @@
 // =============================================================================
 
 import type { Card, Phase, PlanCollaborator } from '@/types'
+import type { PropertiesVisibility } from '@/components/plan'
 import type { CreateCardFormData } from '../create-card-dialog'
 
 /**
@@ -30,6 +31,8 @@ export interface LayoutProps {
   onCardDelete?: (cardId: string) => Promise<void>
   /** Optional: Plan collaborators for assignee selection */
   collaborators?: PlanCollaborator[]
+  /** Optional: Which card properties to show/hide */
+  properties?: PropertiesVisibility
 }
 
 /**

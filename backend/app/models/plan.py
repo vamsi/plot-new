@@ -60,6 +60,7 @@ class Plan(BaseModel):
     is_favorite = Column(Boolean, default=False, nullable=False)
     settings = Column(json_type, nullable=True)
     tags = Column(json_type, nullable=True)  # Use JSON for compatibility
+    views = Column(json_type, nullable=True)  # View configurations (JSONB)
 
     # Counters (denormalized for performance)
     total_cards = Column(Integer, default=0)

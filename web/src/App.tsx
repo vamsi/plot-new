@@ -29,7 +29,6 @@ const PublicTemplatesPage = lazy(() => import('@/pages/public/templates-page').t
 const PricingPage = lazy(() => import('@/pages/public/pricing-page').then(m => ({ default: m.PricingPage })))
 const FaqPage = lazy(() => import('@/pages/public/faq-page').then(m => ({ default: m.FaqPage })))
 const BlogPage = lazy(() => import('@/pages/public/blog-page').then(m => ({ default: m.BlogPage })))
-const ChangelogPage = lazy(() => import('@/pages/public/changelog-page').then(m => ({ default: m.ChangelogPage })))
 const SharedPlanPage = lazy(() => import('@/pages/public/shared-plan-page').then(m => ({ default: m.SharedPlanPage })))
 
 // =============================================================================
@@ -87,7 +86,6 @@ function App() {
           <Route path="/pricing" element={<PricingPage />} />
           <Route path="/faq" element={<FaqPage />} />
           <Route path="/blog" element={<BlogPage />} />
-          <Route path="/changelog" element={<ChangelogPage />} />
           <Route path="/share/:shareToken" element={<SharedPlanPage />} />
 
           {/* Onboarding (auth required but not onboarded) */}

@@ -67,6 +67,7 @@ export interface Plan {
   is_template: boolean
   is_favorite: boolean
   tags: string[]
+  views?: unknown[]
   total_cards: number
   completed_cards: number
   workspace_id?: string

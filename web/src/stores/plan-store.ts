@@ -95,6 +95,12 @@ interface PlanActions {
   updateCollaborator: (planId: string, collaboratorId: string, role: string) => Promise<boolean>
   removeCollaborator: (planId: string, collaboratorId: string) => Promise<boolean>
 
+  // Phase operations
+  createPhase: (planId: string, data: { name: string; slug: string; order?: number; color?: string; description?: string }) => Promise<boolean>
+  updatePhase: (phaseId: string, data: { name?: string; color?: string; description?: string; order?: number }) => Promise<boolean>
+  deletePhase: (phaseId: string) => Promise<boolean>
+  reorderPhases: (planId: string, items: { id: string; order: number }[]) => Promise<boolean>
+
   // Current plan operations
   fetchPlan: (planId: string) => Promise<void>
   updatePlan: (planId: string, data: Partial<CreatePlanInput>) => Promise<Plan | null>
@@ -480,6 +486,60 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
     } catch {
       // Revert
       set({ collaborators })
+      return false
+    }
+  },
+
+  // ---------------------------------------------------------------------------
+  // Phase Operations
+  // ---------------------------------------------------------------------------
+
+  createPhase: async (planId, data) => {
+    try {
+      await api.createPhase(planId, data)
+      const [plan, cards] = await Promise.all([api.getPlan(planId), api.getCards(planId)])
+      set({ currentPlan: plan, cards })
+      return true
+    } catch {
+      return false
+    }
+  },
+
+  updatePhase: async (phaseId, data) => {
+    try {
+      await api.updatePhase(phaseId, data)
+      const planId = get().currentPlan?.id
+      if (planId) {
+        const [plan, cards] = await Promise.all([api.getPlan(planId), api.getCards(planId)])
+        set({ currentPlan: plan, cards })
+      }
+      return true
+    } catch {
+      return false
+    }
+  },
+
+  deletePhase: async (phaseId) => {
+    try {
+      await api.deletePhase(phaseId)
+      const planId = get().currentPlan?.id
+      if (planId) {
+        const [plan, cards] = await Promise.all([api.getPlan(planId), api.getCards(planId)])
+        set({ currentPlan: plan, cards })
+      }
+      return true
+    } catch {
+      return false
+    }
+  },
+
+  reorderPhases: async (planId, items) => {
+    try {
+      await api.reorderPhases(planId, items)
+      const [plan, cards] = await Promise.all([api.getPlan(planId), api.getCards(planId)])
+      set({ currentPlan: plan, cards })
+      return true
+    } catch {
       return false
     }
   },

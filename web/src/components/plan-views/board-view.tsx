@@ -32,15 +32,15 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { DollarIcon, PlusIcon } from '@/components/icons'
+import { PlusIcon } from '@/components/icons'
 import { MoreHorizontal, Expand, Paperclip } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { CARD } from '@/constants'
 import type { Card, Phase, PlanCollaborator } from '@/types'
 
+import type { PropertiesVisibility } from '@/components/plan'
 import {
   type LayoutProps,
-  formatBudget,
   getProgressColorClass,
   AssigneeEditor,
   DueDateEditor,
@@ -61,9 +61,11 @@ interface TaskCardProps {
   isDragging?: boolean
   isHighlighted?: boolean
   collaborators?: PlanCollaborator[]
+  properties?: PropertiesVisibility
+  compactMode?: boolean
 }
 
-function TaskCard({ card, onClick, onUpdate, onDelete, isDragging, isHighlighted, collaborators }: TaskCardProps) {
+function TaskCard({ card, onClick, onUpdate, onDelete, isDragging, isHighlighted, collaborators, properties, compactMode }: TaskCardProps) {
   const isDone = card.is_done
   const [confirmDelete, setConfirmDelete] = useState(false)
 
@@ -84,8 +86,8 @@ function TaskCard({ card, onClick, onUpdate, onDelete, isDragging, isHighlighted
         isHighlighted && 'ring-2 ring-primary shadow-lg shadow-primary/30 scale-[1.02] z-10 animate-pulse'
       )}
     >
-      {/* Header: Checkbox + Title + Menu + Budget */}
-      <div className="flex items-start justify-between gap-2 mb-3">
+      {/* Header: Checkbox + Title + Menu */}
+      <div className={cn('flex items-start justify-between gap-2', !compactMode && 'mb-3')}>
         <button
           onClick={() => onUpdate({ is_done: !isDone })}
           className={cn(
@@ -128,37 +130,39 @@ function TaskCard({ card, onClick, onUpdate, onDelete, isDragging, isHighlighted
             </DropdownMenuContent>
           </DropdownMenu>
         )}
-        {card.budget && (
-          <span className="budget-badge flex-shrink-0">
-            <DollarIcon size={12} />
-            <span>{formatBudget(card.budget)}</span>
-          </span>
-        )}
       </div>
 
-      {/* Properties */}
-      <div className="space-y-1">
-        <AssigneeEditor
-          assignedToId={card.assigned_to_id}
-          onSelect={id => onUpdate({ assigned_to_id: id ?? undefined })}
-          collaborators={collaborators}
-        />
-        <DueDateEditor
-          dueDate={card.due_date}
-          status={card.status}
-          onSelect={date => onUpdate({ due_date: date ?? undefined })}
-        />
-        <PriorityEditor
-          priority={card.priority}
-          onSelect={priority => onUpdate({ priority: priority as Card['priority'] })}
-        />
-        {(card.attachment_count ?? 0) > 0 && (
-          <div className="flex items-center gap-1.5 text-muted-foreground py-0.5">
-            <Paperclip className="w-3.5 h-3.5 opacity-60" />
-            <span className="text-xs">{card.attachment_count}</span>
-          </div>
-        )}
-      </div>
+      {/* Properties (hidden in compact mode) */}
+      {!compactMode && (
+        <div className="space-y-1">
+          {properties?.assignee !== false && (
+            <AssigneeEditor
+              assignedToId={card.assigned_to_id}
+              onSelect={id => onUpdate({ assigned_to_id: id ?? undefined })}
+              collaborators={collaborators}
+            />
+          )}
+          {properties?.due_date !== false && (
+            <DueDateEditor
+              dueDate={card.due_date}
+              status={card.status}
+              onSelect={date => onUpdate({ due_date: date ?? undefined })}
+            />
+          )}
+          {properties?.priority !== false && (
+            <PriorityEditor
+              priority={card.priority}
+              onSelect={priority => onUpdate({ priority: priority as Card['priority'] })}
+            />
+          )}
+          {properties?.attachments !== false && (card.attachment_count ?? 0) > 0 && (
+            <div className="flex items-center gap-1.5 text-muted-foreground py-0.5">
+              <Paperclip className="w-3.5 h-3.5 opacity-60" />
+              <span className="text-xs">{card.attachment_count}</span>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }
@@ -168,7 +172,7 @@ function TaskCard({ card, onClick, onUpdate, onDelete, isDragging, isHighlighted
 // Adds drag-and-drop capabilities to TaskCard
 // =============================================================================
 
-function SortableCard({ card, onClick, onUpdate, onDelete, isHighlighted, collaborators }: Omit<TaskCardProps, 'isDragging'>) {
+function SortableCard({ card, onClick, onUpdate, onDelete, isHighlighted, collaborators, properties, compactMode }: Omit<TaskCardProps, 'isDragging'>) {
   const {
     attributes,
     listeners,
@@ -186,7 +190,7 @@ function SortableCard({ card, onClick, onUpdate, onDelete, isHighlighted, collab
 
   return (
     <div ref={setNodeRef} style={style} {...attributes} {...listeners}>
-      <TaskCard card={card} onClick={onClick} onUpdate={onUpdate} onDelete={onDelete} isDragging={isDragging} isHighlighted={isHighlighted} collaborators={collaborators} />
+      <TaskCard card={card} onClick={onClick} onUpdate={onUpdate} onDelete={onDelete} isDragging={isDragging} isHighlighted={isHighlighted} collaborators={collaborators} properties={properties} compactMode={compactMode} />
     </div>
   )
 }
@@ -206,9 +210,11 @@ interface PhaseColumnProps {
   onCardDelete?: (cardId: string) => void
   highlightedCardId?: string | null
   collaborators?: PlanCollaborator[]
+  properties?: PropertiesVisibility
+  compactMode?: boolean
 }
 
-function PhaseColumn({ phase, cards, onCardClick, onCardUpdate, onCardCreate, onOpenCreateDialog, onCardDelete, highlightedCardId, collaborators }: PhaseColumnProps) {
+function PhaseColumn({ phase, cards, onCardClick, onCardUpdate, onCardCreate, onOpenCreateDialog, onCardDelete, highlightedCardId, collaborators, properties, compactMode }: PhaseColumnProps) {
   const { setNodeRef, isOver } = useDroppable({
     id: `phase:${phase.id}`,
     data: { type: 'phase', phaseId: phase.id },
@@ -259,6 +265,8 @@ function PhaseColumn({ phase, cards, onCardClick, onCardUpdate, onCardCreate, on
                 onDelete={onCardDelete}
                 isHighlighted={highlightedCardId === card.id}
                 collaborators={collaborators}
+                properties={properties}
+                compactMode={compactMode}
               />
             ))}
           </div>
@@ -321,7 +329,7 @@ function PhaseColumn({ phase, cards, onCardClick, onCardUpdate, onCardCreate, on
 // BOARD VIEW (Main Export)
 // =============================================================================
 
-export function BoardView({ phases, cards, onCardClick, highlightedCardId, onCardUpdate: onCardUpdateProp, onCardCreate, onCardCreateFull, onCardDelete, collaborators }: LayoutProps) {
+export function BoardView({ phases, cards, onCardClick, highlightedCardId, onCardUpdate: onCardUpdateProp, onCardCreate, onCardCreateFull, onCardDelete, collaborators, properties, compactMode }: LayoutProps) {
   const [localCards, setLocalCards] = useState(cards)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -446,6 +454,8 @@ export function BoardView({ phases, cards, onCardClick, highlightedCardId, onCar
                 onCardDelete={onCardDelete ? (cardId) => onCardDelete(cardId) : undefined}
                 highlightedCardId={highlightedCardId}
                 collaborators={collaborators}
+                properties={properties}
+                compactMode={compactMode}
               />
             ))}
           </div>

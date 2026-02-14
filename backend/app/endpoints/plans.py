@@ -417,6 +417,22 @@ async def toggle_favorite(
 
 
 # =============================================================================
+# VIEWS ENDPOINT
+# =============================================================================
+
+@router.put("/plans/{plan_id}/views")
+async def update_plan_views(
+    views: list,
+    plan: PlanWriteDep,
+    auth: AuthContext = Depends(require_auth),
+):
+    """Update view configurations for a plan."""
+    plan.views = views
+    await auth.db.commit()
+    return {"views": plan.views}
+
+
+# =============================================================================
 # SHARE MANAGEMENT ENDPOINTS
 # =============================================================================
 
@@ -548,6 +564,7 @@ def _plan_response(plan: Plan) -> PlanResponse:
         is_template=plan.is_template or False,
         is_favorite=plan.is_favorite or False,
         tags=plan.tags or [],
+        views=plan.views,
         total_cards=plan.total_cards or 0,
         completed_cards=plan.completed_cards or 0,
         workspace_id=plan.workspace_id,

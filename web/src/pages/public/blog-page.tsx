@@ -1,126 +1,140 @@
 // =============================================================================
-// BLOG PAGE - Blog posts and articles
+// BLOG PAGE - Renders posts from /content/blog/*.md
 // =============================================================================
 
-import { Link } from 'react-router-dom'
+import { useState } from 'react'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
+import type { Components } from 'react-markdown'
 import { Header } from '@/components/header'
+import { BLOG_POSTS, type BlogPost } from '@/content/blog'
+import { ChevronLeft } from 'lucide-react'
 
 // =============================================================================
-// BLOG DATA
+// PROSE COMPONENTS (article-optimized)
 // =============================================================================
 
-const POSTS = [
-  {
-    id: '1',
-    title: 'Introducing Plot: AI-Powered Planning for Everyone',
-    excerpt: 'We\'re excited to announce the launch of Plot, a new way to create detailed project plans in minutes using AI.',
-    date: 'Feb 1, 2025',
-    category: 'Announcement',
-    readTime: '3 min read',
-  },
-  {
-    id: '2',
-    title: 'How to Plan a Product Launch in 10 Minutes',
-    excerpt: 'Learn how to use Plot to create a comprehensive product launch plan, from pre-launch prep to post-launch analysis.',
-    date: 'Jan 28, 2025',
-    category: 'Tutorial',
-    readTime: '5 min read',
-  },
-  {
-    id: '3',
-    title: 'The Art of Breaking Down Big Goals',
-    excerpt: 'Why decomposing large goals into smaller tasks is crucial for success, and how AI can help you do it better.',
-    date: 'Jan 20, 2025',
-    category: 'Insights',
-    readTime: '4 min read',
-  },
-  {
-    id: '4',
-    title: 'Templates: Your Starting Point for Great Plans',
-    excerpt: 'Explore our library of templates and learn how to customize them for your specific needs.',
-    date: 'Jan 15, 2025',
-    category: 'Product',
-    readTime: '3 min read',
-  },
-  {
-    id: '5',
-    title: 'Planning for Startups: From Idea to MVP',
-    excerpt: 'A guide for founders on how to plan your startup journey, validate ideas, and ship your first product.',
-    date: 'Jan 10, 2025',
-    category: 'Guide',
-    readTime: '7 min read',
-  },
-  {
-    id: '6',
-    title: 'Why Traditional Project Management Fails',
-    excerpt: 'The problems with Gantt charts and waterfall planning, and how AI-assisted planning offers a better way.',
-    date: 'Jan 5, 2025',
-    category: 'Insights',
-    readTime: '5 min read',
-  },
-]
+const proseComponents: Components = {
+  h3: ({ children }) => (
+    <h3 className="text-lg font-semibold text-foreground mt-8 mb-3">{children}</h3>
+  ),
+  p: ({ children }) => (
+    <p className="text-[0.9375rem] leading-[1.75] text-muted-foreground mb-5">{children}</p>
+  ),
+  ul: ({ children }) => (
+    <ul className="list-disc pl-6 text-[0.9375rem] leading-[1.75] text-muted-foreground mb-5 space-y-1">{children}</ul>
+  ),
+  ol: ({ children }) => (
+    <ol className="list-decimal pl-6 text-[0.9375rem] leading-[1.75] text-muted-foreground mb-5 space-y-1">{children}</ol>
+  ),
+  li: ({ children }) => <li>{children}</li>,
+  strong: ({ children }) => (
+    <strong className="font-semibold text-foreground">{children}</strong>
+  ),
+  em: ({ children }) => <em className="italic">{children}</em>,
+  blockquote: ({ children }) => (
+    <blockquote className="border-l-2 border-border pl-4 my-5 text-muted-foreground/80 italic">
+      {children}
+    </blockquote>
+  ),
+  a: ({ href, children }) => (
+    <a href={href} target="_blank" rel="noopener noreferrer" className="text-primary underline hover:no-underline">
+      {children}
+    </a>
+  ),
+  hr: () => <hr className="border-border my-8" />,
+}
+
+// =============================================================================
+// ARTICLE VIEW
+// =============================================================================
+
+function ArticleView({ post, onBack }: { post: BlogPost; onBack: () => void }) {
+  return (
+    <div className="max-w-2xl mx-auto">
+      <button
+        onClick={onBack}
+        className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors mb-8"
+      >
+        <ChevronLeft className="w-4 h-4" />
+        Back to blog
+      </button>
+
+      <div className="flex items-center gap-3 text-xs text-muted-foreground mb-4">
+        <span className="px-2 py-0.5 bg-muted rounded">{post.category}</span>
+        <span>{post.date}</span>
+        <span>{post.readTime}</span>
+      </div>
+
+      <h1 className="text-3xl font-semibold tracking-tight mb-8 text-foreground">
+        {post.title}
+      </h1>
+
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={proseComponents}>
+        {post.content}
+      </ReactMarkdown>
+    </div>
+  )
+}
 
 // =============================================================================
 // COMPONENT
 // =============================================================================
 
 export function BlogPage() {
+  const [activeSlug, setActiveSlug] = useState<string | null>(null)
+
+  const selectedPost = activeSlug
+    ? BLOG_POSTS.find((p) => p.slug === activeSlug)
+    : null
+
   return (
     <div className="min-h-screen flex flex-col bg-background">
       <Header />
 
       <main className="flex-1 px-6 py-16">
-        <div className="max-w-4xl mx-auto">
-          {/* Header */}
-          <div className="text-center mb-12">
-            <h1 className="text-3xl font-semibold mb-3">Blog</h1>
-            <p className="text-muted-foreground">
-              Insights, tutorials, and updates from the Plot team.
-            </p>
-          </div>
+        {selectedPost ? (
+          <ArticleView
+            post={selectedPost}
+            onBack={() => setActiveSlug(null)}
+          />
+        ) : (
+          <div className="max-w-2xl mx-auto">
+            <div className="text-center mb-12">
+              <h1 className="text-3xl font-semibold mb-3">Blog</h1>
+              <p className="text-muted-foreground">
+                Thinking about planning, goals, and getting things done.
+              </p>
+            </div>
 
-          {/* Posts Grid */}
-          <div className="grid gap-8">
-            {POSTS.map((post) => (
-              <article
-                key={post.id}
-                className="group p-6 bg-card border border-border rounded-lg hover:border-border-hover transition-colors"
-              >
-                <div className="flex items-center gap-3 text-xs text-muted-foreground mb-3">
-                  <span className="px-2 py-0.5 bg-muted rounded">{post.category}</span>
-                  <span>{post.date}</span>
-                  <span>{post.readTime}</span>
-                </div>
-                <h2 className="text-xl font-semibold mb-2 group-hover:text-primary transition-colors">
-                  <Link to={`/blog/${post.id}`}>{post.title}</Link>
-                </h2>
-                <p className="text-muted-foreground text-sm leading-relaxed">
-                  {post.excerpt}
-                </p>
-                <Link
-                  to={`/blog/${post.id}`}
-                  className="inline-block mt-4 text-sm text-primary hover:underline"
+            <div className="grid gap-6">
+              {BLOG_POSTS.map((post) => (
+                <article
+                  key={post.slug}
+                  className="group cursor-pointer p-6 bg-card border border-border rounded-lg hover:border-border-hover transition-colors"
+                  onClick={() => setActiveSlug(post.slug)}
                 >
-                  Read more
-                </Link>
-              </article>
-            ))}
+                  <div className="flex items-center gap-3 text-xs text-muted-foreground mb-3">
+                    <span className="px-2 py-0.5 bg-muted rounded">
+                      {post.category}
+                    </span>
+                    <span>{post.date}</span>
+                    <span>{post.readTime}</span>
+                  </div>
+                  <h2 className="text-lg font-semibold mb-2 group-hover:text-primary transition-colors">
+                    {post.title}
+                  </h2>
+                  <p className="text-muted-foreground text-sm leading-relaxed">
+                    {post.excerpt}
+                  </p>
+                  <span className="inline-block mt-4 text-sm text-primary group-hover:underline">
+                    Read more
+                  </span>
+                </article>
+              ))}
+            </div>
           </div>
-
-          {/* Newsletter CTA */}
-          <div className="mt-16 p-8 bg-muted/50 rounded-lg text-center">
-            <h3 className="font-semibold mb-2">Stay in the loop</h3>
-            <p className="text-sm text-muted-foreground mb-4">
-              Get the latest posts and product updates delivered to your inbox.
-            </p>
-            <Link
-              to="/login"
-              className="inline-flex items-center justify-center px-4 py-2 bg-primary text-primary-foreground rounded-md text-sm font-medium hover:bg-primary/90 transition-colors"
-            >
-              Subscribe
-            </Link>
-          </div>
-        </div>
+        )}
       </main>
     </div>
   )
