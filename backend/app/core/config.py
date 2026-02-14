@@ -70,6 +70,9 @@ class Settings(BaseSettings):
             )
         return self
 
+    # Frontend URL (used for links in emails)
+    FRONTEND_URL: str = "http://localhost:5173"
+
     # CORS
     CORS_ORIGINS: List[str] = ["http://localhost:3000", "http://localhost:5173"]
 

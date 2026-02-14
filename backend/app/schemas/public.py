@@ -1,5 +1,5 @@
 """Public share schemas - restricted data exposure for public access."""
-from typing import Optional, List
+from typing import Any, Optional, List
 from decimal import Decimal
 from uuid import UUID
 from datetime import date, datetime
@@ -69,10 +69,11 @@ class SharedAttachmentResponse(BaseSchema):
 
 
 class SharedPlanWithCardsResponse(BaseSchema):
-    """Public plan response including cards."""
+    """Public plan response including cards and shared view configs."""
 
     plan: SharedPlanResponse
     cards: List[SharedCardResponse]
+    views: List[Any] = []  # Actual view objects (id, name, layout, config)
 
 
 class PlanShareResponse(BaseSchema):
@@ -81,6 +82,7 @@ class PlanShareResponse(BaseSchema):
     id: UUID
     token: str
     is_active: bool
+    allowed_views: List[str] = []  # View IDs; empty = all views
     view_count: int
     created_at: datetime
     updated_at: datetime
@@ -89,4 +91,10 @@ class PlanShareResponse(BaseSchema):
 class PlanShareCreate(BaseSchema):
     """Schema for creating a plan share."""
 
-    pass  # No fields needed - token is auto-generated
+    allowed_views: Optional[List[str]] = None
+
+
+class PlanShareUpdate(BaseSchema):
+    """Schema for updating a plan share (e.g. changing allowed views)."""
+
+    allowed_views: Optional[List[str]] = None

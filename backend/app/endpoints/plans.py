@@ -30,7 +30,7 @@ from app.schemas import (
     PlanGenerateRequest,
 )
 from app.schemas.phase import PhaseResponse
-from app.schemas.public import PlanShareResponse
+from app.schemas.public import PlanShareCreate, PlanShareResponse, PlanShareUpdate
 from app.endpoints.phases import phase_to_response
 
 router = APIRouter()
@@ -440,6 +440,7 @@ async def update_plan_views(
 async def create_share(
     plan: PlanWriteDep,
     auth: AuthContext = Depends(require_auth),
+    data: Optional[PlanShareCreate] = None,
 ):
     """Create a public share link for a plan."""
     result = await auth.db.execute(
@@ -453,10 +454,13 @@ async def create_share(
     if existing_share:
         return _share_response(existing_share)
 
+    allowed_views = (data.allowed_views if data and data.allowed_views else None) or []
+
     share = PlanShare(
         token=secrets.token_urlsafe(16),
         plan_id=plan.id,
         is_active=True,
+        allowed_views=allowed_views,
         view_count=0,
         created_by_id=auth.user_id,
     )
@@ -484,6 +488,35 @@ async def get_share(
     if not share:
         return None
 
+    return _share_response(share)
+
+
+@router.patch("/plans/{plan_id}/share", response_model=PlanShareResponse)
+async def update_share(
+    data: PlanShareUpdate,
+    plan: PlanWriteDep,
+    auth: AuthContext = Depends(require_auth),
+):
+    """Update the share settings for a plan (e.g. allowed views)."""
+    result = await auth.db.execute(
+        select(PlanShare).where(
+            PlanShare.plan_id == plan.id,
+            PlanShare.is_active == True,
+        )
+    )
+    share = result.scalar_one_or_none()
+
+    if not share:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No active share found for this plan",
+        )
+
+    if data.allowed_views is not None:
+        share.allowed_views = data.allowed_views
+
+    await auth.db.commit()
+    await auth.db.refresh(share)
     return _share_response(share)
 
 
@@ -580,6 +613,7 @@ def _share_response(share: PlanShare) -> PlanShareResponse:
         id=share.id,
         token=share.token,
         is_active=share.is_active,
+        allowed_views=share.allowed_views or [],
         view_count=share.view_count,
         created_at=share.created_at,
         updated_at=share.updated_at,

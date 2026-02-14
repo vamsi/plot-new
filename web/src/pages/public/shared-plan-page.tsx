@@ -7,11 +7,102 @@ import { useEffect, useState, useMemo, useCallback } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
-import { Logo } from '@/components/icons'
+import { Logo, BoardIcon, ListIcon, CalendarIcon, TimelineIcon, GridIcon } from '@/components/icons'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { Badge } from '@/components/ui/badge'
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area'
-import type { SharedPlanWithCards, SharedCard, SharedAttachment } from '@/types'
+import {
+  ReadOnlyListView,
+  ReadOnlyCalendarView,
+  ReadOnlyTimelineView,
+  ReadOnlyGridView,
+} from './read-only-views'
+import type { SharedPlanWithCards, SharedCard, SharedAttachment, SharedView, LayoutType } from '@/types'
+
+// =============================================================================
+// LAYOUT ICON MAP
+// =============================================================================
+
+const LAYOUT_ICONS: Record<LayoutType, typeof BoardIcon> = {
+  board: BoardIcon,
+  list: ListIcon,
+  calendar: CalendarIcon,
+  timeline: TimelineIcon,
+  grid: GridIcon,
+}
+
+// =============================================================================
+// CARD FILTERING & SORTING FOR SHARED VIEWS
+// =============================================================================
+
+function filterSharedCards(cards: SharedCard[], view: SharedView): SharedCard[] {
+  const config = view.config
+  if (!config) return cards
+
+  return cards.filter(card => {
+    // Status filter
+    if (config.filters?.status?.length && !config.filters.status.includes(card.status)) {
+      return false
+    }
+    // Priority filter
+    if (config.filters?.priority?.length && !config.filters.priority.includes(card.priority)) {
+      return false
+    }
+    // Phase filter
+    if (config.filters?.phase?.length && card.phase_id && !config.filters.phase.includes(card.phase_id)) {
+      return false
+    }
+    // Show completed setting
+    if (config.settings?.showCompleted === false && card.status === 'done') {
+      return false
+    }
+    return true
+  })
+}
+
+function sortSharedCards(cards: SharedCard[], view: SharedView, phases: Phase[]): SharedCard[] {
+  const sort = view.config?.sort
+  if (!sort) return cards
+
+  const sorted = [...cards]
+  sorted.sort((a, b) => {
+    let comparison = 0
+    switch (sort.field) {
+      case 'title':
+        comparison = a.title.localeCompare(b.title)
+        break
+      case 'status': {
+        const order: Record<string, number> = { todo: 0, in_progress: 1, blocked: 2, done: 3 }
+        comparison = (order[a.status] ?? 99) - (order[b.status] ?? 99)
+        break
+      }
+      case 'priority': {
+        const order: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 }
+        comparison = (order[a.priority] ?? 99) - (order[b.priority] ?? 99)
+        break
+      }
+      case 'due_date': {
+        const aD = a.due_date ? new Date(a.due_date).getTime() : Infinity
+        const bD = b.due_date ? new Date(b.due_date).getTime() : Infinity
+        comparison = aD - bD
+        break
+      }
+      case 'budget':
+        comparison = (a.budget || 0) - (b.budget || 0)
+        break
+      case 'phase': {
+        const aIdx = phases.findIndex(p => p.id === a.phase_id)
+        const bIdx = phases.findIndex(p => p.id === b.phase_id)
+        comparison = aIdx - bIdx
+        break
+      }
+      default:
+        comparison = a.order - b.order
+    }
+    return sort.direction === 'desc' ? -comparison : comparison
+  })
+  return sorted
+}
 
 // =============================================================================
 // SHARED CARD DETAIL PANEL
@@ -20,10 +111,11 @@ import type { SharedPlanWithCards, SharedCard, SharedAttachment } from '@/types'
 interface CardDetailPanelProps {
   card: SharedCard
   attachments: SharedAttachment[]
+  phaseName?: string
   onClose: () => void
 }
 
-function CardDetailPanel({ card, attachments, onClose }: CardDetailPanelProps) {
+function CardDetailPanel({ card, attachments, phaseName, onClose }: CardDetailPanelProps) {
   const cardAttachments = attachments.filter(a => a.card_id === card.id)
 
   return (
@@ -58,7 +150,7 @@ function CardDetailPanel({ card, attachments, onClose }: CardDetailPanelProps) {
             <Badge variant={card.priority === 'critical' || card.priority === 'high' ? 'destructive' : 'secondary'}>
               {card.priority}
             </Badge>
-            {card.phase_id && <Badge variant="outline">{card.phase_id}</Badge>}
+            {phaseName && <Badge variant="outline">{phaseName}</Badge>}
           </div>
         </div>
 
@@ -156,13 +248,11 @@ interface ReadOnlyBoardViewProps {
 }
 
 function ReadOnlyBoardView({ phases, cards, onCardClick }: ReadOnlyBoardViewProps) {
-  // Group cards by phase
   const cardsByPhase = useMemo(() => {
     const grouped: Record<string, SharedCard[]> = {}
     phases.forEach(phase => {
       grouped[phase.id] = cards.filter(c => c.phase_id === phase.id)
     })
-    // Add uncategorized
     const uncategorized = cards.filter(c => !c.phase_id || !phases.find(p => p.id === c.phase_id))
     if (uncategorized.length > 0) {
       grouped['_uncategorized'] = uncategorized
@@ -183,7 +273,6 @@ function ReadOnlyBoardView({ phases, cards, onCardClick }: ReadOnlyBoardViewProp
       <div className="flex gap-4 p-4 min-w-max">
         {allPhases.map(phase => (
           <div key={phase.id} className="w-72 flex-shrink-0">
-            {/* Column Header */}
             <div className="flex items-center gap-2 mb-3 px-1">
               <div
                 className="w-3 h-3 rounded-full"
@@ -194,8 +283,6 @@ function ReadOnlyBoardView({ phases, cards, onCardClick }: ReadOnlyBoardViewProp
                 {cardsByPhase[phase.id]?.length || 0}
               </span>
             </div>
-
-            {/* Cards */}
             <div className="space-y-2">
               {(cardsByPhase[phase.id] || []).map(card => (
                 <ReadOnlyCard
@@ -214,7 +301,7 @@ function ReadOnlyBoardView({ phases, cards, onCardClick }: ReadOnlyBoardViewProp
 }
 
 // =============================================================================
-// READ-ONLY CARD
+// READ-ONLY CARD — title only, properties visible in detail panel
 // =============================================================================
 
 interface ReadOnlyCardProps {
@@ -235,31 +322,11 @@ function ReadOnlyCard({ card, onClick }: ReadOnlyCardProps) {
       )}
     >
       <h4 className={cn(
-        'text-sm font-medium text-foreground leading-snug mb-2',
+        'text-sm font-medium text-foreground leading-snug',
         isDone && 'line-through text-muted-foreground'
       )}>
         {card.title}
       </h4>
-
-      <div className="flex items-center gap-2 flex-wrap">
-        <Badge
-          variant={card.status === 'done' ? 'success' : card.status === 'blocked' ? 'destructive' : 'muted'}
-          className="text-xs"
-        >
-          {card.status.replace('_', ' ')}
-        </Badge>
-        {card.priority !== 'medium' && (
-          <Badge
-            variant={card.priority === 'critical' || card.priority === 'high' ? 'destructive' : 'secondary'}
-            className="text-xs"
-          >
-            {card.priority}
-          </Badge>
-        )}
-        {card.budget && (
-          <span className="text-xs text-muted-foreground">${card.budget.toLocaleString()}</span>
-        )}
-      </div>
     </div>
   )
 }
@@ -276,6 +343,7 @@ export function SharedPlanPage() {
   const [error, setError] = useState<string | null>(null)
   const [selectedCard, setSelectedCard] = useState<SharedCard | null>(null)
   const [isVisible, setIsVisible] = useState(false)
+  const [activeViewId, setActiveViewId] = useState<string | null>(null)
 
   // Fetch shared plan
   useEffect(() => {
@@ -287,6 +355,11 @@ export function SharedPlanPage() {
         setError(null)
         const planData = await api.getSharedPlan(shareToken)
         setData(planData)
+
+        // Default active view to first view
+        if (planData.views?.length > 0) {
+          setActiveViewId(planData.views[0].id)
+        }
 
         // Fetch attachments
         const attachmentsData = await api.getSharedAttachments(shareToken)
@@ -308,7 +381,7 @@ export function SharedPlanPage() {
     return () => clearTimeout(timer)
   }, [])
 
-  // Convert plan phases to board format
+  // Convert plan phases to display format
   const phases: Phase[] = useMemo(() => {
     if (!data?.plan.phases) return []
     return data.plan.phases.map(p => ({
@@ -318,11 +391,35 @@ export function SharedPlanPage() {
     }))
   }, [data?.plan.phases])
 
-  // Sort cards
-  const sortedCards = useMemo(() => {
+  // Phase map for detail panel
+  const phaseMap = useMemo(() => {
+    const m: Record<string, string> = {}
+    phases.forEach(p => { m[p.id] = p.name })
+    return m
+  }, [phases])
+
+  // Shared views from API
+  const sharedViews = useMemo(() => {
+    return (data?.views || []) as SharedView[]
+  }, [data?.views])
+
+  // Active view
+  const activeView = useMemo(() => {
+    return sharedViews.find(v => v.id === activeViewId) || sharedViews[0] || null
+  }, [sharedViews, activeViewId])
+
+  // All cards sorted by order as base
+  const allCards = useMemo(() => {
     if (!data?.cards) return []
     return [...data.cards].sort((a, b) => a.order - b.order)
   }, [data?.cards])
+
+  // Apply active view's filters & sort
+  const viewCards = useMemo(() => {
+    if (!activeView) return allCards
+    const filtered = filterSharedCards(allCards, activeView)
+    return sortSharedCards(filtered, activeView, phases)
+  }, [allCards, activeView, phases])
 
   const handleCardClick = useCallback((card: SharedCard) => {
     setSelectedCard(card)
@@ -368,6 +465,25 @@ export function SharedPlanPage() {
   const tasksComplete = cards.filter(c => c.status === 'done').length
   const totalTasks = cards.length
 
+  // Render the active view
+  const renderView = () => {
+    const layout = activeView?.layout || 'board'
+    const viewProps = { phases, cards: viewCards, onCardClick: handleCardClick }
+    switch (layout) {
+      case 'list':
+        return <ReadOnlyListView {...viewProps} />
+      case 'calendar':
+        return <ReadOnlyCalendarView {...viewProps} />
+      case 'timeline':
+        return <ReadOnlyTimelineView {...viewProps} />
+      case 'grid':
+        return <ReadOnlyGridView {...viewProps} />
+      case 'board':
+      default:
+        return <ReadOnlyBoardView {...viewProps} />
+    }
+  }
+
   return (
     <div
       className={cn(
@@ -407,13 +523,34 @@ export function SharedPlanPage() {
         </div>
       )}
 
+      {/* View Tab Bar — shows actual view names */}
+      {sharedViews.length > 1 && (
+        <div className="border-b border-border px-5 py-1.5 flex items-center gap-1 overflow-x-auto">
+          {sharedViews.map(view => {
+            const Icon = LAYOUT_ICONS[view.layout] || BoardIcon
+            const isActive = activeView?.id === view.id
+            return (
+              <button
+                key={view.id}
+                onClick={() => setActiveViewId(view.id)}
+                className={cn(
+                  'flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap',
+                  isActive
+                    ? 'bg-muted text-foreground'
+                    : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
+                )}
+              >
+                <Icon size={14} />
+                {view.name}
+              </button>
+            )
+          })}
+        </div>
+      )}
+
       {/* Main Content */}
       <div className="flex-1 overflow-hidden">
-        <ReadOnlyBoardView
-          phases={phases}
-          cards={sortedCards}
-          onCardClick={handleCardClick}
-        />
+        {renderView()}
       </div>
 
       {/* Card Detail Panel */}
@@ -421,6 +558,7 @@ export function SharedPlanPage() {
         <CardDetailPanel
           card={selectedCard}
           attachments={attachments}
+          phaseName={selectedCard.phase_id ? phaseMap[selectedCard.phase_id] : undefined}
           onClose={() => setSelectedCard(null)}
         />
       )}

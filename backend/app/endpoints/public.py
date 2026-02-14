@@ -151,9 +151,18 @@ async def get_shared_plan(
     # Set caching headers
     response.headers["Cache-Control"] = "public, max-age=60"
 
+    # Resolve shared views: if allowed_views is empty, share all plan views
+    all_views = plan.views or []
+    allowed_ids = share.allowed_views or []
+    if allowed_ids:
+        shared_views = [v for v in all_views if v.get("id") in allowed_ids]
+    else:
+        shared_views = all_views
+
     return SharedPlanWithCardsResponse(
         plan=_shared_plan_response(plan),
         cards=[_shared_card_response(c) for c in cards],
+        views=shared_views,
     )
 
 

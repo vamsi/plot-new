@@ -1,5 +1,6 @@
 """PlanShare model - secure public sharing for plans."""
 from sqlalchemy import Column, String, Boolean, Integer, ForeignKey
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 
 from app.models.base import BaseModel, uuid_fk_type
@@ -18,6 +19,9 @@ class PlanShare(BaseModel):
 
     # Share status
     is_active = Column(Boolean, default=True, nullable=False)
+
+    # Which view IDs are shared on the public link (empty = all views)
+    allowed_views = Column(JSONB, nullable=False, default=[], server_default='[]')
 
     # Analytics
     view_count = Column(Integer, default=0, nullable=False)

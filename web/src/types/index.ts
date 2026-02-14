@@ -420,6 +420,7 @@ export interface PlanShare {
   id: string
   token: string
   is_active: boolean
+  allowed_views: string[]
   view_count: number
   created_at: string
   updated_at: string
@@ -482,7 +483,26 @@ export interface SharedAttachment {
   updated_at: string
 }
 
+export interface SharedView {
+  id: string
+  name: string
+  layout: LayoutType
+  config?: {
+    searchQuery?: string
+    filters?: { status?: string[]; priority?: string[]; phase?: string[] }
+    sort?: { field: string; direction: 'asc' | 'desc' }
+    settings?: {
+      showCompleted?: boolean
+      compactMode?: boolean
+      groupBy?: string
+      properties?: Record<string, boolean>
+    }
+  }
+  isDefault?: boolean
+}
+
 export interface SharedPlanWithCards {
   plan: SharedPlan
   cards: SharedCard[]
+  views: SharedView[]
 }

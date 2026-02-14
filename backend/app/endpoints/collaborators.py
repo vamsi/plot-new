@@ -11,9 +11,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from app.core.auth_context import AuthContext, require_auth
+from app.core.config import settings
 from app.models.plan_collaborator import PlanCollaborator
 from app.models.user import User
 from app.endpoints.dependencies import PlanDep, PlanWriteDep, PlanCollaboratorWriteDep
+from app.services.email import send_collaborator_invite
 from app.schemas.plan_collaborator import (
     CollaboratorAdd,
     CollaboratorUpdate,
@@ -106,6 +108,19 @@ async def add_collaborator(
     auth.db.add(collaborator)
     await auth.db.commit()
     await auth.db.refresh(collaborator)
+
+    # Send invite email (fire-and-forget — never blocks the invite)
+    try:
+        inviter_name = auth.user.full_name or auth.user.email
+        plan_url = f"{settings.FRONTEND_URL}/plans/{plan.id}"
+        send_collaborator_invite(
+            to_email=email,
+            inviter_name=inviter_name,
+            plan_name=plan.name,
+            plan_url=plan_url,
+        )
+    except Exception:
+        pass
 
     # Eagerly load user for response
     result = await auth.db.execute(

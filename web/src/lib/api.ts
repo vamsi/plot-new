@@ -887,14 +887,22 @@ class ApiClient {
   // Share Management
   // ---------------------------------------------------------------------------
 
-  async createShare(planId: string): Promise<PlanShare> {
+  async createShare(planId: string, data?: { allowed_views?: string[] }): Promise<PlanShare> {
     return this.request<PlanShare>(`/plans/${planId}/share`, {
       method: 'POST',
+      body: data ? JSON.stringify(data) : undefined,
     })
   }
 
   async getShare(planId: string): Promise<PlanShare | null> {
     return this.request<PlanShare | null>(`/plans/${planId}/share`)
+  }
+
+  async updateShare(planId: string, data: { allowed_views?: string[] }): Promise<PlanShare> {
+    return this.request<PlanShare>(`/plans/${planId}/share`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    })
   }
 
   async deleteShare(planId: string): Promise<void> {

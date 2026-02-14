@@ -2,7 +2,7 @@
 // SHARE DIALOG
 // =============================================================================
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { Link2, Copy, Check, Eye, Trash2, ChevronDown, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -18,11 +18,14 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  DropdownMenuCheckboxItem,
+  DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { usePlanStore } from '@/stores/plan-store'
 import type { PlanShare } from '@/types'
+import type { View } from './view-toolbar'
 
 // =============================================================================
 
@@ -41,7 +44,23 @@ export function ShareDialog({ open, onOpenChange, planId, planName }: ShareDialo
   const [role, setRole] = useState<'editor' | 'viewer'>('editor')
   const [adding, setAdding] = useState(false)
 
-  const { collaborators, collaboratorsLoading, fetchCollaborators, addCollaborator, updateCollaborator, removeCollaborator } = usePlanStore()
+  const {
+    currentPlan,
+    collaborators, collaboratorsLoading,
+    fetchCollaborators, addCollaborator, updateCollaborator, removeCollaborator,
+  } = usePlanStore()
+
+  // All saved views for this plan
+  const planViews = useMemo(() => {
+    if (!currentPlan?.views || !Array.isArray(currentPlan.views)) return []
+    return currentPlan.views as View[]
+  }, [currentPlan?.views])
+
+  // Whether all views are shared (empty allowed_views = all)
+  const allViewsShared = !share?.allowed_views || share.allowed_views.length === 0
+
+  // Count of shared views for display
+  const sharedCount = allViewsShared ? planViews.length : share!.allowed_views.length
 
   useEffect(() => {
     if (!open) return
@@ -71,6 +90,51 @@ export function ShareDialog({ open, onOpenChange, planId, planName }: ShareDialo
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
     toast.success('Link copied')
+  }
+
+  const toggleView = async (viewId: string) => {
+    if (!share) return
+
+    const currentAllowed = share.allowed_views || []
+    const isAllShared = currentAllowed.length === 0
+    let next: string[]
+
+    if (isAllShared) {
+      // Switching from "all" to "all except this one"
+      next = planViews.filter(v => v.id !== viewId).map(v => v.id)
+    } else if (currentAllowed.includes(viewId)) {
+      // Deselect — but keep at least 1
+      next = currentAllowed.filter(id => id !== viewId)
+      if (next.length === 0) return
+    } else {
+      // Select this view
+      next = [...currentAllowed, viewId]
+    }
+
+    // If all are selected, store empty (= all)
+    if (next.length === planViews.length) {
+      next = []
+    }
+
+    setShare({ ...share, allowed_views: next })
+    try {
+      await api.updateShare(planId, { allowed_views: next })
+    } catch {
+      setShare({ ...share, allowed_views: currentAllowed })
+      toast.error('Failed to update shared views')
+    }
+  }
+
+  const selectAll = async () => {
+    if (!share) return
+    const prev = share.allowed_views
+    setShare({ ...share, allowed_views: [] })
+    try {
+      await api.updateShare(planId, { allowed_views: [] })
+    } catch {
+      setShare({ ...share, allowed_views: prev })
+      toast.error('Failed to update shared views')
+    }
   }
 
   const initials = (name?: string, addr?: string) =>
@@ -183,6 +247,51 @@ export function ShareDialog({ open, onOpenChange, planId, planName }: ShareDialo
               <p className="text-xs text-muted-foreground truncate select-all">
                 {location.origin}/share/{share.token}
               </p>
+
+              {/* Shared views dropdown */}
+              {planViews.length > 0 && (
+                <div>
+                  <p className="text-xs text-muted-foreground mb-1.5">Shared views</p>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="outline" size="sm" className="gap-1.5 w-full justify-between">
+                        <span className="truncate text-left">
+                          {allViewsShared
+                            ? `All views (${planViews.length})`
+                            : `${sharedCount} of ${planViews.length} views`
+                          }
+                        </span>
+                        <ChevronDown className="size-3 opacity-60 shrink-0" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start" className="w-[var(--radix-dropdown-menu-trigger-width)] max-h-[240px] overflow-y-auto">
+                      {!allViewsShared && (
+                        <>
+                          <DropdownMenuItem onClick={selectAll}>
+                            <Check className="size-3.5 mr-1.5" />
+                            Select all
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                        </>
+                      )}
+                      {planViews.map(view => {
+                        const checked = allViewsShared || share.allowed_views.includes(view.id)
+                        return (
+                          <DropdownMenuCheckboxItem
+                            key={view.id}
+                            checked={checked}
+                            onCheckedChange={() => toggleView(view.id)}
+                            onSelect={e => e.preventDefault()}
+                          >
+                            {view.name}
+                          </DropdownMenuCheckboxItem>
+                        )
+                      })}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              )}
+
               <div className="flex items-center gap-2">
                 <Button variant="outline" size="sm" className="gap-1.5" onClick={handleCopy}>
                   {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
