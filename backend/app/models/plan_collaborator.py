@@ -2,18 +2,8 @@
 from sqlalchemy import Column, String, Enum, ForeignKey, Index
 from sqlalchemy.orm import relationship
 
-from app.models.base import BaseModel
+from app.models.base import BaseModel, uuid_fk_type
 from app.models.enum import CollaboratorRole
-from app.core.config import settings as app_settings
-
-# Determine column types based on database
-_is_sqlite = app_settings.DATABASE_URL.startswith("sqlite")
-
-if _is_sqlite:
-    uuid_fk_type = String(36)
-else:
-    from sqlalchemy.dialects.postgresql import UUID
-    uuid_fk_type = UUID(as_uuid=True)
 
 
 class PlanCollaborator(BaseModel):

@@ -2,17 +2,7 @@
 from sqlalchemy import Column, String, Boolean, Integer, ForeignKey
 from sqlalchemy.orm import relationship
 
-from app.models.base import BaseModel
-from app.core.config import settings as app_settings
-
-# Determine column types based on database
-_is_sqlite = app_settings.DATABASE_URL.startswith("sqlite")
-
-if _is_sqlite:
-    uuid_fk_type = String(36)
-else:
-    from sqlalchemy.dialects.postgresql import UUID
-    uuid_fk_type = UUID(as_uuid=True)
+from app.models.base import BaseModel, uuid_fk_type
 
 
 class PlanShare(BaseModel):

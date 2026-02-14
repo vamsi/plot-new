@@ -4,16 +4,12 @@ from datetime import datetime
 from sqlalchemy import Column, DateTime, String
 from sqlalchemy.ext.declarative import declared_attr
 from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.dialects.postgresql import UUID, JSONB, ARRAY
 
-from app.core.config import settings
-
-# Use String for SQLite, UUID for PostgreSQL
-if settings.DATABASE_URL.startswith("sqlite"):
-    from sqlalchemy import String as UUIDType
-    uuid_column_type = String(36)
-else:
-    from sqlalchemy.dialects.postgresql import UUID as UUIDType
-    uuid_column_type = UUIDType(as_uuid=True)
+# Shared PostgreSQL column types — imported by all model files
+uuid_fk_type = UUID(as_uuid=True)
+json_type = JSONB
+array_type = ARRAY(String)
 
 
 class Base(DeclarativeBase):
@@ -36,11 +32,7 @@ class UUIDMixin:
 
     @declared_attr
     def id(cls):
-        if settings.DATABASE_URL.startswith("sqlite"):
-            return Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
-        else:
-            from sqlalchemy.dialects.postgresql import UUID
-            return Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+        return Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
 
 
 class BaseModel(Base, UUIDMixin, TimeStampMixin):

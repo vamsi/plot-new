@@ -2,16 +2,8 @@
 from sqlalchemy import Column, String, Boolean, ForeignKey, Enum
 from sqlalchemy.orm import relationship
 
-from app.models.base import BaseModel
+from app.models.base import BaseModel, uuid_fk_type
 from app.models.enum import WorkspaceRole
-from app.core.config import settings
-
-# Determine column type based on database
-if settings.DATABASE_URL.startswith("sqlite"):
-    uuid_fk_type = String(36)
-else:
-    from sqlalchemy.dialects.postgresql import UUID
-    uuid_fk_type = UUID(as_uuid=True)
 
 
 class User(BaseModel):

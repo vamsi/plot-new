@@ -1,19 +1,9 @@
 """Card model - a task/item within a plan."""
-from sqlalchemy import Column, Date, String, Text, Integer, Boolean, ForeignKey, Enum, Numeric, JSON, Index, UniqueConstraint
+from sqlalchemy import Column, Date, String, Text, Integer, Boolean, ForeignKey, Enum, Numeric, Index, UniqueConstraint
 from sqlalchemy.orm import relationship
 
-from app.models.base import BaseModel
+from app.models.base import BaseModel, uuid_fk_type, json_type
 from app.models.enum import CardStatus, CardPriority, ActivityType
-from app.core.config import settings as app_settings
-
-# Determine column types based on database
-if app_settings.DATABASE_URL.startswith("sqlite"):
-    uuid_fk_type = String(36)
-    json_type = JSON
-else:
-    from sqlalchemy.dialects.postgresql import UUID, JSONB
-    uuid_fk_type = UUID(as_uuid=True)
-    json_type = JSONB
 
 
 class Card(BaseModel):
@@ -57,7 +47,7 @@ class Card(BaseModel):
 
     # Settings
     settings = Column(json_type, default=dict)
-    tags = Column(json_type, default=list)  # Use JSON for both SQLite and PostgreSQL compatibility
+    tags = Column(json_type, default=list)
 
     # Foreign keys (all indexed for query performance)
     plan_id = Column(uuid_fk_type, ForeignKey("plans.id", ondelete="CASCADE"), nullable=False, index=True)

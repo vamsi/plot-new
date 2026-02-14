@@ -1,18 +1,8 @@
 """Asset model - file uploads and media."""
-from sqlalchemy import Column, String, Integer, ForeignKey, JSON
+from sqlalchemy import Column, String, Integer, ForeignKey
 from sqlalchemy.orm import relationship
 
-from app.models.base import BaseModel
-from app.core.config import settings
-
-# Determine column types based on database
-if settings.DATABASE_URL.startswith("sqlite"):
-    uuid_fk_type = String(36)
-    json_type = JSON
-else:
-    from sqlalchemy.dialects.postgresql import UUID, JSONB
-    uuid_fk_type = UUID(as_uuid=True)
-    json_type = JSONB
+from app.models.base import BaseModel, uuid_fk_type, json_type
 
 
 class Asset(BaseModel):

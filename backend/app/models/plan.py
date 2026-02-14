@@ -1,23 +1,8 @@
 """Plan model - a project plan within a workspace."""
-from sqlalchemy import Column, Date, String, Text, Integer, Boolean, ForeignKey, Index, Numeric, JSON, UniqueConstraint
+from sqlalchemy import Column, Date, String, Text, Integer, Boolean, ForeignKey, Index, Numeric, UniqueConstraint
 from sqlalchemy.orm import relationship
 
-from app.models.base import BaseModel
-from app.core.config import settings as app_settings
-
-# Determine column types based on database
-_is_sqlite = app_settings.DATABASE_URL.startswith("sqlite")
-
-if _is_sqlite:
-    uuid_fk_type = String(36)
-    json_type = JSON
-    # SQLite doesn't support ARRAY, use JSON instead
-    array_type = JSON
-else:
-    from sqlalchemy.dialects.postgresql import UUID, JSONB, ARRAY
-    uuid_fk_type = UUID(as_uuid=True)
-    json_type = JSONB
-    array_type = ARRAY(String)
+from app.models.base import BaseModel, uuid_fk_type, json_type, array_type
 
 
 class Plan(BaseModel):

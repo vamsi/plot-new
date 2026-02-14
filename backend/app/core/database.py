@@ -2,34 +2,20 @@
 import logging
 from typing import AsyncGenerator
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
-from sqlalchemy.pool import NullPool, StaticPool
+from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
 from app.models.base import Base
 
 logger = logging.getLogger(__name__)
 
-# Determine if using SQLite
-is_sqlite = settings.DATABASE_URL.startswith("sqlite")
-
-# Engine configuration differs between SQLite and PostgreSQL
-if is_sqlite:
-    # SQLite configuration
-    engine = create_async_engine(
-        settings.DATABASE_URL,
-        echo=settings.DEBUG,
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
-else:
-    # PostgreSQL configuration
-    engine = create_async_engine(
-        settings.DATABASE_URL,
-        echo=settings.DEBUG,
-        poolclass=NullPool if settings.ENVIRONMENT == "testing" else None,
-        pool_size=settings.DATABASE_POOL_SIZE if settings.ENVIRONMENT != "testing" else None,
-        max_overflow=settings.DATABASE_MAX_OVERFLOW if settings.ENVIRONMENT != "testing" else None,
-    )
+engine = create_async_engine(
+    settings.DATABASE_URL,
+    echo=settings.DEBUG,
+    poolclass=NullPool if settings.ENVIRONMENT == "testing" else None,
+    pool_size=settings.DATABASE_POOL_SIZE if settings.ENVIRONMENT != "testing" else None,
+    max_overflow=settings.DATABASE_MAX_OVERFLOW if settings.ENVIRONMENT != "testing" else None,
+)
 
 # Create async session factory
 async_session_maker = async_sessionmaker(

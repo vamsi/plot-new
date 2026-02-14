@@ -24,11 +24,8 @@ class Settings(BaseSettings):
     PORT: int = 8000
     WORKERS: int = 1
 
-    # Database
-    # Use SQLite for development, PostgreSQL for production
-    # SQLite: sqlite+aiosqlite:///./plane.db
-    # PostgreSQL: postgresql+asyncpg://postgres:postgres@localhost:5432/plane
-    DATABASE_URL: str = "sqlite+aiosqlite:///./plane.db"
+    # Database (PostgreSQL only)
+    DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/plot"
     DATABASE_POOL_SIZE: int = 5
     DATABASE_MAX_OVERFLOW: int = 10
 
