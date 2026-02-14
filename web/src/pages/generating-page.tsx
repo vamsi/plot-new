@@ -3,11 +3,10 @@
 // =============================================================================
 //
 // Shows real-time progress as the plan generates:
-//   1. Centered loading with elapsed timer + rotating messages (~0-3s)
-//   2. Skeleton shimmer columns appear (from classification.group_target)
-//   3. Heartbeat events keep elapsed timer ticking during long LLM call
-//   4. Phase columns + cards animate in when Planner completes
-//   5. "Plan ready!" → redirect to full PlanPage
+//   1. Sidecar (left) with stage timeline + Board area (right) with shimmer
+//   2. Phase confirmation embedded in sidecar's "Reviewing structure" stage
+//   3. Cards animate into LiveBoard as they arrive
+//   4. Completion summary in sidecar → redirect to PlanPage
 //
 // Three entry modes:
 //   A) Fresh navigation (from NewPlanPage) — no planId in URL
@@ -20,10 +19,11 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { useNavigate, useLocation, useParams } from 'react-router-dom'
 import { api, ApiError } from '@/lib/api'
 import { Logo, CheckIcon } from '@/components/icons'
-import { PhaseConfirmationChat } from '@/components/phase-confirmation-chat'
+import { GenerationSidecar } from '@/components/generation-sidecar'
+import type { GenSidecarMessage, CompletionData, GenStage } from '@/components/generation-sidecar'
 import { cn } from '@/lib/utils'
 import { CARD, AGENT_PANEL } from '@/constants'
-import type { AIGeneratePlanRequest, AIProposedPhase, Card, Phase } from '@/types'
+import type { AIGeneratePlanRequest, AIProposedPhase, Card, CardStatus, CardPriority, Phase } from '@/types'
 
 // =============================================================================
 // TYPES
@@ -84,6 +84,113 @@ function formatElapsed(seconds: number): string {
   const m = Math.floor(seconds / 60)
   const s = seconds % 60
   return `${m}m ${s}s`
+}
+
+// Helper: replace the last loading message with a new message
+function replaceLoadingMessage(msgs: GenSidecarMessage[], newMsg: GenSidecarMessage): GenSidecarMessage[] {
+  let lastIdx = -1
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    if (msgs[i].role === 'loading') { lastIdx = i; break }
+  }
+  if (lastIdx >= 0) {
+    const next = [...msgs]
+    next[lastIdx] = newMsg
+    return next
+  }
+  return [...msgs, newMsg]
+}
+
+// =============================================================================
+// STAGE TIMELINE HELPERS
+// =============================================================================
+
+const TIMELINE_MSG_ID = 'gen-timeline'
+
+function createTimelineStages(confirmedStartedAt: number): GenStage[] {
+  const now = Date.now()
+  return [
+    { id: 'confirmed', label: 'Structure confirmed', status: 'done', startedAt: confirmedStartedAt, completedAt: now },
+    { id: 'cards', label: 'Creating cards', status: 'active', startedAt: now },
+    { id: 'enriching', label: 'Adding details', status: 'pending' },
+    { id: 'scheduling', label: 'Scheduling timeline', status: 'pending' },
+    { id: 'validating', label: 'Validating quality', status: 'pending' },
+    { id: 'saving', label: 'Saving plan', status: 'pending' },
+  ]
+}
+
+function advanceToStage(stages: GenStage[], targetId: string, detail?: string): GenStage[] {
+  const now = Date.now()
+  return stages.map(s => {
+    if (s.id === targetId) {
+      return { ...s, status: 'active' as const, startedAt: now, detail: detail ?? s.detail }
+    }
+    if (s.status === 'active') {
+      return { ...s, status: 'done' as const, completedAt: now }
+    }
+    return s
+  })
+}
+
+function updateTimelineDetail(stages: GenStage[], stageId: string, detail: string): GenStage[] {
+  return stages.map(s => s.id === stageId ? { ...s, detail } : s)
+}
+
+function completeAllStages(stages: GenStage[]): GenStage[] {
+  const now = Date.now()
+  return stages.map(s =>
+    s.status !== 'done'
+      ? { ...s, status: 'done' as const, completedAt: now, startedAt: s.startedAt ?? now }
+      : s
+  )
+}
+
+function updateTimelineMsg(
+  prev: GenSidecarMessage[],
+  updater: (stages: GenStage[]) => GenStage[]
+): GenSidecarMessage[] {
+  return prev.map(msg =>
+    msg.id === TIMELINE_MSG_ID && msg.stages
+      ? { ...msg, stages: updater(msg.stages) }
+      : msg
+  )
+}
+
+// =============================================================================
+// SHIMMER BOARD — Placeholder columns before phases arrive
+// =============================================================================
+
+function ShimmerBoard() {
+  const columns = [3, 4, 3, 4]
+  return (
+    <div className="p-5 pb-8 overflow-x-auto h-full">
+      <div className="flex gap-6">
+        {columns.map((cardCount, idx) => (
+          <div
+            key={idx}
+            style={{ width: CARD.COLUMN_WIDTH, animationDelay: `${idx * 80}ms` }}
+            className="flex-shrink-0 flex flex-col animate-in fade-in slide-in-from-bottom-2 duration-300"
+          >
+            {/* Shimmer column header */}
+            <div className="flex items-center gap-2 mb-4 px-1">
+              <div className="h-5 w-24 bg-muted/60 rounded animate-pulse" />
+            </div>
+            {/* Shimmer cards */}
+            {Array.from({ length: cardCount }).map((_, j) => (
+              <div
+                key={j}
+                style={{ animationDelay: `${idx * 80 + j * 40}ms` }}
+                className="mb-2 rounded-lg border border-border bg-card p-4 space-y-3 animate-pulse animate-in fade-in duration-300"
+              >
+                <div className="h-4 w-3/4 bg-muted rounded" />
+                <div className="h-3 w-1/2 bg-muted/60 rounded" />
+                <div className="h-3 w-1/3 bg-muted/40 rounded" />
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
 }
 
 // =============================================================================
@@ -235,6 +342,7 @@ function LiveBoard({ phases, cards, enrichedTitles, cardRefs, isGenerating }: Li
   )
 }
 
+
 // =============================================================================
 // MAIN COMPONENT
 // =============================================================================
@@ -266,9 +374,17 @@ export function GeneratingPage() {
   // Phase confirmation state
   const [proposedPhases, setProposedPhases] = useState<AIProposedPhase[] | null>(null)
   const [awaitingConfirmation, setAwaitingConfirmation] = useState(false)
-  const [classificationData, setClassificationData] = useState<{
-    title: string; summary: string; assumptions: string[]; output_shape: string
-  } | null>(null)
+
+  // Chat-narrated sidecar state
+  const [sidecarMessages, setSidecarMessages] = useState<GenSidecarMessage[]>([])
+  const [progressStatus, setProgressStatus] = useState<string | null>(null)
+  const [isConfirmWaiting, setIsConfirmWaiting] = useState(false)
+  const [showTips, setShowTips] = useState(false)
+  const [completionData, setCompletionData] = useState<CompletionData | null>(null)
+  const generationStartTimeRef = useRef<number>(Date.now())
+  const phaseProposedAtRef = useRef<number>(Date.now())
+  const cardCountRef = useRef(0)
+  const enrichedCountRef = useRef(0)
 
   // Elapsed time counter (frontend-side, ticks every second)
   const [elapsed, setElapsed] = useState(0)
@@ -415,6 +531,13 @@ export function GeneratingPage() {
   const startGeneration = useCallback(async (params: GenerationParams) => {
     setState(prev => ({ ...prev, status: 'generating', error: null, statusMessage: 'Starting...' }))
     setElapsed(0)
+    generationStartTimeRef.current = Date.now()
+    setSidecarMessages([{ id: 'loading-init', role: 'loading', content: 'Analyzing your plan...' }])
+    setProgressStatus(null)
+    setIsConfirmWaiting(false)
+    setShowTips(false)
+    cardCountRef.current = 0
+    enrichedCountRef.current = 0
 
     const request: AIGeneratePlanRequest = {
       prompt: params.prompt,
@@ -442,9 +565,22 @@ export function GeneratingPage() {
             }
             break
           }
-          case 'status':
+          case 'status': {
             setState(prev => ({ ...prev, statusMessage: message || '' }))
+            const msg = (message || '').toLowerCase()
+            if (message) setProgressStatus(message)
+            // Advance timeline stages based on status keywords
+            if (msg.includes('detail') || msg.includes('enrich')) {
+              setSidecarMessages(prev => updateTimelineMsg(prev, stages => advanceToStage(stages, 'enriching')))
+            } else if (msg.includes('schedul') || msg.includes('timeline')) {
+              setSidecarMessages(prev => updateTimelineMsg(prev, stages => advanceToStage(stages, 'scheduling')))
+            } else if (msg.includes('validat') || msg.includes('quality')) {
+              setSidecarMessages(prev => updateTimelineMsg(prev, stages => advanceToStage(stages, 'validating')))
+            } else if (msg.includes('sav') || msg.includes('final')) {
+              setSidecarMessages(prev => updateTimelineMsg(prev, stages => advanceToStage(stages, 'saving')))
+            }
             break
+          }
           case 'classification':
             setState(prev => ({
               ...prev,
@@ -456,21 +592,40 @@ export function GeneratingPage() {
           case 'heartbeat':
             break
           case 'phases_proposed': {
-            setProposedPhases(data?.phases as AIProposedPhase[])
+            const phases = data?.phases as AIProposedPhase[]
+            setProposedPhases(phases)
             setAwaitingConfirmation(true)
+            setIsConfirmWaiting(false)
+            phaseProposedAtRef.current = Date.now()
             const classification = data?.classification as { title?: string; summary: string; assumptions: string[]; output_shape: string } | undefined
             if (classification) {
-              setClassificationData(classification as { title: string; summary: string; assumptions: string[]; output_shape: string })
               setState(prev => ({
                 ...prev,
                 planTitle: classification.title || prev.planTitle,
               }))
             }
+            const assumptions = classification?.assumptions || []
+            setSidecarMessages(prev => replaceLoadingMessage(prev, {
+              id: `phases-${Date.now()}`,
+              role: 'assistant',
+              content: `Here's the proposed structure:`,
+              phases,
+              assumptions: assumptions.length > 0 ? assumptions : undefined,
+            }))
             break
           }
           case 'phases_confirmed':
             setAwaitingConfirmation(false)
             setProposedPhases(null)
+            setIsConfirmWaiting(false)
+            setShowTips(true)
+            setSidecarMessages(prev => replaceLoadingMessage(prev, {
+              id: TIMELINE_MSG_ID,
+              role: 'assistant',
+              content: '',
+              stages: createTimelineStages(phaseProposedAtRef.current),
+            }))
+            setProgressStatus('Generating cards...')
             break
           case 'phase':
             setState(prev => ({
@@ -484,15 +639,17 @@ export function GeneratingPage() {
               }],
             }))
             break
-          case 'card':
+          case 'card': {
+            cardCountRef.current += 1
+            const count = cardCountRef.current
             setState(prev => ({
               ...prev,
               cards: [...prev.cards, {
                 id: crypto.randomUUID(),
                 title: data?.title as string,
                 phase_id: data?.phase_id as string,
-                priority: (data?.priority as string) || 'medium',
-                status: (data?.status as string) || 'todo',
+                priority: ((data?.priority as string) || 'medium') as CardPriority,
+                status: ((data?.status as string) || 'todo') as CardStatus,
                 order: prev.cards.length,
                 tags: (data?.tags as string[]) || [],
                 plan_id: prev.planId || '',
@@ -504,10 +661,17 @@ export function GeneratingPage() {
                 updated_at: new Date().toISOString(),
               }],
             }))
+            setProgressStatus(`${count} cards created`)
+            setSidecarMessages(prev => updateTimelineMsg(prev, stages =>
+              updateTimelineDetail(stages, 'cards', `${count} cards`)
+            ))
             break
+          }
           case 'card_enriched': {
             const titles: string[] = (data?.titles as string[]) || []
             if (titles.length > 0) {
+              enrichedCountRef.current += titles.length
+              const enriched = enrichedCountRef.current
               setEnrichedTitles(prev => {
                 const next = new Set(prev)
                 for (const t of titles) next.add(t)
@@ -520,6 +684,10 @@ export function GeneratingPage() {
                   el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
                 }
               }, 100)
+              setProgressStatus(`${enriched} cards enriched`)
+              setSidecarMessages(prev => updateTimelineMsg(prev, stages =>
+                updateTimelineDetail(stages, 'enriching', `${enriched} cards`)
+              ))
             }
             break
           }
@@ -534,6 +702,21 @@ export function GeneratingPage() {
                 statusMessage: 'Plan ready!',
               }))
               clearSession()
+
+              setProgressStatus(null)
+              const duration = Date.now() - generationStartTimeRef.current
+              const totalCards = cardCountRef.current
+
+              // Complete all timeline stages, then append the completion message
+              setSidecarMessages(prev => [
+                ...updateTimelineMsg(prev, completeAllStages),
+                {
+                  id: `complete-${Date.now()}`,
+                  role: 'assistant',
+                  content: `Your plan is ready! ${totalCards} cards across ${(data?.phase_count as number) || 'multiple'} phases.`,
+                },
+              ])
+              setCompletionData({ totalCards, duration })
             }
             break
           }
@@ -611,6 +794,59 @@ export function GeneratingPage() {
     }
   }, [state.status, state.planId, navigate])
 
+  // Sidecar callbacks
+  const handleConfirm = useCallback(async () => {
+    if (!state.planId) return
+    setSidecarMessages(prev => [
+      ...prev,
+      { id: `user-confirm-${Date.now()}`, role: 'user', content: 'Looks good, continue' },
+      { id: `loading-confirm-${Date.now()}`, role: 'loading', content: 'Confirming...' },
+    ])
+    setIsConfirmWaiting(true)
+    try {
+      await api.confirmGenerationPhases(state.planId)
+    } catch (err) {
+      console.error('[GeneratingPage] Confirm failed:', err)
+      setSidecarMessages(prev => replaceLoadingMessage(prev, {
+        id: `error-confirm-${Date.now()}`,
+        role: 'assistant',
+        content: 'Failed to confirm phases. Please try again.',
+      }))
+      setIsConfirmWaiting(false)
+    }
+  }, [state.planId])
+
+  const handleCorrection = useCallback(async (correction: string) => {
+    if (!state.planId) return
+    setSidecarMessages(prev => [
+      ...prev,
+      { id: `user-correction-${Date.now()}`, role: 'user', content: correction },
+      { id: `loading-correction-${Date.now()}`, role: 'loading', content: 'Adjusting phases...' },
+    ])
+    setIsConfirmWaiting(true)
+    try {
+      await api.confirmGenerationPhases(state.planId, correction)
+    } catch (err) {
+      console.error('[GeneratingPage] Correction failed:', err)
+      const isClientError = err instanceof ApiError && err.status >= 400 && err.status < 500
+      if (!isClientError) {
+        try {
+          await new Promise(r => setTimeout(r, 1000))
+          await api.confirmGenerationPhases(state.planId, correction)
+          return
+        } catch (retryErr) {
+          console.error('[GeneratingPage] Retry also failed:', retryErr)
+        }
+      }
+      setSidecarMessages(prev => replaceLoadingMessage(prev, {
+        id: `error-correction-${Date.now()}`,
+        role: 'assistant',
+        content: 'Failed to adjust phases. Please try again.',
+      }))
+      setIsConfirmWaiting(false)
+    }
+  }, [state.planId])
+
   // Get current params for display
   const params = getParams()
   const displayPrompt = state.planTitle || params?.prompt || 'Your plan'
@@ -667,7 +903,7 @@ export function GeneratingPage() {
   }
 
   // =============================================================================
-  // RENDER: Live Kanban Board (or loading state while waiting for cards)
+  // RENDER: Live generation — Sidecar LEFT + Board RIGHT
   // =============================================================================
 
   const isComplete = state.status === 'complete'
@@ -755,55 +991,47 @@ export function GeneratingPage() {
         </div>
       </header>
 
-      {/* Board area */}
-      <div className="flex-1 overflow-hidden flex flex-col">
-        {awaitingConfirmation && proposedPhases && classificationData && state.planId ? (
-          /* Phase confirmation — sidecar LEFT (matches plan-page agent position), board RIGHT */
-          <div className="flex-1 flex overflow-hidden">
-            <aside style={{ width: agentWidth }} className="flex-shrink-0 relative">
-              {/* Resize Handle */}
-              <div
-                onMouseDown={() => setIsResizing(true)}
-                className={cn(
-                  'absolute right-0 top-0 bottom-0 w-1 cursor-col-resize z-10',
-                  'hover:bg-primary/40 transition-colors',
-                  isResizing && 'bg-primary/40'
-                )}
-              />
-              <PhaseConfirmationChat
-                proposedPhases={proposedPhases}
-                classification={classificationData}
-                planId={state.planId}
-                onPhasesUpdated={(phases) => setProposedPhases(phases)}
-              />
-            </aside>
-            <div className="flex-1 overflow-y-auto">
-              <PhasePreviewBoard phases={proposedPhases} />
-            </div>
-          </div>
-        ) : hasBoard ? (
-          /* Real columns + animated cards */
-          <LiveBoard phases={state.phases} cards={visibleCards} enrichedTitles={enrichedTitles} cardRefs={cardRefs} isGenerating={state.status === 'generating'} />
-        ) : (
-          /* Before phases arrive — clean centered state */
-          <div className="flex-1 flex items-center justify-center">
-            <div className="text-center max-w-sm w-full px-6">
-              <Logo size={32} className="text-primary animate-spin-slow mx-auto mb-5" />
-              <h2 className="text-base font-semibold text-foreground mb-1">
-                Analyzing your plan
-              </h2>
-              <p className="text-sm text-muted-foreground mb-5">
-                Understanding scope and complexity...
-              </p>
-              <div className="w-full h-1 bg-muted rounded-full overflow-hidden">
-                <div className="h-full bg-primary rounded-full animate-progress-indeterminate" />
-              </div>
-              {elapsed > 0 && (
-                <p className="text-xs text-muted-foreground mt-3 tabular-nums">{formatElapsed(elapsed)}</p>
-              )}
-            </div>
-          </div>
-        )}
+      {/* Main content: Sidecar LEFT + Board RIGHT */}
+      <div className="flex-1 overflow-hidden flex">
+        {/* Sidecar */}
+        <aside style={{ width: agentWidth }} className="flex-shrink-0 relative">
+          {/* Resize Handle */}
+          <div
+            onMouseDown={() => setIsResizing(true)}
+            className={cn(
+              'absolute right-0 top-0 bottom-0 w-1 cursor-col-resize z-10',
+              'hover:bg-primary/40 transition-colors',
+              isResizing && 'bg-primary/40'
+            )}
+          />
+          <GenerationSidecar
+            messages={sidecarMessages}
+            progressStatus={progressStatus}
+            completionData={completionData}
+            awaitingConfirmation={awaitingConfirmation}
+            isWaiting={isConfirmWaiting}
+            showTips={showTips}
+            onConfirm={handleConfirm}
+            onCorrection={handleCorrection}
+          />
+        </aside>
+
+        {/* Board area */}
+        <div className="flex-1 overflow-y-auto">
+          {awaitingConfirmation && proposedPhases ? (
+            <PhasePreviewBoard phases={proposedPhases} />
+          ) : hasBoard ? (
+            <LiveBoard
+              phases={state.phases}
+              cards={visibleCards}
+              enrichedTitles={enrichedTitles}
+              cardRefs={cardRefs}
+              isGenerating={state.status === 'generating'}
+            />
+          ) : (
+            <ShimmerBoard />
+          )}
+        </div>
       </div>
 
       {/* T-Rex walking bar — position synced with progress bar */}
