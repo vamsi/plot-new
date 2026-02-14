@@ -9,7 +9,7 @@ import uuid
 from typing import List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 from sqlalchemy import func, select, or_
 from sqlalchemy.orm import selectinload
 
@@ -422,9 +422,9 @@ async def toggle_favorite(
 
 @router.put("/plans/{plan_id}/views")
 async def update_plan_views(
-    views: list,
     plan: PlanWriteDep,
     auth: AuthContext = Depends(require_auth),
+    views: list = Body(...),
 ):
     """Update view configurations for a plan."""
     plan.views = views

@@ -74,6 +74,7 @@ export function PlanPage() {
     cards: plan?.cards ?? [],
     phases: plan?.phases ?? [],
     serverViews: currentPlan?.views as unknown[] | undefined,
+    planLoaded: currentPlan !== null,
   })
 
   // UI State

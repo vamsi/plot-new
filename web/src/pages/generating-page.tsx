@@ -18,10 +18,9 @@
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { useNavigate, useLocation, useParams } from 'react-router-dom'
-import { api } from '@/lib/api'
+import { api, ApiError } from '@/lib/api'
 import { Logo, CheckIcon } from '@/components/icons'
 import { PhaseConfirmationChat } from '@/components/phase-confirmation-chat'
-import { CONFIG } from '@/config'
 import { cn } from '@/lib/utils'
 import { CARD, AGENT_PANEL } from '@/constants'
 import type { AIGeneratePlanRequest, AIProposedPhase, Card, Phase } from '@/types'
@@ -427,174 +426,143 @@ export function GeneratingPage() {
     }
 
     try {
-      const url = `${CONFIG.API_BASE_URL}/ai/generate`
-      const token = localStorage.getItem(CONFIG.STORAGE_KEYS.ACCESS_TOKEN)
+      await api.generatePlanAI(request, (event) => {
+        const { type, data, message } = event as { type: string; data?: Record<string, unknown>; message?: string }
 
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify(request),
-      })
-
-      if (!response.ok) {
-        const error = await response.json().catch(() => ({}))
-        const friendly =
-          response.status === 422
-            ? 'Your input couldn\'t be processed. Try shortening or simplifying your prompt.'
-            : response.status === 429
-              ? 'Too many requests — please wait a moment and try again.'
-              : response.status >= 500
-                ? 'Our servers hit a snag. Please try again in a few seconds.'
-                : error.detail || 'Something unexpected happened. Please try again.'
-        throw new Error(friendly)
-      }
-
-      if (!response.body) {
-        throw new Error('No response body')
-      }
-
-      // Process SSE stream
-      const reader = response.body.getReader()
-      const decoder = new TextDecoder()
-      let buffer = ''
-
-      while (true) {
-        const { done, value } = await reader.read()
-        if (done) break
-
-        buffer += decoder.decode(value, { stream: true })
-        const lines = buffer.split('\n')
-        buffer = lines.pop() || ''
-
-        for (const line of lines) {
-          if (line.startsWith('data: ')) {
-            try {
-              const event = JSON.parse(line.slice(6))
-
-              if (event.type === 'plan_created') {
-                const newPlanId = event.data?.plan_id
-                if (newPlanId) {
-                  setState(prev => ({ ...prev, planId: newPlanId }))
-                  updateUrlWithPlanId(newPlanId)
-                  const sessionParams = loadFromSession()
-                  if (sessionParams) {
-                    saveToSession({ ...sessionParams, planId: newPlanId })
-                  }
-                }
-              } else if (event.type === 'status') {
-                setState(prev => ({ ...prev, statusMessage: event.message || '' }))
-              } else if (event.type === 'classification') {
-                setState(prev => ({
-                  ...prev,
-                  planTitle: event.data?.title || prev.planTitle,
-                  cardTarget: event.data?.card_target || prev.cardTarget,
-                  statusMessage: 'Generating cards...',
-                }))
-              } else if (event.type === 'heartbeat') {
-                // Heartbeat from server — confirms generation is alive.
-                // We track our own elapsed frontend-side, but this is proof
-                // the backend task hasn't crashed.
-              } else if (event.type === 'phases_proposed') {
-                const data = event.data
-                setProposedPhases(data.phases)
-                setAwaitingConfirmation(true)
-                if (data.classification) {
-                  setClassificationData(data.classification)
-                  setState(prev => ({
-                    ...prev,
-                    planTitle: data.classification.title || prev.planTitle,
-                  }))
-                }
-              } else if (event.type === 'phases_confirmed') {
-                setAwaitingConfirmation(false)
-                setProposedPhases(null)
-              } else if (event.type === 'phase') {
-                setState(prev => ({
-                  ...prev,
-                  phases: [...prev.phases, {
-                    id: event.data.id,
-                    name: event.data.name,
-                    color: event.data.color || '#3B82F6',
-                    weeks: '',
-                    progress: 0,
-                  }],
-                }))
-              } else if (event.type === 'card') {
-                setState(prev => ({
-                  ...prev,
-                  cards: [...prev.cards, {
-                    id: crypto.randomUUID(),
-                    title: event.data.title,
-                    phase_id: event.data.phase_id,
-                    priority: event.data.priority || 'medium',
-                    status: event.data.status || 'todo',
-                    order: prev.cards.length,
-                    tags: event.data.tags || [],
-                    plan_id: prev.planId || '',
-                    ai_generated: true,
-                    ai_suggestions: {},
-                    is_done: false,
-                    dependency_ids: [],
-                    created_at: new Date().toISOString(),
-                    updated_at: new Date().toISOString(),
-                  }],
-                }))
-              } else if (event.type === 'card_enriched') {
-                const titles: string[] = event.data?.titles || []
-                if (titles.length > 0) {
-                  setEnrichedTitles(prev => {
-                    const next = new Set(prev)
-                    for (const t of titles) next.add(t)
-                    return next
-                  })
-                  // Scroll the first card of this batch into view
-                  const firstTitle = titles[0]
-                  setTimeout(() => {
-                    const el = cardRefs.current.get(firstTitle)
-                    if (el) {
-                      el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
-                    }
-                  }, 100)
-                }
-              } else if (event.type === 'complete') {
-                const completePlanId = event.data?.plan_id
-                if (completePlanId) {
-                  setState(prev => ({
-                    ...prev,
-                    status: 'complete',
-                    planId: completePlanId,
-                    planTitle: event.data?.title || prev.planTitle,
-                    statusMessage: 'Plan ready!',
-                  }))
-                  clearSession()
-                } else {
-                  throw new Error('No plan ID in complete event')
-                }
-              } else if (event.type === 'error') {
-                throw new Error(event.message || 'Generation failed')
-              }
-            } catch (e) {
-              if (e instanceof Error && e.message !== 'Unexpected end of JSON input') {
-                throw e
+        switch (type) {
+          case 'plan_created': {
+            const newPlanId = data?.plan_id as string | undefined
+            if (newPlanId) {
+              setState(prev => ({ ...prev, planId: newPlanId }))
+              updateUrlWithPlanId(newPlanId)
+              const sessionParams = loadFromSession()
+              if (sessionParams) {
+                saveToSession({ ...sessionParams, planId: newPlanId })
               }
             }
+            break
           }
+          case 'status':
+            setState(prev => ({ ...prev, statusMessage: message || '' }))
+            break
+          case 'classification':
+            setState(prev => ({
+              ...prev,
+              planTitle: (data?.title as string) || prev.planTitle,
+              cardTarget: (data?.card_target as number) || prev.cardTarget,
+              statusMessage: 'Generating cards...',
+            }))
+            break
+          case 'heartbeat':
+            break
+          case 'phases_proposed': {
+            setProposedPhases(data?.phases as AIProposedPhase[])
+            setAwaitingConfirmation(true)
+            const classification = data?.classification as { title?: string; summary: string; assumptions: string[]; output_shape: string } | undefined
+            if (classification) {
+              setClassificationData(classification as { title: string; summary: string; assumptions: string[]; output_shape: string })
+              setState(prev => ({
+                ...prev,
+                planTitle: classification.title || prev.planTitle,
+              }))
+            }
+            break
+          }
+          case 'phases_confirmed':
+            setAwaitingConfirmation(false)
+            setProposedPhases(null)
+            break
+          case 'phase':
+            setState(prev => ({
+              ...prev,
+              phases: [...prev.phases, {
+                id: data?.id as string,
+                name: data?.name as string,
+                color: (data?.color as string) || '#3B82F6',
+                weeks: '',
+                progress: 0,
+              }],
+            }))
+            break
+          case 'card':
+            setState(prev => ({
+              ...prev,
+              cards: [...prev.cards, {
+                id: crypto.randomUUID(),
+                title: data?.title as string,
+                phase_id: data?.phase_id as string,
+                priority: (data?.priority as string) || 'medium',
+                status: (data?.status as string) || 'todo',
+                order: prev.cards.length,
+                tags: (data?.tags as string[]) || [],
+                plan_id: prev.planId || '',
+                ai_generated: true,
+                ai_suggestions: {},
+                is_done: false,
+                dependency_ids: [],
+                created_at: new Date().toISOString(),
+                updated_at: new Date().toISOString(),
+              }],
+            }))
+            break
+          case 'card_enriched': {
+            const titles: string[] = (data?.titles as string[]) || []
+            if (titles.length > 0) {
+              setEnrichedTitles(prev => {
+                const next = new Set(prev)
+                for (const t of titles) next.add(t)
+                return next
+              })
+              const firstTitle = titles[0]
+              setTimeout(() => {
+                const el = cardRefs.current.get(firstTitle)
+                if (el) {
+                  el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
+                }
+              }, 100)
+            }
+            break
+          }
+          case 'complete': {
+            const completePlanId = data?.plan_id as string | undefined
+            if (completePlanId) {
+              setState(prev => ({
+                ...prev,
+                status: 'complete',
+                planId: completePlanId,
+                planTitle: (data?.title as string) || prev.planTitle,
+                statusMessage: 'Plan ready!',
+              }))
+              clearSession()
+            }
+            break
+          }
+          case 'error':
+            setState(prev => ({ ...prev, status: 'error', error: message || 'Generation failed' }))
+            clearSession()
+            break
         }
-      }
+      })
 
       // Stream ended — check if we got a complete event
       setState(prev => {
-        if (prev.status === 'complete' || prev.planId) {
-          return prev
-        }
+        if (prev.status === 'complete' || prev.planId) return prev
         return { ...prev, status: 'error', error: 'Generation ended unexpectedly' }
       })
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Something unexpected happened. Please try again.'
-      setState(prev => ({ ...prev, status: 'error', error: message }))
+      let friendly: string
+      if (err instanceof ApiError) {
+        friendly = err.status === 422
+          ? 'Your input couldn\'t be processed. Try shortening or simplifying your prompt.'
+          : err.status === 429
+            ? 'Too many requests — please wait a moment and try again.'
+            : err.status >= 500
+              ? 'Our servers hit a snag. Please try again in a few seconds.'
+              : err.message || 'Something unexpected happened. Please try again.'
+      } else {
+        friendly = err instanceof Error ? err.message : 'Something unexpected happened. Please try again.'
+      }
+      setState(prev => ({ ...prev, status: 'error', error: friendly }))
       clearSession()
     }
   }, [updateUrlWithPlanId])

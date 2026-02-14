@@ -23,6 +23,7 @@ interface UseViewManagerOptions {
   cards: Card[]
   phases: Phase[]
   serverViews?: unknown[]
+  planLoaded?: boolean
 }
 
 /** Strip ephemeral searchQuery before persisting to server */
@@ -33,10 +34,11 @@ function stripEphemeral(views: View[]): View[] {
   }))
 }
 
-export function useViewManager({ planId, cards, phases, serverViews }: UseViewManagerOptions) {
+export function useViewManager({ planId, cards, phases, serverViews, planLoaded }: UseViewManagerOptions) {
   const [searchParams, setSearchParams] = useSearchParams()
   const { getPlanViews, setPlanViews } = usePreferencesStore()
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pendingViewsRef = useRef<View[] | null>(null)
   const initializedRef = useRef<string | null>(null)
 
   // All views (default + custom), initialized from server or localStorage
@@ -44,7 +46,7 @@ export function useViewManager({ planId, cards, phases, serverViews }: UseViewMa
 
   // Initialize views from server data or migrate from localStorage
   useEffect(() => {
-    if (!planId || initializedRef.current === planId) return
+    if (!planId || !planLoaded || initializedRef.current === planId) return
     initializedRef.current = planId
 
     // 1. Server has views → use them
@@ -72,26 +74,36 @@ export function useViewManager({ planId, cards, phases, serverViews }: UseViewMa
 
     // 3. No saved views → use defaults
     setViews(createDefaultViews())
-  }, [planId, serverViews, getPlanViews, setPlanViews])
+  }, [planId, planLoaded, serverViews, getPlanViews, setPlanViews])
 
   // Debounced save to server on view changes
   const saveToServer = useCallback((updatedViews: View[]) => {
     if (!planId) return
+    pendingViewsRef.current = updatedViews
     if (debounceRef.current) clearTimeout(debounceRef.current)
     debounceRef.current = setTimeout(() => {
+      pendingViewsRef.current = null
       const cleaned = stripEphemeral(updatedViews)
-      api.updatePlanViews(planId, cleaned).catch(() => {
-        // Silently fail — local state is the source of truth during the session
-      })
+      api.updatePlanViews(planId, cleaned).catch(() => {})
     }, 1000)
   }, [planId])
 
-  // Cleanup debounce on unmount
+  // Flush pending saves on page unload (refresh/close) or unmount (SPA navigation)
   useEffect(() => {
+    const flush = () => {
+      const pending = pendingViewsRef.current
+      if (!pending || !planId) return
+      pendingViewsRef.current = null
+      api.flushPlanViews(planId, stripEphemeral(pending))
+    }
+
+    window.addEventListener('beforeunload', flush)
     return () => {
+      window.removeEventListener('beforeunload', flush)
+      flush()
       if (debounceRef.current) clearTimeout(debounceRef.current)
     }
-  }, [])
+  }, [planId])
 
   // Active view ID from URL, default to first view
   const viewIdParam = searchParams.get('view')

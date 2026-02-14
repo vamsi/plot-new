@@ -560,6 +560,20 @@ class ApiClient {
     })
   }
 
+  /** Fire-and-forget save that survives page unload (refresh/close). */
+  flushPlanViews(planId: string, views: unknown[]): void {
+    const token = tokenManager.getAccessToken()
+    fetch(`${this.baseUrl}/plans/${planId}/views`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(views),
+      keepalive: true,
+    }).catch(() => {})
+  }
+
   // ---------------------------------------------------------------------------
   // Cards
   // ---------------------------------------------------------------------------

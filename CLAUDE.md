@@ -466,6 +466,11 @@ When adding a new resource type:
    - Do not swap models for performance optimization (e.g., replacing Sonnet with Haiku). Model selection is an explicit user decision.
    - Only use `ANTHROPIC_FAST_MODEL` where the existing code already uses it (e.g., phase proposals via Haiku).
 
+9. **Raw `fetch()` or `localStorage` token access in components/hooks**
+   - NEVER use raw `fetch()`, manual URL construction, or direct `localStorage` token retrieval in React components, hooks, or pages. All HTTP calls and auth handling must go through the `api` service (`@/lib/api`).
+   - If a special behavior is needed (e.g., `keepalive: true` for page-unload saves, SSE streaming), add a dedicated method to `ApiClient` in `lib/api.ts` and call that from the component.
+   - This keeps auth logic, base URL, error handling, and token refresh centralized in one place.
+
 ## Alembic Migration Rules
 
 Migrations run on **PostgreSQL** via async SQLAlchemy. Follow these rules:
