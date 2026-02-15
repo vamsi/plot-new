@@ -1,12 +1,13 @@
 // =============================================================================
-// TIMELINE GRID — Day columns, today line, and task bars
+// TIMELINE GRID — Day columns, today line, and task bars (zoom-aware)
 // =============================================================================
 
 import { cn } from '@/lib/utils'
 import type { Card, Phase } from '@/types'
-import type { DayInfo, DragState } from './timeline-types'
+import type { DayInfo, DragState, ZoomLevel } from './timeline-types'
 import { TIMELINE_CONFIG } from './timeline-types'
 import { cardToDayRange, dayRangeToPixels } from './timeline-utils'
+import type { MonthDivider } from './timeline-utils'
 import { TimelineBar } from './timeline-bar'
 
 interface TimelineGridProps {
@@ -18,6 +19,14 @@ interface TimelineGridProps {
   dragState: DragState | null
   todayPos: number | null
   onBarMouseDown: (cardId: string, e: React.MouseEvent) => void
+  zoom: ZoomLevel
+  dayWidth: number
+  monthDividers: MonthDivider[]
+}
+
+/** Whether this zoom uses per-cell rendering vs absolute dividers. */
+function useCellGrid(zoom: ZoomLevel): boolean {
+  return zoom === 'week' || zoom === 'month'
 }
 
 export function TimelineGrid({
@@ -29,8 +38,13 @@ export function TimelineGrid({
   dragState,
   todayPos,
   onBarMouseDown,
+  zoom,
+  dayWidth,
+  monthDividers,
 }: TimelineGridProps) {
-  const { dayWidth, rowHeight } = TIMELINE_CONFIG
+  const { rowHeight } = TIMELINE_CONFIG
+  const cellGrid = useCellGrid(zoom)
+  const totalWidth = days.length * dayWidth
 
   return (
     <div className="relative">
@@ -42,47 +56,63 @@ export function TimelineGrid({
         />
       )}
 
+      {/* Month divider lines (quarter/year zoom only) */}
+      {!cellGrid && monthDividers.map((d, i) => (
+        <div
+          key={i}
+          className="absolute top-0 bottom-0 w-px bg-border/30 pointer-events-none"
+          style={{ left: d.px }}
+        />
+      ))}
+
       {phases.map(phase => {
         const phaseCards = localCards.filter(c => c.phase_id === phase.id)
         return (
           <div key={phase.id}>
             {/* Phase header background */}
-            <div style={{ height: rowHeight }} className="flex border-b border-border">
-              {days.map((day, i) => (
-                <div
-                  key={i}
-                  style={{ width: dayWidth }}
-                  className={cn(
-                    'border-r border-border/10',
-                    day.isWeekend && 'bg-muted/20',
-                    day.isFirstOfMonth && 'border-l border-l-border/30',
-                  )}
-                />
-              ))}
+            <div style={{ height: rowHeight, width: totalWidth }} className="border-b border-border">
+              {cellGrid ? (
+                <div className="flex h-full">
+                  {days.map((day, i) => (
+                    <div
+                      key={i}
+                      style={{ width: dayWidth }}
+                      className={cn(
+                        'border-r border-border/10',
+                        day.isWeekend && 'bg-muted/20',
+                        day.isFirstOfMonth && 'border-l border-l-border/30',
+                      )}
+                    />
+                  ))}
+                </div>
+              ) : null}
             </div>
 
             {/* Task rows */}
             {phaseCards.map(card => {
               const range = cardToDayRange(card, anchor)
               if (!range) {
-                // No date info — render empty row with grid lines
                 return (
                   <div
                     key={card.id}
-                    style={{ height: rowHeight }}
-                    className="flex relative border-b border-border/30"
+                    style={{ height: rowHeight, width: totalWidth }}
+                    className="relative border-b border-border/30"
                   >
-                    {days.map((day, i) => (
-                      <div
-                        key={i}
-                        style={{ width: dayWidth }}
-                        className={cn(
-                          'border-r border-border/5',
-                          day.isWeekend && 'bg-muted/10',
-                          day.isFirstOfMonth && 'border-l border-l-border/20',
-                        )}
-                      />
-                    ))}
+                    {cellGrid && (
+                      <div className="flex h-full">
+                        {days.map((day, i) => (
+                          <div
+                            key={i}
+                            style={{ width: dayWidth }}
+                            className={cn(
+                              'border-r border-border/5',
+                              day.isWeekend && 'bg-muted/10',
+                              day.isFirstOfMonth && 'border-l border-l-border/20',
+                            )}
+                          />
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )
               }
@@ -110,20 +140,24 @@ export function TimelineGrid({
               return (
                 <div
                   key={card.id}
-                  style={{ height: rowHeight }}
-                  className="flex relative border-b border-border/30"
+                  style={{ height: rowHeight, width: totalWidth }}
+                  className="relative border-b border-border/30"
                 >
-                  {days.map((day, i) => (
-                    <div
-                      key={i}
-                      style={{ width: dayWidth }}
-                      className={cn(
-                        'border-r border-border/5',
-                        day.isWeekend && 'bg-muted/10',
-                        day.isFirstOfMonth && 'border-l border-l-border/20',
-                      )}
-                    />
-                  ))}
+                  {cellGrid && (
+                    <div className="flex h-full">
+                      {days.map((day, i) => (
+                        <div
+                          key={i}
+                          style={{ width: dayWidth }}
+                          className={cn(
+                            'border-r border-border/5',
+                            day.isWeekend && 'bg-muted/10',
+                            day.isFirstOfMonth && 'border-l border-l-border/20',
+                          )}
+                        />
+                      ))}
+                    </div>
+                  )}
 
                   <TimelineBar
                     card={card}
@@ -132,6 +166,7 @@ export function TimelineGrid({
                     width={width}
                     isDragging={!!isDragging}
                     onMouseDown={e => onBarMouseDown(card.id, e)}
+                    dayWidth={dayWidth}
                   />
                 </div>
               )

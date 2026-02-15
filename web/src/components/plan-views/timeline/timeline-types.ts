@@ -2,7 +2,25 @@
 // TIMELINE TYPES & CONFIG
 // =============================================================================
 
-/** All magic numbers in one place */
+// ── Zoom Levels ──
+
+export type ZoomLevel = 'week' | 'month' | 'quarter' | 'year'
+
+export interface ZoomConfig {
+  dayWidth: number
+  daysToShow: number
+  daysBefore: number
+  navStep: number
+}
+
+export const ZOOM_CONFIGS: Record<ZoomLevel, ZoomConfig> = {
+  week:    { dayWidth: 36, daysToShow: 120, daysBefore: 30,  navStep: 30  },
+  month:   { dayWidth: 12, daysToShow: 240, daysBefore: 30,  navStep: 60  },
+  quarter: { dayWidth: 4,  daysToShow: 548, daysBefore: 45,  navStep: 90  },
+  year:    { dayWidth: 2,  daysToShow: 1095, daysBefore: 90, navStep: 365 },
+} as const
+
+/** Shared non-zoom constants */
 export const TIMELINE_CONFIG = {
   dayWidth: 36,
   daysToShow: 120,
@@ -44,6 +62,13 @@ export interface DayInfo {
 export interface MonthSpan {
   label: string
   span: number
+}
+
+/** Generic header span — used for all zoom-level groupings */
+export interface HeaderSpan {
+  label: string
+  /** Width in days (number of day columns this span covers) */
+  days: number
 }
 
 /** Range of days for a card bar (integer offsets from anchor) */

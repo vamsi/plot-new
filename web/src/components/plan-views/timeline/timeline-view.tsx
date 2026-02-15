@@ -1,7 +1,7 @@
 // =============================================================================
 // TIMELINE VIEW — Main orchestrator
 // Day-level Gantt chart with drag-to-move, drag-to-resize, resizable left
-// panel, and grab-to-pan scrolling.
+// panel, grab-to-pan scrolling, and zoom levels (week/month/quarter/year).
 //
 // All coordinate math uses integer day arithmetic (DST-proof).
 // Card positions are derived from `cardToDayRange()` which handles both
@@ -11,17 +11,36 @@
 import { useState, useMemo, useRef, useCallback, useEffect } from 'react'
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area'
 import { Button } from '@/components/ui/button'
+import { Separator } from '@/components/ui/separator'
 import { ChevronLeftIcon, ChevronRightIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import type { Card } from '@/types'
 import type { LayoutProps } from '../shared'
-import { TIMELINE_CONFIG } from './timeline-types'
-import { resolveAnchor, addDays, daysBetween, buildDays, buildMonths } from './timeline-utils'
+import { ZOOM_CONFIGS } from './timeline-types'
+import type { ZoomLevel } from './timeline-types'
+import { resolveAnchor, addDays, daysBetween, buildDays, buildHeaderSpans, buildMonthDividers } from './timeline-utils'
 import { useTimelineDrag } from './use-timeline-drag'
 import { useTimelinePan } from './use-timeline-pan'
 import { TimelineHeader } from './timeline-header'
 import { TimelineLeftPanel } from './timeline-left-panel'
 import { TimelineGrid } from './timeline-grid'
+
+const ZOOM_LEVELS: ZoomLevel[] = ['week', 'month', 'quarter', 'year']
+
+const ZOOM_LABELS: Record<ZoomLevel, string> = {
+  week: 'Week',
+  month: 'Month',
+  quarter: 'Quarter',
+  year: 'Year',
+}
+
+/** Top/bottom header groupings per zoom level */
+const ZOOM_HEADER_CONFIG: Record<ZoomLevel, { top: 'month' | 'quarter' | 'year'; bottom: 'day' | 'week' | 'month' }> = {
+  week:    { top: 'month',   bottom: 'day' },
+  month:   { top: 'month',   bottom: 'week' },
+  quarter: { top: 'quarter', bottom: 'month' },
+  year:    { top: 'year',    bottom: 'month' },
+}
 
 export function TimelineView({
   phases,
@@ -32,7 +51,10 @@ export function TimelineView({
   collaborators,
   planStartDate,
 }: LayoutProps) {
-  const { dayWidth, daysToShow, daysBefore, navStep } = TIMELINE_CONFIG
+  // ── Zoom state ──
+  const [zoom, setZoom] = useState<ZoomLevel>('week')
+  const zoomConfig = ZOOM_CONFIGS[zoom]
+  const { dayWidth, daysToShow, daysBefore, navStep } = zoomConfig
 
   // ── State ──
   const [navOffset, setNavOffset] = useState(0)
@@ -71,8 +93,18 @@ export function TimelineView({
   )
 
   const days = useMemo(() => buildDays(viewStartDate, daysToShow), [viewStartDate, daysToShow])
-  const months = useMemo(() => buildMonths(days), [days])
   const totalWidth = daysToShow * dayWidth
+
+  // ── Header spans (zoom-aware) ──
+  const headerConfig = ZOOM_HEADER_CONFIG[zoom]
+  const topSpans = useMemo(() => buildHeaderSpans(days, headerConfig.top), [days, headerConfig.top])
+  const bottomSpans = useMemo(() => buildHeaderSpans(days, headerConfig.bottom), [days, headerConfig.bottom])
+
+  // ── Month dividers (quarter/year zoom) ──
+  const monthDividers = useMemo(
+    () => (zoom === 'quarter' || zoom === 'year') ? buildMonthDividers(days, dayWidth) : [],
+    [zoom, days, dayWidth],
+  )
 
   // Today line position
   const todayPos = useMemo(() => {
@@ -131,6 +163,21 @@ export function TimelineView({
     }, 80)
   }, [getViewport, daysBefore, dayWidth])
 
+  // ── Zoom change handler ──
+  const handleZoomChange = useCallback((newZoom: ZoomLevel) => {
+    setZoom(newZoom)
+    setNavOffset(0)
+    scrolledRef.current = false
+    // Let the new daysBefore/dayWidth take effect, then scroll to today
+    setTimeout(() => {
+      const vp = getViewport()
+      if (!vp) return
+      const cfg = ZOOM_CONFIGS[newZoom]
+      vp.scrollLeft = Math.max(0, cfg.daysBefore * cfg.dayWidth - 200)
+      scrolledRef.current = true
+    }, 80)
+  }, [getViewport])
+
   // ── Card update for left panel property edits ──
   const handleCardUpdate = useCallback((cardId: string, updates: Partial<Card>) => {
     setLocalCards(prev => prev.map(c => c.id === cardId ? { ...c, ...updates } : c))
@@ -165,12 +212,27 @@ export function TimelineView({
           <Button variant="ghost" size="icon-sm" onClick={() => setNavOffset(o => o + navStep)}>
             <ChevronRightIcon size={14} />
           </Button>
+
+          <Separator orientation="vertical" className="mx-2 h-5" />
+
+          {/* Zoom selector */}
+          {ZOOM_LEVELS.map(level => (
+            <Button
+              key={level}
+              variant={zoom === level ? 'secondary' : 'ghost'}
+              size="sm"
+              className="text-xs h-7 px-2"
+              onClick={() => handleZoomChange(level)}
+            >
+              {ZOOM_LABELS[level]}
+            </Button>
+          ))}
         </div>
         <div className="flex items-center gap-3 text-xs text-muted-foreground">
           <span>{localCards.length} tasks</span>
           {dragState && (
             <span className="text-primary font-medium">
-              {dragState.type === 'move' ? 'Moving…' : 'Resizing…'}
+              {dragState.type === 'move' ? 'Moving...' : 'Resizing...'}
             </span>
           )}
         </div>
@@ -199,7 +261,13 @@ export function TimelineView({
             style={{ minWidth: totalWidth, cursor: isPanning ? 'grabbing' : 'grab' }}
             onMouseDown={handleGridMouseDown}
           >
-            <TimelineHeader days={days} months={months} />
+            <TimelineHeader
+              days={days}
+              zoom={zoom}
+              dayWidth={dayWidth}
+              topSpans={topSpans}
+              bottomSpans={bottomSpans}
+            />
             <TimelineGrid
               phases={phases}
               localCards={localCards}
@@ -209,6 +277,9 @@ export function TimelineView({
               dragState={dragState}
               todayPos={todayPos}
               onBarMouseDown={handleBarMouseDown}
+              zoom={zoom}
+              dayWidth={dayWidth}
+              monthDividers={monthDividers}
             />
           </div>
         </div>

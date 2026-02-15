@@ -4,7 +4,7 @@
 // =============================================================================
 
 import type { Card } from '@/types'
-import type { DayInfo, DayRange, MonthSpan } from './timeline-types'
+import type { DayInfo, DayRange, HeaderSpan, MonthSpan } from './timeline-types'
 import { DAY_LETTERS, TIMELINE_CONFIG } from './timeline-types'
 
 /**
@@ -134,4 +134,119 @@ export function buildMonths(days: DayInfo[]): MonthSpan[] {
     if (i === days.length - 1) result.push({ label: cur, span: count })
   }
   return result
+}
+
+// =============================================================================
+// ZOOM-AWARE UTILITIES
+// =============================================================================
+
+type GroupBy = 'day' | 'week' | 'month' | 'quarter' | 'year'
+
+/** Returns the Monday of the ISO week containing `date`. */
+export function getMonday(date: Date): Date {
+  const d = new Date(date)
+  const day = d.getDay()
+  const diff = day === 0 ? -6 : 1 - day
+  d.setDate(d.getDate() + diff)
+  d.setHours(0, 0, 0, 0)
+  return d
+}
+
+/** Returns ISO week number (1-53). */
+export function getISOWeek(date: Date): number {
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()))
+  d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7))
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1))
+  return Math.ceil(((d.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7)
+}
+
+/** Generates a grouping key for a date based on the groupBy level. */
+function groupKey(date: Date, groupBy: GroupBy): string {
+  const y = date.getFullYear()
+  const m = date.getMonth()
+  switch (groupBy) {
+    case 'day':
+      return `${y}-${m}-${date.getDate()}`
+    case 'week': {
+      const mon = getMonday(date)
+      return `${mon.getFullYear()}-W${getISOWeek(mon)}`
+    }
+    case 'month':
+      return `${y}-${String(m + 1).padStart(2, '0')}`
+    case 'quarter':
+      return `${y}-Q${Math.floor(m / 3) + 1}`
+    case 'year':
+      return `${y}`
+  }
+}
+
+/** Generates a label for a group based on the groupBy level and the first date in the group. */
+function groupLabel(date: Date, groupBy: GroupBy): string {
+  const MONTH_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+  const y = date.getFullYear()
+  const m = date.getMonth()
+  switch (groupBy) {
+    case 'day':
+      return `${date.getDate()}`
+    case 'week': {
+      const mon = getMonday(date)
+      return `Mon ${mon.getDate()}`
+    }
+    case 'month':
+      return `${MONTH_LONG[m]}`
+    case 'quarter':
+      return `Q${Math.floor(m / 3) + 1} ${y}`
+    case 'year':
+      return `${y}`
+  }
+}
+
+/**
+ * Builds header spans by grouping days into the specified groupBy level.
+ * Generic replacement for buildMonths — works for day, week, month, quarter, year.
+ */
+export function buildHeaderSpans(days: DayInfo[], groupBy: GroupBy): HeaderSpan[] {
+  if (days.length === 0) return []
+
+  const result: HeaderSpan[] = []
+  let curKey = groupKey(days[0].date, groupBy)
+  let curLabel = groupLabel(days[0].date, groupBy)
+  let count = 1
+
+  for (let i = 1; i < days.length; i++) {
+    const key = groupKey(days[i].date, groupBy)
+    if (key !== curKey) {
+      result.push({ label: curLabel, days: count })
+      curKey = key
+      curLabel = groupLabel(days[i].date, groupBy)
+      count = 1
+    } else {
+      count++
+    }
+  }
+  result.push({ label: curLabel, days: count })
+  return result
+}
+
+/** Pixel positions for month boundary vertical lines. */
+export interface MonthDivider {
+  px: number
+  label: string
+}
+
+/**
+ * Computes absolute pixel positions for each month boundary within the day array.
+ * Used at quarter/year zoom where individual day cells are not rendered.
+ */
+export function buildMonthDividers(days: DayInfo[], dayWidth: number): MonthDivider[] {
+  const dividers: MonthDivider[] = []
+  for (let i = 0; i < days.length; i++) {
+    if (days[i].isFirstOfMonth) {
+      dividers.push({
+        px: i * dayWidth,
+        label: days[i].date.toLocaleDateString('en-US', { month: 'short' }),
+      })
+    }
+  }
+  return dividers
 }

@@ -4,7 +4,6 @@
 
 import { cn } from '@/lib/utils'
 import type { Card } from '@/types'
-import { TIMELINE_CONFIG } from './timeline-types'
 
 interface TimelineBarProps {
   card: Card
@@ -13,9 +12,10 @@ interface TimelineBarProps {
   width: number
   isDragging: boolean
   onMouseDown: (e: React.MouseEvent) => void
+  dayWidth: number
 }
 
-export function TimelineBar({ card, phaseColor, left, width, isDragging, onMouseDown }: TimelineBarProps) {
+export function TimelineBar({ card, phaseColor, left, width, isDragging, onMouseDown, dayWidth }: TimelineBarProps) {
   const isDone = card.is_done
   const isBlocked = card.status === 'blocked'
   const isInProgress = card.status === 'in_progress'
@@ -39,7 +39,7 @@ export function TimelineBar({ card, phaseColor, left, width, isDragging, onMouse
       )}
       style={{
         left,
-        width: Math.max(TIMELINE_CONFIG.dayWidth, width),
+        width: Math.max(dayWidth, width),
         backgroundColor: bgColor,
       }}
       onMouseDown={onMouseDown}
