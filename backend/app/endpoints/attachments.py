@@ -14,7 +14,7 @@ from app.core.auth_context import AuthContext, require_auth
 from app.models.attachment import Attachment
 from app.models.card import Card
 from app.models.plan import Plan
-from app.endpoints.dependencies import CardDep, CardWriteDep, AttachmentDep, AttachmentWriteDep, _plan_write_filter
+from app.endpoints.dependencies import CardDep, CardWriteDep, AttachmentDep, AttachmentWriteDep, PlanDep, _plan_write_filter
 from app.schemas import (
     AttachmentCreate,
     AttachmentUpdate,
@@ -68,6 +68,25 @@ def attachment_to_list_response(attachment: Attachment) -> AttachmentListRespons
         created_at=attachment.created_at,
         updated_at=attachment.updated_at,
     )
+
+
+# =============================================================================
+# LIST ALL PLAN ATTACHMENTS
+# =============================================================================
+
+@router.get("/plans/{plan_id}/attachments", response_model=List[AttachmentListResponse])
+async def list_plan_attachments(
+    plan: PlanDep,
+    auth: AuthContext = Depends(require_auth),
+):
+    """List all attachments across all cards in a plan."""
+    result = await auth.db.execute(
+        select(Attachment)
+        .join(Card, Attachment.card_id == Card.id)
+        .where(Card.plan_id == plan.id)
+        .order_by(Attachment.created_at.desc())
+    )
+    return [attachment_to_list_response(a) for a in result.scalars().all()]
 
 
 # =============================================================================

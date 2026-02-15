@@ -3,7 +3,7 @@
 // =============================================================================
 
 import { useState, useEffect, useMemo } from 'react'
-import { Link2, Copy, Check, Eye, Trash2, ChevronDown, X } from 'lucide-react'
+import { Link2, Copy, Check, Eye, Trash2, ChevronDown, X, FileText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Separator } from '@/components/ui/separator'
@@ -56,11 +56,17 @@ export function ShareDialog({ open, onOpenChange, planId, planName }: ShareDialo
     return currentPlan.views as View[]
   }, [currentPlan?.views])
 
+  // Overview enabled?
+  const overviewEnabled = !!(currentPlan?.settings as Record<string, unknown> | undefined)?.overview_enabled
+
+  // Total shareable items = views + overview (if enabled)
+  const totalShareable = planViews.length + (overviewEnabled ? 1 : 0)
+
   // Whether all views are shared (empty allowed_views = all)
   const allViewsShared = !share?.allowed_views || share.allowed_views.length === 0
 
   // Count of shared views for display
-  const sharedCount = allViewsShared ? planViews.length : share!.allowed_views.length
+  const sharedCount = allViewsShared ? totalShareable : share!.allowed_views.length
 
   useEffect(() => {
     if (!open) return
@@ -99,9 +105,12 @@ export function ShareDialog({ open, onOpenChange, planId, planName }: ShareDialo
     const isAllShared = currentAllowed.length === 0
     let next: string[]
 
+    // Build the full set of IDs (views + overview if enabled)
+    const allIds = [...planViews.map(v => v.id), ...(overviewEnabled ? ['__overview__'] : [])]
+
     if (isAllShared) {
       // Switching from "all" to "all except this one"
-      next = planViews.filter(v => v.id !== viewId).map(v => v.id)
+      next = allIds.filter(id => id !== viewId)
     } else if (currentAllowed.includes(viewId)) {
       // Deselect — but keep at least 1
       next = currentAllowed.filter(id => id !== viewId)
@@ -112,7 +121,7 @@ export function ShareDialog({ open, onOpenChange, planId, planName }: ShareDialo
     }
 
     // If all are selected, store empty (= all)
-    if (next.length === planViews.length) {
+    if (next.length === totalShareable) {
       next = []
     }
 
@@ -249,16 +258,16 @@ export function ShareDialog({ open, onOpenChange, planId, planName }: ShareDialo
               </p>
 
               {/* Shared views dropdown */}
-              {planViews.length > 0 && (
+              {totalShareable > 0 && (
                 <div>
-                  <p className="text-xs text-muted-foreground mb-1.5">Shared views</p>
+                  <p className="text-xs text-muted-foreground mb-1.5">Shared content</p>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button variant="outline" size="sm" className="gap-1.5 w-full justify-between">
                         <span className="truncate text-left">
                           {allViewsShared
-                            ? `All views (${planViews.length})`
-                            : `${sharedCount} of ${planViews.length} views`
+                            ? `Everything (${totalShareable})`
+                            : `${sharedCount} of ${totalShareable} items`
                           }
                         </span>
                         <ChevronDown className="size-3 opacity-60 shrink-0" />
@@ -273,6 +282,16 @@ export function ShareDialog({ open, onOpenChange, planId, planName }: ShareDialo
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
                         </>
+                      )}
+                      {overviewEnabled && (
+                        <DropdownMenuCheckboxItem
+                          checked={allViewsShared || share.allowed_views.includes('__overview__')}
+                          onCheckedChange={() => toggleView('__overview__')}
+                          onSelect={e => e.preventDefault()}
+                        >
+                          <FileText className="size-3.5 mr-1.5 inline-block" />
+                          Overview
+                        </DropdownMenuCheckboxItem>
                       )}
                       {planViews.map(view => {
                         const checked = allViewsShared || share.allowed_views.includes(view.id)

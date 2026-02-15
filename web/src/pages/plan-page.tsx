@@ -9,7 +9,7 @@ import { usePlanData } from '@/hooks/use-plan-data'
 import { useViewManager } from '@/hooks/use-view-manager'
 import { AgentSidecar } from '@/components/agent-sidecar'
 import type { AgentContext } from '@/components/agent-sidecar'
-import { BoardView, ListView, CalendarView, TimelineView, GridView } from '@/components/plan-views'
+import { BoardView, ListView, CalendarView, TimelineView, GridView, OverviewView } from '@/components/plan-views'
 import { InlineCardDetail } from '@/components/card-detail'
 import {
   PlanHeader,
@@ -23,6 +23,7 @@ import { cn } from '@/lib/utils'
 import { AGENT_PANEL } from '@/constants'
 import { usePlanStore } from '@/stores/plan-store'
 import { api } from '@/lib/api'
+import { useOverview } from '@/hooks/use-overview'
 import type { Card, Attachment } from '@/types'
 
 // =============================================================================
@@ -97,6 +98,41 @@ export function PlanPage() {
   // Card-level state for inline detail
   const [cardAttachments, setCardAttachments] = useState<Attachment[]>([])
   const [cardRefreshKey, setCardRefreshKey] = useState(0)
+
+  // Overview state
+  const overviewEnabled = !!(currentPlan?.settings as Record<string, unknown> | undefined)?.overview_enabled
+  const isOverviewActive = searchParams.get('view') === 'overview'
+
+  const handleOverviewSelect = useCallback(() => {
+    setSearchParams(prev => {
+      prev.set('view', 'overview')
+      prev.delete('card')
+      return prev
+    })
+    // Clear card context when switching to overview
+    setAgentContext(prev => ({ ...prev, cardId: null, cardTitle: null }))
+  }, [setSearchParams])
+
+  // If overview is active but not enabled, redirect to default view
+  useEffect(() => {
+    if (isOverviewActive && !overviewEnabled && currentPlan) {
+      setSearchParams(prev => {
+        prev.delete('view')
+        return prev
+      })
+    }
+  }, [isOverviewActive, overviewEnabled, currentPlan, setSearchParams])
+
+  // Overview hook
+  const {
+    attachmentsByCard,
+    isLoadingAttachments,
+    saveContent: saveOverviewContent,
+  } = useOverview({
+    planId: planId || '',
+    cards: plan?.cards ?? [],
+    enabled: overviewEnabled && isOverviewActive,
+  })
 
   // Collaborators
   const { collaborators, fetchCollaborators } = usePlanStore()
@@ -418,19 +454,30 @@ export function PlanPage() {
               }}
             />
           ) : (
-            /* Normal plan views */
             <>
               {/* View bar — tabs + tools in one row */}
               <div className="flex items-center gap-4 border-b border-border px-5 bg-background h-12 flex-shrink-0">
                 <ViewTabs
                   views={views}
                   activeViewId={activeViewId}
-                  onViewSelect={handleViewSelect}
+                  onViewSelect={(viewId) => {
+                    // Clear overview param when selecting a regular view
+                    if (isOverviewActive) {
+                      setSearchParams(prev => {
+                        prev.delete('view')
+                        return prev
+                      })
+                    }
+                    handleViewSelect(viewId)
+                  }}
                   onViewUpdate={handleViewUpdate}
                   onViewCreate={handleViewCreate}
                   onViewDelete={handleViewDelete}
+                  overviewEnabled={overviewEnabled}
+                  isOverviewActive={isOverviewActive}
+                  onOverviewSelect={handleOverviewSelect}
                 />
-                {activeView && (
+                {activeView && !isOverviewActive && (
                   <div className="flex-shrink-0">
                     <ViewToolbar
                       phases={plan.phases}
@@ -443,10 +490,23 @@ export function PlanPage() {
                 )}
               </div>
 
-              {/* Layout Content */}
-              <div className="flex-1 overflow-hidden">
-                <LayoutComponent {...layoutProps} />
-              </div>
+              {/* Content area */}
+              {isOverviewActive && overviewEnabled ? (
+                <div className="flex-1 overflow-hidden relative">
+                  <OverviewView
+                    planId={planId || ''}
+                    initialContent={currentPlan?.overview_content || ''}
+                    attachmentsByCard={attachmentsByCard}
+                    isLoadingAttachments={isLoadingAttachments}
+                    onContentChange={saveOverviewContent}
+                    onCardClick={handleCardClick}
+                  />
+                </div>
+              ) : (
+                <div className="flex-1 overflow-hidden">
+                  <LayoutComponent {...layoutProps} />
+                </div>
+              )}
             </>
           )}
         </div>

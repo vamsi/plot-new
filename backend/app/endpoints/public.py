@@ -29,8 +29,11 @@ router = APIRouter()
 # HELPER FUNCTIONS
 # =============================================================================
 
-def _shared_plan_response(plan: Plan) -> SharedPlanResponse:
+def _shared_plan_response(plan: Plan, include_overview: bool = True) -> SharedPlanResponse:
     """Convert Plan to public response - excludes sensitive fields."""
+    settings = plan.settings or {}
+    overview_enabled = bool(settings.get("overview_enabled"))
+
     return SharedPlanResponse(
         id=plan.id,
         name=plan.name,
@@ -46,6 +49,8 @@ def _shared_plan_response(plan: Plan) -> SharedPlanResponse:
         is_public=plan.is_public or False,
         total_cards=plan.total_cards or 0,
         completed_cards=plan.completed_cards or 0,
+        overview_content=plan.overview_content if overview_enabled and include_overview else None,
+        overview_enabled=overview_enabled and include_overview,
         created_at=plan.created_at,
         updated_at=plan.updated_at,
     )
@@ -159,8 +164,11 @@ async def get_shared_plan(
     else:
         shared_views = all_views
 
+    # Overview is included when: allowed_views is empty (all) OR "__overview__" is in allowed_views
+    include_overview = not allowed_ids or "__overview__" in allowed_ids
+
     return SharedPlanWithCardsResponse(
-        plan=_shared_plan_response(plan),
+        plan=_shared_plan_response(plan, include_overview=include_overview),
         cards=[_shared_card_response(c) for c in cards],
         views=shared_views,
     )

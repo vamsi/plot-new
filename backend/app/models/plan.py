@@ -46,6 +46,7 @@ class Plan(BaseModel):
     settings = Column(json_type, nullable=True)
     tags = Column(json_type, nullable=True)  # Use JSON for compatibility
     views = Column(json_type, nullable=True)  # View configurations (JSONB)
+    overview_content = Column(Text, nullable=True)  # Overview page HTML content
 
     # Counters (denormalized for performance)
     total_cards = Column(Integer, default=0)

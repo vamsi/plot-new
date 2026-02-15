@@ -142,6 +142,8 @@ interface CreatePlanData {
   currency?: string
   start_date?: string
   end_date?: string
+  settings?: Record<string, unknown>
+  overview_content?: string
 }
 
 interface GeneratePlanData {
@@ -574,6 +576,20 @@ class ApiClient {
     }).catch(() => {})
   }
 
+  /** Fire-and-forget overview content save that survives page unload. */
+  flushOverviewContent(planId: string, overview_content: string): void {
+    const token = tokenManager.getAccessToken()
+    fetch(`${this.baseUrl}/plans/${planId}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ overview_content }),
+      keepalive: true,
+    }).catch(() => {})
+  }
+
   // ---------------------------------------------------------------------------
   // Cards
   // ---------------------------------------------------------------------------
@@ -667,6 +683,10 @@ class ApiClient {
 
   async getAttachments(cardId: string): Promise<Attachment[]> {
     return this.request<Attachment[]>(`/cards/${cardId}/attachments`)
+  }
+
+  async getPlanAttachments(planId: string): Promise<Attachment[]> {
+    return this.request<Attachment[]>(`/plans/${planId}/attachments`)
   }
 
   async createAttachment(cardId: string, data: CreateAttachmentData): Promise<Attachment> {

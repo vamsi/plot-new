@@ -8,6 +8,7 @@ import { useParams, Link } from 'react-router-dom'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { Logo, BoardIcon, ListIcon, CalendarIcon, TimelineIcon, GridIcon } from '@/components/icons'
+import { FileText } from 'lucide-react'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { Badge } from '@/components/ui/badge'
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area'
@@ -344,6 +345,7 @@ export function SharedPlanPage() {
   const [selectedCard, setSelectedCard] = useState<SharedCard | null>(null)
   const [isVisible, setIsVisible] = useState(false)
   const [activeViewId, setActiveViewId] = useState<string | null>(null)
+  const [isOverviewActive, setIsOverviewActive] = useState(false)
 
   // Fetch shared plan
   useEffect(() => {
@@ -356,8 +358,10 @@ export function SharedPlanPage() {
         const planData = await api.getSharedPlan(shareToken)
         setData(planData)
 
-        // Default active view to first view
-        if (planData.views?.length > 0) {
+        // Default: show overview if enabled, otherwise first view
+        if (planData.plan.overview_enabled && planData.plan.overview_content) {
+          setIsOverviewActive(true)
+        } else if (planData.views?.length > 0) {
           setActiveViewId(planData.views[0].id)
         }
 
@@ -464,6 +468,7 @@ export function SharedPlanPage() {
   const { plan, cards } = data
   const tasksComplete = cards.filter(c => c.status === 'done').length
   const totalTasks = cards.length
+  const hasOverview = !!(plan.overview_enabled && plan.overview_content)
 
   // Render the active view
   const renderView = () => {
@@ -524,15 +529,29 @@ export function SharedPlanPage() {
       )}
 
       {/* View Tab Bar — shows actual view names */}
-      {sharedViews.length > 1 && (
+      {(sharedViews.length > 1 || hasOverview) && (
         <div className="border-b border-border px-5 py-1.5 flex items-center gap-1 overflow-x-auto">
+          {hasOverview && (
+            <button
+              onClick={() => { setIsOverviewActive(true); setActiveViewId(null) }}
+              className={cn(
+                'flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap',
+                isOverviewActive
+                  ? 'bg-muted text-foreground'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
+              )}
+            >
+              <FileText size={14} />
+              Overview
+            </button>
+          )}
           {sharedViews.map(view => {
             const Icon = LAYOUT_ICONS[view.layout] || BoardIcon
-            const isActive = activeView?.id === view.id
+            const isActive = activeView?.id === view.id && !isOverviewActive
             return (
               <button
                 key={view.id}
-                onClick={() => setActiveViewId(view.id)}
+                onClick={() => { setActiveViewId(view.id); setIsOverviewActive(false) }}
                 className={cn(
                   'flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap',
                   isActive
@@ -550,7 +569,16 @@ export function SharedPlanPage() {
 
       {/* Main Content */}
       <div className="flex-1 overflow-hidden">
-        {renderView()}
+        {isOverviewActive && hasOverview ? (
+          <div className="h-full overflow-y-auto">
+            <div
+              className="overview-editor max-w-4xl mx-auto px-10 py-8"
+              dangerouslySetInnerHTML={{ __html: plan.overview_content! }}
+            />
+          </div>
+        ) : (
+          renderView()
+        )}
       </div>
 
       {/* Card Detail Panel */}

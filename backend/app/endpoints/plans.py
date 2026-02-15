@@ -598,6 +598,8 @@ def _plan_response(plan: Plan) -> PlanResponse:
         is_favorite=plan.is_favorite or False,
         tags=plan.tags or [],
         views=plan.views,
+        overview_content=plan.overview_content,
+        settings=plan.settings,
         total_cards=plan.total_cards or 0,
         completed_cards=plan.completed_cards or 0,
         workspace_id=plan.workspace_id,

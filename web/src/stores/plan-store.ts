@@ -160,6 +160,8 @@ interface CreatePlanInput {
   is_public?: boolean
   is_template?: boolean
   tags?: string[]
+  settings?: Record<string, unknown>
+  overview_content?: string
 }
 
 // =============================================================================
