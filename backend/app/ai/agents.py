@@ -35,6 +35,12 @@ from app.ai.prompts import (
 from app.ai.domains import get_intent_adapter
 from app.ai.graph import build_dag, topological_schedule, critical_path, validate_dag, add_workdays
 from app.ai.shapes import get_shape_spec
+from app.ai.config import (
+    get_group_target, PHASE_COLORS_STR, HOURS_PER_WORKDAY,
+    ENRICHER_BATCH_SIZE, ENRICHER_MAX_CONCURRENT,
+    TEMP_CLASSIFICATION, TEMP_MODIFICATION, TEMP_DETAILS,
+    TEMP_STRUCTURE, TEMP_CREATIVE,
+)
 
 logger = logging.getLogger("app.ai.agents")
 
@@ -65,7 +71,7 @@ class RouterAgent:
             system=ROUTER_SYSTEM,
             user=user_msg,
             output_model=Classification,
-            temperature=0.3,
+            temperature=TEMP_CLASSIFICATION,
         )
         logger.info(
             f"[Router] intent={result.intent} complexity={result.complexity} "
@@ -105,9 +111,7 @@ class ArchitectAgent:
             f"- Card details should emphasize: {shape_spec.card_detail_focus}"
         )
 
-        group_target = classification.group_target
-        if classification.output_shape == "checklist":
-            group_target = 1
+        group_target = get_group_target(classification.output_shape, classification.group_target)
 
         system = ARCHITECT_SYSTEM.format(
             prompt=prompt,
@@ -119,13 +123,14 @@ class ArchitectAgent:
             intent_knowledge=intent_block,
             assumptions_block=assumptions_block,
             shape_guidance=shape_guidance,
+            phase_colors=PHASE_COLORS_STR,
         )
 
         result = await self.llm.generate_structured(
             system=system,
             user=f"Generate the plan structure for: {prompt}",
             output_model=ArchitectOutput,
-            temperature=0.6,
+            temperature=TEMP_STRUCTURE,
         )
 
         # Validate: retry if too few cards
@@ -141,7 +146,7 @@ class ArchitectAgent:
                     f"You only generated {len(result.cards)} last time."
                 ),
                 output_model=ArchitectOutput,
-                temperature=0.7,
+                temperature=TEMP_CREATIVE,
             )
 
         logger.info(f"[Architect] {len(result.phases)} phases, {len(result.cards)} cards")
@@ -160,10 +165,8 @@ class EnricherAgent:
     dramatically reducing total time for plan generation.
     """
 
-    # Optimal batch size for parallel processing (2-4 cards per batch)
-    BATCH_SIZE = 3
-    # Max concurrent API calls (Anthropic rate limit friendly)
-    MAX_CONCURRENT = 5
+    BATCH_SIZE = ENRICHER_BATCH_SIZE
+    MAX_CONCURRENT = ENRICHER_MAX_CONCURRENT
 
     def __init__(self, client: LLMClient | None = None, fast_model: str | None = None):
         self.llm = client or llm
@@ -193,7 +196,7 @@ class EnricherAgent:
         system = ENRICHER_SYSTEM.format(
             prompt=prompt,
             intent=classification.intent,
-            team_size=classification.card_target,
+            card_count=classification.card_target,
             time_horizon_days=classification.time_horizon_days,
             is_work=classification.is_work,
             skeleton_list=skeleton_list,
@@ -269,7 +272,7 @@ class EnricherAgent:
             user=user_msg,
             output_model=EnricherOutput,
             max_tokens=8192,  # Reduced for smaller batches
-            temperature=0.5,
+            temperature=TEMP_DETAILS,
         )
 
         logger.info(f"[Enricher] Batch {batch_idx + 1}: {len(result.cards)} cards")
@@ -327,9 +330,7 @@ class PlannerAgent:
             f"- Card details should emphasize: {shape_spec.card_detail_focus}"
         )
 
-        group_target = classification.group_target
-        if classification.output_shape == "checklist":
-            group_target = 1
+        group_target = get_group_target(classification.output_shape, classification.group_target)
 
         system = PLANNER_SYSTEM.format(
             prompt=prompt,
@@ -341,6 +342,7 @@ class PlannerAgent:
             intent_knowledge=intent_block,
             assumptions_block=assumptions_block,
             shape_guidance=shape_guidance,
+            phase_colors=PHASE_COLORS_STR,
         )
 
         result = await self.llm.generate_structured(
@@ -348,7 +350,7 @@ class PlannerAgent:
             user=f"Generate the complete plan (phases + detailed cards) for: {prompt}",
             output_model=PlannerOutput,
             max_tokens=16384,
-            temperature=0.6,
+            temperature=TEMP_STRUCTURE,
         )
 
         # Validate: retry if too few cards
@@ -365,7 +367,7 @@ class PlannerAgent:
                 ),
                 output_model=PlannerOutput,
                 max_tokens=16384,
-                temperature=0.7,
+                temperature=TEMP_CREATIVE,
             )
 
         logger.info(f"[Planner] {len(result.phases)} phases, {len(result.cards)} cards (single pass)")
@@ -405,7 +407,7 @@ class PlannerAgent:
         enricher_system = ENRICHER_SYSTEM.format(
             prompt=prompt,
             intent=classification.intent,
-            team_size=classification.card_target,
+            card_count=classification.card_target,
             time_horizon_days=classification.time_horizon_days,
             is_work=classification.is_work,
             skeleton_list=all_skeleton_lines,
@@ -434,7 +436,7 @@ class PlannerAgent:
                     user=user_msg,
                     output_model=EnricherOutput,
                     max_tokens=8192,
-                    temperature=0.5,
+                    temperature=TEMP_DETAILS,
                 )
                 return result.cards
 
@@ -508,7 +510,7 @@ class SchedulerAgent:
         if scheduler_mode == "slot":
             schedule = {}
             current_day = 0
-            hours_per_day = 6.0
+            hours_per_day = HOURS_PER_WORKDAY
             for cid in card_ids:
                 hours = estimates.get(cid, 4.0)
                 work_days = max(1, round(hours / hours_per_day))
@@ -589,6 +591,10 @@ class ValidatorAgent:
         warnings = []
         risks = []
 
+        from app.ai.shapes import get_shape_spec
+        shape_spec = get_shape_spec(output_shape)
+        is_pass_mode = shape_spec.scheduler_mode == "pass"
+
         # Card count
         target = classification.card_target
         count = len(cards)
@@ -596,6 +602,8 @@ class ValidatorAgent:
             failures.append(f"Too few cards: {count} (target: {target})")
         elif count < target * 0.6:
             warnings.append(f"Fewer cards than expected: {count} (target: {target})")
+        elif count > target * 1.5:
+            warnings.append(f"More cards than expected: {count} (target: {target})")
 
         # Titles
         titles = [c.get("title", "") for c in cards]
@@ -608,22 +616,27 @@ class ValidatorAgent:
             p = c.get("phase", "unknown")
             phase_counts[p] = phase_counts.get(p, 0) + 1
 
-        single = [p for p, n in phase_counts.items() if n == 1]
-        if single:
-            warnings.append(f"Phases with only 1 card: {single}")
+        # Single-card phase warning: skip for checklist (1 phase is expected)
+        # and shapes where uneven distribution is natural (itinerary, budget)
+        if output_shape not in ("checklist", "itinerary", "budget"):
+            single = [p for p, n in phase_counts.items() if n == 1]
+            if single:
+                warnings.append(f"Phases with only 1 card: {single}")
 
         giant = [p for p, n in phase_counts.items() if n > 15]
         if giant:
             warnings.append(f"Phases with 15+ cards: {giant}")
 
-        # DAG issues
-        for issue in dag_issues:
-            failures.append(f"Dependency issue: {issue}")
+        # DAG issues (only relevant for dag mode)
+        if shape_spec.scheduler_mode == "dag":
+            for issue in dag_issues:
+                failures.append(f"Dependency issue: {issue}")
 
-        # Dates
-        undated = [c for c in cards if not c.get("due_date")]
-        if undated:
-            warnings.append(f"{len(undated)} cards missing due dates")
+        # Dates — only warn for shapes that use dates (dag/slot)
+        if not is_pass_mode:
+            undated = [c for c in cards if not c.get("due_date")]
+            if undated:
+                warnings.append(f"{len(undated)} cards missing due dates")
 
         # Estimates
         unestimated = [c for c in cards if not c.get("estimate_hours")]
@@ -634,10 +647,26 @@ class ValidatorAgent:
         if huge:
             warnings.append(f"{len(huge)} cards with estimates >80h (should be split)")
 
-        # Priority distribution
-        priorities = [c.get("priority") for c in cards]
-        if len(set(priorities)) <= 1:
-            warnings.append("All cards have the same priority — should be distributed")
+        # Priority distribution — skip for checklist/routine where uniform priority is fine
+        if output_shape not in ("checklist", "routine"):
+            priorities = [c.get("priority") for c in cards]
+            if len(set(priorities)) <= 1 and count > 5:
+                warnings.append("All cards have the same priority — should be distributed")
+
+        # Certainty-based insights
+        certainty = classification.certainty
+        if certainty == "low":
+            risks.append(
+                "Plan certainty is low — requirements are vague. "
+                "Expect significant revision once details are clarified."
+            )
+            warnings.append("Consider breaking this into a discovery phase before committing to full execution")
+        elif certainty == "medium":
+            if classification.assumptions:
+                risks.append(
+                    f"Plan relies on {len(classification.assumptions)} assumption(s) — "
+                    f"verify these before execution"
+                )
 
         # Risks from domain
         total_hours = sum(c.get("estimate_hours", 0) for c in cards)
@@ -762,7 +791,7 @@ class SurgeonAgent:
             system=system,
             user=instruction,
             output_model=ChangeClassification,
-            temperature=0.3,
+            temperature=TEMP_CLASSIFICATION,
         )
 
     async def _identify(self, instruction, change, cards):
@@ -779,7 +808,7 @@ class SurgeonAgent:
             system=system,
             user=f"Identify affected cards for: {instruction}",
             output_model=SurgeonAssessmentOutput,
-            temperature=0.3,
+            temperature=TEMP_CLASSIFICATION,
         )
 
     async def _update(self, instruction, change, cards, modify_titles, preserved_titles, removed_titles):
@@ -809,7 +838,7 @@ class SurgeonAgent:
             user=f"Apply change: {instruction}",
             output_model=SurgeonUpdateOutput,
             max_tokens=8192,
-            temperature=0.4,
+            temperature=TEMP_MODIFICATION,
         )
 
 
@@ -850,7 +879,7 @@ class AttachmentGenAgent:
         raw = await self.llm.generate(
             system=system,
             user=f"Generate the {attachment_type}: {attachment_title}",
-            temperature=0.6,
+            temperature=TEMP_STRUCTURE,
             max_tokens=4096,
         )
 
@@ -932,7 +961,7 @@ class ChatAgent:
             system=system,
             messages=messages,
             max_tokens=2048,
-            temperature=0.7,
+            temperature=TEMP_CREATIVE,
         )
         logger.info(f"[Chat] Response generated ({len(response_text)} chars)")
         return response_text

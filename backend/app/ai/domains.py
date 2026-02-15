@@ -316,3 +316,13 @@ _register(DomainAdapter(
 def get_intent_adapter(intent: str) -> DomainAdapter | None:
     """Look up intent adapter by intent key."""
     return _ADAPTERS.get(intent)
+
+
+def get_all_intents() -> list[str]:
+    """Return all registered intent keys."""
+    return list(_ADAPTERS.keys())
+
+
+def get_all_adapters() -> dict[str, DomainAdapter]:
+    """Return all registered adapters (read-only copy)."""
+    return dict(_ADAPTERS)

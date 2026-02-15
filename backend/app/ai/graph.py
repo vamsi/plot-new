@@ -45,7 +45,7 @@ def topological_schedule(
     estimates: dict[str, float],
     plan_start: date,
     skip_weekends: bool = True,
-    hours_per_day: float = 6.0,
+    hours_per_day: float | None = None,
 ) -> dict[str, dict]:
     """
     Schedule cards respecting dependencies.
@@ -54,6 +54,10 @@ def topological_schedule(
         {card_id: {"start_day": int, "end_day": int, "due_date": str}}
         where start_day/end_day are offsets from plan_start (0-based).
     """
+    if hours_per_day is None:
+        from app.ai.config import HOURS_PER_WORKDAY
+        hours_per_day = HOURS_PER_WORKDAY
+
     if not G.nodes:
         return {}
 

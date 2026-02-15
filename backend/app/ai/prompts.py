@@ -166,7 +166,7 @@ PHASE PROPOSAL RULES
 Generate phases matching your group_target (±1):
 1. Each phase: name (human-readable), slug (url-safe), color (hex), description (1 sentence).
 2. Phase names describe WHAT they contain: "Venue & Logistics", not "Phase 1".
-3. Use colors in order: #3B82F6, #8B5CF6, #EC4899, #14B8A6, #F59E0B, #EF4444, #6366F1, #10B981, #F97316, #06B6D4
+3. Use colors in order: {phase_colors}
 4. Phases must cover ALL aspects — no gaps, no overlaps.
 5. Think like a domain expert, not a generic AI.
 
@@ -235,7 +235,7 @@ RULES FOR PHASES:
 1. Generate exactly {group_target} phases (±1).
 2. Each phase needs: name (human-readable), slug (url-safe), color (hex), description (1 sentence).
 3. Phase names describe WHAT they contain: "Venue & Logistics", not "Phase 1".
-4. Use these colors in order: #3B82F6, #8B5CF6, #EC4899, #14B8A6, #F59E0B, #EF4444, #6366F1, #10B981, #F97316, #06B6D4
+4. Use these colors in order: {phase_colors}
 
 RULES FOR CARDS:
 1. Generate exactly {card_target} cards (±3).
@@ -272,7 +272,7 @@ RULES:
 1. Generate exactly {group_target} phases (±1).
 2. Each phase needs: name (human-readable), slug (url-safe), color (hex), description (1 sentence).
 3. Phase names describe WHAT they contain: "Venue & Logistics", not "Phase 1".
-4. Use these colors in order: #3B82F6, #8B5CF6, #EC4899, #14B8A6, #F59E0B, #EF4444, #6366F1, #10B981, #F97316, #06B6D4
+4. Use these colors in order: {phase_colors}
 5. Think like a domain expert, not a generic AI.
 6. Phases should cover ALL aspects of the project — no gaps, no overlaps.
 
@@ -339,7 +339,7 @@ ENRICHER_SYSTEM = """You are a project planning expert. Enrich each card with fu
 
 PROJECT: {prompt}
 INTENT: {intent}
-TEAM SIZE: {team_size}
+TOTAL CARDS: {card_count}
 TIME HORIZON: {time_horizon_days} days
 IS WORK PROJECT: {is_work}
 
@@ -413,7 +413,7 @@ PHASE RULES
 1. Generate exactly {group_target} phases (±1).
 2. Each phase needs: name (human-readable), slug (url-safe), color (hex), description (1 sentence).
 3. Phase names describe WHAT they contain: "Venue & Logistics", not "Phase 1".
-4. Use these colors in order: #3B82F6, #8B5CF6, #EC4899, #14B8A6, #F59E0B, #EF4444, #6366F1, #10B981, #F97316, #06B6D4
+4. Use these colors in order: {phase_colors}
 
 ═══════════════════════════════════════
 CARD RULES

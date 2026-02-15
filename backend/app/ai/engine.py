@@ -31,7 +31,9 @@ from app.ai.agents import (
     ChatAgent,
 )
 from app.ai.schemas import Classification
-from app.ai.shapes import get_shape_spec
+from app.ai.shapes import get_shape_spec, infer_output_shape
+from app.ai.views import generate_views
+from app.ai.config import COMPLEXITY_TARGETS, compute_time_horizon, TEMP_CLASSIFICATION
 
 logger = logging.getLogger("app.ai.engine")
 
@@ -118,29 +120,24 @@ class DecompositionEngine:
 
         if complexity and intent:
             # Build synthetic classification from pre-selected values
-            complexity_targets = {
-                "simple": (8, 3),
-                "medium": (20, 4),
-                "complex": (45, 6),
-                "massive": (80, 8),
-            }
-            default_cards, default_groups = complexity_targets.get(complexity, (20, 4))
+            default_cards, default_groups = COMPLEXITY_TARGETS.get(complexity, (20, 4))
             final_card_target = card_target or default_cards
+            inferred_shape = infer_output_shape(intent, prompt, complexity)
 
             classification = Classification(
                 intent=intent,
                 complexity=complexity,
                 certainty="high",
-                time_horizon_days=30 if complexity == "simple" else 60 if complexity == "medium" else 120,
+                time_horizon_days=compute_time_horizon(complexity, target_date),
                 is_work=intent not in ("personal", "learn"),
                 card_target=final_card_target,
                 group_target=default_groups,
                 title=prompt[:100],
                 summary=prompt[:200],
                 assumptions=[],
-                output_shape="project",
+                output_shape=inferred_shape,
             )
-            logger.info(f"[Engine] Using pre-selected: intent={intent}, complexity={complexity}, cards={final_card_target}")
+            logger.info(f"[Engine] Using pre-selected: intent={intent}, complexity={complexity}, shape={inferred_shape}, cards={final_card_target}")
         else:
             classification = await self.router.run(
                 prompt=prompt,
@@ -616,7 +613,7 @@ class DecompositionEngine:
             system="Generate a concise 3-7 word title for this conversation. Return ONLY the title, no quotes or punctuation at the start/end.",
             user=first_msg.content[:500],
             max_tokens=50,
-            temperature=0.3,
+            temperature=TEMP_CLASSIFICATION,
         )
         title = title.strip().strip('"').strip("'")[:100]
         thread.title = title
@@ -788,6 +785,9 @@ class DecompositionEngine:
                     depends_on_id=real_dep_id,
                 )
                 db.add(dep)
+
+        # Generate context-aware views from classification
+        plan.views = generate_views(classification, phases)
 
         await db.commit()
         await db.refresh(plan)

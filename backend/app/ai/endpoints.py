@@ -260,34 +260,11 @@ async def update_plan(
     auth: AuthContext = Depends(require_auth),
 ):
     """Surgically update an existing plan based on a natural language instruction."""
-    try:
-        diff = await engine.update_plan(
-            db=auth.db,
-            plan_id=plan.id,
-            instruction=data.instruction,
-        )
-        return UpdateResult(**diff)
-    except asyncio.TimeoutError:
-        logger.error(f"[AI] Plan update timed out for plan_id={plan.id}")
-        raise HTTPException(
-            status_code=504,
-            detail="AI request timed out. Please try again with a simpler instruction."
-        )
-    except (anthropic.APIError, openai.APIError) as e:
-        logger.error(f"[AI] LLM API error for plan_id={plan.id}: {e}")
-        raise HTTPException(
-            status_code=502,
-            detail=f"AI service error: {e.message if hasattr(e, 'message') else str(e)}"
-        )
-    except ValueError as e:
-        logger.error(f"[AI] Validation error for plan_id={plan.id}: {e}")
-        raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        logger.error(f"[AI] Unexpected error for plan_id={plan.id}: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=500,
-            detail="Failed to update plan. Please try again."
-        )
+    diff = await _run_ai_operation(
+        engine.update_plan(db=auth.db, plan_id=plan.id, instruction=data.instruction),
+        plan_id=plan.id,
+    )
+    return UpdateResult(**diff)
 
 
 # =============================================================================
@@ -321,89 +298,65 @@ async def plan_chat(
     await auth.db.flush()
     await auth.db.refresh(user_msg)
 
-    try:
-        diff = await engine.update_plan(
-            db=auth.db,
-            plan_id=plan.id,
-            instruction=data.message,
-        )
+    diff = await _run_ai_operation(
+        engine.update_plan(db=auth.db, plan_id=plan.id, instruction=data.message),
+        plan_id=plan.id,
+    )
 
-        parts = ["I've updated the plan:"]
-        if diff["added_count"] > 0:
-            parts.append(f"- Added {diff['added_count']} card{'s' if diff['added_count'] > 1 else ''}")
-        if diff["modified_count"] > 0:
-            parts.append(f"- Modified {diff['modified_count']} card{'s' if diff['modified_count'] > 1 else ''}")
-        if diff["removed_count"] > 0:
-            parts.append(f"- Removed {diff['removed_count']} card{'s' if diff['removed_count'] > 1 else ''}")
-        response_text = "\n".join(parts)
+    parts = ["I've updated the plan:"]
+    if diff["added_count"] > 0:
+        parts.append(f"- Added {diff['added_count']} card{'s' if diff['added_count'] > 1 else ''}")
+    if diff["modified_count"] > 0:
+        parts.append(f"- Modified {diff['modified_count']} card{'s' if diff['modified_count'] > 1 else ''}")
+    if diff["removed_count"] > 0:
+        parts.append(f"- Removed {diff['removed_count']} card{'s' if diff['removed_count'] > 1 else ''}")
+    response_text = "\n".join(parts)
 
-        assistant_msg = Message(
-            thread_id=thread_id,
-            role=MessageRole.ASSISTANT,
-            content=response_text,
-            extra_data={
-                "card_changes": {
-                    "added": diff.get("added_cards", []),
-                    "modified": diff.get("modified_cards", []),
-                    "removed": diff.get("removed_cards", []),
-                },
-                "change_type": diff.get("change_type"),
+    assistant_msg = Message(
+        thread_id=thread_id,
+        role=MessageRole.ASSISTANT,
+        content=response_text,
+        extra_data={
+            "card_changes": {
+                "added": diff.get("added_cards", []),
+                "modified": diff.get("modified_cards", []),
+                "removed": diff.get("removed_cards", []),
             },
-        )
-        auth.db.add(assistant_msg)
-        await auth.db.commit()
-        await auth.db.refresh(assistant_msg)
+            "change_type": diff.get("change_type"),
+        },
+    )
+    auth.db.add(assistant_msg)
+    await auth.db.commit()
+    await auth.db.refresh(assistant_msg)
 
-        thread_title = None
-        if not thread.title:
-            try:
-                thread_title = await engine.generate_thread_title(auth.db, thread_id)
-            except Exception as e:
-                logger.warning(f"[AI] Thread title generation failed for thread_id={thread_id}: {e}")
+    thread_title = None
+    if not thread.title:
+        try:
+            thread_title = await engine.generate_thread_title(auth.db, thread_id)
+        except Exception as e:
+            logger.warning(f"[AI] Thread title generation failed for thread_id={thread_id}: {e}")
 
-        return {
-            "message": {
-                "id": str(assistant_msg.id),
-                "role": "assistant",
-                "content": assistant_msg.content,
-                "extra_data": assistant_msg.extra_data,
-                "thread_id": str(thread_id),
-                "created_at": assistant_msg.created_at.isoformat() if assistant_msg.created_at else None,
-                "thread_title": thread_title,
-            },
-            "update_result": {
-                "change_type": diff["change_type"],
-                "added_count": diff["added_count"],
-                "removed_count": diff["removed_count"],
-                "modified_count": diff["modified_count"],
-                "preserved_count": diff["preserved_count"],
-                "added_cards": diff.get("added_cards", []),
-                "modified_cards": diff.get("modified_cards", []),
-                "removed_cards": diff.get("removed_cards", []),
-            },
-        }
-
-    except asyncio.TimeoutError:
-        logger.error(f"[AI] Plan chat timed out for plan_id={plan.id}")
-        raise HTTPException(
-            status_code=504,
-            detail="AI request timed out. Please try again with a simpler instruction."
-        )
-    except (anthropic.APIError, openai.APIError) as e:
-        logger.error(f"[AI] LLM API error for plan_id={plan.id}: {e}")
-        raise HTTPException(
-            status_code=502,
-            detail=f"AI service error: {e.message if hasattr(e, 'message') else str(e)}"
-        )
-    except ValueError as e:
-        logger.error(f"[AI] Validation error for plan_id={plan.id}: {e}")
-        raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        logger.error(f"[AI] Unexpected error for plan_id={plan.id}: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=500,
-            detail="Failed to update plan. Please try again."
-        )
+    return {
+        "message": {
+            "id": str(assistant_msg.id),
+            "role": "assistant",
+            "content": assistant_msg.content,
+            "extra_data": assistant_msg.extra_data,
+            "thread_id": str(thread_id),
+            "created_at": assistant_msg.created_at.isoformat() if assistant_msg.created_at else None,
+            "thread_title": thread_title,
+        },
+        "update_result": {
+            "change_type": diff["change_type"],
+            "added_count": diff["added_count"],
+            "removed_count": diff["removed_count"],
+            "modified_count": diff["modified_count"],
+            "preserved_count": diff["preserved_count"],
+            "added_cards": diff.get("added_cards", []),
+            "modified_cards": diff.get("modified_cards", []),
+            "removed_cards": diff.get("removed_cards", []),
+        },
+    }
 
 
 # =============================================================================
@@ -474,6 +427,37 @@ async def chat(
 # =============================================================================
 # HELPERS
 # =============================================================================
+
+async def _run_ai_operation(coro, plan_id):
+    """Execute an AI coroutine with standard error handling.
+
+    Raises appropriate HTTPExceptions for timeout, API errors,
+    validation errors, and unexpected failures.
+    """
+    try:
+        return await coro
+    except asyncio.TimeoutError:
+        logger.error(f"[AI] Operation timed out for plan_id={plan_id}")
+        raise HTTPException(
+            status_code=504,
+            detail="AI request timed out. Please try again with a simpler instruction."
+        )
+    except (anthropic.APIError, openai.APIError) as e:
+        logger.error(f"[AI] LLM API error for plan_id={plan_id}: {e}")
+        raise HTTPException(
+            status_code=502,
+            detail=f"AI service error: {e.message if hasattr(e, 'message') else str(e)}"
+        )
+    except ValueError as e:
+        logger.error(f"[AI] Validation error for plan_id={plan_id}: {e}")
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        logger.error(f"[AI] Unexpected error for plan_id={plan_id}: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to process AI request. Please try again."
+        )
+
 
 def _sse(data: dict) -> str:
     """Format dict as SSE event string."""

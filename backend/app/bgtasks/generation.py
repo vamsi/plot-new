@@ -24,6 +24,11 @@ from typing import AsyncGenerator
 from app.core.database import async_session_maker
 from app.models.plan import Plan
 from app.ai.schemas import Classification
+from app.ai.config import (
+    COMPLEXITY_TARGETS, compute_time_horizon, get_group_target, PHASE_COLORS_STR,
+    ENRICHER_BATCH_SIZE_STREAMING,
+    TEMP_CLASSIFICATION, TEMP_MODIFICATION, TEMP_STRUCTURE,
+)
 
 logger = logging.getLogger("app.bgtasks.generation")
 
@@ -176,27 +181,24 @@ async def _run_generation(
 
             if complexity and intent:
                 # Pre-selected: instant classification + fast phase proposal (Haiku)
-                complexity_targets = {
-                    "simple": (8, 3),
-                    "medium": (20, 4),
-                    "complex": (45, 6),
-                    "massive": (80, 8),
-                }
-                default_cards, default_groups = complexity_targets.get(complexity, (20, 4))
+                from app.ai.shapes import infer_output_shape
+
+                default_cards, default_groups = COMPLEXITY_TARGETS.get(complexity, (20, 4))
                 final_card_target = card_target or default_cards
+                inferred_shape = infer_output_shape(intent, prompt, complexity)
 
                 classification = Classification(
                     intent=intent,
                     complexity=complexity,
                     certainty="high",
-                    time_horizon_days=30 if complexity == "simple" else 60 if complexity == "medium" else 120,
+                    time_horizon_days=compute_time_horizon(complexity, target_date),
                     is_work=intent not in ("personal", "learn"),
                     card_target=final_card_target,
                     group_target=default_groups,
                     title=prompt[:100],
                     summary=prompt[:200],
                     assumptions=[],
-                    output_shape="project",
+                    output_shape=inferred_shape,
                 )
 
                 shape_spec = get_shape_spec(classification.output_shape)
@@ -204,9 +206,7 @@ async def _run_generation(
                 intent_block = adapter.to_prompt_block() if adapter else "No domain-specific knowledge available."
                 assumptions_block = ""
 
-                _group_target = classification.group_target
-                if classification.output_shape == "checklist":
-                    _group_target = 1
+                _group_target = get_group_target(classification.output_shape, classification.group_target)
 
                 from app.ai.schemas import PhaseProposalOutput
                 from app.ai.prompts import PHASE_PROPOSER_SYSTEM
@@ -221,10 +221,11 @@ async def _run_generation(
                         intent_knowledge=intent_block,
                         assumptions_block=assumptions_block,
                         shape_guidance=f"OUTPUT SHAPE: {shape_spec.name}\n- Phases represent: {shape_spec.phase_semantics}\n- Card details should emphasize: {shape_spec.card_detail_focus}",
+                        phase_colors=PHASE_COLORS_STR,
                     ),
                     user=f"Propose phases for: {prompt}",
                     output_model=PhaseProposalOutput,
-                    temperature=0.6,
+                    temperature=TEMP_STRUCTURE,
                 )
                 proposed_phases = phase_proposal.phases
 
@@ -241,10 +242,10 @@ async def _run_generation(
                     user_msg += f"\n\nTarget completion date: {target_date}"
 
                 combined = await LLMClient().generate_structured(
-                    system=ROUTER_WITH_PHASES_SYSTEM,
+                    system=ROUTER_WITH_PHASES_SYSTEM.format(phase_colors=PHASE_COLORS_STR),
                     user=user_msg,
                     output_model=ClassificationWithPhases,
-                    temperature=0.4,
+                    temperature=TEMP_MODIFICATION,
                 )
 
                 classification = Classification(
@@ -272,9 +273,7 @@ async def _run_generation(
                     )
 
             # For potential phase re-proposals during confirmation
-            group_target = classification.group_target
-            if classification.output_shape == "checklist":
-                group_target = 1
+            group_target = get_group_target(classification.output_shape, classification.group_target)
 
             logger.info(
                 f"[BG]   intent={classification.intent}, complexity={classification.complexity}, "
@@ -362,10 +361,11 @@ async def _run_generation(
                                 intent_knowledge=intent_block,
                                 assumptions_block=assumptions_block,
                                 shape_guidance=f"OUTPUT SHAPE: {shape_spec.name}\n- Phases represent: {shape_spec.phase_semantics}\n- Card details should emphasize: {shape_spec.card_detail_focus}",
+                                phase_colors=PHASE_COLORS_STR,
                             ),
                             user=f"Propose phases for: {prompt}\n\nUser correction: {task._phase_correction}",
                             output_model=PhaseProposalOutput,
-                            temperature=0.6,
+                            temperature=TEMP_STRUCTURE,
                         )
                         proposed_phases = phase_proposal.phases
                         logger.info(f"[BG]   Re-proposed {len(proposed_phases)} phases")
@@ -465,7 +465,7 @@ async def _run_generation(
                         ),
                         user=f"Generate {phase_target} card titles for phase \"{phase.name}\" in the project: {prompt}",
                         output_model=CardSkeletonOutput,
-                        temperature=0.6,
+                        temperature=TEMP_STRUCTURE,
                     )
                     # Force correct phase_slug on all cards (defensive)
                     from app.ai.schemas import CardSkeleton
@@ -583,7 +583,7 @@ async def _run_generation(
             heartbeat_task = asyncio.create_task(_heartbeat())
             try:
                 enricher_agent = EnricherAgent(client=LLMClient(timeout=180.0))
-                enricher_agent.BATCH_SIZE = 10
+                enricher_agent.BATCH_SIZE = ENRICHER_BATCH_SIZE_STREAMING
 
                 # Build enricher system prompt (replicates EnricherAgent.run)
                 from app.ai.schemas import EnricherOutput
@@ -605,7 +605,7 @@ async def _run_generation(
                 enricher_system = ENRICHER_SYSTEM.format(
                     prompt=prompt,
                     intent=classification.intent,
-                    team_size=classification.card_target,
+                    card_count=classification.card_target,
                     time_horizon_days=classification.time_horizon_days,
                     is_work=classification.is_work,
                     skeleton_list=skeleton_list_str,
@@ -684,21 +684,23 @@ async def _run_generation(
                         ec.phase_slug = proposed_phases[0].slug
 
             if len(enriched_cards) < len(skeleton.cards):
+                from app.ai.config import FALLBACK_ESTIMATE_HOURS
+                fallback_hours = FALLBACK_ESTIMATE_HOURS.get(classification.complexity, 4.0)
                 fallback_count = len(skeleton.cards) - len(enriched_cards)
-                logger.info(f"[BG]   {fallback_count} cards missing — filling from skeletons")
+                logger.warning(f"[BG]   {fallback_count} cards missing enrichment — filling from skeletons (estimate={fallback_hours}h)")
                 enriched_titles = {c.title.lower().strip() for c in enriched_cards}
                 for skel in skeleton.cards:
                     if skel.title.lower().strip() not in enriched_titles:
                         logger.warning(f"[BG] Enrichment missing card '{skel.title}', using skeleton fallback")
                         enriched_cards.append(EnrichedCard(
                             title=skel.title,
-                            description=skel.title,
+                            description=f"Complete the task: {skel.title}.",
                             phase_slug=skel.phase_slug,
                             order=skel.order,
                             status="todo",
                             priority="medium",
-                            tags=[],
-                            estimate_hours=4.0,
+                            tags=["needs-detail"],
+                            estimate_hours=fallback_hours,
                             blocked_by_titles=[],
                             checklist=[],
                             acceptance_criteria=[],

@@ -71,3 +71,62 @@ SHAPES: dict[str, ShapeSpec] = {
 def get_shape_spec(name: str) -> ShapeSpec:
     """Get a shape spec by name, falling back to 'project'."""
     return SHAPES.get(name, SHAPES["project"])
+
+
+# =============================================================================
+# SHAPE INFERENCE (for pre-selected complexity+intent path)
+# =============================================================================
+
+import re
+
+# Intent → default shape when no prompt keywords match
+_INTENT_SHAPE_DEFAULTS: dict[str, str] = {
+    "learn": "curriculum",
+    "event": "schedule",
+    "ops": "routine",
+    "campaign": "calendar",
+}
+
+# Keyword patterns → shape (checked in order, first match wins).
+# More-specific patterns (multi-word) come before broader single-word patterns.
+_PROMPT_SHAPE_PATTERNS: list[tuple[str, str]] = [
+    # Checklist (specific multi-word patterns — check before travel keywords)
+    (r"\b(checklist|packing\s+list|grocery|shopping\s+list|to[\s-]?do\s+list|moving\s+checklist|cleaning\s+list)", "checklist"),
+    # Content calendar (multi-word patterns — check before generic "plan")
+    (r"\b(content\s+(calendar|plan|strateg)|social\s+media|posting|editorial|newsletter|blog\s+(calendar|plan)|youtube\s+plan|podcast\s+plan)", "calendar"),
+    # Budget / finance
+    (r"\b(budget|cost\s+break|expens|spending|financ|money\s+manag|cost\s+estimat|price\s+compar)", "budget"),
+    # Routine / habits
+    (r"\b(routine|workout|exercise|habit|fitness|gym\s+plan|training\s+plan|daily\s+plan|morning\s+routine|evening\s+routine|meal\s+prep)", "routine"),
+    # Schedule / events
+    (r"\b(schedule|timetable|agenda|conference|summit|workshop|seminar|retreat|wedding|party|reunion|ceremony|meeting\s+plan)", "schedule"),
+    # Travel / itinerary
+    (r"\b(trip|travel|itinerar|vacation|holiday|visit\s+\w+|tour\b|journey|backpack|road\s*trip|flight|hotel|hostel|sightse)", "itinerary"),
+    # Learning / curriculum
+    (r"\b(learn|study|course|curriculum|tutorial|training\s+program|lesson|masterclass|bootcamp|syllabus|education)", "curriculum"),
+]
+
+
+def infer_output_shape(intent: str, prompt: str, complexity: str = "medium") -> str:
+    """Infer the best output_shape from intent + prompt keywords.
+
+    Used when complexity+intent are pre-selected and the Router agent is skipped.
+    Checks prompt keywords first (most specific), then intent defaults,
+    then falls back to "project".
+    """
+    prompt_lower = prompt.lower()
+
+    # 1. Prompt keywords (most specific signal)
+    for pattern, shape in _PROMPT_SHAPE_PATTERNS:
+        if re.search(pattern, prompt_lower):
+            return shape
+
+    # 2. Intent defaults
+    if intent in _INTENT_SHAPE_DEFAULTS:
+        return _INTENT_SHAPE_DEFAULTS[intent]
+
+    # 3. Simple + short prompt → checklist
+    if complexity == "simple" and len(prompt.split()) < 12:
+        return "checklist"
+
+    return "project"
