@@ -33,6 +33,8 @@ export interface LayoutProps {
   collaborators?: PlanCollaborator[]
   /** Optional: Which card properties to show/hide */
   properties?: PropertiesVisibility
+  /** Optional: Plan start date (ISO string) — used by timeline for anchor */
+  planStartDate?: string
 }
 
 /**

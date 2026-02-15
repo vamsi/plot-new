@@ -332,6 +332,7 @@ export function PlanPage() {
     onCardDelete: handleCardDelete,
     collaborators,
     properties: activeView?.config.settings.properties,
+    planStartDate: currentPlan?.start_date,
   }
 
   return (

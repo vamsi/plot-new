@@ -161,6 +161,8 @@ interface CreateCardData {
   status?: Card['status']
   due_date?: string
   budget?: number
+  start_day?: number
+  end_day?: number
 }
 
 interface UpdateCardData extends Partial<CreateCardData> {

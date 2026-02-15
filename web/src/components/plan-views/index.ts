@@ -1,6 +1,6 @@
 export { BoardView } from './board-view'
 export { ListView } from './list-view'
 export { CalendarView } from './calendar-view'
-export { TimelineView } from './timeline-view'
+export { TimelineView } from './timeline'
 export { GridView } from './grid-view'
 export { OverviewView } from './overview-view'
