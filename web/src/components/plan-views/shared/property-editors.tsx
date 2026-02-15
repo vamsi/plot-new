@@ -329,6 +329,41 @@ export function PriorityEditor({ priority, onSelect, variant = 'full' }: Priorit
 }
 
 // =============================================================================
+// DONE CHECKBOX
+// Shared done-toggle used across Board, List, and Grid views
+// =============================================================================
+
+interface DoneCheckboxProps {
+  isDone: boolean
+  onToggle: () => void
+  /** 'default' = w-5 (Board), 'compact' = w-4 (List/Grid) */
+  size?: 'default' | 'compact'
+}
+
+export function DoneCheckbox({ isDone, onToggle, size = 'default' }: DoneCheckboxProps) {
+  const isCompact = size === 'compact'
+  const outer = isCompact ? 'w-4 h-4' : 'w-5 h-5'
+  const svgSize = isCompact ? 8 : 10
+
+  return (
+    <button
+      onClick={(e) => { e.stopPropagation(); onToggle() }}
+      className={cn(
+        outer,
+        'rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-colors',
+        isDone ? 'bg-green-500 border-green-500' : 'border-muted-foreground/40 hover:border-primary'
+      )}
+    >
+      {isDone && (
+        <svg width={svgSize} height={svgSize} viewBox="0 0 12 12" fill="none" className="text-white">
+          <path d="M2 6l3 3 5-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+        </svg>
+      )}
+    </button>
+  )
+}
+
+// =============================================================================
 // STATUS EDITOR
 // =============================================================================
 
@@ -345,9 +380,9 @@ export function StatusEditor({ status, onSelect }: StatusEditorProps) {
       <DropdownMenuTrigger asChild>
         <button
           onClick={e => e.stopPropagation()}
-          className="px-2 py-0.5 rounded text-[10px] font-medium transition-colors hover:brightness-110"
+          className="transition-colors hover:brightness-110"
         >
-          <span className={cn('px-2 py-0.5 rounded', config.badgeClass)}>{config.label}</span>
+          <span className={cn('px-2 py-0.5 rounded text-[10px] font-medium', config.badgeClass)}>{config.label}</span>
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="center" className="w-36">

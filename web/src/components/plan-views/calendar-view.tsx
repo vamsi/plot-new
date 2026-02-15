@@ -495,7 +495,7 @@ export function CalendarView({ phases, cards, onCardClick }: LayoutProps) {
     <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
       <div className="h-full flex flex-col">
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-border flex-shrink-0">
+        <div className="flex items-center justify-between px-5 py-3 border-b border-border flex-shrink-0">
           <div className="flex items-center gap-4">
             <h2 className="text-sm font-medium text-foreground">
               {MONTHS[month]} {year}

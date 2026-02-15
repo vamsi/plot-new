@@ -38,6 +38,7 @@ import {
   DueDateEditor,
   PriorityEditor,
   StatusEditor,
+  DoneCheckbox,
 } from './shared'
 
 // =============================================================================
@@ -47,13 +48,15 @@ import {
 type SortField = 'title' | 'phase' | 'status' | 'priority' | 'budget' | 'due_date'
 type SortDir = 'asc' | 'desc'
 
+const CHECKBOX_W = 'w-7 flex-shrink-0'
+
 const COLUMNS = [
-  { id: 'title' as const, label: 'Task', width: 'min-w-[280px] flex-1', align: 'left' as const },
-  { id: 'phase' as const, label: 'Phase', width: 'w-32', align: 'left' as const },
-  { id: 'status' as const, label: 'Status', width: 'w-28', align: 'center' as const },
-  { id: 'priority' as const, label: 'Priority', width: 'w-24', align: 'center' as const },
-  { id: 'due_date' as const, label: 'Due', width: 'w-28', align: 'center' as const },
-  { id: 'budget' as const, label: 'Budget', width: 'w-20', align: 'right' as const },
+  { id: 'title' as const, label: 'Task', width: 'min-w-[200px] flex-1', align: 'left' as const },
+  { id: 'phase' as const, label: 'Phase', width: 'w-44 flex-shrink-0', align: 'left' as const },
+  { id: 'status' as const, label: 'Status', width: 'w-28 flex-shrink-0', align: 'center' as const },
+  { id: 'priority' as const, label: 'Priority', width: 'w-24 flex-shrink-0', align: 'center' as const },
+  { id: 'due_date' as const, label: 'Due', width: 'w-28 flex-shrink-0', align: 'center' as const },
+  { id: 'budget' as const, label: 'Budget', width: 'w-20 flex-shrink-0', align: 'right' as const },
 ]
 
 // =============================================================================
@@ -124,12 +127,21 @@ function SortableRow({ card, phase, onClick, onUpdate, isEven, collaborators }: 
         {...attributes}
         {...listeners}
         className={cn(
-          'w-8 h-full flex items-center justify-center cursor-grab active:cursor-grabbing',
+          'w-8 flex-shrink-0 h-full flex items-center justify-center cursor-grab active:cursor-grabbing',
           'opacity-0 group-hover:opacity-50 hover:opacity-100!',
           isDragging && 'opacity-100'
         )}
       >
         <GripIcon size={12} className="text-muted-foreground" />
+      </div>
+
+      {/* Done Checkbox */}
+      <div className={CHECKBOX_W}>
+        <DoneCheckbox
+          size="compact"
+          isDone={isDone}
+          onToggle={() => onUpdate({ is_done: !isDone })}
+        />
       </div>
 
       {/* Title + Assignee */}
@@ -215,8 +227,11 @@ function RowOverlay({ card, phase }: { card: Card; phase?: Phase }) {
 
   return (
     <div className="flex items-center h-10 bg-card border border-border rounded shadow-lg">
-      <div className="w-8 flex items-center justify-center">
+      <div className="w-8 flex-shrink-0 flex items-center justify-center">
         <GripIcon size={12} className="text-muted-foreground" />
+      </div>
+      <div className={CHECKBOX_W}>
+        <DoneCheckbox size="compact" isDone={card.is_done} onToggle={() => {}} />
       </div>
       <div className={cn('px-3 flex items-center gap-2', COLUMNS[0].width)}>
         <span className="text-sm text-foreground truncate">{card.title}</span>
@@ -253,7 +268,7 @@ function RowOverlay({ card, phase }: { card: Card; phase?: Phase }) {
 // GRID VIEW
 // =============================================================================
 
-export function GridView({ phases, cards, onCardClick, collaborators }: LayoutProps) {
+export function GridView({ phases, cards, onCardClick, onCardUpdate: onCardUpdateProp, collaborators }: LayoutProps) {
   const [sortField, setSortField] = useState<SortField>('phase')
   const [sortDir, setSortDir] = useState<SortDir>('asc')
   const [localCards, setLocalCards] = useState(cards)
@@ -316,6 +331,7 @@ export function GridView({ phases, cards, onCardClick, collaborators }: LayoutPr
 
   const handleUpdate = (cardId: string, updates: Partial<Card>) => {
     setLocalCards(prev => prev.map(c => c.id === cardId ? { ...c, ...updates } : c))
+    onCardUpdateProp?.(cardId, updates)
   }
 
   const handleDragStart = (e: DragStartEvent) => {
@@ -352,11 +368,12 @@ export function GridView({ phases, cards, onCardClick, collaborators }: LayoutPr
         </div>
 
         {/* Table */}
-        <ScrollArea className="flex-1">
+        <ScrollArea className="flex-1 min-h-0">
           <div className="min-w-[900px]">
             {/* Header */}
             <div className="flex items-center h-9 bg-card border-b border-border sticky top-0 z-10">
-              <div className="w-8" />
+              <div className="w-8 flex-shrink-0" />
+              <div className={CHECKBOX_W} />
               {COLUMNS.map(col => (
                 <button
                   key={col.id}
@@ -393,7 +410,8 @@ export function GridView({ phases, cards, onCardClick, collaborators }: LayoutPr
 
             {/* Footer */}
             <div className="flex items-center h-9 bg-card border-t border-border sticky bottom-0">
-              <div className="w-8" />
+              <div className="w-8 flex-shrink-0" />
+              <div className={CHECKBOX_W} />
               <div className={cn('px-3 text-xs font-medium text-foreground', COLUMNS[0].width)}>{cards.length} tasks</div>
               <div className={cn('px-3 text-xs text-muted-foreground', COLUMNS[1].width)}>{phases.length} phases</div>
               <div className={cn('px-3 flex justify-center text-xs text-muted-foreground', COLUMNS[2].width)}>

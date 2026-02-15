@@ -1,459 +1,738 @@
 // =============================================================================
 // TIMELINE VIEW
-// Gantt-style timeline with resizable and draggable task bars.
+// Day-level Gantt chart with drag-to-move, drag-to-resize, resizable left
+// panel, and grab-to-pan scrolling.
+//
+// Drag architecture: bars are positioned from card data via getTaskStyle().
+// During an active drag, a VISUAL OFFSET (deltaX) is applied on top of the
+// base position. Card data is never mutated during drag — only on mouseUp.
+// This prevents bars from disappearing when dragged out of view range.
 // =============================================================================
 
 import { useState, useMemo, useRef, useCallback, useEffect } from 'react'
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area'
 import { Button } from '@/components/ui/button'
-import { ChevronLeftIcon, ChevronRightIcon } from '@/components/icons'
+import { ChevronLeftIcon, ChevronRightIcon, FlagIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
-import { TIMELINE_VIEW, TIME } from '@/constants'
-import type { Card, Phase } from '@/types'
+import { TIME } from '@/constants'
+import type { Card } from '@/types'
 
-import { type LayoutProps, calculateProgress, getProgressColorClass } from './shared'
+import type { PropertiesVisibility } from '@/components/plan'
+import {
+  type LayoutProps,
+  calculateProgress,
+  getProgressColorClass,
+  getStatusConfig,
+  getPriorityConfig,
+  DoneCheckbox,
+  AssigneeEditor,
+} from './shared'
+
+// =============================================================================
+// CONSTANTS
+// =============================================================================
+
+const DAY_WIDTH = 36
+const DAYS_TO_SHOW = 120
+const DAYS_BEFORE_TODAY = 30
+const ROW_HEIGHT = 40
+const HEADER_HEIGHT = 52
+const DRAG_THRESHOLD = 5
+
+const MIN_LEFT_WIDTH = 180
+const MAX_LEFT_WIDTH = 500
+const DEFAULT_LEFT_WIDTH = 280
+
+const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as const
 
 // =============================================================================
 // TYPES
 // =============================================================================
 
-interface DragState {
+/** Visual drag state — applied as a pixel offset, never mutates card data */
+interface DragVisual {
   cardId: string
   type: 'move' | 'resize-left' | 'resize-right'
   startX: number
-  originalLeft: number
-  originalWidth: number
+  deltaX: number
   originalStartDay: number
   originalEndDay: number
 }
 
 // =============================================================================
-// RESIZABLE TASK BAR
-// Draggable and resizable bar representing a task on the timeline
+// LEFT PANEL TASK ROW
+// =============================================================================
+
+interface LeftRowProps {
+  card: Card
+  onClick: () => void
+  onUpdate: (updates: Partial<Card>) => void
+  isActive: boolean
+  properties?: PropertiesVisibility
+  collaborators?: LayoutProps['collaborators']
+}
+
+function LeftTaskRow({ card, onClick, onUpdate, isActive, properties, collaborators }: LeftRowProps) {
+  const isDone = card.is_done
+  const status = getStatusConfig(card.status)
+  const priority = getPriorityConfig(card.priority)
+
+  return (
+    <div
+      style={{ height: ROW_HEIGHT }}
+      onClick={onClick}
+      className={cn(
+        'flex items-center gap-2 px-3 border-b border-border/30 hover:bg-card-hover cursor-pointer group',
+        isActive && 'bg-primary/5'
+      )}
+    >
+      <DoneCheckbox
+        size="compact"
+        isDone={isDone}
+        onToggle={() => onUpdate({ is_done: !isDone })}
+      />
+
+      <div className={cn('flex-shrink-0 px-1.5 py-0.5 rounded text-[9px] font-medium leading-none', status.badgeClass)}>
+        {status.label}
+      </div>
+
+      <span
+        className={cn(
+          'text-xs truncate flex-1 min-w-0',
+          isDone ? 'text-muted-foreground line-through' : 'text-muted-foreground group-hover:text-foreground'
+        )}
+      >
+        {card.title}
+      </span>
+
+      <div className="flex items-center gap-1.5 flex-shrink-0">
+        {properties?.priority !== false && (
+          <span className={cn('flex-shrink-0', priority.className)} title={priority.label}>
+            <FlagIcon size={10} />
+          </span>
+        )}
+        {properties?.assignee !== false && (
+          <AssigneeEditor
+            variant="avatar"
+            assignedToId={card.assigned_to_id}
+            onSelect={id => onUpdate({ assigned_to_id: id ?? undefined })}
+            collaborators={collaborators}
+          />
+        )}
+      </div>
+    </div>
+  )
+}
+
+// =============================================================================
+// TASK BAR
 // =============================================================================
 
 interface TaskBarProps {
   card: Card
-  phase: Phase
-  style: { left: number; width: number }
-  onCardClick: () => void
-  onDragStart: (type: DragState['type'], e: React.MouseEvent) => void
+  phaseColor: string
+  left: number
+  width: number
   isDragging: boolean
+  onMouseDown: (e: React.MouseEvent) => void
 }
 
-function ResizableTaskBar({ card, phase, style, onCardClick, onDragStart, isDragging }: TaskBarProps) {
+function TaskBar({ card, phaseColor, left, width, isDragging, onMouseDown }: TaskBarProps) {
   const isDone = card.is_done
-  const isInProgress = card.status === 'in_progress'
   const isBlocked = card.status === 'blocked'
+  const isInProgress = card.status === 'in_progress'
 
   const bgColor = isDone
     ? 'hsl(var(--muted-foreground))'
     : isBlocked
       ? 'hsl(var(--status-blocked))'
       : isInProgress
-        ? phase.color
-        : `${phase.color}80`
+        ? phaseColor
+        : `${phaseColor}80`
 
   return (
     <div
+      data-card-id={card.id}
       className={cn(
-        'absolute top-1/2 -translate-y-1/2 h-5 rounded cursor-grab transition-all group',
-        'hover:brightness-110 hover:shadow-xs',
+        'absolute top-1/2 -translate-y-1/2 h-6 rounded-sm group/bar',
+        'hover:brightness-110 hover:shadow-sm',
         isDone && 'opacity-40',
-        isDragging && 'cursor-grabbing opacity-80 shadow-lg z-20'
+        isDragging ? 'cursor-grabbing opacity-80 shadow-lg z-20' : 'cursor-grab',
       )}
-      style={{
-        left: style.left,
-        width: style.width,
-        backgroundColor: bgColor,
-      }}
-      onMouseDown={(e) => {
-        const rect = e.currentTarget.getBoundingClientRect()
-        const x = e.clientX - rect.left
-
-        if (x < 8) {
-          onDragStart('resize-left', e)
-        } else if (x > rect.width - 8) {
-          onDragStart('resize-right', e)
-        } else {
-          onDragStart('move', e)
-        }
-      }}
-      onClick={(e) => {
-        e.stopPropagation()
-        if (!isDragging) onCardClick()
-      }}
+      style={{ left, width: Math.max(DAY_WIDTH, width), backgroundColor: bgColor }}
+      onMouseDown={onMouseDown}
     >
-      {/* Left resize handle */}
-      <div
-        className="absolute left-0 top-0 bottom-0 w-2 cursor-ew-resize opacity-0 group-hover:opacity-100 bg-white/20 rounded-l"
-        onMouseDown={(e) => {
-          e.stopPropagation()
-          onDragStart('resize-left', e)
-        }}
-      />
-
-      {/* Content */}
-      <div className="h-full flex items-center px-2 overflow-hidden">
+      <div className="absolute left-0 top-0 bottom-0 w-2 cursor-ew-resize opacity-0 group-hover/bar:opacity-100 bg-white/20 rounded-l-sm" />
+      <div className="h-full flex items-center px-2 overflow-hidden pointer-events-none">
         <span className="text-[10px] text-white truncate font-medium">{card.title}</span>
       </div>
-
-      {/* Right resize handle */}
-      <div
-        className="absolute right-0 top-0 bottom-0 w-2 cursor-ew-resize opacity-0 group-hover:opacity-100 bg-white/20 rounded-r"
-        onMouseDown={(e) => {
-          e.stopPropagation()
-          onDragStart('resize-right', e)
-        }}
-      />
+      <div className="absolute right-0 top-0 bottom-0 w-2 cursor-ew-resize opacity-0 group-hover/bar:opacity-100 bg-white/20 rounded-r-sm" />
     </div>
   )
 }
 
 // =============================================================================
-// TIMELINE VIEW (Main Export)
+// HELPER: apply drag offset to base bar position
 // =============================================================================
 
-export function TimelineView({ phases, cards, onCardClick }: LayoutProps) {
+function applyDragOffset(
+  base: { left: number; width: number },
+  drag: DragVisual,
+): { left: number; width: number } {
+  const { deltaX, type } = drag
+  if (type === 'move') return { left: base.left + deltaX, width: base.width }
+  if (type === 'resize-left') return { left: base.left + deltaX, width: Math.max(DAY_WIDTH, base.width - deltaX) }
+  /* resize-right */ return { left: base.left, width: Math.max(DAY_WIDTH, base.width + deltaX) }
+}
+
+// =============================================================================
+// TIMELINE VIEW
+// =============================================================================
+
+export function TimelineView({ phases, cards, onCardClick, onCardUpdate: onCardUpdateProp, properties, collaborators }: LayoutProps) {
+  // ── State ──
   const [offset, setOffset] = useState(0)
   const [localCards, setLocalCards] = useState(cards)
-  const [dragState, setDragState] = useState<DragState | null>(null)
+  const [dragVisual, _setDrag] = useState<DragVisual | null>(null)
+  const [isPanning, setIsPanning] = useState(false)
+  const [leftWidth, setLeftWidth] = useState(DEFAULT_LEFT_WIDTH)
+  const [isResizing, setIsResizing] = useState(false)
+
+  // Sync cards from parent (always, since we only modify localCards on mouseUp)
+  useEffect(() => { setLocalCards(cards) }, [cards])
+
+  // ── Refs (stable across renders — used by global event handlers) ──
+  const dragRef = useRef<DragVisual | null>(null)
+  const pendingRef = useRef<{ cardId: string; startX: number; startY: number } | null>(null)
+  const panRef = useRef<{ startX: number; startScrollLeft: number } | null>(null)
+  const resizeRef = useRef<{ startX: number; startWidth: number } | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
-  const weeksToShow = 16
+  const scrolledRef = useRef(false)
 
-  // Sync with parent when cards change
-  useEffect(() => {
-    setLocalCards(cards)
-  }, [cards])
+  // Keep these in refs so global handlers never see stale closures
+  const localCardsRef = useRef(localCards)
+  const onCardClickRef = useRef(onCardClick)
+  const onCardUpdateRef = useRef(onCardUpdateProp)
+  localCardsRef.current = localCards
+  onCardClickRef.current = onCardClick
+  onCardUpdateRef.current = onCardUpdateProp
 
-  // Reference date (plan start) - 30 days ago
+  /** Sync dragRef + state together so handlers always read current value */
+  const setDragVisual = useCallback((d: DragVisual | null) => {
+    dragRef.current = d
+    _setDrag(d)
+  }, [])
+
+  // ── Scroll viewport accessor ──
+  const getViewport = useCallback(() => {
+    return containerRef.current?.querySelector('[data-slot="scroll-area-viewport"]') as HTMLElement | null
+  }, [])
+
+  // ── Reference date: anchor for start_day/end_day → calendar date ──
   const referenceDate = useMemo(() => {
     const d = new Date()
     d.setDate(d.getDate() - 30)
+    d.setHours(0, 0, 0, 0)
     return d
   }, [])
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // Week/Month Computation
-  // ─────────────────────────────────────────────────────────────────────────────
+  // ─────────────────────────────────────────────────────────────────────────
+  // Day / Month Computation
+  // ─────────────────────────────────────────────────────────────────────────
 
-  const weeks = useMemo(() => {
-    const result: { date: Date; label: string; isToday: boolean }[] = []
+  const days = useMemo(() => {
     const today = new Date()
-    const startDate = new Date()
-    startDate.setDate(startDate.getDate() - startDate.getDay() + offset * 7)
+    today.setHours(0, 0, 0, 0)
+    const start = new Date(today)
+    start.setDate(start.getDate() - DAYS_BEFORE_TODAY + offset)
 
-    for (let i = 0; i < weeksToShow; i++) {
-      const date = new Date(startDate)
-      date.setDate(date.getDate() + i * 7)
-      const isToday = date <= today && new Date(date.getTime() + TIME.ONE_WEEK_MS) > today
-      result.push({
+    return Array.from({ length: DAYS_TO_SHOW }, (_, i) => {
+      const date = new Date(start)
+      date.setDate(date.getDate() + i)
+      date.setHours(0, 0, 0, 0)
+      return {
         date,
-        label: date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-        isToday,
-      })
-    }
-    return result
+        isToday: date.getTime() === today.getTime(),
+        isWeekend: date.getDay() === 0 || date.getDay() === 6,
+        dayLetter: DAY_LETTERS[date.getDay()],
+        dayNum: date.getDate(),
+        isFirstOfMonth: date.getDate() === 1,
+      }
+    })
   }, [offset])
 
   const months = useMemo(() => {
-    const result: { month: string; span: number }[] = []
-    let currentMonth = ''
+    const result: { label: string; span: number }[] = []
+    let cur = ''
     let count = 0
-
-    weeks.forEach((week, idx) => {
-      const month = week.date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
-      if (month !== currentMonth) {
-        if (currentMonth) result.push({ month: currentMonth, span: count })
-        currentMonth = month
+    for (let i = 0; i < days.length; i++) {
+      const m = days[i].date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+      if (m !== cur) {
+        if (cur) result.push({ label: cur, span: count })
+        cur = m
         count = 1
       } else {
         count++
       }
-      if (idx === weeks.length - 1) result.push({ month: currentMonth, span: count })
-    })
+      if (i === days.length - 1) result.push({ label: cur, span: count })
+    }
     return result
-  }, [weeks])
+  }, [days])
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // View Bounds & Positioning
-  // ─────────────────────────────────────────────────────────────────────────────
+  // ─────────────────────────────────────────────────────────────────────────
+  // Position Computation
+  // ─────────────────────────────────────────────────────────────────────────
 
-  const viewStartDate = useMemo(() => weeks[0]?.date || new Date(), [weeks])
-  const viewEndDate = useMemo(() => {
-    const d = new Date(weeks[weeks.length - 1]?.date || new Date())
-    d.setDate(d.getDate() + 7)
+  const viewStart = useMemo(() => days[0]?.date ?? new Date(), [days])
+  const viewEnd = useMemo(() => {
+    const d = new Date(days[days.length - 1]?.date ?? new Date())
+    d.setDate(d.getDate() + 1)
     return d
-  }, [weeks])
+  }, [days])
 
-  const totalMs = viewEndDate.getTime() - viewStartDate.getTime()
-  const totalWidth = weeksToShow * TIMELINE_VIEW.CELL_WIDTH
-  const msPerPixel = totalMs / totalWidth
+  const totalMs = viewEnd.getTime() - viewStart.getTime()
+  const totalWidth = DAYS_TO_SHOW * DAY_WIDTH
+  const msPerPx = totalMs / totalWidth
 
-  const getTaskStyle = useCallback((card: Card) => {
-    let taskStartDate: Date
-    let taskEndDate: Date
+  // Keep msPerPx in a ref so the global mouseUp handler can read it
+  const msPerPxRef = useRef(msPerPx)
+  msPerPxRef.current = msPerPx
 
-    if (card.start_day !== undefined && card.end_day !== undefined) {
-      taskStartDate = new Date(referenceDate)
-      taskStartDate.setDate(taskStartDate.getDate() + card.start_day)
+  /** Compute bar { left, width } from card dates. Returns null only if card has no dates at all. */
+  const getTaskStyle = useCallback((card: Card): { left: number; width: number } | null => {
+    let ts: Date, te: Date
 
-      taskEndDate = new Date(referenceDate)
-      taskEndDate.setDate(taskEndDate.getDate() + card.end_day)
+    if (card.start_day != null && card.end_day != null) {
+      ts = new Date(referenceDate)
+      ts.setDate(ts.getDate() + card.start_day)
+      te = new Date(referenceDate)
+      te.setDate(te.getDate() + card.end_day)
     } else if (card.due_date) {
-      taskEndDate = new Date(card.due_date)
-      taskStartDate = new Date(taskEndDate)
-      taskStartDate.setDate(taskStartDate.getDate() - 7)
+      te = new Date(card.due_date)
+      ts = new Date(te)
+      ts.setDate(ts.getDate() - 7)
     } else {
-      return null
+      return null // no date info → no bar
     }
 
-    // Check if task is within view range
-    if (taskEndDate.getTime() < viewStartDate.getTime() || taskStartDate.getTime() > viewEndDate.getTime()) {
-      return null
+    // Always compute position. Don't cull out-of-range bars — overflow-hidden clips them.
+    const leftMs = ts.getTime() - viewStart.getTime()
+    const spanMs = te.getTime() - ts.getTime()
+
+    return {
+      left: (leftMs / totalMs) * totalWidth,
+      width: Math.max(DAY_WIDTH, (spanMs / totalMs) * totalWidth),
     }
+  }, [referenceDate, viewStart, totalMs, totalWidth])
 
-    const leftMs = Math.max(0, taskStartDate.getTime() - viewStartDate.getTime())
-    const rightMs = Math.min(totalMs, taskEndDate.getTime() - viewStartDate.getTime())
+  // Keep in ref for the global handler
+  const getTaskStyleRef = useRef(getTaskStyle)
+  getTaskStyleRef.current = getTaskStyle
 
-    const left = (leftMs / totalMs) * totalWidth
-    const width = Math.max(40, ((rightMs - leftMs) / totalMs) * totalWidth)
+  const todayPos = useMemo(() => {
+    const t = new Date()
+    t.setHours(0, 0, 0, 0)
+    if (t < viewStart || t > viewEnd) return null
+    return ((t.getTime() - viewStart.getTime()) / totalMs) * totalWidth
+  }, [viewStart, viewEnd, totalMs, totalWidth])
 
-    return { left, width }
-  }, [referenceDate, viewStartDate, viewEndDate, totalMs, totalWidth])
-
-  const todayPosition = useMemo(() => {
-    const today = new Date()
-    if (today < viewStartDate || today > viewEndDate) return null
-    return ((today.getTime() - viewStartDate.getTime()) / totalMs) * totalWidth
-  }, [viewStartDate, viewEndDate, totalMs, totalWidth])
-
-  // ─────────────────────────────────────────────────────────────────────────────
-  // Drag Handlers
-  // ─────────────────────────────────────────────────────────────────────────────
-
-  const handleDragStart = useCallback((cardId: string, type: DragState['type'], e: React.MouseEvent) => {
-    e.preventDefault()
-    const card = localCards.find(c => c.id === cardId)
-    if (!card) return
-
-    const style = getTaskStyle(card)
-    if (!style) return
-
-    setDragState({
-      cardId,
-      type,
-      startX: e.clientX,
-      originalLeft: style.left,
-      originalWidth: style.width,
-      originalStartDay: card.start_day ?? 0,
-      originalEndDay: card.end_day ?? 7,
-    })
-  }, [localCards, getTaskStyle])
-
-  const handleMouseMove = useCallback((e: MouseEvent) => {
-    if (!dragState) return
-
-    const deltaX = e.clientX - dragState.startX
-    const deltaDays = Math.round((deltaX * msPerPixel) / TIME.ONE_DAY_MS)
-
-    setLocalCards(prev => prev.map(card => {
-      if (card.id !== dragState.cardId) return card
-
-      let newStartDay = dragState.originalStartDay
-      let newEndDay = dragState.originalEndDay
-
-      if (dragState.type === 'move') {
-        newStartDay = dragState.originalStartDay + deltaDays
-        newEndDay = dragState.originalEndDay + deltaDays
-      } else if (dragState.type === 'resize-left') {
-        newStartDay = Math.min(dragState.originalStartDay + deltaDays, dragState.originalEndDay - 1)
-      } else if (dragState.type === 'resize-right') {
-        newEndDay = Math.max(dragState.originalEndDay + deltaDays, dragState.originalStartDay + 1)
-      }
-
-      return { ...card, start_day: newStartDay, end_day: newEndDay }
-    }))
-  }, [dragState, msPerPixel])
-
-  const handleMouseUp = useCallback(() => {
-    if (dragState) {
-      setDragState(null)
-    }
-  }, [dragState])
+  // ─────────────────────────────────────────────────────────────────────────
+  // Scroll to today on mount
+  // ─────────────────────────────────────────────────────────────────────────
 
   useEffect(() => {
-    if (!dragState) return
+    if (scrolledRef.current) return
+    const id = setTimeout(() => {
+      const vp = getViewport()
+      if (!vp) return
+      vp.scrollLeft = Math.max(0, DAYS_BEFORE_TODAY * DAY_WIDTH - 200)
+      scrolledRef.current = true
+    }, 80)
+    return () => clearTimeout(id)
+  }, [getViewport])
 
-    window.addEventListener('mousemove', handleMouseMove)
-    window.addEventListener('mouseup', handleMouseUp)
+  const scrollToToday = useCallback(() => {
+    setOffset(0)
+    setTimeout(() => {
+      const vp = getViewport()
+      if (vp) vp.scrollLeft = Math.max(0, DAYS_BEFORE_TODAY * DAY_WIDTH - 200)
+    }, 80)
+  }, [getViewport])
 
-    return () => {
-      window.removeEventListener('mousemove', handleMouseMove)
-      window.removeEventListener('mouseup', handleMouseUp)
+  // ─────────────────────────────────────────────────────────────────────────
+  // Mouse-down Initiators
+  // ─────────────────────────────────────────────────────────────────────────
+
+  const handleBarMouseDown = useCallback((cardId: string, e: React.MouseEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    pendingRef.current = { cardId, startX: e.clientX, startY: e.clientY }
+  }, [])
+
+  const handleGridMouseDown = useCallback((e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).closest('[data-card-id]')) return
+    e.preventDefault()
+    const vp = getViewport()
+    if (!vp) return
+    panRef.current = { startX: e.clientX, startScrollLeft: vp.scrollLeft }
+    setIsPanning(true)
+  }, [getViewport])
+
+  const handleDividerMouseDown = useCallback((e: React.MouseEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    resizeRef.current = { startX: e.clientX, startWidth: leftWidth }
+    setIsResizing(true)
+  }, [leftWidth])
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // Global mousemove / mouseup (attached once, use refs to avoid staleness)
+  // ─────────────────────────────────────────────────────────────────────────
+
+  useEffect(() => {
+    function onMove(e: MouseEvent) {
+      // 1. Left-panel resize
+      if (resizeRef.current) {
+        const dx = e.clientX - resizeRef.current.startX
+        setLeftWidth(Math.min(MAX_LEFT_WIDTH, Math.max(MIN_LEFT_WIDTH, resizeRef.current.startWidth + dx)))
+        return
+      }
+
+      // 2. Pan (grab-to-scroll)
+      if (panRef.current) {
+        const vp = containerRef.current?.querySelector('[data-slot="scroll-area-viewport"]') as HTMLElement | null
+        if (vp) vp.scrollLeft = panRef.current.startScrollLeft - (e.clientX - panRef.current.startX)
+        return
+      }
+
+      // 3. Pending bar drag → promote after threshold
+      if (pendingRef.current && !dragRef.current) {
+        const p = pendingRef.current
+        const dx = e.clientX - p.startX
+        const dy = e.clientY - p.startY
+        if (Math.abs(dx) < DRAG_THRESHOLD && Math.abs(dy) < DRAG_THRESHOLD) return
+
+        pendingRef.current = null
+
+        const card = localCardsRef.current.find(c => c.id === p.cardId)
+        if (!card) return
+        const base = getTaskStyleRef.current(card)
+        if (!base) return
+
+        // Detect drag type from click position on the bar
+        const el = containerRef.current?.querySelector(`[data-card-id="${p.cardId}"]`) as HTMLElement | null
+        let type: DragVisual['type'] = 'move'
+        if (el) {
+          const r = el.getBoundingClientRect()
+          const rx = p.startX - r.left
+          if (rx < 8) type = 'resize-left'
+          else if (rx > r.width - 8) type = 'resize-right'
+        }
+
+        setDragVisual({
+          cardId: p.cardId,
+          type,
+          startX: p.startX,
+          deltaX: dx,
+          originalStartDay: card.start_day ?? 0,
+          originalEndDay: card.end_day ?? 7,
+        })
+        return
+      }
+
+      // 4. Active drag → update visual deltaX
+      if (dragRef.current) {
+        const d = dragRef.current
+        setDragVisual({ ...d, deltaX: e.clientX - d.startX })
+      }
     }
-  }, [dragState, handleMouseMove, handleMouseUp])
 
-  // ─────────────────────────────────────────────────────────────────────────────
+    function onUp() {
+      // Resize end
+      if (resizeRef.current) {
+        resizeRef.current = null
+        setIsResizing(false)
+        return
+      }
+
+      // Pan end
+      if (panRef.current) {
+        panRef.current = null
+        setIsPanning(false)
+        return
+      }
+
+      // Drag end → optimistically update local cards, then persist to backend
+      const d = dragRef.current
+      if (d) {
+        const deltaDays = Math.round((d.deltaX * msPerPxRef.current) / TIME.ONE_DAY_MS)
+
+        if (deltaDays !== 0) {
+          const updates: Partial<Card> = {}
+          if (d.type === 'move') {
+            updates.start_day = d.originalStartDay + deltaDays
+            updates.end_day = d.originalEndDay + deltaDays
+          } else if (d.type === 'resize-left') {
+            updates.start_day = Math.min(d.originalStartDay + deltaDays, d.originalEndDay - 1)
+          } else {
+            updates.end_day = Math.max(d.originalEndDay + deltaDays, d.originalStartDay + 1)
+          }
+
+          // Optimistic update — bar stays at new position immediately
+          setLocalCards(prev => prev.map(c => c.id === d.cardId ? { ...c, ...updates } : c))
+          onCardUpdateRef.current?.(d.cardId, updates)
+        }
+
+        setDragVisual(null)
+        return
+      }
+
+      // Pending click (mousedown without threshold → treat as click)
+      if (pendingRef.current) {
+        const { cardId } = pendingRef.current
+        pendingRef.current = null
+        onCardClickRef.current(cardId)
+      }
+    }
+
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+    return () => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+    }
+  }, [setDragVisual]) // setDragVisual is stable (useCallback with [])
+
+  // ── Card update (for left panel property edits) ──
+  const handleCardUpdate = useCallback((cardId: string, updates: Partial<Card>) => {
+    setLocalCards(prev => prev.map(c => c.id === cardId ? { ...c, ...updates } : c))
+    onCardUpdateProp?.(cardId, updates)
+  }, [onCardUpdateProp])
+
+  // ─────────────────────────────────────────────────────────────────────────
   // Render
-  // ─────────────────────────────────────────────────────────────────────────────
+  // ─────────────────────────────────────────────────────────────────────────
+
+  const isInteracting = !!dragVisual || isPanning || isResizing
+  const cursor = isResizing
+    ? 'col-resize'
+    : isPanning
+      ? 'grabbing'
+      : dragVisual
+        ? (dragVisual.type === 'move' ? 'grabbing' : 'ew-resize')
+        : undefined
 
   return (
     <div
       ref={containerRef}
-      className="h-full flex flex-col bg-background"
-      style={{ cursor: dragState ? (dragState.type === 'move' ? 'grabbing' : 'ew-resize') : undefined }}
+      className={cn('h-full flex flex-col bg-background', isInteracting && 'select-none')}
+      style={{ cursor }}
     >
-      {/* Controls */}
-      <div className="flex items-center justify-between px-5 py-3 border-b border-border flex-shrink-0">
+      {/* ── Toolbar ── */}
+      <div className="flex items-center justify-between px-5 py-2.5 border-b border-border flex-shrink-0">
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon-sm" onClick={() => setOffset((o) => o - 4)}>
+          <Button variant="ghost" size="icon-sm" onClick={() => setOffset(o => o - 30)}>
             <ChevronLeftIcon size={14} />
           </Button>
-          <Button variant="ghost" size="sm" className="text-xs h-7 px-2" onClick={() => setOffset(0)}>
+          <Button variant="ghost" size="sm" className="text-xs h-7 px-2" onClick={scrollToToday}>
             Today
           </Button>
-          <Button variant="ghost" size="icon-sm" onClick={() => setOffset((o) => o + 4)}>
+          <Button variant="ghost" size="icon-sm" onClick={() => setOffset(o => o + 30)}>
             <ChevronRightIcon size={14} />
           </Button>
         </div>
-        <div className="flex items-center gap-3">
-          <span className="text-xs text-muted-foreground">{localCards.length} tasks</span>
-          {dragState && (
-            <span className="text-xs text-primary">
-              {dragState.type === 'move' ? 'Moving...' : 'Resizing...'}
+        <div className="flex items-center gap-3 text-xs text-muted-foreground">
+          <span>{localCards.length} tasks</span>
+          {dragVisual && (
+            <span className="text-primary font-medium">
+              {dragVisual.type === 'move' ? 'Moving…' : 'Resizing…'}
             </span>
           )}
         </div>
       </div>
 
-      <ScrollArea className="flex-1">
+      {/* ── Scrollable Content ── */}
+      <ScrollArea className="flex-1 min-h-0">
         <div className="flex">
-          {/* Left Panel - Phase/Task Names */}
-          <div className="w-56 flex-shrink-0 border-r border-border bg-background sticky left-0 z-20">
-            {/* Header spacer */}
-            <div style={{ height: TIMELINE_VIEW.HEADER_HEIGHT }} className="border-b border-border bg-card" />
-
-            {/* Phase rows */}
-            {phases.map((phase) => {
-              const phaseCards = localCards.filter((c) => c.phase_id === phase.id)
-              const progress = calculateProgress(phaseCards)
-              const colorClass = getProgressColorClass(progress)
-
-              return (
-                <div key={phase.id}>
-                  {/* Phase name row */}
-                  <div
-                    style={{ height: TIMELINE_VIEW.ROW_HEIGHT }}
-                    className="flex items-center gap-2 px-4 border-b border-border bg-card"
-                  >
-                    <span className={cn('text-xs font-medium truncate', colorClass)}>{phase.name}</span>
-                    <span className="text-[10px] text-muted-foreground ml-auto">{phaseCards.length}</span>
-                  </div>
-
-                  {/* Task rows */}
-                  {phaseCards.map((card) => {
-                    const isDone = card.is_done
-                    return (
-                      <div
-                        key={card.id}
-                        style={{ height: TIMELINE_VIEW.ROW_HEIGHT }}
-                        onClick={() => !dragState && onCardClick(card.id)}
-                        className={cn(
-                          'flex items-center px-4 border-b border-border/30 hover:bg-card-hover cursor-pointer group',
-                          dragState?.cardId === card.id && 'bg-primary/5'
-                        )}
-                      >
-                        <span
-                          className={cn(
-                            'text-xs truncate transition-colors',
-                            isDone ? 'text-muted-foreground line-through' : 'text-muted-foreground group-hover:text-foreground'
-                          )}
-                        >
-                          {card.title}
-                        </span>
-                      </div>
-                    )
-                  })}
-                </div>
-              )
-            })}
-          </div>
-
-          {/* Right Panel - Timeline Grid */}
-          <div className="flex-1 relative" style={{ minWidth: weeksToShow * TIMELINE_VIEW.CELL_WIDTH }}>
-            {/* Month header */}
-            <div className="flex border-b border-border bg-card" style={{ height: TIMELINE_VIEW.HEADER_HEIGHT / 2 }}>
-              {months.map((m, i) => (
-                <div
-                  key={i}
-                  style={{ width: m.span * TIMELINE_VIEW.CELL_WIDTH }}
-                  className="flex items-center justify-center text-[10px] font-medium text-foreground border-r border-border/50 last:border-r-0"
-                >
-                  {m.month}
-                </div>
-              ))}
+          {/* ── Left Panel (sticky) ── */}
+          <div
+            className="flex-shrink-0 bg-background sticky left-0 z-20 relative"
+            style={{ width: leftWidth }}
+          >
+            {/* Sticky header */}
+            <div
+              className="sticky top-0 z-20 border-b border-border border-r border-r-border bg-card flex items-end px-4 pb-1.5"
+              style={{ height: HEADER_HEIGHT }}
+            >
+              <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">Tasks</span>
             </div>
 
-            {/* Week header */}
-            <div className="flex border-b border-border bg-card" style={{ height: TIMELINE_VIEW.HEADER_HEIGHT / 2 }}>
-              {weeks.map((week, i) => (
-                <div
-                  key={i}
-                  style={{ width: TIMELINE_VIEW.CELL_WIDTH }}
-                  className={cn(
-                    'flex items-center justify-center text-[10px] text-muted-foreground border-r border-border/30 last:border-r-0',
-                    week.isToday && 'bg-primary/10 text-primary font-medium'
-                  )}
-                >
-                  {week.date.getDate()}
-                </div>
-              ))}
-            </div>
+            {/* Phase groups */}
+            <div className="border-r border-border">
+              {phases.map(phase => {
+                const phaseCards = localCards.filter(c => c.phase_id === phase.id)
+                const progress = calculateProgress(phaseCards)
+                const colorClass = getProgressColorClass(progress)
 
-            {/* Grid + Tasks */}
-            <div className="relative">
-              {/* Today line */}
-              {todayPosition !== null && (
-                <div className="absolute top-0 bottom-0 w-px bg-primary z-10" style={{ left: todayPosition }} />
-              )}
-
-              {/* Phase rows with tasks */}
-              {phases.map((phase) => {
-                const phaseCards = localCards.filter((c) => c.phase_id === phase.id)
                 return (
                   <div key={phase.id}>
-                    {/* Phase header row */}
-                    <div style={{ height: TIMELINE_VIEW.ROW_HEIGHT }} className="flex border-b border-border table-row-alt">
-                      {weeks.map((_, i) => (
-                        <div key={i} style={{ width: TIMELINE_VIEW.CELL_WIDTH }} className="border-r border-border/20 last:border-r-0" />
+                    <div
+                      style={{ height: ROW_HEIGHT }}
+                      className="flex items-center gap-2 px-4 border-b border-border bg-card"
+                    >
+                      <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: phase.color }} />
+                      <span className={cn('text-xs font-medium truncate', colorClass)}>{phase.name}</span>
+                      <span className="text-[10px] text-muted-foreground ml-auto flex-shrink-0">{phaseCards.length}</span>
+                    </div>
+
+                    {phaseCards.map(card => (
+                      <LeftTaskRow
+                        key={card.id}
+                        card={card}
+                        onClick={() => !dragVisual && onCardClick(card.id)}
+                        onUpdate={updates => handleCardUpdate(card.id, updates)}
+                        isActive={dragVisual?.cardId === card.id}
+                        properties={properties}
+                        collaborators={collaborators}
+                      />
+                    ))}
+                  </div>
+                )
+              })}
+            </div>
+
+            {/* Resize divider */}
+            <div
+              className={cn(
+                'absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize z-30 transition-colors',
+                'hover:bg-primary/40',
+                isResizing && 'bg-primary/40',
+              )}
+              onMouseDown={handleDividerMouseDown}
+            />
+          </div>
+
+          {/* ── Right Panel: Day Grid ── */}
+          <div
+            className="flex-1 relative"
+            style={{ minWidth: totalWidth, cursor: isPanning ? 'grabbing' : 'grab' }}
+            onMouseDown={handleGridMouseDown}
+          >
+            {/* Sticky header block */}
+            <div className="sticky top-0 z-10">
+              {/* Month row */}
+              <div className="flex border-b border-border/50 bg-card" style={{ height: 24 }}>
+                {months.map((m, i) => (
+                  <div
+                    key={i}
+                    style={{ width: m.span * DAY_WIDTH }}
+                    className="flex items-center px-2 text-[10px] font-medium text-foreground border-r border-border/30 last:border-r-0 truncate"
+                  >
+                    {m.label}
+                  </div>
+                ))}
+              </div>
+
+              {/* Day row */}
+              <div className="flex border-b border-border bg-card" style={{ height: 28 }}>
+                {days.map((day, i) => (
+                  <div
+                    key={i}
+                    style={{ width: DAY_WIDTH }}
+                    className={cn(
+                      'flex flex-col items-center justify-center border-r border-border/20 last:border-r-0',
+                      day.isWeekend && 'bg-muted/40',
+                      day.isToday && 'bg-primary/15',
+                      day.isFirstOfMonth && 'border-l border-l-border/60',
+                    )}
+                  >
+                    <span className={cn(
+                      'text-[8px] leading-none',
+                      day.isToday ? 'text-primary font-semibold' : day.isWeekend ? 'text-muted-foreground/50' : 'text-muted-foreground/70',
+                    )}>
+                      {day.dayLetter}
+                    </span>
+                    <span className={cn(
+                      'text-[10px] leading-none mt-0.5',
+                      day.isToday ? 'text-primary font-bold' : day.isWeekend ? 'text-muted-foreground/50' : 'text-muted-foreground',
+                    )}>
+                      {day.dayNum}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Grid body — no overflow-hidden so bars stay visible during drag */}
+            <div className="relative">
+              {/* Today line */}
+              {todayPos !== null && (
+                <div
+                  className="absolute top-0 bottom-0 w-px bg-primary/60 z-[5] pointer-events-none"
+                  style={{ left: todayPos }}
+                />
+              )}
+
+              {phases.map(phase => {
+                const phaseCards = localCards.filter(c => c.phase_id === phase.id)
+                return (
+                  <div key={phase.id}>
+                    {/* Phase header background */}
+                    <div style={{ height: ROW_HEIGHT }} className="flex border-b border-border">
+                      {days.map((day, i) => (
+                        <div
+                          key={i}
+                          style={{ width: DAY_WIDTH }}
+                          className={cn(
+                            'border-r border-border/10',
+                            day.isWeekend && 'bg-muted/20',
+                            day.isFirstOfMonth && 'border-l border-l-border/30',
+                          )}
+                        />
                       ))}
                     </div>
 
                     {/* Task rows */}
-                    {phaseCards.map((card) => {
-                      const style = getTaskStyle(card)
+                    {phaseCards.map(card => {
+                      const base = getTaskStyle(card)
+
+                      // Apply visual drag offset if this card is being dragged
+                      let barLeft = base?.left ?? 0
+                      let barWidth = base?.width ?? 0
+                      const isDragging = dragVisual?.cardId === card.id
+
+                      if (base && isDragging && dragVisual) {
+                        const adjusted = applyDragOffset(base, dragVisual)
+                        barLeft = adjusted.left
+                        barWidth = adjusted.width
+                      }
 
                       return (
                         <div
                           key={card.id}
-                          style={{ height: TIMELINE_VIEW.ROW_HEIGHT }}
+                          style={{ height: ROW_HEIGHT }}
                           className="flex relative border-b border-border/30"
                         >
-                          {/* Grid cells */}
-                          {weeks.map((_, i) => (
-                            <div key={i} style={{ width: TIMELINE_VIEW.CELL_WIDTH }} className="border-r border-border/10 last:border-r-0" />
+                          {days.map((day, i) => (
+                            <div
+                              key={i}
+                              style={{ width: DAY_WIDTH }}
+                              className={cn(
+                                'border-r border-border/5',
+                                day.isWeekend && 'bg-muted/10',
+                                day.isFirstOfMonth && 'border-l border-l-border/20',
+                              )}
+                            />
                           ))}
 
-                          {/* Task bar */}
-                          {style && (
-                            <ResizableTaskBar
+                          {base && (
+                            <TaskBar
                               card={card}
-                              phase={phase}
-                              style={style}
-                              onCardClick={() => onCardClick(card.id)}
-                              onDragStart={(type, e) => handleDragStart(card.id, type, e)}
-                              isDragging={dragState?.cardId === card.id}
+                              phaseColor={phase.color}
+                              left={barLeft}
+                              width={barWidth}
+                              isDragging={!!isDragging}
+                              onMouseDown={e => handleBarMouseDown(card.id, e)}
                             />
                           )}
                         </div>

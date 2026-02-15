@@ -6,6 +6,7 @@
 import { useMemo } from 'react'
 import { cn } from '@/lib/utils'
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area'
+import { TIMELINE_VIEW } from '@/constants'
 import type { SharedCard } from '@/types'
 
 // =============================================================================
@@ -209,7 +210,8 @@ export function ReadOnlyTimelineView({ phases, cards, onCardClick }: ReadOnlyVie
           {Array.from({ length: maxDay }, (_, i) => (
             <div
               key={i}
-              className="w-8 text-center text-[10px] text-muted-foreground flex-shrink-0"
+              style={{ width: TIMELINE_VIEW.CELL_WIDTH }}
+              className="text-center text-[10px] text-muted-foreground flex-shrink-0"
             >
               {(i + 1) % 5 === 0 ? i + 1 : ''}
             </div>
@@ -235,13 +237,13 @@ export function ReadOnlyTimelineView({ phases, cards, onCardClick }: ReadOnlyVie
                     <div className="w-48 pr-2">
                       <span className="text-[11px] text-muted-foreground truncate block">{card.title}</span>
                     </div>
-                    <div className="relative flex-1 h-6">
+                    <div className="relative flex-1 h-5">
                       <button
                         onClick={() => onCardClick(card)}
-                        className="absolute top-0 h-6 rounded-md text-[10px] text-white font-medium px-1.5 truncate hover:opacity-80 transition-opacity"
+                        className="absolute top-0 h-5 rounded text-[10px] text-white font-medium px-1.5 truncate hover:opacity-80 transition-opacity"
                         style={{
-                          left: `${start * 32}px`,
-                          width: `${width * 32}px`,
+                          left: `${start * TIMELINE_VIEW.CELL_WIDTH}px`,
+                          width: `${width * TIMELINE_VIEW.CELL_WIDTH}px`,
                           backgroundColor: phase.color,
                         }}
                       >
@@ -277,12 +279,12 @@ export function ReadOnlyGridView({ phases, cards, onCardClick }: ReadOnlyViewPro
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border">
-              <th className="text-left py-2 px-3 text-xs font-medium text-muted-foreground">Title</th>
-              <th className="text-left py-2 px-3 text-xs font-medium text-muted-foreground">Phase</th>
-              <th className="text-left py-2 px-3 text-xs font-medium text-muted-foreground">Status</th>
-              <th className="text-left py-2 px-3 text-xs font-medium text-muted-foreground">Priority</th>
-              <th className="text-left py-2 px-3 text-xs font-medium text-muted-foreground">Due</th>
-              <th className="text-right py-2 px-3 text-xs font-medium text-muted-foreground">Budget</th>
+              <th className="text-left py-2 px-3 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Task</th>
+              <th className="text-left py-2 px-3 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Phase</th>
+              <th className="text-left py-2 px-3 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Status</th>
+              <th className="text-left py-2 px-3 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Priority</th>
+              <th className="text-left py-2 px-3 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Due</th>
+              <th className="text-right py-2 px-3 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Budget</th>
             </tr>
           </thead>
           <tbody>

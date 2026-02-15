@@ -45,6 +45,7 @@ import {
   AssigneeEditor,
   DueDateEditor,
   PriorityEditor,
+  DoneCheckbox,
 } from './shared'
 import { CreateCardDialog, type CreateCardFormData } from './create-card-dialog'
 
@@ -88,26 +89,12 @@ function TaskRow({ card, onClick, onUpdate, onDelete, isDragging, collaborators,
       )}
     >
       {/* Done Checkbox */}
-      <button
-        onClick={() => onUpdate({ is_done: !isDone })}
-        className={cn(
-          'w-4 h-4 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-colors',
-          isDone ? 'bg-green-500 border-green-500' : 'border-muted-foreground/40 hover:border-primary'
-        )}
-      >
-        {isDone && (
-          <svg width="8" height="8" viewBox="0 0 12 12" fill="none" className="text-white">
-            <path d="M2 6l3 3 5-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-          </svg>
-        )}
-      </button>
+      <DoneCheckbox size="compact" isDone={isDone} onToggle={() => onUpdate({ is_done: !isDone })} />
 
       {/* Status Badge */}
-      {properties?.phase !== false && (
-        <div className={cn('flex-shrink-0 px-2 py-0.5 rounded text-[10px] font-medium', status.badgeClass)}>
-          {status.label}
-        </div>
-      )}
+      <div className={cn('flex-shrink-0 px-2 py-0.5 rounded text-[10px] font-medium', status.badgeClass)}>
+        {status.label}
+      </div>
 
       {/* Title */}
       <div className="flex-1 min-w-0">
@@ -122,41 +109,37 @@ function TaskRow({ card, onClick, onUpdate, onDelete, isDragging, collaborators,
         </span>
       </div>
 
-      {/* Properties (hidden in compact mode) */}
+      {/* Properties */}
       <div className="flex items-center gap-4 flex-shrink-0">
-        {!compactMode && (
-          <>
-            {properties?.assignee !== false && (
-              <AssigneeEditor
-                variant="compact"
-                assignedToId={card.assigned_to_id}
-                onSelect={id => onUpdate({ assigned_to_id: id ?? undefined })}
-                collaborators={collaborators}
-              />
-            )}
-            {properties?.due_date !== false && (
-              <DueDateEditor
-                variant="compact"
-                dueDate={card.due_date}
-                status={card.status}
-                onSelect={date => onUpdate({ due_date: date ?? undefined })}
-              />
-            )}
-            {properties?.priority !== false && (
-              <PriorityEditor
-                variant="compact"
-                priority={card.priority}
-                onSelect={priority => onUpdate({ priority: priority as Card['priority'] })}
-              />
-            )}
-            {/* Attachment count */}
-            {properties?.attachments !== false && (card.attachment_count ?? 0) > 0 && (
-              <div className="flex items-center gap-1 text-muted-foreground">
-                <Paperclip className="w-3.5 h-3.5 opacity-60" />
-                <span className="text-xs">{card.attachment_count}</span>
-              </div>
-            )}
-          </>
+        {properties?.assignee !== false && (
+          <AssigneeEditor
+            variant="compact"
+            assignedToId={card.assigned_to_id}
+            onSelect={id => onUpdate({ assigned_to_id: id ?? undefined })}
+            collaborators={collaborators}
+          />
+        )}
+        {properties?.due_date !== false && (
+          <DueDateEditor
+            variant="compact"
+            dueDate={card.due_date}
+            status={card.status}
+            onSelect={date => onUpdate({ due_date: date ?? undefined })}
+          />
+        )}
+        {properties?.priority !== false && (
+          <PriorityEditor
+            variant="compact"
+            priority={card.priority}
+            onSelect={priority => onUpdate({ priority: priority as Card['priority'] })}
+          />
+        )}
+        {/* Attachment count */}
+        {properties?.attachments !== false && (card.attachment_count ?? 0) > 0 && (
+          <div className="flex items-center gap-1 text-muted-foreground">
+            <Paperclip className="w-3.5 h-3.5 opacity-60" />
+            <span className="text-xs">{card.attachment_count}</span>
+          </div>
         )}
         {/* Delete Menu */}
         {onDelete && (

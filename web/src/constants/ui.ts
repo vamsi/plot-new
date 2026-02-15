@@ -41,7 +41,7 @@ export const GRID_VIEW = {
 
 export const TIMELINE_VIEW = {
   CELL_WIDTH: 48,
-  ROW_HEIGHT: 36,
+  ROW_HEIGHT: 40,
   HEADER_HEIGHT: 48,
 } as const
 
