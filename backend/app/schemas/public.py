@@ -26,7 +26,7 @@ class SharedPlanResponse(BaseSchema):
     is_public: bool
     total_cards: int
     completed_cards: int
-    overview_content: Optional[str] = None
+    overview_html: Optional[str] = None
     overview_enabled: bool = False
     created_at: datetime
     updated_at: datetime

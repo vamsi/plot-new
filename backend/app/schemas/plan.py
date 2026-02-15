@@ -69,7 +69,9 @@ class PlanUpdate(BaseSchema):
     tags: Optional[List[str]] = None
     settings: Optional[dict] = None
     views: Optional[list] = None
-    overview_content: Optional[str] = None
+    overview_blob: Optional[dict] = None
+    overview_text: Optional[str] = None
+    overview_html: Optional[str] = None
 
 
 class PlanResponse(BaseResponseSchema):
@@ -96,7 +98,9 @@ class PlanResponse(BaseResponseSchema):
     is_favorite: bool
     tags: List[str]
     views: Optional[list] = None
-    overview_content: Optional[str] = None
+    overview_blob: Optional[dict] = None
+    overview_text: Optional[str] = None
+    overview_html: Optional[str] = None
     settings: Optional[dict] = None
     lifecycle: str
     total_cards: int

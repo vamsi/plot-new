@@ -46,7 +46,9 @@ class Plan(BaseModel):
     settings = Column(json_type, nullable=True)
     tags = Column(json_type, nullable=True)  # Use JSON for compatibility
     views = Column(json_type, nullable=True)  # View configurations (JSONB)
-    overview_content = Column(Text, nullable=True)  # Overview page HTML content
+    overview_blob = Column(json_type, nullable=True)  # Tiptap JSON document (source of truth)
+    overview_text = Column(Text, nullable=True)       # Plain text for search
+    overview_html = Column(Text, nullable=True)       # Pre-rendered HTML for display
 
     # Counters (denormalized for performance)
     total_cards = Column(Integer, default=0)

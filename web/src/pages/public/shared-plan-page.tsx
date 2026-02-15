@@ -359,7 +359,7 @@ export function SharedPlanPage() {
         setData(planData)
 
         // Default: show overview if enabled, otherwise first view
-        if (planData.plan.overview_enabled && planData.plan.overview_content) {
+        if (planData.plan.overview_enabled && planData.plan.overview_html) {
           setIsOverviewActive(true)
         } else if (planData.views?.length > 0) {
           setActiveViewId(planData.views[0].id)
@@ -468,7 +468,7 @@ export function SharedPlanPage() {
   const { plan, cards } = data
   const tasksComplete = cards.filter(c => c.status === 'done').length
   const totalTasks = cards.length
-  const hasOverview = !!(plan.overview_enabled && plan.overview_content)
+  const hasOverview = !!(plan.overview_enabled && plan.overview_html)
 
   // Render the active view
   const renderView = () => {
@@ -573,7 +573,7 @@ export function SharedPlanPage() {
           <div className="h-full overflow-y-auto">
             <div
               className="overview-editor max-w-4xl mx-auto px-10 py-8"
-              dangerouslySetInnerHTML={{ __html: plan.overview_content! }}
+              dangerouslySetInnerHTML={{ __html: plan.overview_html! }}
             />
           </div>
         ) : (

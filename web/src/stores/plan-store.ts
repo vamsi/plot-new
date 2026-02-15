@@ -161,7 +161,9 @@ interface CreatePlanInput {
   is_template?: boolean
   tags?: string[]
   settings?: Record<string, unknown>
-  overview_content?: string
+  overview_blob?: Record<string, unknown>
+  overview_text?: string
+  overview_html?: string
 }
 
 // =============================================================================

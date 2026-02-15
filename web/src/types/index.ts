@@ -68,7 +68,9 @@ export interface Plan {
   is_favorite: boolean
   tags: string[]
   views?: unknown[]
-  overview_content?: string
+  overview_blob?: Record<string, unknown>
+  overview_text?: string
+  overview_html?: string
   settings?: Record<string, unknown>
   total_cards: number
   completed_cards: number
@@ -444,7 +446,7 @@ export interface SharedPlan {
   is_public: boolean
   total_cards: number
   completed_cards: number
-  overview_content?: string
+  overview_html?: string
   overview_enabled?: boolean
   created_at: string
   updated_at: string

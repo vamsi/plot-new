@@ -10,6 +10,7 @@ import { ATTACHMENT_ICONS } from '@/constants'
 import type { AttachmentIconType } from '@/constants'
 import type { Attachment } from '@/types'
 import { createEditorExtensions, createSlashCommand, BubbleToolbar, FixedToolbar } from './editor'
+import type { OverviewData } from '@/hooks/use-overview'
 
 // =============================================================================
 // PROPS
@@ -24,9 +25,10 @@ interface AttachmentGroup {
 interface OverviewViewProps {
   planId: string
   initialContent: string
+  initialBlob?: Record<string, unknown>
   attachmentsByCard: AttachmentGroup[]
   isLoadingAttachments: boolean
-  onContentChange: (html: string) => void
+  onContentChange: (data: OverviewData) => void
   onCardClick?: (cardId: string) => void
 }
 
@@ -36,6 +38,7 @@ interface OverviewViewProps {
 
 export function OverviewView({
   initialContent,
+  initialBlob,
   attachmentsByCard,
   isLoadingAttachments,
   onContentChange,
@@ -46,26 +49,38 @@ export function OverviewView({
 
   const editor = useEditor({
     extensions,
-    content: initialContent || '',
+    content: initialBlob || initialContent || '',
     editorProps: {
       attributes: {
         class: 'overview-editor focus:outline-none min-h-[calc(100vh-8rem)] px-10 py-6',
       },
     },
     onUpdate: ({ editor }) => {
-      onContentChange(editor.getHTML())
+      onContentChange({
+        blob: editor.getJSON(),
+        text: editor.getText(),
+        html: editor.getHTML(),
+      })
     },
   })
 
-  // Sync content when initialContent changes (e.g. plan reload)
+  // Sync content when initialBlob/initialContent changes (e.g. plan reload)
   useEffect(() => {
-    if (editor && initialContent !== undefined) {
+    if (!editor || editor.isFocused) return
+
+    if (initialBlob) {
+      const currentBlob = JSON.stringify(editor.getJSON())
+      const newBlob = JSON.stringify(initialBlob)
+      if (currentBlob !== newBlob) {
+        editor.commands.setContent(initialBlob)
+      }
+    } else if (initialContent !== undefined) {
       const currentContent = editor.getHTML()
-      if (currentContent !== initialContent && !editor.isFocused) {
+      if (currentContent !== initialContent) {
         editor.commands.setContent(initialContent || '')
       }
     }
-  }, [initialContent]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [initialBlob, initialContent]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="flex h-full overflow-hidden">

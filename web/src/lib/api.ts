@@ -143,7 +143,9 @@ interface CreatePlanData {
   start_date?: string
   end_date?: string
   settings?: Record<string, unknown>
-  overview_content?: string
+  overview_blob?: Record<string, unknown>
+  overview_text?: string
+  overview_html?: string
 }
 
 interface GeneratePlanData {
@@ -577,7 +579,7 @@ class ApiClient {
   }
 
   /** Fire-and-forget overview content save that survives page unload. */
-  flushOverviewContent(planId: string, overview_content: string): void {
+  flushOverviewContent(planId: string, data: { overview_blob?: Record<string, unknown>; overview_text?: string; overview_html?: string }): void {
     const token = tokenManager.getAccessToken()
     fetch(`${this.baseUrl}/plans/${planId}`, {
       method: 'PATCH',
@@ -585,7 +587,7 @@ class ApiClient {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: JSON.stringify({ overview_content }),
+      body: JSON.stringify(data),
       keepalive: true,
     }).catch(() => {})
   }

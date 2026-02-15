@@ -7,6 +7,12 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { api } from '@/lib/api'
 import type { Attachment, Card } from '@/types'
 
+export interface OverviewData {
+  blob: Record<string, unknown>
+  text: string
+  html: string
+}
+
 interface UseOverviewOptions {
   planId: string
   cards: Card[]
@@ -24,7 +30,7 @@ export function useOverview({ planId, cards, enabled }: UseOverviewOptions) {
   const [isLoadingAttachments, setIsLoadingAttachments] = useState(false)
 
   // Track pending content for debounced save
-  const pendingContentRef = useRef<string | null>(null)
+  const pendingContentRef = useRef<OverviewData | null>(null)
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Fetch plan attachments
@@ -59,7 +65,12 @@ export function useOverview({ planId, cards, enabled }: UseOverviewOptions) {
   // Flush pending content to API
   const flushContent = useCallback(() => {
     if (pendingContentRef.current !== null) {
-      api.flushOverviewContent(planId, pendingContentRef.current)
+      const { blob, text, html } = pendingContentRef.current
+      api.flushOverviewContent(planId, {
+        overview_blob: blob,
+        overview_text: text,
+        overview_html: html,
+      })
       pendingContentRef.current = null
     }
     if (saveTimerRef.current) {
@@ -69,8 +80,8 @@ export function useOverview({ planId, cards, enabled }: UseOverviewOptions) {
   }, [planId])
 
   // Debounced save (1 second)
-  const saveContent = useCallback((html: string) => {
-    pendingContentRef.current = html
+  const saveContent = useCallback((data: OverviewData) => {
+    pendingContentRef.current = data
 
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current)
@@ -78,7 +89,12 @@ export function useOverview({ planId, cards, enabled }: UseOverviewOptions) {
 
     saveTimerRef.current = setTimeout(() => {
       if (pendingContentRef.current !== null) {
-        api.updatePlan(planId, { overview_content: pendingContentRef.current } as Record<string, unknown>)
+        const { blob, text, html } = pendingContentRef.current
+        api.updatePlan(planId, {
+          overview_blob: blob,
+          overview_text: text,
+          overview_html: html,
+        } as Record<string, unknown>)
           .catch(() => {})
         pendingContentRef.current = null
       }

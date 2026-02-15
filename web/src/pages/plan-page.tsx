@@ -495,7 +495,8 @@ export function PlanPage() {
                 <div className="flex-1 overflow-hidden relative">
                   <OverviewView
                     planId={planId || ''}
-                    initialContent={currentPlan?.overview_content || ''}
+                    initialContent={currentPlan?.overview_html || ''}
+                    initialBlob={currentPlan?.overview_blob}
                     attachmentsByCard={attachmentsByCard}
                     isLoadingAttachments={isLoadingAttachments}
                     onContentChange={saveOverviewContent}
