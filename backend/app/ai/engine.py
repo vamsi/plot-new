@@ -20,7 +20,8 @@ from app.models.attachment import Attachment
 from app.models.thread import Thread, Message
 from app.models.enum import CardStatus, CardPriority, AttachmentType, MessageRole
 
-from app.ai.client import LLMClient
+from app.ai.client import LLMClient, track_usage
+from app.models.llm import LLMUsage
 from app.ai.agents import (
     RouterAgent,
     PlannerAgent,
@@ -447,17 +448,18 @@ class DecompositionEngine:
 
         suggestions = card.ai_suggestions or {}
 
-        # Generate
-        content = await self.attachment_gen.run(
-            plan_title=plan.name if plan else "Unknown Plan",
-            plan_description=plan.description if plan else "",
-            card_title=card.title,
-            card_description=card.description or "",
-            acceptance_criteria=suggestions.get("acceptance_criteria", []),
-            neighbor_cards=neighbor_titles,
-            attachment_type=attachment_type,
-            attachment_title=attachment_title,
-        )
+        # Generate with token tracking
+        with track_usage() as tracker:
+            content = await self.attachment_gen.run(
+                plan_title=plan.name if plan else "Unknown Plan",
+                plan_description=plan.description if plan else "",
+                card_title=card.title,
+                card_description=card.description or "",
+                acceptance_criteria=suggestions.get("acceptance_criteria", []),
+                neighbor_cards=neighbor_titles,
+                attachment_type=attachment_type,
+                attachment_title=attachment_title,
+            )
 
         # Type label and color mapping
         type_config = {
@@ -485,11 +487,29 @@ class DecompositionEngine:
             created_by_id=user_id,
         )
         db.add(attachment)
+
+        # Persist token usage record
+        if tracker.total_tokens > 0:
+            usage_record = LLMUsage(
+                model=self.attachment_gen.llm.model,
+                provider=self.attachment_gen.llm.provider,
+                input_tokens=tracker.total_input,
+                output_tokens=tracker.total_output,
+                total_tokens=tracker.total_tokens,
+                request_type="attachment",
+                user_id=user_id,
+                extra_data={"card_id": str(card_id)},
+            )
+            db.add(usage_record)
+
         await db.flush()
         await db.commit()
         await db.refresh(attachment)
 
-        logger.info(f"[Engine] Attachment '{attachment_title}' created for card '{card.title}'")
+        logger.info(
+            f"[Engine] Attachment '{attachment_title}' created for card '{card.title}' "
+            f"({tracker.total_tokens} tokens)"
+        )
         return attachment
 
     # =========================================================================
@@ -503,7 +523,7 @@ class DecompositionEngine:
         user_id,
         message: str,
     ) -> Message:
-        """Send a message to a thread and get AI response."""
+        """Send a message to a thread and get AI response with optional actions."""
         # Load thread + card + plan
         thread = await db.get(Thread, thread_id)
         if not thread:
@@ -557,34 +577,205 @@ class DecompositionEngine:
         # Phase already eager-loaded on card
         card_phase_name = card.phase.name if card and card.phase else ""
 
-        # Generate response
-        response_text = await self.chat_agent.run(
-            plan_title=plan.name if plan else "Unknown",
-            plan_description=plan.description if plan else "",
-            card_title=card.title if card else "Unknown",
-            card_description=card.description if card else "",
-            card_status=card.status.value if card and card.status else "todo",
-            card_priority=card.priority.value if card and card.priority else "medium",
-            card_phase=card_phase_name,
-            checklist=suggestions.get("checklist", []),
-            related_cards=related,
-            conversation_history=history,
-            user_message=message,
-        )
+        # Get existing attachments for context
+        attachment_titles = []
+        if card:
+            att_result = await db.execute(
+                select(Attachment).where(Attachment.card_id == card.id).limit(10)
+            )
+            attachment_titles = [a.title for a in att_result.scalars().all()]
 
-        # Save assistant message
+        # Generate structured response with token tracking
+        with track_usage() as tracker:
+            chat_result = await self.chat_agent.run(
+                plan_title=plan.name if plan else "Unknown",
+                plan_description=plan.description if plan else "",
+                card_title=card.title if card else "Unknown",
+                card_description=card.description if card else "",
+                card_status=card.status.value if card and card.status else "todo",
+                card_priority=card.priority.value if card and card.priority else "medium",
+                card_phase=card_phase_name,
+                checklist=suggestions.get("checklist", []),
+                related_cards=related,
+                conversation_history=history,
+                user_message=message,
+                due_date=str(card.due_date) if card and card.due_date else "",
+                estimate_hours=suggestions.get("estimate_hours"),
+                role=suggestions.get("role", ""),
+                acceptance_criteria=suggestions.get("acceptance_criteria"),
+                attachments=attachment_titles,
+            )
+
+        response_text = chat_result["message"]
+        actions = chat_result.get("actions", [])
+
+        # Execute actions on the card (may include generate_attachment which also tracks)
+        executed_actions = []
+        if card and actions:
+            for action_data in actions:
+                try:
+                    result_info = await self._execute_chat_action(
+                        db, card, plan, action_data, user_id
+                    )
+                    if result_info:
+                        executed_actions.append(result_info)
+                except Exception as e:
+                    logger.warning(f"[Engine] Chat action failed: {action_data} — {e}")
+            if executed_actions:
+                await db.flush()
+
+        # Save assistant message with actions metadata + token usage
+        extra_data = {}
+        if executed_actions:
+            extra_data["actions"] = executed_actions
+
         assistant_msg = Message(
             thread_id=thread_id,
             role=MessageRole.ASSISTANT,
             content=response_text,
             model=self.chat_agent.llm.model,
+            tokens_used={
+                "input": tracker.total_input,
+                "output": tracker.total_output,
+                "total": tracker.total_tokens,
+            },
+            extra_data=extra_data,
         )
         db.add(assistant_msg)
+
+        # Persist usage record
+        if tracker.total_tokens > 0:
+            usage_record = LLMUsage(
+                model=self.chat_agent.llm.model,
+                provider=self.chat_agent.llm.provider,
+                input_tokens=tracker.total_input,
+                output_tokens=tracker.total_output,
+                total_tokens=tracker.total_tokens,
+                request_type="chat",
+                user_id=user_id,
+                thread_id=thread_id,
+            )
+            db.add(usage_record)
+
         await db.commit()
         await db.refresh(assistant_msg)
 
-        logger.info(f"[Engine] Chat response generated for thread {thread_id}")
+        logger.info(
+            f"[Engine] Chat response generated for thread {thread_id} "
+            f"({len(executed_actions)} actions, {tracker.total_tokens} tokens)"
+        )
         return assistant_msg
+
+    async def _execute_chat_action(
+        self,
+        db: AsyncSession,
+        card: Card,
+        plan: Plan | None,
+        action_data: dict,
+        user_id,
+    ) -> dict | None:
+        """Execute a single chat action on a card. Returns action result or None."""
+        action = action_data.get("action", "")
+        params = action_data.get("params", {})
+
+        if action == "update_status":
+            new_status_str = params.get("status", "")
+            new_status = _STATUS_MAP.get(new_status_str)
+            if not new_status:
+                return None
+            old_status = card.status.value
+            card.status = new_status
+            card.is_done = new_status == CardStatus.DONE
+            # Update plan completed_cards count
+            if plan and card.is_done and old_status != "done":
+                plan.completed_cards = (plan.completed_cards or 0) + 1
+            elif plan and not card.is_done and old_status == "done":
+                plan.completed_cards = max(0, (plan.completed_cards or 0) - 1)
+            return {"action": "update_status", "old": old_status, "new": new_status_str}
+
+        elif action == "update_priority":
+            new_priority_str = params.get("priority", "")
+            new_priority = _PRIORITY_MAP.get(new_priority_str)
+            if not new_priority:
+                return None
+            old_priority = card.priority.value
+            card.priority = new_priority
+            return {"action": "update_priority", "old": old_priority, "new": new_priority_str}
+
+        elif action == "toggle_checklist_item":
+            index = params.get("index")
+            if index is None:
+                return None
+            suggestions = card.ai_suggestions or {}
+            checklist = suggestions.get("checklist", [])
+            if 0 <= index < len(checklist):
+                checklist[index]["checked"] = not checklist[index].get("checked", False)
+                suggestions["checklist"] = checklist
+                card.ai_suggestions = suggestions
+                from sqlalchemy.orm.attributes import flag_modified
+                flag_modified(card, "ai_suggestions")
+                return {
+                    "action": "toggle_checklist_item",
+                    "index": index,
+                    "title": checklist[index].get("title", ""),
+                    "checked": checklist[index]["checked"],
+                }
+            return None
+
+        elif action == "add_checklist_item":
+            title = params.get("title", "").strip()
+            if not title:
+                return None
+            suggestions = card.ai_suggestions or {}
+            checklist = suggestions.get("checklist", [])
+            checklist.append({"title": title, "checked": False})
+            suggestions["checklist"] = checklist
+            card.ai_suggestions = suggestions
+            from sqlalchemy.orm.attributes import flag_modified
+            flag_modified(card, "ai_suggestions")
+            return {"action": "add_checklist_item", "title": title}
+
+        elif action == "update_description":
+            new_desc = params.get("description", "").strip()
+            if not new_desc:
+                return None
+            card.description = new_desc
+            return {"action": "update_description"}
+
+        elif action == "generate_attachment":
+            att_type = params.get("attachment_type", "document")
+            att_title = params.get("title", "Generated Document")
+            try:
+                attachment = await self.generate_attachment(
+                    db=db,
+                    card_id=card.id,
+                    user_id=user_id,
+                    attachment_type=att_type,
+                    attachment_title=att_title,
+                )
+                return {
+                    "action": "generate_attachment",
+                    "attachment_id": str(attachment.id),
+                    "title": att_title,
+                    "type": att_type,
+                }
+            except Exception as e:
+                logger.warning(f"[Engine] Attachment generation failed in chat action: {e}")
+                return None
+
+        elif action == "update_due_date":
+            due_date_str = params.get("due_date", "")
+            if not due_date_str:
+                return None
+            try:
+                new_date = date.fromisoformat(due_date_str)
+                old_date = str(card.due_date) if card.due_date else None
+                card.due_date = new_date
+                return {"action": "update_due_date", "old": old_date, "new": due_date_str}
+            except ValueError:
+                return None
+
+        return None
 
     # =========================================================================
     # THREAD TITLE GENERATION

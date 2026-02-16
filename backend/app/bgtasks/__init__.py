@@ -1,5 +1,5 @@
 """Background tasks package."""
 
-from app.bgtasks import generation
+from app.bgtasks import generation, attachments
 
-__all__ = ["generation"]
+__all__ = ["generation", "attachments"]

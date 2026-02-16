@@ -18,6 +18,13 @@ import type { Card, Attachment, CardDetail, PhaseConfig } from '@/types'
 // =============================================================================
 
 function cardToCardDetail(card: Card, phaseConfig?: { name: string; color: string }): CardDetail {
+  const suggestions = (card.ai_suggestions || {}) as Record<string, unknown>
+  const aiChecklist = (suggestions.checklist as Array<{ title: string; checked: boolean }>) || []
+  const estimateHours = suggestions.estimate_hours as number | undefined
+  const acceptanceCriteria = (suggestions.acceptance_criteria as string[]) || []
+  const attachmentHints = (suggestions.attachment_hints as Array<{ type: string; title: string }>) || []
+  const role = suggestions.role as string | undefined
+
   return {
     id: card.id,
     title: card.title,
@@ -28,12 +35,15 @@ function cardToCardDetail(card: Card, phaseConfig?: { name: string; color: strin
     priority: card.priority,
     budget: card.budget || 0,
     dueDate: card.due_date || '',
-    estimatedTime: '',
+    estimatedTime: estimateHours ? `${estimateHours}h` : '',
     description: card.description || '',
     labels: card.tags.map((tag, i) => ({ id: `tag-${i}`, name: tag, color: '#6B7280' })),
-    checklist: [],
+    checklist: aiChecklist.map((item, i) => ({ id: `ai-${i}`, text: item.title, checked: item.checked })),
     dependsOn: [],
     blocking: [],
+    acceptanceCriteria: acceptanceCriteria.length > 0 ? acceptanceCriteria : undefined,
+    attachmentHints: attachmentHints.length > 0 ? attachmentHints : undefined,
+    role: role || undefined,
   }
 }
 
@@ -189,6 +199,10 @@ export function InlineCardDetail({
           attachments={attachments}
           phases={phases}
           onUpdate={handleUpdate}
+          onAttachmentGenerated={async () => {
+            const updated = await api.getAttachments(cardId)
+            setAttachments(updated)
+          }}
         />
       </div>
     </div>

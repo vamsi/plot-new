@@ -2,6 +2,7 @@
 // PLAN COMPONENTS EXPORTS
 // =============================================================================
 
+export { AttachmentProgress } from './attachment-progress'
 export { InsightsPanel } from './insights-panel'
 export { PlanHeader } from './plan-header'
 export { PlanSettingsDialog } from './plan-settings-dialog'

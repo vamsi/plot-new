@@ -360,6 +360,65 @@ async def plan_chat(
 
 
 # =============================================================================
+# BATCH ATTACHMENT GENERATION
+# =============================================================================
+
+@router.post("/ai/plans/{plan_id}/generate-attachments")
+async def start_batch_attachments(
+    plan: PlanWriteDep,
+    auth: AuthContext = Depends(require_auth),
+):
+    """Start background generation of all suggested attachments for a plan."""
+    from app.bgtasks.attachments import start_batch, get_task, count_pending_attachments
+
+    # Check if already running
+    existing = get_task(str(plan.id))
+    if existing and not existing.done:
+        return {
+            "task_id": str(plan.id),
+            "total": existing.total,
+            "status": "already_running",
+        }
+
+    # Count pending hints
+    total = await count_pending_attachments(str(plan.id), auth.user_id)
+    if total == 0:
+        return {
+            "task_id": str(plan.id),
+            "total": 0,
+            "status": "no_hints",
+        }
+
+    # Launch background task
+    task = start_batch(plan_id=str(plan.id), user_id=auth.user_id)
+
+    return {
+        "task_id": str(plan.id),
+        "total": total,
+        "status": "started",
+    }
+
+
+@router.get("/ai/plans/{plan_id}/generate-attachments/stream")
+async def stream_batch_attachments(
+    plan: PlanDep,
+    auth: AuthContext = Depends(require_auth),
+):
+    """Stream SSE events for batch attachment generation progress."""
+    from app.bgtasks.attachments import stream_events
+
+    return StreamingResponse(
+        stream_events(str(plan.id)),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
+        },
+    )
+
+
+# =============================================================================
 # ATTACHMENT GENERATION
 # =============================================================================
 
@@ -414,6 +473,7 @@ async def chat(
         except Exception as e:
             logger.warning(f"[AI] Thread title generation failed for thread_id={thread.id}: {e}")
 
+    extra = assistant_msg.extra_data or {}
     return {
         "id": str(assistant_msg.id),
         "role": "assistant",
@@ -421,6 +481,7 @@ async def chat(
         "model": assistant_msg.model,
         "created_at": assistant_msg.created_at.isoformat() if assistant_msg.created_at else None,
         "thread_title": thread_title,
+        "actions": extra.get("actions", []),
     }
 
 

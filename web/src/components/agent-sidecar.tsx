@@ -38,6 +38,7 @@ import { usePlanStore } from '@/stores/plan-store'
 import { MarkdownMessage } from '@/components/card-detail/markdown-message'
 import { ATTACHMENT_ICONS } from '@/constants'
 import type { AttachmentIconType } from '@/constants'
+import { AttachmentProgress } from '@/components/plan'
 import type { Thread, Message as APIMessage, CardChange, Attachment } from '@/types'
 
 // =============================================================================
@@ -51,12 +52,23 @@ export interface AgentContext {
   cardTitle: string | null
 }
 
+interface ChatActionResult {
+  action: string
+  title?: string
+  old?: string
+  new?: string
+  checked?: boolean
+  [key: string]: unknown
+}
+
 interface SidecarMessage {
   id: string
   role: 'user' | 'assistant'
   content: string
   created_at?: string
   attachment_ids?: string[]
+  actions?: ChatActionResult[]
+  tokens_used?: { input: number; output: number; total?: number }
   cardChanges?: {
     added: CardChange[]
     modified: CardChange[]
@@ -80,6 +92,10 @@ interface AgentSidecarProps {
   onAttachmentCreated?: () => void
   attachments?: Attachment[]
   onAttachmentClick?: (id: string) => void
+  // Batch attachment progress
+  showBatchProgress?: boolean
+  onBatchClose?: () => void
+  onBatchComplete?: () => void
 }
 
 // =============================================================================
@@ -228,6 +244,41 @@ function CardChangeChip({ card, type, onHover, onClick }: CardChangeChipProps) {
 }
 
 // =============================================================================
+// ACTION CHIPS
+// =============================================================================
+
+const ACTION_LABELS: Record<string, (a: ChatActionResult) => string> = {
+  update_status: (a) => `Status → ${a.new || '?'}`,
+  update_priority: (a) => `Priority → ${a.new || '?'}`,
+  toggle_checklist_item: (a) => `${a.checked ? '☑' : '☐'} ${a.title || 'Checklist'}`,
+  add_checklist_item: (a) => `+ ${a.title || 'Checklist item'}`,
+  update_description: () => 'Description updated',
+  generate_attachment: (a) => `Generated: ${a.title || 'Attachment'}`,
+  update_due_date: (a) => `Due → ${a.new || '?'}`,
+}
+
+function ActionChips({ actions }: { actions: ChatActionResult[] }) {
+  if (actions.length === 0) return null
+  return (
+    <div className="flex flex-wrap gap-1 mt-1.5">
+      {actions.map((a, i) => {
+        const labelFn = ACTION_LABELS[a.action]
+        const label = labelFn ? labelFn(a) : a.action
+        return (
+          <span
+            key={i}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[11px] font-medium"
+          >
+            <CheckIcon size={9} />
+            {label}
+          </span>
+        )
+      })}
+    </div>
+  )
+}
+
+// =============================================================================
 // MESSAGE BUBBLE
 // =============================================================================
 
@@ -301,6 +352,11 @@ function MessageBubble({
             </div>
           )}
 
+          {/* Action chips (from card-level chat actions) */}
+          {message.actions && message.actions.length > 0 && (
+            <ActionChips actions={message.actions} />
+          )}
+
           {/* Attachment chips */}
           {message.attachment_ids && message.attachment_ids.length > 0 && attachments && (
             <div className={cn('flex gap-1.5 mt-2 flex-wrap', isUser && 'justify-end')}>
@@ -324,10 +380,15 @@ function MessageBubble({
             </div>
           )}
 
-          {/* Timestamp + actions */}
+          {/* Timestamp + token count + actions */}
           <div className={cn('flex items-center gap-1.5 mt-1', isUser && 'justify-end')}>
             {message.created_at && (
               <span className="text-[10px] text-muted-foreground/60">{formatTime(message.created_at)}</span>
+            )}
+            {!isUser && message.tokens_used && (message.tokens_used.total || message.tokens_used.input + message.tokens_used.output) > 0 && (
+              <span className="text-[10px] text-muted-foreground/40" title={`In: ${message.tokens_used.input} / Out: ${message.tokens_used.output}`}>
+                {message.tokens_used.total || (message.tokens_used.input + message.tokens_used.output)} tokens
+              </span>
             )}
             {!isUser && isCardContext && cardId && (
               <MessageActions
@@ -563,6 +624,9 @@ export function AgentSidecar({
   onAttachmentCreated,
   attachments,
   onAttachmentClick,
+  showBatchProgress,
+  onBatchClose,
+  onBatchComplete,
 }: AgentSidecarProps) {
   const planChatAI = usePlanStore((state) => state.planChatAI)
   const isCardContext = !!agentContext.cardId
@@ -681,6 +745,7 @@ export function AgentSidecar({
             content: m.content,
             created_at: m.created_at,
             attachment_ids: m.attachment_ids,
+            tokens_used: m.tokens_used || undefined,
             cardChanges: cardChanges ? {
               added: cardChanges.added || [],
               modified: cardChanges.modified || [],
@@ -732,14 +797,23 @@ export function AgentSidecar({
 
       if (isCardContext) {
         const response = await api.chatAI(thread.id, { message: content })
+        const responseActions = (response as { actions?: ChatActionResult[] }).actions || []
         setMessages(prev => [...prev, {
           id: response.id,
           role: 'assistant',
           content: response.content,
           created_at: response.created_at || new Date().toISOString(),
+          actions: responseActions.length > 0 ? responseActions : undefined,
         }])
         if (response.thread_title) {
           updateThreadTitle(thread.id, response.thread_title)
+        }
+        // Refresh card detail and attachments if actions were executed
+        if (responseActions.length > 0) {
+          onCardUpdated?.()
+          if (responseActions.some(a => a.action === 'generate_attachment')) {
+            onAttachmentCreated?.()
+          }
         }
       } else {
         const result = await planChatAI(agentContext.planId, thread.id, content)
@@ -866,6 +940,15 @@ export function AgentSidecar({
           <ChevronLeftIcon size={14} />
         </button>
       </header>
+
+      {/* Batch Attachment Progress Banner */}
+      {showBatchProgress && agentContext.planId && (
+        <AttachmentProgress
+          planId={agentContext.planId}
+          onClose={() => onBatchClose?.()}
+          onComplete={() => onBatchComplete?.()}
+        />
+      )}
 
       {/* Messages */}
       <div className="flex-1 overflow-y-auto min-h-0">

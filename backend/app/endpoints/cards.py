@@ -70,6 +70,7 @@ def card_to_list_response(card: Card, attachment_count: int = 0) -> CardListResp
         budget=card.budget,
         due_date=card.due_date,
         is_done=card.is_done or False,
+        ai_suggestions=card.ai_suggestions or {},
         assigned_to_id=card.assigned_to_id,
         dependency_count=len(card.dependencies) if card.dependencies else 0,
         attachment_count=attachment_count,

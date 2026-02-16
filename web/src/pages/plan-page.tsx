@@ -17,8 +17,10 @@ import {
   ShareDialog,
   ViewTabs,
   ViewToolbar,
+  InsightsPanel,
 } from '@/components/plan'
-import { Logo } from '@/components/icons'
+import { Logo, SparkIcon } from '@/components/icons'
+import { BarChart3 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { AGENT_PANEL } from '@/constants'
 import { usePlanStore } from '@/stores/plan-store'
@@ -99,6 +101,31 @@ export function PlanPage() {
   const [cardAttachments, setCardAttachments] = useState<Attachment[]>([])
   const [cardRefreshKey, setCardRefreshKey] = useState(0)
 
+  // Batch attachment generation state
+  const [showBatchProgress, setShowBatchProgress] = useState(false)
+
+  const hasAttachmentHints = (plan?.cards ?? []).some((c: Card) => {
+    const suggestions = c.ai_suggestions || {}
+    const hints = (suggestions as Record<string, unknown>).attachment_hints
+    return Array.isArray(hints) && hints.length > 0
+  })
+
+  const handleGenerateDeliverables = useCallback(async () => {
+    if (!planId) return
+    try {
+      const result = await api.startBatchAttachments(planId)
+      if (result.status === 'no_hints') return
+      setShowBatchProgress(true)
+    } catch (err) {
+      console.error('Failed to start batch attachment generation:', err)
+    }
+  }, [planId])
+
+  // Stable callback for batch completion — no inline arrow to avoid useEffect loop
+  const handleBatchComplete = useCallback(() => {
+    if (planId) usePlanStore.getState().fetchPlan(planId)
+  }, [planId])
+
   // Overview state
   const overviewEnabled = !!(currentPlan?.settings as Record<string, unknown> | undefined)?.overview_enabled
   const isOverviewActive = searchParams.get('view') === 'overview'
@@ -133,6 +160,10 @@ export function PlanPage() {
     cards: plan?.cards ?? [],
     enabled: overviewEnabled && isOverviewActive,
   })
+
+  // Insights panel
+  const showInsights = usePlanStore((s) => s.showInsights)
+  const toggleInsights = usePlanStore((s) => s.toggleInsights)
 
   // Collaborators
   const { collaborators, fetchCollaborators } = usePlanStore()
@@ -414,6 +445,9 @@ export function PlanPage() {
               onAttachmentClick={() => {
                 // Could open attachment in the inline card detail's attachments tray
               }}
+              showBatchProgress={showBatchProgress}
+              onBatchClose={() => setShowBatchProgress(false)}
+              onBatchComplete={handleBatchComplete}
             />
           </aside>
         ) : (
@@ -431,7 +465,7 @@ export function PlanPage() {
         )}
 
         {/* Main View Area */}
-        <div className="flex-1 flex flex-col overflow-hidden min-w-0">
+        <div className={cn('flex-1 flex flex-col overflow-hidden min-w-0', showInsights && 'mr-0')}>
           {isInlineCardOpen ? (
             /* Inline Card Detail */
             <InlineCardDetail
@@ -489,6 +523,29 @@ export function PlanPage() {
                     />
                   </div>
                 )}
+                <div className="ml-auto flex-shrink-0 flex items-center gap-1">
+                  {hasAttachmentHints && !showBatchProgress && (
+                    <button
+                      onClick={handleGenerateDeliverables}
+                      className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors"
+                    >
+                      <SparkIcon size={13} />
+                      Generate Deliverables
+                    </button>
+                  )}
+                  <button
+                    onClick={toggleInsights}
+                    className={cn(
+                      'flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors',
+                      showInsights
+                        ? 'bg-muted text-foreground'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-muted/60',
+                    )}
+                  >
+                    <BarChart3 className="w-3.5 h-3.5" />
+                    Insights
+                  </button>
+                </div>
               </div>
 
               {/* Content area */}
@@ -513,7 +570,22 @@ export function PlanPage() {
           )}
         </div>
 
+        {/* Insights Panel (Right) */}
+        {showInsights && (
+          <aside className="w-72 flex-shrink-0 border-l border-border bg-background overflow-hidden">
+            <InsightsPanel
+              phases={plan.phases}
+              cards={plan.cards}
+              budgetItems={plan.budgetItems}
+              risks={plan.risks}
+              totalBudget={plan.totalBudget}
+              score={currentPlan?.plan_score ?? undefined}
+            />
+          </aside>
+        )}
+
       </div>
+
     </div>
   )
 }

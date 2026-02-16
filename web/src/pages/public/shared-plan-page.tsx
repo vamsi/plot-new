@@ -1,14 +1,13 @@
 // =============================================================================
 // SHARED PLAN PAGE
-// Public read-only view of a shared plan
+// Public read-only view with Showcase mode (default) and Views mode
 // =============================================================================
 
 import { useEffect, useState, useMemo, useCallback } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
-import { Logo, BoardIcon, ListIcon, CalendarIcon, TimelineIcon, GridIcon } from '@/components/icons'
-import { FileText } from 'lucide-react'
+import { Logo } from '@/components/icons'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { Badge } from '@/components/ui/badge'
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area'
@@ -18,42 +17,43 @@ import {
   ReadOnlyTimelineView,
   ReadOnlyGridView,
 } from './read-only-views'
-import type { SharedPlanWithCards, SharedCard, SharedAttachment, SharedView, LayoutType } from '@/types'
-
-// =============================================================================
-// LAYOUT ICON MAP
-// =============================================================================
-
-const LAYOUT_ICONS: Record<LayoutType, typeof BoardIcon> = {
-  board: BoardIcon,
-  list: ListIcon,
-  calendar: CalendarIcon,
-  timeline: TimelineIcon,
-  grid: GridIcon,
-}
+import {
+  useShowcaseData,
+  ShowcaseHero,
+  ShowcaseMetrics,
+  ShowcasePhaseTimeline,
+  ShowcasePhaseCards,
+  ShowcaseRisks,
+  ShowcaseDeliverables,
+  ShowcaseFooter,
+  ShowcaseModeToggle,
+} from '@/components/showcase'
+import type { SharedPlanWithCards, SharedCard, SharedAttachment, SharedView } from '@/types'
 
 // =============================================================================
 // CARD FILTERING & SORTING FOR SHARED VIEWS
 // =============================================================================
+
+interface Phase {
+  id: string
+  name: string
+  color: string
+}
 
 function filterSharedCards(cards: SharedCard[], view: SharedView): SharedCard[] {
   const config = view.config
   if (!config) return cards
 
   return cards.filter(card => {
-    // Status filter
     if (config.filters?.status?.length && !config.filters.status.includes(card.status)) {
       return false
     }
-    // Priority filter
     if (config.filters?.priority?.length && !config.filters.priority.includes(card.priority)) {
       return false
     }
-    // Phase filter
     if (config.filters?.phase?.length && card.phase_id && !config.filters.phase.includes(card.phase_id)) {
       return false
     }
-    // Show completed setting
     if (config.settings?.showCompleted === false && card.status === 'done') {
       return false
     }
@@ -121,15 +121,11 @@ function CardDetailPanel({ card, attachments, phaseName, onClose }: CardDetailPa
 
   return (
     <div className="fixed inset-0 z-50">
-      {/* Backdrop */}
       <div
         className="absolute inset-0 bg-background/80 backdrop-blur-xs"
         onClick={onClose}
       />
-
-      {/* Panel */}
       <div className="absolute right-0 top-0 bottom-0 w-full max-w-xl bg-background border-l border-border shadow-xl animate-slide-in-right overflow-hidden flex flex-col">
-        {/* Header */}
         <div className="p-6 border-b border-border">
           <div className="flex items-start justify-between gap-4 mb-4">
             <h2 className="text-lg font-semibold text-foreground">{card.title}</h2>
@@ -143,7 +139,6 @@ function CardDetailPanel({ card, attachments, phaseName, onClose }: CardDetailPa
               </svg>
             </button>
           </div>
-
           <div className="flex flex-wrap gap-2">
             <Badge variant={card.status === 'done' ? 'success' : 'muted'}>
               {card.status.replace('_', ' ')}
@@ -154,19 +149,14 @@ function CardDetailPanel({ card, attachments, phaseName, onClose }: CardDetailPa
             {phaseName && <Badge variant="outline">{phaseName}</Badge>}
           </div>
         </div>
-
-        {/* Content */}
         <ScrollArea className="flex-1">
           <div className="p-6 space-y-6">
-            {/* Description */}
             {card.description && (
               <div>
                 <h3 className="text-sm font-medium text-muted-foreground mb-2">Description</h3>
                 <p className="text-sm text-foreground whitespace-pre-wrap">{card.description}</p>
               </div>
             )}
-
-            {/* Details */}
             <div>
               <h3 className="text-sm font-medium text-muted-foreground mb-2">Details</h3>
               <div className="space-y-2 text-sm">
@@ -192,8 +182,6 @@ function CardDetailPanel({ card, attachments, phaseName, onClose }: CardDetailPa
                 )}
               </div>
             </div>
-
-            {/* Attachments */}
             {cardAttachments.length > 0 && (
               <div>
                 <h3 className="text-sm font-medium text-muted-foreground mb-3">Attachments</h3>
@@ -235,12 +223,6 @@ function CardDetailPanel({ card, attachments, phaseName, onClose }: CardDetailPa
 // =============================================================================
 // READ-ONLY BOARD VIEW
 // =============================================================================
-
-interface Phase {
-  id: string
-  name: string
-  color: string
-}
 
 interface ReadOnlyBoardViewProps {
   phases: Phase[]
@@ -285,13 +267,27 @@ function ReadOnlyBoardView({ phases, cards, onCardClick }: ReadOnlyBoardViewProp
               </span>
             </div>
             <div className="space-y-2">
-              {(cardsByPhase[phase.id] || []).map(card => (
-                <ReadOnlyCard
-                  key={card.id}
-                  card={card}
-                  onClick={() => onCardClick(card)}
-                />
-              ))}
+              {(cardsByPhase[phase.id] || []).map(card => {
+                const isDone = card.status === 'done'
+                return (
+                  <div
+                    key={card.id}
+                    onClick={() => onCardClick(card)}
+                    className={cn(
+                      'p-3 bg-card border border-border rounded-lg cursor-pointer transition-all',
+                      'hover:border-border-hover hover:shadow-xs',
+                      isDone && 'opacity-60',
+                    )}
+                  >
+                    <h4 className={cn(
+                      'text-sm font-medium text-foreground leading-snug',
+                      isDone && 'line-through text-muted-foreground',
+                    )}>
+                      {card.title}
+                    </h4>
+                  </div>
+                )
+              })}
             </div>
           </div>
         ))}
@@ -302,32 +298,60 @@ function ReadOnlyBoardView({ phases, cards, onCardClick }: ReadOnlyBoardViewProp
 }
 
 // =============================================================================
-// READ-ONLY CARD — title only, properties visible in detail panel
+// SHOWCASE CONTENT — all showcase sections composed together
 // =============================================================================
 
-interface ReadOnlyCardProps {
-  card: SharedCard
-  onClick: () => void
+interface ShowcaseContentProps {
+  data: SharedPlanWithCards
+  attachments: SharedAttachment[]
+  onCardClick: (card: SharedCard) => void
+  onSwitchToViews: () => void
 }
 
-function ReadOnlyCard({ card, onClick }: ReadOnlyCardProps) {
-  const isDone = card.status === 'done'
+function ShowcaseContent({ data, attachments, onCardClick, onSwitchToViews }: ShowcaseContentProps) {
+  const showcase = useShowcaseData(data, attachments)
 
   return (
-    <div
-      onClick={onClick}
-      className={cn(
-        'p-3 bg-card border border-border rounded-lg cursor-pointer transition-all',
-        'hover:border-border-hover hover:shadow-xs',
-        isDone && 'opacity-60'
-      )}
-    >
-      <h4 className={cn(
-        'text-sm font-medium text-foreground leading-snug',
-        isDone && 'line-through text-muted-foreground'
-      )}>
-        {card.title}
-      </h4>
+    <div className="overflow-y-auto">
+      <ShowcaseHero
+        planName={showcase.planName}
+        description={showcase.description}
+        intent={showcase.intent}
+        score={showcase.score}
+        durationLabel={showcase.durationLabel}
+        totalTasks={showcase.totalTasks}
+        completedTasks={showcase.completedTasks}
+        totalBudgetFormatted={showcase.totalBudgetFormatted}
+        createdByName={showcase.createdByName}
+        tags={showcase.tags}
+      />
+
+      <ShowcaseMetrics
+        completionPct={showcase.completionPct}
+        completedTasks={showcase.completedTasks}
+        totalTasks={showcase.totalTasks}
+        durationLabel={showcase.durationLabel}
+        totalHours={showcase.totalHours}
+        riskCount={showcase.riskCount}
+        totalBudgetFormatted={showcase.totalBudgetFormatted}
+      />
+
+      <ShowcasePhaseTimeline phases={showcase.phases} />
+
+      <ShowcasePhaseCards
+        phases={showcase.phases}
+        onCardClick={onCardClick}
+      />
+
+      <ShowcaseRisks risks={showcase.risks} />
+
+      <ShowcaseDeliverables
+        deliverables={showcase.topDeliverables}
+        totalCount={showcase.totalDeliverables}
+        onSwitchToViews={onSwitchToViews}
+      />
+
+      <ShowcaseFooter />
     </div>
   )
 }
@@ -344,6 +368,9 @@ export function SharedPlanPage() {
   const [error, setError] = useState<string | null>(null)
   const [selectedCard, setSelectedCard] = useState<SharedCard | null>(null)
   const [isVisible, setIsVisible] = useState(false)
+
+  // Mode: showcase (default) or views
+  const [mode, setMode] = useState<'showcase' | 'views'>('showcase')
   const [activeViewId, setActiveViewId] = useState<string | null>(null)
   const [isOverviewActive, setIsOverviewActive] = useState(false)
 
@@ -358,10 +385,8 @@ export function SharedPlanPage() {
         const planData = await api.getSharedPlan(shareToken)
         setData(planData)
 
-        // Default: show overview if enabled, otherwise first view
-        if (planData.plan.overview_enabled && planData.plan.overview_html) {
-          setIsOverviewActive(true)
-        } else if (planData.views?.length > 0) {
+        // Set first view as default when switching to views mode
+        if (planData.views?.length > 0) {
           setActiveViewId(planData.views[0].id)
         }
 
@@ -465,13 +490,22 @@ export function SharedPlanPage() {
     )
   }
 
-  const { plan, cards } = data
-  const tasksComplete = cards.filter(c => c.status === 'done').length
-  const totalTasks = cards.length
+  const { plan } = data
   const hasOverview = !!(plan.overview_enabled && plan.overview_html)
 
-  // Render the active view
+  // Render the active view (for views mode)
   const renderView = () => {
+    if (isOverviewActive && hasOverview) {
+      return (
+        <div className="h-full overflow-y-auto">
+          <div
+            className="overview-editor max-w-4xl mx-auto px-10 py-8"
+            dangerouslySetInnerHTML={{ __html: plan.overview_html! }}
+          />
+        </div>
+      )
+    }
+
     const layout = activeView?.layout || 'board'
     const viewProps = { phases, cards: viewCards, onCardClick: handleCardClick }
     switch (layout) {
@@ -493,7 +527,7 @@ export function SharedPlanPage() {
     <div
       className={cn(
         'min-h-screen flex flex-col bg-background transition-opacity duration-300',
-        isVisible ? 'opacity-100' : 'opacity-0'
+        isVisible ? 'opacity-100' : 'opacity-0',
       )}
     >
       {/* Header */}
@@ -510,72 +544,47 @@ export function SharedPlanPage() {
 
         <div className="flex items-center gap-3 flex-1 min-w-0">
           <h1 className="text-sm font-medium text-foreground truncate">{plan.name}</h1>
-          <Badge variant="muted">
-            {tasksComplete}/{totalTasks}
-          </Badge>
-          <Badge variant="secondary" className="text-xs">
-            Shared
-          </Badge>
         </div>
 
         <ThemeToggle />
       </header>
 
-      {/* Plan Description */}
-      {plan.description && (
-        <div className="border-b border-border px-5 py-3 bg-muted/50">
-          <p className="text-sm text-muted-foreground max-w-3xl">{plan.description}</p>
-        </div>
-      )}
-
-      {/* View Tab Bar — shows actual view names */}
-      {(sharedViews.length > 1 || hasOverview) && (
-        <div className="border-b border-border px-5 py-1.5 flex items-center gap-1 overflow-x-auto">
-          {hasOverview && (
-            <button
-              onClick={() => { setIsOverviewActive(true); setActiveViewId(null) }}
-              className={cn(
-                'flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap',
-                isOverviewActive
-                  ? 'bg-muted text-foreground'
-                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-              )}
-            >
-              <FileText size={14} />
-              Overview
-            </button>
-          )}
-          {sharedViews.map(view => {
-            const Icon = LAYOUT_ICONS[view.layout] || BoardIcon
-            const isActive = activeView?.id === view.id && !isOverviewActive
-            return (
-              <button
-                key={view.id}
-                onClick={() => { setActiveViewId(view.id); setIsOverviewActive(false) }}
-                className={cn(
-                  'flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap',
-                  isActive
-                    ? 'bg-muted text-foreground'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-                )}
-              >
-                <Icon size={14} />
-                {view.name}
-              </button>
-            )
-          })}
-        </div>
-      )}
+      {/* Mode toggle bar */}
+      <ShowcaseModeToggle
+        mode={mode}
+        views={sharedViews}
+        activeViewId={activeViewId}
+        hasOverview={hasOverview}
+        isOverviewActive={isOverviewActive}
+        onShowcase={() => {
+          setMode('showcase')
+          setIsOverviewActive(false)
+        }}
+        onOverview={() => {
+          setMode('views')
+          setIsOverviewActive(true)
+        }}
+        onViewSelect={(viewId) => {
+          setMode('views')
+          setActiveViewId(viewId)
+          setIsOverviewActive(false)
+        }}
+      />
 
       {/* Main Content */}
       <div className="flex-1 overflow-hidden">
-        {isOverviewActive && hasOverview ? (
-          <div className="h-full overflow-y-auto">
-            <div
-              className="overview-editor max-w-4xl mx-auto px-10 py-8"
-              dangerouslySetInnerHTML={{ __html: plan.overview_html! }}
-            />
-          </div>
+        {mode === 'showcase' ? (
+          <ShowcaseContent
+            data={data}
+            attachments={attachments}
+            onCardClick={handleCardClick}
+            onSwitchToViews={() => {
+              setMode('views')
+              if (sharedViews.length > 0) {
+                setActiveViewId(sharedViews[0].id)
+              }
+            }}
+          />
         ) : (
           renderView()
         )}
@@ -591,15 +600,17 @@ export function SharedPlanPage() {
         />
       )}
 
-      {/* Footer */}
-      <footer className="border-t border-border px-5 py-3 text-center">
-        <p className="text-xs text-muted-foreground">
-          Shared via{' '}
-          <Link to="/" className="text-primary hover:underline">
-            Plot
-          </Link>
-        </p>
-      </footer>
+      {/* Simple footer for views mode */}
+      {mode === 'views' && (
+        <footer className="border-t border-border px-5 py-3 text-center">
+          <p className="text-xs text-muted-foreground">
+            Shared via{' '}
+            <Link to="/" className="text-primary hover:underline">
+              Plot
+            </Link>
+          </p>
+        </footer>
+      )}
     </div>
   )
 }

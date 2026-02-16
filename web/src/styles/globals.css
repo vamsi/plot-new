@@ -922,3 +922,27 @@
 .dark .overview-editor .hljs-attribute {
   color: hsl(25 80% 65%);
 }
+
+/* =============================================================================
+   PRINT STYLES — shared plan showcase
+   ============================================================================= */
+
+@media print {
+  .showcase-mode-toggle,
+  .theme-toggle,
+  header nav,
+  footer {
+    display: none !important;
+  }
+
+  body {
+    background: white !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .showcase-section {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

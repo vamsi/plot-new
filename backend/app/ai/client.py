@@ -7,9 +7,12 @@ Uses tool_use / function calling for reliable JSON extraction.
 Provider is selected via LLM_PROVIDER env var ("anthropic" or "openai").
 """
 
+import contextvars
 import json
 import logging
-from typing import Type, TypeVar, AsyncIterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from typing import Type, TypeVar, AsyncIterator, Generator
 
 import anthropic
 import openai
@@ -24,6 +27,80 @@ T = TypeVar("T", bound=BaseModel)
 # Anthropic model defaults
 ANTHROPIC_DEFAULT_MODEL = "claude-sonnet-4-5-20250929"
 ANTHROPIC_FAST_MODEL = "claude-3-5-haiku-20241022"
+
+
+# =============================================================================
+# TOKEN TRACKING
+# =============================================================================
+
+@dataclass
+class LLMResult:
+    """Wraps an LLM response with usage metadata."""
+    content: str
+    input_tokens: int = 0
+    output_tokens: int = 0
+    model: str = ""
+
+
+class UsageTracker:
+    """Accumulates token usage across multiple LLM calls within a scope."""
+
+    def __init__(self):
+        self.records: list[LLMResult] = []
+
+    def record(self, result: LLMResult):
+        self.records.append(result)
+
+    @property
+    def total_input(self) -> int:
+        return sum(r.input_tokens for r in self.records)
+
+    @property
+    def total_output(self) -> int:
+        return sum(r.output_tokens for r in self.records)
+
+    @property
+    def total_tokens(self) -> int:
+        return self.total_input + self.total_output
+
+    @property
+    def call_count(self) -> int:
+        return len(self.records)
+
+
+# Async-task-local usage accumulator
+_current_tracker: contextvars.ContextVar[UsageTracker | None] = contextvars.ContextVar(
+    '_current_tracker', default=None
+)
+
+
+@contextmanager
+def track_usage() -> Generator[UsageTracker, None, None]:
+    """Context manager to track token usage across LLM calls in the current scope.
+
+    Usage:
+        with track_usage() as tracker:
+            result = await llm.generate(...)
+            # tracker.total_input, tracker.total_output now populated
+    """
+    tracker = UsageTracker()
+    token = _current_tracker.set(tracker)
+    try:
+        yield tracker
+    finally:
+        _current_tracker.reset(token)
+
+
+def _record_usage(content: str, input_tokens: int, output_tokens: int, model: str):
+    """Record usage in the current tracker if one is active."""
+    tracker = _current_tracker.get()
+    if tracker is not None:
+        tracker.record(LLMResult(
+            content=content,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            model=model,
+        ))
 
 
 class LLMClient:
@@ -87,7 +164,14 @@ class LLMClient:
             system=system,
             messages=[{"role": "user", "content": user}],
         )
-        return response.content[0].text
+        text = response.content[0].text
+        _record_usage(
+            content=text,
+            input_tokens=getattr(response.usage, 'input_tokens', 0),
+            output_tokens=getattr(response.usage, 'output_tokens', 0),
+            model=self.model,
+        )
+        return text
 
     async def _generate_openai(self, system, user, max_tokens, temperature) -> str:
         response = await self.openai_client.chat.completions.create(
@@ -99,7 +183,15 @@ class LLMClient:
                 {"role": "user", "content": user},
             ],
         )
-        return response.choices[0].message.content
+        text = response.choices[0].message.content
+        usage = response.usage
+        _record_usage(
+            content=text or "",
+            input_tokens=getattr(usage, 'prompt_tokens', 0) if usage else 0,
+            output_tokens=getattr(usage, 'completion_tokens', 0) if usage else 0,
+            model=self.model,
+        )
+        return text
 
     # -------------------------------------------------------------------------
     # generate_structured() → Parsed Pydantic model
@@ -145,6 +237,13 @@ class LLMClient:
                     tool_choice={"type": "tool", "name": "output"},
                 )
 
+                _record_usage(
+                    content="[structured]",
+                    input_tokens=getattr(response.usage, 'input_tokens', 0),
+                    output_tokens=getattr(response.usage, 'output_tokens', 0),
+                    model=self.model,
+                )
+
                 for block in response.content:
                     if block.type == "tool_use" and block.name == "output":
                         return output_model.model_validate(block.input)
@@ -184,6 +283,14 @@ class LLMClient:
                     ],
                     tools=[tool],
                     tool_choice={"type": "function", "function": {"name": "output"}},
+                )
+
+                usage = response.usage
+                _record_usage(
+                    content="[structured]",
+                    input_tokens=getattr(usage, 'prompt_tokens', 0) if usage else 0,
+                    output_tokens=getattr(usage, 'completion_tokens', 0) if usage else 0,
+                    model=self.model,
                 )
 
                 msg = response.choices[0].message
@@ -257,6 +364,129 @@ class LLMClient:
                 yield chunk.choices[0].delta.content
 
     # -------------------------------------------------------------------------
+    # generate_chat_structured() → Multi-turn chat with structured output
+    # -------------------------------------------------------------------------
+
+    async def generate_chat_structured(
+        self,
+        system: str,
+        messages: list[dict],
+        output_model: Type[T],
+        max_tokens: int = 2048,
+        temperature: float = 0.7,
+    ) -> T:
+        """
+        Multi-turn chat that returns a parsed Pydantic model via tool_use.
+
+        Combines generate_chat() message handling with generate_structured() tool_use.
+        Used for ChatAgent to return both conversational text AND optional actions.
+        """
+        if self.provider == "openai":
+            return await self._chat_structured_openai(system, messages, output_model, max_tokens, temperature)
+        return await self._chat_structured_anthropic(system, messages, output_model, max_tokens, temperature)
+
+    async def _chat_structured_anthropic(self, system, messages, output_model, max_tokens, temperature):
+        schema = output_model.model_json_schema()
+        cleaned_schema = self._clean_schema(schema)
+
+        tool = {
+            "name": "output",
+            "description": f"Output the structured result as {output_model.__name__}",
+            "input_schema": cleaned_schema,
+        }
+
+        for attempt in range(self.max_retries + 1):
+            try:
+                response = await self.anthropic_client.messages.create(
+                    model=self.model,
+                    max_tokens=max_tokens,
+                    temperature=temperature,
+                    system=system,
+                    messages=messages,
+                    tools=[tool],
+                    tool_choice={"type": "tool", "name": "output"},
+                )
+
+                _record_usage(
+                    content="[chat_structured]",
+                    input_tokens=getattr(response.usage, 'input_tokens', 0),
+                    output_tokens=getattr(response.usage, 'output_tokens', 0),
+                    model=self.model,
+                )
+
+                for block in response.content:
+                    if block.type == "tool_use" and block.name == "output":
+                        return output_model.model_validate(block.input)
+
+                raise ValueError("No tool_use block in response")
+
+            except (anthropic.APIError, ValueError, Exception) as e:
+                logger.warning(
+                    f"Chat structured attempt {attempt + 1}/{self.max_retries + 1} "
+                    f"failed: {type(e).__name__}: {e}"
+                )
+                if attempt == self.max_retries:
+                    raise
+                temperature = min(1.0, temperature + 0.1)
+
+    async def _chat_structured_openai(self, system, messages, output_model, max_tokens, temperature):
+        schema = output_model.model_json_schema()
+
+        tool = {
+            "type": "function",
+            "function": {
+                "name": "output",
+                "description": f"Output the structured result as {output_model.__name__}",
+                "parameters": schema,
+            },
+        }
+
+        openai_messages = [{"role": "system", "content": system}] + messages
+
+        for attempt in range(self.max_retries + 1):
+            try:
+                response = await self.openai_client.chat.completions.create(
+                    model=self.model,
+                    max_tokens=max_tokens,
+                    temperature=temperature,
+                    messages=openai_messages,
+                    tools=[tool],
+                    tool_choice={"type": "function", "function": {"name": "output"}},
+                )
+
+                usage = response.usage
+                _record_usage(
+                    content="[chat_structured]",
+                    input_tokens=getattr(usage, 'prompt_tokens', 0) if usage else 0,
+                    output_tokens=getattr(usage, 'completion_tokens', 0) if usage else 0,
+                    model=self.model,
+                )
+
+                msg = response.choices[0].message
+                if msg.tool_calls:
+                    args = msg.tool_calls[0].function.arguments
+                    parsed = json.loads(args) if isinstance(args, str) else args
+                    return output_model.model_validate(parsed)
+
+                if msg.content:
+                    try:
+                        parsed = json.loads(msg.content)
+                        return output_model.model_validate(parsed)
+                    except (json.JSONDecodeError, Exception):
+                        pass
+
+                raise ValueError("No tool call or parseable JSON in response")
+
+            except (openai.APIError, ValueError, Exception) as e:
+                logger.warning(
+                    f"Chat structured attempt {attempt + 1}/{self.max_retries + 1} "
+                    f"failed: {type(e).__name__}: {e}"
+                )
+                if attempt == self.max_retries:
+                    raise
+                temperature = min(1.0, temperature + 0.1)
+
+    # -------------------------------------------------------------------------
     # generate_chat() → Multi-turn conversation (text response)
     # -------------------------------------------------------------------------
 
@@ -285,7 +515,14 @@ class LLMClient:
             system=system,
             messages=messages,
         )
-        return response.content[0].text
+        text = response.content[0].text
+        _record_usage(
+            content=text,
+            input_tokens=getattr(response.usage, 'input_tokens', 0),
+            output_tokens=getattr(response.usage, 'output_tokens', 0),
+            model=self.model,
+        )
+        return text
 
     async def _chat_openai(self, system, messages, max_tokens, temperature) -> str:
         openai_messages = [{"role": "system", "content": system}] + messages
@@ -295,7 +532,15 @@ class LLMClient:
             temperature=temperature,
             messages=openai_messages,
         )
-        return response.choices[0].message.content
+        text = response.choices[0].message.content
+        usage = response.usage
+        _record_usage(
+            content=text or "",
+            input_tokens=getattr(usage, 'prompt_tokens', 0) if usage else 0,
+            output_tokens=getattr(usage, 'completion_tokens', 0) if usage else 0,
+            model=self.model,
+        )
+        return text
 
     # -------------------------------------------------------------------------
     # Schema cleaning (Anthropic-specific)

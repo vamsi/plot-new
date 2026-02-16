@@ -20,6 +20,8 @@ from app.ai.schemas import (
     ChangeClassification,
     SurgeonAssessmentOutput,
     SurgeonUpdateOutput,
+    ChatResponse,
+    ATTACHMENT_TYPE_MODELS,
 )
 from app.ai.prompts import (
     ROUTER_SYSTEM,
@@ -847,7 +849,11 @@ class SurgeonAgent:
 # =============================================================================
 
 class AttachmentGenAgent:
-    """Generate deliverables for individual cards. On-demand."""
+    """Generate deliverables for individual cards. On-demand.
+
+    Uses generate_structured() with per-type Pydantic models for consistent output.
+    Falls back to raw generate() + JSON parse for unknown types.
+    """
 
     def __init__(self, client: LLMClient | None = None):
         self.llm = client or llm
@@ -875,7 +881,27 @@ class AttachmentGenAgent:
             attachment_title=attachment_title,
         )
 
-        # For attachments, we want raw structured content
+        # Use structured output when a schema exists for the type
+        output_model = ATTACHMENT_TYPE_MODELS.get(attachment_type)
+        if output_model:
+            try:
+                result = await self.llm.generate_structured(
+                    system=system,
+                    user=f"Generate the {attachment_type}: {attachment_title}",
+                    output_model=output_model,
+                    temperature=TEMP_STRUCTURE,
+                    max_tokens=4096,
+                )
+                content = result.model_dump()
+                logger.info(f"[AttachmentGen] Generated {attachment_type} (structured): {attachment_title}")
+                return content
+            except Exception as e:
+                logger.warning(
+                    f"[AttachmentGen] Structured generation failed for {attachment_type}, "
+                    f"falling back to raw: {e}"
+                )
+
+        # Fallback: raw generate + JSON parse
         raw = await self.llm.generate(
             system=system,
             user=f"Generate the {attachment_type}: {attachment_title}",
@@ -883,10 +909,8 @@ class AttachmentGenAgent:
             max_tokens=4096,
         )
 
-        # Try to parse as JSON, fall back to wrapping as document
         import json
         try:
-            # Strip markdown code fences
             cleaned = raw.strip()
             if cleaned.startswith("```"):
                 cleaned = cleaned.split("\n", 1)[1]
@@ -896,7 +920,7 @@ class AttachmentGenAgent:
         except (json.JSONDecodeError, IndexError):
             content = {"content": raw}
 
-        logger.info(f"[AttachmentGen] Generated {attachment_type}: {attachment_title}")
+        logger.info(f"[AttachmentGen] Generated {attachment_type} (raw): {attachment_title}")
         return content
 
 
@@ -905,7 +929,7 @@ class AttachmentGenAgent:
 # =============================================================================
 
 class ChatAgent:
-    """Contextual chat within a card thread."""
+    """Contextual chat within a card thread. Returns structured response with optional actions."""
 
     def __init__(self, client: LLMClient | None = None):
         self.llm = client or llm
@@ -923,18 +947,36 @@ class ChatAgent:
         related_cards: list[str],
         conversation_history: list[dict],
         user_message: str,
-    ) -> str:
+        due_date: str = "",
+        estimate_hours: float | None = None,
+        role: str = "",
+        acceptance_criteria: list[str] | None = None,
+        attachments: list[str] | None = None,
+    ) -> dict:
+        """Returns {"message": str, "actions": list[dict]}"""
         checklist_block = ""
         if checklist:
             items = "\n".join(
-                f"  [{'x' if item.get('checked') else ' '}] {item.get('title', '')}"
-                for item in checklist
+                f"  [{i}] [{'x' if item.get('checked') else ' '}] {item.get('title', '')}"
+                for i, item in enumerate(checklist)
             )
             checklist_block = f"CHECKLIST:\n{items}"
 
         related_block = ""
         if related_cards:
             related_block = "RELATED TASKS:\n" + "\n".join(f"- {c}" for c in related_cards[:8])
+
+        due_date_block = f"Due Date: {due_date}" if due_date else ""
+        estimate_block = f"Estimate: {estimate_hours}h" if estimate_hours else ""
+        role_block = f"Role: {role}" if role else ""
+
+        ac_block = ""
+        if acceptance_criteria:
+            ac_block = "ACCEPTANCE CRITERIA:\n" + "\n".join(f"- {ac}" for ac in acceptance_criteria)
+
+        att_block = ""
+        if attachments:
+            att_block = "EXISTING ATTACHMENTS:\n" + "\n".join(f"- {a}" for a in attachments)
 
         system = CHAT_SYSTEM.format(
             plan_title=plan_title,
@@ -944,7 +986,12 @@ class ChatAgent:
             card_status=card_status,
             card_priority=card_priority,
             card_phase=card_phase or "Unassigned",
+            due_date_block=due_date_block,
+            estimate_block=estimate_block,
+            role_block=role_block,
             checklist_block=checklist_block,
+            acceptance_criteria_block=ac_block,
+            attachments_block=att_block,
             related_cards_block=related_block,
         )
 
@@ -957,11 +1004,18 @@ class ChatAgent:
             })
         messages.append({"role": "user", "content": user_message})
 
-        response_text = await self.llm.generate_chat(
+        result = await self.llm.generate_chat_structured(
             system=system,
             messages=messages,
+            output_model=ChatResponse,
             max_tokens=2048,
             temperature=TEMP_CREATIVE,
         )
-        logger.info(f"[Chat] Response generated ({len(response_text)} chars)")
-        return response_text
+        logger.info(
+            f"[Chat] Response generated ({len(result.message)} chars, "
+            f"{len(result.actions)} actions)"
+        )
+        return {
+            "message": result.message,
+            "actions": [a.model_dump() for a in result.actions],
+        }

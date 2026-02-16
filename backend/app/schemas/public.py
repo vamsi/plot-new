@@ -10,7 +10,7 @@ from app.models.enum import CardStatus, CardPriority, AttachmentType
 
 
 class SharedPlanResponse(BaseSchema):
-    """Public plan response - excludes sensitive fields like goal, ai_insights."""
+    """Public plan response with showcase data for beautiful shared pages."""
 
     id: UUID
     name: str
@@ -30,6 +30,15 @@ class SharedPlanResponse(BaseSchema):
     overview_enabled: bool = False
     created_at: datetime
     updated_at: datetime
+
+    # Showcase fields
+    plan_score: Optional[int] = None
+    intent: Optional[str] = None
+    tags: List[str] = []
+    risks: List[dict] = []
+    ai_insights: Optional[dict] = None
+    goal: Optional[str] = None
+    created_by_name: Optional[str] = None
 
 
 class SharedCardResponse(BaseSchema):
@@ -70,12 +79,22 @@ class SharedAttachmentResponse(BaseSchema):
     updated_at: datetime
 
 
+class SharedPhaseStats(BaseSchema):
+    """Computed per-phase statistics for showcase display."""
+
+    phase_id: UUID
+    total_cards: int
+    completed_cards: int
+    total_budget: Optional[Decimal] = None
+
+
 class SharedPlanWithCardsResponse(BaseSchema):
-    """Public plan response including cards and shared view configs."""
+    """Public plan response including cards, views, and phase stats."""
 
     plan: SharedPlanResponse
     cards: List[SharedCardResponse]
     views: List[Any] = []  # Actual view objects (id, name, layout, config)
+    phase_stats: List[SharedPhaseStats] = []
 
 
 class PlanShareResponse(BaseSchema):

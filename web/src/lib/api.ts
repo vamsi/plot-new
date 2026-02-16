@@ -22,6 +22,11 @@ import type {
   PlanCollaborator,
   SharedPlanWithCards,
   SharedAttachment,
+  DashboardData,
+  BatchAttachmentStartResponse,
+  BatchAttachmentEvent,
+  UsageSummary,
+  DetailedUsageData,
 } from '@/types'
 
 // =============================================================================
@@ -965,6 +970,85 @@ class ApiClient {
    */
   async getSharedCardAttachments(token: string, cardId: string): Promise<SharedAttachment[]> {
     return this.request<SharedAttachment[]>(`/public/share/${token}/cards/${cardId}/attachments`)
+  }
+
+  // ===========================================================================
+  // DASHBOARD
+  // ===========================================================================
+
+  async getDashboard(): Promise<DashboardData> {
+    return this.request<DashboardData>('/dashboard')
+  }
+
+  // ===========================================================================
+  // USAGE
+  // ===========================================================================
+
+  async getUsage(): Promise<UsageSummary> {
+    return this.request<UsageSummary>('/usage')
+  }
+
+  async getDetailedUsage(): Promise<DetailedUsageData> {
+    return this.request<DetailedUsageData>('/usage/detailed')
+  }
+
+  // ===========================================================================
+  // BATCH ATTACHMENT GENERATION
+  // ===========================================================================
+
+  async startBatchAttachments(planId: string): Promise<BatchAttachmentStartResponse> {
+    return this.request<BatchAttachmentStartResponse>(
+      `/ai/plans/${planId}/generate-attachments`,
+      { method: 'POST' },
+    )
+  }
+
+  async streamBatchAttachments(
+    planId: string,
+    onEvent: (event: BatchAttachmentEvent) => void,
+  ): Promise<void> {
+    const url = `${this.baseUrl}/ai/plans/${planId}/generate-attachments/stream`
+    const token = this.getTokenManager().getAccessToken()
+
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    })
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: 'Batch generation stream failed' }))
+      throw new ApiError(error.detail, response.status)
+    }
+
+    if (!response.body) {
+      throw new ApiError('No response body for streaming', 500)
+    }
+
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+
+      buffer += decoder.decode(value, { stream: true })
+      const lines = buffer.split('\n')
+      buffer = lines.pop() || ''
+
+      for (const line of lines) {
+        if (line.startsWith('data: ')) {
+          try {
+            const event = JSON.parse(line.slice(6)) as BatchAttachmentEvent
+            onEvent(event)
+          } catch {
+            // Ignore parse errors for partial data
+          }
+        }
+      }
+    }
   }
 }
 

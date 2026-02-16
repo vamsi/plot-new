@@ -84,6 +84,7 @@ class CardListResponse(BaseResponseSchema):
     budget: Optional[Decimal]
     due_date: Optional[date]
     is_done: bool
+    ai_suggestions: dict = {}
     assigned_to_id: Optional[UUID]
     dependency_count: int = 0
     attachment_count: int = 0

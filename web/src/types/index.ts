@@ -212,6 +212,9 @@ export interface CardDetail {
   checklist: ChecklistItem[]
   dependsOn: Dependency[]
   blocking: Dependency[]
+  acceptanceCriteria?: string[]
+  attachmentHints?: Array<{ type: string; title: string }>
+  role?: string
 }
 
 // Layout types for the plan workspace (how data is displayed)
@@ -360,6 +363,7 @@ export interface AIChatResponse {
   model?: string
   created_at?: string
   thread_title?: string
+  actions?: Array<{ action: string; [key: string]: unknown }>
 }
 
 export interface AIPlanChatResponse {
@@ -430,7 +434,7 @@ export interface PlanShare {
   updated_at: string
 }
 
-/** Public plan response - excludes sensitive fields like goal, ai_insights */
+/** Public plan response with showcase data for beautiful shared pages */
 export interface SharedPlan {
   id: string
   name: string
@@ -450,6 +454,28 @@ export interface SharedPlan {
   overview_enabled?: boolean
   created_at: string
   updated_at: string
+
+  // Showcase fields
+  plan_score?: number
+  intent?: string
+  tags: string[]
+  risks: Risk[]
+  ai_insights?: {
+    total_cards: number
+    total_hours: number
+    phases: number
+    cards_per_phase: Record<string, number>
+  }
+  goal?: string
+  created_by_name?: string
+}
+
+/** Computed per-phase statistics for showcase display */
+export interface SharedPhaseStats {
+  phase_id: string
+  total_cards: number
+  completed_cards: number
+  total_budget?: number
 }
 
 /** Public card response - excludes ai_suggestions */
@@ -511,4 +537,104 @@ export interface SharedPlanWithCards {
   plan: SharedPlan
   cards: SharedCard[]
   views: SharedView[]
+  phase_stats: SharedPhaseStats[]
+}
+
+// =============================================================================
+// DASHBOARD TYPES
+// =============================================================================
+
+export interface DashboardCard {
+  id: string
+  title: string
+  plan_id: string
+  plan_name: string
+  due_date?: string
+  status: CardStatus
+  priority: CardPriority
+  phase_name?: string
+}
+
+export interface DashboardData {
+  overdue: DashboardCard[]
+  due_this_week: DashboardCard[]
+  in_progress: DashboardCard[]
+  recently_completed: DashboardCard[]
+  suggested_next: DashboardCard[]
+  stats: {
+    total_active_cards: number
+    completed_today: number
+    completed_this_week: number
+  }
+}
+
+// =============================================================================
+// BATCH ATTACHMENT GENERATION
+// =============================================================================
+
+export interface BatchAttachmentStartResponse {
+  task_id: string
+  total: number
+  status: 'started' | 'already_running' | 'no_hints'
+}
+
+export interface BatchAttachmentEvent {
+  type: 'started' | 'progress' | 'attachment_complete' | 'attachment_failed' | 'complete' | 'error'
+  data?: {
+    current?: number
+    total?: number
+    total_generated?: number
+    total_failed?: number
+    card_id?: string
+    card_title?: string
+    attachment_id?: string
+    attachment_title?: string
+    attachment_type?: string
+    type_label?: string
+    type_color?: string
+    error?: string
+    message?: string
+  }
+  message?: string // for error type
+}
+
+// =============================================================================
+// USAGE TYPES
+// =============================================================================
+
+export interface UsageSummary {
+  total_input_tokens: number
+  total_output_tokens: number
+  total_tokens: number
+  total_requests: number
+  by_type: Record<string, { tokens: number; count: number }>
+}
+
+export interface UsageByPlan {
+  plan_id: string
+  plan_name: string
+  total_tokens: number
+  request_count: number
+  last_used: string | null
+}
+
+export interface UsageDaily {
+  date: string
+  tokens: number
+  requests: number
+}
+
+export interface UsageRecentActivity {
+  id: string
+  request_type: string
+  input_tokens: number
+  output_tokens: number
+  total_tokens: number
+  created_at: string | null
+}
+
+export interface DetailedUsageData extends UsageSummary {
+  by_plan: UsageByPlan[]
+  daily: UsageDaily[]
+  recent: UsageRecentActivity[]
 }

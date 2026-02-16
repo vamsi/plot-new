@@ -32,8 +32,11 @@ import {
   XIcon,
   TrashIcon,
   Logo,
+  SparkIcon,
 } from '@/components/icons'
 import { cn } from '@/lib/utils'
+import { toast } from 'sonner'
+import { api } from '@/lib/api'
 import { MarkdownMessage } from '@/components/card-detail/markdown-message'
 import { AttachmentGrid } from './attachment-grid'
 import type { CardDetail, ChecklistItem as ChecklistItemType, Attachment, PhaseConfig } from '@/types'
@@ -48,6 +51,7 @@ interface CardDetailsProps {
   cardId?: string
   attachments?: Attachment[]
   phases?: PhaseConfig[]
+  onAttachmentGenerated?: () => void
 }
 
 // =============================================================================
@@ -498,9 +502,12 @@ function ChecklistSection({
     <TooltipProvider delayDuration={0}>
       <div>
         <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-            <ChecklistIcon size={16} className="text-muted-foreground" />
-            Checklist
+          <div>
+            <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+              <ChecklistIcon size={16} className="text-muted-foreground" />
+              Sub-tasks
+            </div>
+            <p className="text-[11px] text-muted-foreground/60 ml-6 mt-0.5">Track your progress on this task</p>
           </div>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -607,8 +614,9 @@ function ChecklistSection({
 // MAIN COMPONENT
 // =============================================================================
 
-export function CardDetails({ card, onUpdate, cardId, attachments, phases = [] }: CardDetailsProps) {
+export function CardDetails({ card, onUpdate, cardId, attachments, phases = [], onAttachmentGenerated }: CardDetailsProps) {
   const [localCard, setLocalCard] = useState(card)
+  const [generatingHint, setGeneratingHint] = useState<string | null>(null)
 
   const handleUpdate = (updates: Partial<CardDetail>) => {
     setLocalCard((prev) => ({ ...prev, ...updates }))
@@ -681,6 +689,18 @@ export function CardDetails({ card, onUpdate, cardId, attachments, phases = [] }
             />
           </PropertyRow>
 
+          {localCard.estimatedTime && (
+            <PropertyRow label="Estimate">
+              <span className="text-sm text-foreground">{localCard.estimatedTime}</span>
+            </PropertyRow>
+          )}
+
+          {localCard.role && (
+            <PropertyRow label="Role">
+              <span className="text-sm text-foreground">{localCard.role}</span>
+            </PropertyRow>
+          )}
+
           {hasLabels && (
             <PropertyRow label="Labels">
               <div className="flex items-center gap-2 flex-wrap">
@@ -717,20 +737,91 @@ export function CardDetails({ card, onUpdate, cardId, attachments, phases = [] }
           </div>
         </div>
 
-        {/* 4. ATTACHMENTS GRID */}
-        {attachments && attachments.length > 0 && (
-          <div className="mb-8">
-            <div className="flex items-center gap-2 text-sm font-medium text-foreground mb-3">
+        {/* 4. ATTACHMENTS GRID + GENERATE */}
+        <div className="mb-8">
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-2 text-sm font-medium text-foreground">
               <Logo size={16} />
               Attachments
             </div>
+            {cardId && (
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button variant="ghost" size="xs" className="gap-1.5 text-muted-foreground hover:text-foreground">
+                    <SparkIcon size={14} />
+                    <span className="text-xs">Generate</span>
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-56 p-0" align="end">
+                  <div className="px-3 py-2">
+                    <span className="text-xs font-medium text-muted-foreground">Generate deliverable</span>
+                  </div>
+                  <Separator />
+                  <div className="p-1">
+                    {/* Quick options from attachment hints */}
+                    {localCard.attachmentHints?.map((hint, i) => (
+                      <button
+                        key={i}
+                        disabled={generatingHint === hint.title}
+                        onClick={async () => {
+                          setGeneratingHint(hint.title)
+                          try {
+                            await api.generateAttachmentAI(cardId, { attachment_type: hint.type as 'document' | 'spreadsheet' | 'checklist' | 'email' | 'code', title: hint.title })
+                            toast.success(`Generated: ${hint.title}`)
+                            onAttachmentGenerated?.()
+                          } catch {
+                            toast.error('Failed to generate')
+                          } finally {
+                            setGeneratingHint(null)
+                          }
+                        }}
+                        className="flex items-center w-full px-2 py-1.5 text-sm rounded-md hover:bg-accent transition-colors disabled:opacity-50"
+                      >
+                        <SparkIcon size={12} className="mr-2 text-primary flex-shrink-0" />
+                        <span className="flex-1 text-left truncate">{hint.title}</span>
+                        <Badge variant="secondary" className="text-[10px] ml-2">{hint.type}</Badge>
+                      </button>
+                    ))}
+                    {localCard.attachmentHints && localCard.attachmentHints.length > 0 && <Separator className="my-1" />}
+                    {/* Standard type options */}
+                    {(['document', 'spreadsheet', 'checklist', 'email', 'code'] as const).map((type) => (
+                      <button
+                        key={type}
+                        disabled={generatingHint !== null}
+                        onClick={async () => {
+                          const title = `${localCard.title} - ${type.charAt(0).toUpperCase() + type.slice(1)}`
+                          setGeneratingHint(title)
+                          try {
+                            await api.generateAttachmentAI(cardId, { attachment_type: type, title })
+                            toast.success(`Generated: ${title}`)
+                            onAttachmentGenerated?.()
+                          } catch {
+                            toast.error('Failed to generate')
+                          } finally {
+                            setGeneratingHint(null)
+                          }
+                        }}
+                        className="flex items-center w-full px-2 py-1.5 text-sm rounded-md hover:bg-accent transition-colors capitalize disabled:opacity-50"
+                      >
+                        {type}
+                      </button>
+                    ))}
+                  </div>
+                </PopoverContent>
+              </Popover>
+            )}
+          </div>
+          {attachments && attachments.length > 0 && (
             <div className="pl-6">
               <AttachmentGrid attachments={attachments} cardId={cardId!} />
             </div>
-          </div>
-        )}
+          )}
+          {(!attachments || attachments.length === 0) && !localCard.attachmentHints?.length && (
+            <p className="pl-6 text-sm text-muted-foreground/50 italic">No attachments yet</p>
+          )}
+        </div>
 
-        {/* 5. CHECKLIST */}
+        {/* 5. SUB-TASKS */}
         <div className="mb-8">
           <ChecklistSection
             items={localCard.checklist}

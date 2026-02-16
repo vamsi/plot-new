@@ -50,13 +50,18 @@ export function usePlanData({ planId }: UsePlanDataOptions) {
     if (!currentPlan) return null
     return {
       ...currentPlan,
-      phases: (currentPlan.phases || []).map((p: { id: string; slug: string; name: string; color?: string; order?: number }) => ({
-        id: p.id,
-        name: p.name,
-        color: p.color || '#3B82F6',
-        weeks: '',
-        progress: 0,
-      })),
+      phases: (currentPlan.phases || []).map((p: { id: string; slug: string; name: string; color?: string; order?: number }) => {
+        const phaseCards = cards.filter(c => c.phase_id === p.id)
+        const done = phaseCards.filter(c => c.is_done).length
+        const progress = phaseCards.length > 0 ? Math.round((done / phaseCards.length) * 100) : 0
+        return {
+          id: p.id,
+          name: p.name,
+          color: p.color || '#3B82F6',
+          weeks: '',
+          progress,
+        }
+      }),
       cards: cards,
       budgetItems: [],
       risks: currentPlan.risks || [],

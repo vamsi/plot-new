@@ -4,10 +4,13 @@ Public Share Endpoints
 Public endpoints for viewing shared plans. No authentication required.
 """
 
+from collections import defaultdict
+from decimal import Decimal
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status, Response
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import joinedload
 
 from app.core.database import get_db
 from app.models.plan import Plan
@@ -20,6 +23,7 @@ from app.schemas.public import (
     SharedCardResponse,
     SharedAttachmentResponse,
     SharedPlanWithCardsResponse,
+    SharedPhaseStats,
 )
 
 router = APIRouter()
@@ -29,10 +33,28 @@ router = APIRouter()
 # HELPER FUNCTIONS
 # =============================================================================
 
+def _normalize_risks(raw_risks: list | None) -> list[dict]:
+    """Normalize risks to [{level, text}] format."""
+    if not raw_risks:
+        return []
+    result = []
+    for r in raw_risks:
+        if isinstance(r, dict):
+            result.append(r)
+        else:
+            result.append({"level": "medium", "text": str(r)})
+    return result
+
+
 def _shared_plan_response(plan: Plan, include_overview: bool = True) -> SharedPlanResponse:
-    """Convert Plan to public response - excludes sensitive fields."""
+    """Convert Plan to public response with showcase data."""
     settings = plan.settings or {}
     overview_enabled = bool(settings.get("overview_enabled"))
+
+    # Creator name (requires joinedload on created_by)
+    created_by_name = None
+    if plan.created_by:
+        created_by_name = plan.created_by.full_name or plan.created_by.email
 
     return SharedPlanResponse(
         id=plan.id,
@@ -53,6 +75,14 @@ def _shared_plan_response(plan: Plan, include_overview: bool = True) -> SharedPl
         overview_enabled=overview_enabled and include_overview,
         created_at=plan.created_at,
         updated_at=plan.updated_at,
+        # Showcase fields
+        plan_score=plan.plan_score,
+        intent=plan.intent,
+        tags=plan.tags or [],
+        risks=_normalize_risks(plan.risks),
+        ai_insights=plan.ai_insights,
+        goal=plan.goal,
+        created_by_name=created_by_name,
     )
 
 
@@ -125,9 +155,11 @@ async def get_shared_plan(
             detail="Share not found"
         )
 
-    # Get the plan
+    # Get the plan with creator info for showcase
     result = await db.execute(
-        select(Plan).where(Plan.id == share.plan_id)
+        select(Plan)
+        .options(joinedload(Plan.created_by))
+        .where(Plan.id == share.plan_id)
     )
     plan = result.scalar_one_or_none()
 
@@ -167,10 +199,31 @@ async def get_shared_plan(
     # Overview is included when: allowed_views is empty (all) OR "__overview__" is in allowed_views
     include_overview = not allowed_ids or "__overview__" in allowed_ids
 
+    # Compute per-phase statistics from cards
+    stats_map: dict[str, dict] = defaultdict(lambda: {"total": 0, "done": 0, "budget": Decimal(0)})
+    for card in cards:
+        if card.phase_id:
+            stats_map[str(card.phase_id)]["total"] += 1
+            if card.status and card.status.value == "done":
+                stats_map[str(card.phase_id)]["done"] += 1
+            if card.budget:
+                stats_map[str(card.phase_id)]["budget"] += card.budget
+
+    phase_stats = [
+        SharedPhaseStats(
+            phase_id=pid,
+            total_cards=s["total"],
+            completed_cards=s["done"],
+            total_budget=s["budget"] if s["budget"] > 0 else None,
+        )
+        for pid, s in stats_map.items()
+    ]
+
     return SharedPlanWithCardsResponse(
         plan=_shared_plan_response(plan, include_overview=include_overview),
         cards=[_shared_card_response(c) for c in cards],
         views=shared_views,
+        phase_stats=phase_stats,
     )
 
 
@@ -264,3 +317,40 @@ async def get_shared_card_attachments(
     response.headers["Cache-Control"] = "public, max-age=60"
 
     return [_shared_attachment_response(a) for a in attachments]
+
+
+@router.get("/share/{token}/meta")
+async def get_shared_plan_meta(
+    token: str,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Lightweight metadata for OG tags and social sharing previews.
+    Heavily cached (5 min). No auth required.
+    """
+    result = await db.execute(
+        select(PlanShare)
+        .where(PlanShare.token == token, PlanShare.is_active == True)
+    )
+    share = result.scalar_one_or_none()
+    if not share:
+        raise HTTPException(status_code=404, detail="Share not found")
+
+    result = await db.execute(select(Plan).where(Plan.id == share.plan_id))
+    plan = result.scalar_one_or_none()
+    if not plan or plan.status in ("generating", "failed"):
+        raise HTTPException(status_code=404, detail="Share not found")
+
+    response.headers["Cache-Control"] = "public, max-age=300"
+
+    return {
+        "title": plan.name,
+        "description": plan.description or "",
+        "score": plan.plan_score,
+        "total_cards": plan.total_cards or 0,
+        "completed_cards": plan.completed_cards or 0,
+        "duration_days": plan.duration_days,
+        "cover_image_url": plan.cover_image_url,
+        "intent": plan.intent,
+    }
