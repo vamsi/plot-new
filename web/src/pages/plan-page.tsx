@@ -133,6 +133,13 @@ export function PlanPage() {
   const viewParam = searchParams.get('view')
   const isOutlineActive = viewParam === 'outline' || viewParam === 'overview'
 
+  // Default to outline view when no view param is specified
+  useEffect(() => {
+    if (!searchParams.get('view')) {
+      setSearchParams({ view: 'outline' }, { replace: true })
+    }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
   const handleOutlineSelect = useCallback(() => {
     setSearchParams(prev => {
       prev.set('view', 'outline')

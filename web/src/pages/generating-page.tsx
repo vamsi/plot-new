@@ -356,8 +356,12 @@ export function GeneratingPage() {
   const generationStarted = useRef(false)
 
   // Unmount guard — prevents state updates after component unmounts
+  // Note: must set `true` in setup (not just rely on initial ref value)
+  // because React StrictMode runs cleanup between double-mounts,
+  // leaving the ref as `false` if we only set it in the cleanup.
   const mountedRef = useRef(true)
   useEffect(() => {
+    mountedRef.current = true
     return () => { mountedRef.current = false }
   }, [])
 
