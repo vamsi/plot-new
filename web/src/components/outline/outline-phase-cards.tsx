@@ -232,12 +232,12 @@ export function OutlinePhaseCards({ phases, onCardClick, animated = true, onPhas
         </h2>
 
         <div className="space-y-3">
-          {phases.map((phase, i) => (
+          {phases.map((phase) => (
             <PhaseSection
               key={phase.id}
               phase={phase}
               onCardClick={onCardClick}
-              defaultExpanded={i === 0}
+              defaultExpanded
               onPhaseUpdate={onPhaseUpdate}
             />
           ))}

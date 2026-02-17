@@ -1,6 +1,6 @@
 // =============================================================================
 // OUTLINE HERO SECTION
-// Large serif plan title, intent badge, score ring, key metadata
+// Large serif plan title, intent badge, emoji icon, key metadata
 // Editable when callback props are provided (authenticated PlanPage)
 // =============================================================================
 
@@ -34,50 +34,6 @@ const INTENT_LABELS: Record<string, string> = {
   create: 'Creative',
   learn: 'Learning',
   personal: 'Personal',
-}
-
-// =============================================================================
-// SCORE RING (SVG)
-// =============================================================================
-
-function ScoreRing({ score }: { score: number }) {
-  const radius = 22
-  const circumference = 2 * Math.PI * radius
-  const offset = circumference - (score / 100) * circumference
-
-  const color =
-    score >= 80 ? 'hsl(142, 71%, 45%)' :
-    score >= 60 ? 'hsl(38, 92%, 50%)' :
-    'hsl(0, 84%, 60%)'
-
-  return (
-    <div className="relative flex items-center justify-center" title={`Plan score: ${score}/100`}>
-      <svg width="56" height="56" viewBox="0 0 56 56" className="-rotate-90">
-        <circle
-          cx="28"
-          cy="28"
-          r={radius}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="3"
-          className="text-border"
-        />
-        <circle
-          cx="28"
-          cy="28"
-          r={radius}
-          fill="none"
-          stroke={color}
-          strokeWidth="3"
-          strokeDasharray={circumference}
-          strokeDashoffset={offset}
-          strokeLinecap="round"
-          className="transition-all duration-1000 ease-out"
-        />
-      </svg>
-      <span className="absolute text-sm font-semibold text-foreground">{score}</span>
-    </div>
-  )
 }
 
 // =============================================================================
@@ -138,7 +94,6 @@ interface OutlineHeroProps {
   planName: string
   description: string
   intent?: string
-  score?: number
   durationLabel: string
   totalTasks: number
   completedTasks: number
@@ -163,7 +118,6 @@ export function OutlineHero({
   planName,
   description,
   intent,
-  score,
   durationLabel,
   totalTasks,
   completedTasks,
@@ -258,7 +212,6 @@ export function OutlineHero({
               </div>
             ) : null}
           </div>
-          {score != null && score > 0 && <ScoreRing score={score} />}
         </div>
 
         {/* Plan emoji icon */}

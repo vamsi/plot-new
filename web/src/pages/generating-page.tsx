@@ -788,7 +788,7 @@ export function GeneratingPage() {
   useEffect(() => {
     if (state.status === 'complete' && state.planId) {
       const timer = setTimeout(() => {
-        navigate(`/plans/${state.planId}`, { replace: true })
+        navigate(`/plans/${state.planId}?view=outline`, { replace: true })
       }, 2000)
       return () => clearTimeout(timer)
     }

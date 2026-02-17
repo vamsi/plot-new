@@ -106,7 +106,6 @@ export function OutlineView({
         planName={outline.planName}
         description={outline.description}
         intent={outline.intent}
-        score={outline.score}
         durationLabel={outline.durationLabel}
         totalTasks={outline.totalTasks}
         completedTasks={outline.completedTasks}
