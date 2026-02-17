@@ -555,6 +555,21 @@ async def _run_generation(
                         unique_cards.append(card)
                 all_skeleton_cards = unique_cards
 
+            # Final safety net: create fallback skeleton cards for any still-empty phases
+            phases_with_cards = {card.phase_slug for card in all_skeleton_cards}
+            still_empty_phases = [p for p in proposed_phases if p.slug not in phases_with_cards]
+            if still_empty_phases:
+                from app.ai.schemas import CardSkeleton
+                fallback_order = len(all_skeleton_cards) + 1
+                for ep in still_empty_phases:
+                    logger.warning(f"[BG]   Phase '{ep.name}' has no cards after retry — creating fallback skeleton")
+                    all_skeleton_cards.append(CardSkeleton(
+                        title=f"Plan {ep.name} activities",
+                        phase_slug=ep.slug,
+                        order=fallback_order,
+                    ))
+                    fallback_order += 1
+
             # Build ArchitectOutput for downstream compatibility
             skeleton = ArchitectOutput(phases=proposed_phases, cards=all_skeleton_cards)
 
@@ -641,17 +656,24 @@ async def _run_generation(
                 async def _enrich_and_emit(idx: int, batch: list[dict]) -> list[EnrichedCard]:
                     batch_titles = [s["title"] for s in batch]
                     logger.info(f"[BG]   Batch {idx + 1}/{len(batches)}: starting enrichment for {len(batch)} cards")
+                    enriched_ok = False
                     try:
                         batch_cards = await enricher_agent._enrich_single_batch(
                             enricher_system, prompt, batch, all_titles, idx
                         )
                         logger.info(f"[BG]   Batch {idx + 1}/{len(batches)}: enriched {len(batch_cards)} cards")
+                        enriched_ok = True
                         return batch_cards
                     except Exception as e:
-                        logger.warning(f"[BG]   Batch {idx + 1}/{len(batches)} failed: {e}")
+                        logger.warning(
+                            f"[BG]   Batch {idx + 1}/{len(batches)} failed: {type(e).__name__}: {e}",
+                            exc_info=True,
+                        )
                         return []
                     finally:
                         # Always emit — cards should glow whether enrichment succeeded or not
+                        if not enriched_ok:
+                            logger.info(f"[BG]   Batch {idx + 1}/{len(batches)}: emitting card_enriched despite failure (fallback will fill gaps)")
                         task.emit({
                             "type": "card_enriched",
                             "data": {"titles": batch_titles},
@@ -723,6 +745,29 @@ async def _run_generation(
                             role=None,
                             attachment_hints=[],
                         ))
+
+            # Final validation: ensure every phase has at least 1 enriched card
+            enriched_phase_slugs = {ec.phase_slug for ec in enriched_cards}
+            for phase in proposed_phases:
+                if phase.slug not in enriched_phase_slugs:
+                    from app.ai.config import FALLBACK_ESTIMATE_HOURS
+                    _fb_hours = FALLBACK_ESTIMATE_HOURS.get(classification.complexity, 4.0)
+                    logger.warning(f"[BG]   Phase '{phase.name}' has no enriched cards — creating minimal fallback")
+                    enriched_cards.append(EnrichedCard(
+                        title=f"Plan {phase.name} activities",
+                        description=f"Plan and execute activities for the {phase.name} phase.",
+                        phase_slug=phase.slug,
+                        order=len(enriched_cards) + 1,
+                        status="todo",
+                        priority="medium",
+                        tags=["needs-detail"],
+                        estimate_hours=_fb_hours,
+                        blocked_by_titles=[],
+                        checklist=[],
+                        acceptance_criteria=[],
+                        role=None,
+                        attachment_hints=[],
+                    ))
 
             # ── Step 3: Schedule ──
             logger.info("[BG] ══ Step 3: Schedule ══")

@@ -355,6 +355,12 @@ export function GeneratingPage() {
   // Prevent double generation on React strict mode / fast refresh
   const generationStarted = useRef(false)
 
+  // Unmount guard — prevents state updates after component unmounts
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    return () => { mountedRef.current = false }
+  }, [])
+
   // Generation state
   const [state, setState] = useState<GenerationState>({
     status: 'idle',
@@ -550,6 +556,7 @@ export function GeneratingPage() {
 
     try {
       await api.generatePlanAI(request, (event) => {
+        if (!mountedRef.current) return // Guard against state updates after unmount
         const { type, data, message } = event as { type: string; data?: Record<string, unknown>; message?: string }
 
         switch (type) {
@@ -614,11 +621,23 @@ export function GeneratingPage() {
             }))
             break
           }
-          case 'phases_confirmed':
+          case 'phases_confirmed': {
+            const confirmedPhases = (data?.phases as Array<{id: string; name: string; slug: string; color: string; description: string}>) || []
             setAwaitingConfirmation(false)
             setProposedPhases(null)
             setIsConfirmWaiting(false)
             setShowTips(true)
+            // Populate state.phases atomically from confirmed data (don't wait for individual phase events)
+            setState(prev => ({
+              ...prev,
+              phases: confirmedPhases.map(p => ({
+                id: p.id,
+                name: p.name,
+                color: p.color || '#3B82F6',
+                weeks: '',
+                progress: 0,
+              })),
+            }))
             setSidecarMessages(prev => replaceLoadingMessage(prev, {
               id: TIMELINE_MSG_ID,
               role: 'assistant',
@@ -627,40 +646,54 @@ export function GeneratingPage() {
             }))
             setProgressStatus('Generating cards...')
             break
+          }
           case 'phase':
-            setState(prev => ({
-              ...prev,
-              phases: [...prev.phases, {
-                id: data?.id as string,
-                name: data?.name as string,
-                color: (data?.color as string) || '#3B82F6',
-                weeks: '',
-                progress: 0,
-              }],
-            }))
+            setState(prev => {
+              // Skip if phase already exists (populated from phases_confirmed)
+              const phaseId = data?.id as string
+              if (prev.phases.some(p => p.id === phaseId)) return prev
+              return {
+                ...prev,
+                phases: [...prev.phases, {
+                  id: phaseId,
+                  name: data?.name as string,
+                  color: (data?.color as string) || '#3B82F6',
+                  weeks: '',
+                  progress: 0,
+                }],
+              }
+            })
             break
           case 'card': {
             cardCountRef.current += 1
             const count = cardCountRef.current
-            setState(prev => ({
-              ...prev,
-              cards: [...prev.cards, {
-                id: crypto.randomUUID(),
-                title: data?.title as string,
-                phase_id: data?.phase_id as string,
-                priority: ((data?.priority as string) || 'medium') as CardPriority,
-                status: ((data?.status as string) || 'todo') as CardStatus,
-                order: prev.cards.length,
-                tags: (data?.tags as string[]) || [],
-                plan_id: prev.planId || '',
-                ai_generated: true,
-                ai_suggestions: {},
-                is_done: false,
-                dependency_ids: [],
-                created_at: new Date().toISOString(),
-                updated_at: new Date().toISOString(),
-              }],
-            }))
+            const cardPhaseId = data?.phase_id as string
+            setState(prev => {
+              // Defensive: if phase_id doesn't match any known phase, assign to first phase
+              const validPhaseIds = new Set(prev.phases.map(p => p.id))
+              const resolvedPhaseId = validPhaseIds.has(cardPhaseId)
+                ? cardPhaseId
+                : (prev.phases[0]?.id || cardPhaseId)
+              return {
+                ...prev,
+                cards: [...prev.cards, {
+                  id: crypto.randomUUID(),
+                  title: data?.title as string,
+                  phase_id: resolvedPhaseId,
+                  priority: ((data?.priority as string) || 'medium') as CardPriority,
+                  status: ((data?.status as string) || 'todo') as CardStatus,
+                  order: prev.cards.length,
+                  tags: (data?.tags as string[]) || [],
+                  plan_id: prev.planId || '',
+                  ai_generated: true,
+                  ai_suggestions: {},
+                  is_done: false,
+                  dependency_ids: [],
+                  created_at: new Date().toISOString(),
+                  updated_at: new Date().toISOString(),
+                }],
+              }
+            })
             setProgressStatus(`${count} cards created`)
             setSidecarMessages(prev => updateTimelineMsg(prev, stages =>
               updateTimelineDetail(stages, 'cards', `${count} cards`)
@@ -851,6 +884,28 @@ export function GeneratingPage() {
   const params = getParams()
   const displayPrompt = state.planTitle || params?.prompt || 'Your plan'
 
+  // Progress computation — MUST be before early returns (React Rules of Hooks)
+  const isComplete = state.status === 'complete'
+  const totalCards = state.cards.length
+  const hasBoard = state.phases.length > 0
+  const enrichedCount = enrichedTitles.size
+  const progressPercent = useMemo<number | null>(() => {
+    if (isComplete) return 100
+    if (state.status !== 'generating') return null
+    if (enrichedCount > 0) {
+      const target = totalCards || state.cardTarget
+      return target > 0 ? Math.round(30 + Math.min(65, (enrichedCount / target) * 65)) : 30
+    }
+    if (totalCards > 0) {
+      const frac = state.cardTarget > 0 ? totalCards / state.cardTarget : 0.5
+      return Math.round(15 + Math.min(15, frac * 15))
+    }
+    if (hasBoard) return 15
+    if (awaitingConfirmation) return 10
+    if (state.cardTarget > 0) return 5
+    return null
+  }, [isComplete, state.status, enrichedCount, totalCards, state.cardTarget, hasBoard, awaitingConfirmation])
+
   // =============================================================================
   // RENDER: Error State
   // =============================================================================
@@ -905,29 +960,6 @@ export function GeneratingPage() {
   // =============================================================================
   // RENDER: Live generation — Sidecar LEFT + Board RIGHT
   // =============================================================================
-
-  const isComplete = state.status === 'complete'
-  const totalCards = state.cards.length
-  const hasBoard = state.phases.length > 0
-
-  // Multi-stage progress (memoised — only recomputes when inputs change)
-  const enrichedCount = enrichedTitles.size
-  const progressPercent = useMemo<number | null>(() => {
-    if (isComplete) return 100
-    if (state.status !== 'generating') return null
-    if (enrichedCount > 0) {
-      const target = totalCards || state.cardTarget
-      return target > 0 ? Math.round(30 + Math.min(65, (enrichedCount / target) * 65)) : 30
-    }
-    if (totalCards > 0) {
-      const frac = state.cardTarget > 0 ? totalCards / state.cardTarget : 0.5
-      return Math.round(15 + Math.min(15, frac * 15))
-    }
-    if (hasBoard) return 15
-    if (awaitingConfirmation) return 10
-    if (state.cardTarget > 0) return 5
-    return null
-  }, [isComplete, state.status, enrichedCount, totalCards, state.cardTarget, hasBoard, awaitingConfirmation])
 
   return (
     <div className="h-screen flex flex-col bg-background">
