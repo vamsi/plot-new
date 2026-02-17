@@ -32,6 +32,20 @@ from app.ai.config import (
 
 logger = logging.getLogger("app.bgtasks.generation")
 
+# Default emoji icons per intent (used when pre-selected path skips the Router LLM)
+INTENT_ICONS: dict[str, str] = {
+    "build": "🔨",
+    "launch": "🚀",
+    "campaign": "📣",
+    "pipeline": "🔄",
+    "roadmap": "🗺️",
+    "ops": "⚙️",
+    "event": "🎉",
+    "create": "✏️",
+    "learn": "🎓",
+    "personal": "🌟",
+}
+
 # In-memory registry of running/completed generation tasks.
 # Keyed by plan_id (str). Cleaned up after tasks are done for > 10 minutes.
 _tasks: dict[str, "GenerationTask"] = {}
@@ -199,6 +213,7 @@ async def _run_generation(
                     summary=prompt[:200],
                     assumptions=[],
                     output_shape=inferred_shape,
+                    icon=INTENT_ICONS.get(intent, "📋"),
                 )
 
                 shape_spec = get_shape_spec(classification.output_shape)
@@ -260,6 +275,7 @@ async def _run_generation(
                     summary=combined.summary,
                     assumptions=combined.assumptions,
                     output_shape=combined.output_shape,
+                    icon=combined.icon,
                 )
                 proposed_phases = combined.phases
 
