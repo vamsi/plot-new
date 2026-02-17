@@ -7,8 +7,14 @@ import { memo } from 'react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Logo } from '@/components/icons'
-import { Star, Send, Settings } from 'lucide-react'
+import { Star, Send, Settings, Download, Table, FileCode } from 'lucide-react'
 
 // =============================================================================
 // PROPS
@@ -16,6 +22,7 @@ import { Star, Send, Settings } from 'lucide-react'
 
 interface PlanHeaderProps {
   planName: string
+  icon?: string | null
   tasksComplete: number
   totalTasks: number
   isFavorite: boolean
@@ -23,6 +30,8 @@ interface PlanHeaderProps {
   onFavoriteToggle: () => void
   onSettings?: () => void
   onShare?: () => void
+  onExportCSV?: () => void
+  onExportMarkdown?: () => void
 }
 
 // =============================================================================
@@ -31,6 +40,7 @@ interface PlanHeaderProps {
 
 export const PlanHeader = memo(function PlanHeader({
   planName,
+  icon,
   tasksComplete,
   totalTasks,
   isFavorite,
@@ -38,6 +48,8 @@ export const PlanHeader = memo(function PlanHeader({
   onFavoriteToggle,
   onSettings,
   onShare,
+  onExportCSV,
+  onExportMarkdown,
 }: PlanHeaderProps) {
   return (
     <header className="h-14 border-b border-border flex items-center px-5 gap-4 flex-shrink-0" role="banner">
@@ -51,7 +63,10 @@ export const PlanHeader = memo(function PlanHeader({
       </button>
 
       <div className="flex items-center gap-3 flex-1 min-w-0">
-        <h1 className="text-sm font-medium text-foreground truncate">{planName}</h1>
+        <h1 className="text-sm font-medium text-foreground truncate">
+          {icon && <span className="mr-1.5">{icon}</span>}
+          {planName}
+        </h1>
         <button
           onClick={onFavoriteToggle}
           className="flex-shrink-0 p-1 rounded-md hover:bg-accent transition-colors"
@@ -70,6 +85,25 @@ export const PlanHeader = memo(function PlanHeader({
           {tasksComplete}/{totalTasks}
         </Badge>
       </div>
+
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground" aria-label="Export plan">
+            <Download className="size-3.5" />
+            <span className="hidden sm:inline">Export</span>
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onClick={onExportCSV}>
+            <Table size={14} className="mr-2" />
+            Export as CSV
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={onExportMarkdown}>
+            <FileCode size={14} className="mr-2" />
+            Export as Markdown
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
 
       <Button variant="ghost" size="icon-sm" onClick={onSettings} aria-label="Plan settings">
         <Settings className="size-4" />

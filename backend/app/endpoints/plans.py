@@ -317,7 +317,7 @@ async def duplicate_plan(
     auth: AuthContext = Depends(require_auth),
     new_name: Optional[str] = Query(None),
 ):
-    """Duplicate a plan."""
+    """Duplicate a plan including phases and cards."""
     name = new_name or f"{original.name} (Copy)"
 
     duplicate = Plan(
@@ -330,17 +330,26 @@ async def duplicate_plan(
         currency=original.currency,
         start_date=original.start_date,
         end_date=original.end_date,
+        duration_days=original.duration_days,
         is_public=False,
         is_template=False,
         workspace_id=None,
         created_by_id=auth.user_id,
         forked_from_id=original.id,
+        plan_score=original.plan_score,
+        tags=original.tags,
+        risks=original.risks,
+        ai_insights=original.ai_insights,
+        views=original.views,
+        settings=original.settings,
+        total_cards=original.total_cards or 0,
+        completed_cards=0,
     )
     auth.db.add(duplicate)
     await auth.db.flush()
 
-    # Duplicate Phase rows
-    new_phases = []
+    # Duplicate Phase rows, mapping old_id → new_id
+    phase_id_map: dict = {}
     for orig_phase in original.phases:
         new_phase = Phase(
             name=orig_phase.name,
@@ -355,9 +364,36 @@ async def duplicate_plan(
             created_by_id=auth.user_id,
         )
         auth.db.add(new_phase)
-        new_phases.append((orig_phase.id, new_phase))
+        await auth.db.flush()
+        phase_id_map[orig_phase.id] = new_phase.id
 
-    await auth.db.flush()
+    # Duplicate Card rows with status reset
+    result = await auth.db.execute(
+        select(Card)
+        .where(Card.plan_id == original.id)
+        .order_by(Card.phase_id, Card.order)
+    )
+    orig_cards = result.scalars().all()
+
+    for card in orig_cards:
+        new_phase_id = phase_id_map.get(card.phase_id) if card.phase_id else None
+        new_card = Card(
+            title=card.title,
+            description=card.description,
+            status="todo",
+            priority=card.priority,
+            phase_id=new_phase_id,
+            order=card.order,
+            start_day=card.start_day,
+            end_day=card.end_day,
+            due_date=card.due_date,
+            budget=card.budget,
+            tags=card.tags,
+            ai_suggestions=card.ai_suggestions,
+            plan_id=duplicate.id,
+            created_by_id=auth.user_id,
+        )
+        auth.db.add(new_card)
 
     await auth.db.commit()
     await auth.db.refresh(duplicate)
@@ -514,6 +550,8 @@ async def update_share(
 
     if data.allowed_views is not None:
         share.allowed_views = data.allowed_views
+    if data.is_listed is not None:
+        share.is_listed = data.is_listed
 
     await auth.db.commit()
     await auth.db.refresh(share)
@@ -557,6 +595,7 @@ def _plan_list_response(plan: Plan) -> PlanListResponse:
         intent=plan.intent,
         status=plan.status or "active",
         cover_image_url=plan.cover_image_url,
+        icon=plan.icon,
         total_budget=plan.total_budget,
         plan_score=plan.plan_score,
         lifecycle=plan.lifecycle or "active",
@@ -580,6 +619,7 @@ def _plan_response(plan: Plan) -> PlanResponse:
         intent=plan.intent,
         status=plan.status or "active",
         cover_image_url=plan.cover_image_url,
+        icon=plan.icon,
         total_budget=plan.total_budget,
         currency=plan.currency or "USD",
         start_date=plan.start_date,
@@ -617,6 +657,7 @@ def _share_response(share: PlanShare) -> PlanShareResponse:
         id=share.id,
         token=share.token,
         is_active=share.is_active,
+        is_listed=share.is_listed,
         allowed_views=share.allowed_views or [],
         view_count=share.view_count,
         created_at=share.created_at,

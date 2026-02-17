@@ -16,17 +16,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { usePlanStore } from '@/stores/plan-store'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { PHASE_COLORS } from '@/components/plan-views/shared'
 import type { PhaseConfig, Card } from '@/types'
-
-// =============================================================================
-// CONSTANTS
-// =============================================================================
-
-const PHASE_COLORS = [
-  '#3B82F6', '#8B5CF6', '#EC4899', '#EF4444',
-  '#F97316', '#EAB308', '#22C55E', '#14B8A6',
-  '#06B6D4', '#6366F1', '#A855F7', '#F43F5E',
-]
 
 type SettingsSection = 'general' | 'phases'
 
@@ -101,10 +92,10 @@ function GeneralSection({ planId }: { planId: string }) {
   const [name, setName] = useState(currentPlan?.name || '')
   const [description, setDescription] = useState(currentPlan?.description || '')
   const [isSaving, setIsSaving] = useState(false)
-  const [overviewEnabled, setOverviewEnabled] = useState(
-    !!(currentPlan?.settings as Record<string, unknown> | undefined)?.overview_enabled
+  const [notesEnabled, setNotesEnabled] = useState(
+    !!((currentPlan?.settings as Record<string, unknown> | undefined)?.outline_notes_enabled ?? (currentPlan?.settings as Record<string, unknown> | undefined)?.overview_enabled)
   )
-  const [isTogglingOverview, setIsTogglingOverview] = useState(false)
+  const [isTogglingNotes, setIsTogglingNotes] = useState(false)
 
   const isDirty = name !== (currentPlan?.name || '') || description !== (currentPlan?.description || '')
 
@@ -158,21 +149,21 @@ function GeneralSection({ planId }: { planId: string }) {
 
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-sm font-medium">Overview page</p>
+            <p className="text-sm font-medium">Outline notes</p>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Add a document page as the first tab in your plan
+              Show an editable notes section at the bottom of the Outline tab
             </p>
           </div>
           <button
             role="switch"
-            aria-checked={overviewEnabled}
-            disabled={isTogglingOverview}
+            aria-checked={notesEnabled}
+            disabled={isTogglingNotes}
             onClick={async () => {
-              const next = !overviewEnabled
-              setIsTogglingOverview(true)
-              setOverviewEnabled(next)
+              const next = !notesEnabled
+              setIsTogglingNotes(true)
+              setNotesEnabled(next)
               const currentSettings = (currentPlan?.settings as Record<string, unknown>) || {}
-              const newSettings = { ...currentSettings, overview_enabled: next }
+              const newSettings = { ...currentSettings, outline_notes_enabled: next }
               // Optimistic update — bypass store.updatePlan to avoid isLoading flicker
               if (currentPlan) {
                 usePlanStore.getState().setCurrentPlan({ ...currentPlan, settings: newSettings })
@@ -181,22 +172,22 @@ function GeneralSection({ planId }: { planId: string }) {
                 await api.updatePlan(planId, { settings: newSettings })
               } catch {
                 // Revert on failure
-                setOverviewEnabled(!next)
+                setNotesEnabled(!next)
                 if (currentPlan) {
                   usePlanStore.getState().setCurrentPlan({ ...currentPlan, settings: currentSettings })
                 }
               }
-              setIsTogglingOverview(false)
+              setIsTogglingNotes(false)
             }}
             className={cn(
               'relative inline-flex h-5 w-9 flex-shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out cursor-pointer disabled:opacity-50',
-              overviewEnabled ? 'bg-primary' : 'bg-muted-foreground/30'
+              notesEnabled ? 'bg-primary' : 'bg-muted-foreground/30'
             )}
           >
             <span
               className={cn(
                 'pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow-sm transform transition-transform duration-200 ease-in-out',
-                overviewEnabled ? 'translate-x-4' : 'translate-x-0'
+                notesEnabled ? 'translate-x-4' : 'translate-x-0'
               )}
             />
           </button>

@@ -2,18 +2,26 @@
 Public Share Endpoints
 ======================
 Public endpoints for viewing shared plans. No authentication required.
+Also includes fork (requires auth) and explore gallery (no auth).
 """
 
+import uuid
 from collections import defaultdict
 from decimal import Decimal
-from typing import List
-from fastapi import APIRouter, Depends, HTTPException, status, Response
+from html import escape as html_escape
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status, Response
+from fastapi.responses import HTMLResponse
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import joinedload, selectinload
 
+from app.core.config import settings
+from app.core.auth_context import AuthContext, require_auth
 from app.core.database import get_db
 from app.models.plan import Plan
+from app.models.phase import Phase
 from app.endpoints.phases import phase_to_response as _phase_response
 from app.models.plan_share import PlanShare
 from app.models.card import Card
@@ -24,6 +32,7 @@ from app.schemas.public import (
     SharedAttachmentResponse,
     SharedPlanWithCardsResponse,
     SharedPhaseStats,
+    ExplorePlanResponse,
 )
 
 router = APIRouter()
@@ -47,9 +56,11 @@ def _normalize_risks(raw_risks: list | None) -> list[dict]:
 
 
 def _shared_plan_response(plan: Plan, include_overview: bool = True) -> SharedPlanResponse:
-    """Convert Plan to public response with showcase data."""
+    """Convert Plan to public response with outline data."""
     settings = plan.settings or {}
-    overview_enabled = bool(settings.get("overview_enabled"))
+    overview_enabled = bool(
+        settings.get("outline_notes_enabled") or settings.get("overview_enabled")
+    )
 
     # Creator name (requires joinedload on created_by)
     created_by_name = None
@@ -62,6 +73,7 @@ def _shared_plan_response(plan: Plan, include_overview: bool = True) -> SharedPl
         slug=plan.slug,
         description=plan.description,
         cover_image_url=plan.cover_image_url,
+        icon=plan.icon,
         total_budget=plan.total_budget,
         currency=plan.currency or "USD",
         start_date=plan.start_date,
@@ -354,3 +366,247 @@ async def get_shared_plan_meta(
         "cover_image_url": plan.cover_image_url,
         "intent": plan.intent,
     }
+
+
+@router.get("/share/{token}/og", response_class=HTMLResponse)
+async def get_shared_plan_og_page(
+    token: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Serve HTML with OG meta tags for social crawlers.
+    Human browsers get redirected to the SPA via meta refresh.
+    Crawlers (Facebook, Twitter, Slack, LinkedIn, Discord) consume the OG tags.
+    """
+    result = await db.execute(
+        select(PlanShare)
+        .where(PlanShare.token == token, PlanShare.is_active == True)
+    )
+    share = result.scalar_one_or_none()
+    if not share:
+        raise HTTPException(status_code=404, detail="Share not found")
+
+    result = await db.execute(select(Plan).where(Plan.id == share.plan_id))
+    plan = result.scalar_one_or_none()
+    if not plan or plan.status in ("generating", "failed"):
+        raise HTTPException(status_code=404, detail="Share not found")
+
+    frontend_url = settings.FRONTEND_URL.rstrip("/")
+    share_url = f"{frontend_url}/share/{token}"
+    og_image = plan.cover_image_url or f"{frontend_url}/og-default.png"
+
+    # Build description with stats
+    desc = plan.description or ""
+    stats_parts = [f"{plan.total_cards or 0} tasks"]
+    if plan.duration_days:
+        stats_parts.append(f"{plan.duration_days} days")
+    stats = " · ".join(stats_parts)
+    truncated = desc[:150] + ("..." if len(desc) > 150 else "")
+    og_description = f"{truncated} — {stats}" if truncated else stats
+
+    title_escaped = html_escape(plan.name, quote=True)
+    desc_escaped = html_escape(og_description, quote=True)
+
+    html_content = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>{title_escaped} | Plot</title>
+    <meta property="og:title" content="{title_escaped}" />
+    <meta property="og:description" content="{desc_escaped}" />
+    <meta property="og:image" content="{html_escape(og_image, quote=True)}" />
+    <meta property="og:url" content="{html_escape(share_url, quote=True)}" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Plot — AI Planner" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="{title_escaped}" />
+    <meta name="twitter:description" content="{desc_escaped}" />
+    <meta name="twitter:image" content="{html_escape(og_image, quote=True)}" />
+    <meta http-equiv="refresh" content="0;url={html_escape(share_url, quote=True)}" />
+</head>
+<body>
+    <p>Redirecting to <a href="{html_escape(share_url, quote=True)}">{title_escaped}</a>...</p>
+</body>
+</html>"""
+    return HTMLResponse(
+        content=html_content,
+        headers={"Cache-Control": "public, max-age=300"},
+    )
+
+
+# =============================================================================
+# FORK ENDPOINT (requires auth)
+# =============================================================================
+
+@router.post("/fork/{token}")
+async def fork_shared_plan(
+    token: str,
+    auth: AuthContext = Depends(require_auth),
+):
+    """
+    Fork a shared plan into the authenticated user's account.
+    Creates a full copy with phases and cards (statuses reset to todo).
+    """
+    # Validate share
+    result = await auth.db.execute(
+        select(PlanShare)
+        .where(PlanShare.token == token, PlanShare.is_active == True)
+    )
+    share = result.scalar_one_or_none()
+    if not share:
+        raise HTTPException(status_code=404, detail="Share not found")
+
+    # Load plan with phases
+    result = await auth.db.execute(
+        select(Plan)
+        .options(selectinload(Plan.phases))
+        .where(Plan.id == share.plan_id)
+    )
+    plan = result.scalar_one_or_none()
+    if not plan or plan.status in ("generating", "failed"):
+        raise HTTPException(status_code=404, detail="Share not found")
+
+    # Load cards
+    result = await auth.db.execute(
+        select(Card)
+        .where(Card.plan_id == plan.id)
+        .order_by(Card.phase_id, Card.order)
+    )
+    cards = result.scalars().all()
+
+    # Create forked plan
+    forked = Plan(
+        name=plan.name,
+        slug=str(uuid.uuid4()),
+        description=plan.description,
+        goal=plan.goal,
+        intent=plan.intent,
+        total_budget=plan.total_budget,
+        currency=plan.currency,
+        start_date=plan.start_date,
+        end_date=plan.end_date,
+        duration_days=plan.duration_days,
+        is_public=False,
+        is_template=False,
+        workspace_id=None,
+        created_by_id=auth.user_id,
+        forked_from_id=plan.id,
+        plan_score=plan.plan_score,
+        tags=plan.tags,
+        risks=plan.risks,
+        ai_insights=plan.ai_insights,
+        views=plan.views,
+        settings=plan.settings,
+        total_cards=plan.total_cards or 0,
+        completed_cards=0,
+    )
+    auth.db.add(forked)
+    await auth.db.flush()
+
+    # Duplicate phases, mapping old_id → new_phase
+    phase_id_map: dict[uuid.UUID, uuid.UUID] = {}
+    for orig_phase in (plan.phases or []):
+        new_phase = Phase(
+            name=orig_phase.name,
+            slug=orig_phase.slug,
+            color=orig_phase.color,
+            order=orig_phase.order,
+            description=orig_phase.description,
+            phase_type=orig_phase.phase_type,
+            weeks_label=orig_phase.weeks_label,
+            icon=orig_phase.icon,
+            plan_id=forked.id,
+            created_by_id=auth.user_id,
+        )
+        auth.db.add(new_phase)
+        await auth.db.flush()
+        phase_id_map[orig_phase.id] = new_phase.id
+
+    # Duplicate cards with statuses reset
+    for card in cards:
+        new_phase_id = phase_id_map.get(card.phase_id) if card.phase_id else None
+        new_card = Card(
+            title=card.title,
+            description=card.description,
+            status="todo",
+            priority=card.priority,
+            phase_id=new_phase_id,
+            order=card.order,
+            start_day=card.start_day,
+            end_day=card.end_day,
+            due_date=card.due_date,
+            budget=card.budget,
+            tags=card.tags,
+            ai_suggestions=card.ai_suggestions,
+            plan_id=forked.id,
+            created_by_id=auth.user_id,
+        )
+        auth.db.add(new_card)
+
+    await auth.db.commit()
+    await auth.db.refresh(forked)
+    return {"plan_id": str(forked.id)}
+
+
+# =============================================================================
+# EXPLORE / GALLERY ENDPOINT (no auth)
+# =============================================================================
+
+def _explore_plan_response(plan: Plan, share: PlanShare) -> dict:
+    """Lightweight response for explore gallery cards."""
+    created_by_name = None
+    if plan.created_by:
+        created_by_name = plan.created_by.full_name or plan.created_by.email
+
+    return ExplorePlanResponse(
+        id=plan.id,
+        name=plan.name,
+        description=plan.description,
+        intent=plan.intent,
+        plan_score=plan.plan_score,
+        total_cards=plan.total_cards or 0,
+        completed_cards=plan.completed_cards or 0,
+        duration_days=plan.duration_days,
+        tags=plan.tags or [],
+        cover_image_url=plan.cover_image_url,
+        icon=plan.icon,
+        created_by_name=created_by_name,
+        share_token=share.token,
+        view_count=share.view_count,
+        created_at=plan.created_at,
+    )
+
+
+@router.get("/explore", response_model=List[ExplorePlanResponse])
+async def explore_plans(
+    response: Response,
+    intent: Optional[str] = Query(None),
+    search: Optional[str] = Query(None),
+    limit: int = Query(20, ge=1, le=50),
+    offset: int = Query(0, ge=0),
+    db: AsyncSession = Depends(get_db),
+):
+    """Public gallery of plans opted-in for discovery. No auth required."""
+    query = (
+        select(Plan, PlanShare)
+        .join(PlanShare, PlanShare.plan_id == Plan.id)
+        .options(joinedload(Plan.created_by))
+        .where(
+            PlanShare.is_active == True,
+            PlanShare.is_listed == True,
+            Plan.status.notin_(["generating", "failed"]),
+        )
+    )
+    if intent:
+        query = query.where(Plan.intent == intent)
+    if search:
+        query = query.where(Plan.name.ilike(f"%{search}%"))
+
+    query = query.order_by(PlanShare.view_count.desc()).offset(offset).limit(limit)
+
+    result = await db.execute(query)
+    rows = result.unique().all()
+
+    response.headers["Cache-Control"] = "public, max-age=60"
+
+    return [_explore_plan_response(plan, share) for plan, share in rows]

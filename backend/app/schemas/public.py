@@ -17,6 +17,7 @@ class SharedPlanResponse(BaseSchema):
     slug: str
     description: Optional[str]
     cover_image_url: Optional[str]
+    icon: Optional[str] = None
     total_budget: Optional[Decimal]
     currency: str
     start_date: Optional[date]
@@ -103,6 +104,7 @@ class PlanShareResponse(BaseSchema):
     id: UUID
     token: str
     is_active: bool
+    is_listed: bool = False
     allowed_views: List[str] = []  # View IDs; empty = all views
     view_count: int
     created_at: datetime
@@ -119,3 +121,24 @@ class PlanShareUpdate(BaseSchema):
     """Schema for updating a plan share (e.g. changing allowed views)."""
 
     allowed_views: Optional[List[str]] = None
+    is_listed: Optional[bool] = None
+
+
+class ExplorePlanResponse(BaseSchema):
+    """Lightweight plan data for the public explore gallery."""
+
+    id: UUID
+    name: str
+    description: Optional[str]
+    intent: Optional[str]
+    plan_score: Optional[int]
+    total_cards: int
+    completed_cards: int
+    duration_days: Optional[int]
+    tags: List[str] = []
+    cover_image_url: Optional[str]
+    icon: Optional[str] = None
+    created_by_name: Optional[str]
+    share_token: str
+    view_count: int
+    created_at: datetime

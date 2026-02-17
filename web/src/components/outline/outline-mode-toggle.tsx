@@ -1,10 +1,9 @@
 // =============================================================================
-// SHOWCASE MODE TOGGLE
-// Sticky bar toggling between Showcase and View modes
+// OUTLINE MODE TOGGLE
+// Sticky bar toggling between Outline and View modes
 // =============================================================================
 
 import { SparkIcon, BoardIcon, ListIcon, CalendarIcon, TimelineIcon, GridIcon } from '@/components/icons'
-import { FileText } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { SharedView, LayoutType } from '@/types'
 
@@ -24,14 +23,11 @@ const LAYOUT_ICONS: Record<LayoutType, typeof BoardIcon> = {
 // PROPS
 // =============================================================================
 
-interface ShowcaseModeToggleProps {
-  mode: 'showcase' | 'views'
+interface OutlineModeToggleProps {
+  mode: 'outline' | 'views'
   views: SharedView[]
   activeViewId: string | null
-  hasOverview: boolean
-  isOverviewActive: boolean
-  onShowcase: () => void
-  onOverview: () => void
+  onOutline: () => void
   onViewSelect: (viewId: string) => void
 }
 
@@ -39,56 +35,37 @@ interface ShowcaseModeToggleProps {
 // COMPONENT
 // =============================================================================
 
-export function ShowcaseModeToggle({
+export function OutlineModeToggle({
   mode,
   views,
   activeViewId,
-  hasOverview,
-  isOverviewActive,
-  onShowcase,
-  onOverview,
+  onOutline,
   onViewSelect,
-}: ShowcaseModeToggleProps) {
+}: OutlineModeToggleProps) {
   return (
     <div className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur-sm">
       <div className="max-w-4xl mx-auto px-5 py-1.5 flex items-center gap-1 overflow-x-auto">
-        {/* Showcase tab */}
+        {/* Outline tab */}
         <button
-          onClick={onShowcase}
+          onClick={onOutline}
           className={cn(
             'flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap',
-            mode === 'showcase'
+            mode === 'outline'
               ? 'bg-muted text-foreground'
               : 'text-muted-foreground hover:text-foreground hover:bg-muted/60',
           )}
         >
           <SparkIcon size={14} />
-          Showcase
+          Outline
         </button>
 
         {/* Divider */}
-        <div className="w-px h-5 bg-border mx-1" />
-
-        {/* Overview tab */}
-        {hasOverview && (
-          <button
-            onClick={onOverview}
-            className={cn(
-              'flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap',
-              mode === 'views' && isOverviewActive
-                ? 'bg-muted text-foreground'
-                : 'text-muted-foreground hover:text-foreground hover:bg-muted/60',
-            )}
-          >
-            <FileText size={14} />
-            Overview
-          </button>
-        )}
+        {views.length > 0 && <div className="w-px h-5 bg-border mx-1" />}
 
         {/* View tabs */}
         {views.map(view => {
           const Icon = LAYOUT_ICONS[view.layout] || BoardIcon
-          const isActive = mode === 'views' && activeViewId === view.id && !isOverviewActive
+          const isActive = mode === 'views' && activeViewId === view.id
           return (
             <button
               key={view.id}

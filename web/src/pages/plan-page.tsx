@@ -9,7 +9,8 @@ import { usePlanData } from '@/hooks/use-plan-data'
 import { useViewManager } from '@/hooks/use-view-manager'
 import { AgentSidecar } from '@/components/agent-sidecar'
 import type { AgentContext } from '@/components/agent-sidecar'
-import { BoardView, ListView, CalendarView, TimelineView, GridView, OverviewView } from '@/components/plan-views'
+import { BoardView, ListView, CalendarView, TimelineView, GridView } from '@/components/plan-views'
+import { OutlineView } from '@/components/outline'
 import { InlineCardDetail } from '@/components/card-detail'
 import {
   PlanHeader,
@@ -25,7 +26,8 @@ import { cn } from '@/lib/utils'
 import { AGENT_PANEL } from '@/constants'
 import { usePlanStore } from '@/stores/plan-store'
 import { api } from '@/lib/api'
-import { useOverview } from '@/hooks/use-overview'
+import { useOutlineNotes } from '@/hooks/use-outline-notes'
+import { exportPlanAsCSV, exportPlanAsMarkdown } from '@/lib/export'
 import type { Card, Attachment } from '@/types'
 
 // =============================================================================
@@ -126,39 +128,29 @@ export function PlanPage() {
     if (planId) usePlanStore.getState().fetchPlan(planId)
   }, [planId])
 
-  // Overview state
-  const overviewEnabled = !!(currentPlan?.settings as Record<string, unknown> | undefined)?.overview_enabled
-  const isOverviewActive = searchParams.get('view') === 'overview'
+  // Outline state
+  const notesEnabled = !!((currentPlan?.settings as Record<string, unknown> | undefined)?.outline_notes_enabled ?? (currentPlan?.settings as Record<string, unknown> | undefined)?.overview_enabled)
+  const viewParam = searchParams.get('view')
+  const isOutlineActive = viewParam === 'outline' || viewParam === 'overview'
 
-  const handleOverviewSelect = useCallback(() => {
+  const handleOutlineSelect = useCallback(() => {
     setSearchParams(prev => {
-      prev.set('view', 'overview')
+      prev.set('view', 'outline')
       prev.delete('card')
       return prev
     })
-    // Clear card context when switching to overview
+    // Clear card context when switching to outline
     setAgentContext(prev => ({ ...prev, cardId: null, cardTitle: null }))
   }, [setSearchParams])
 
-  // If overview is active but not enabled, redirect to default view
-  useEffect(() => {
-    if (isOverviewActive && !overviewEnabled && currentPlan) {
-      setSearchParams(prev => {
-        prev.delete('view')
-        return prev
-      })
-    }
-  }, [isOverviewActive, overviewEnabled, currentPlan, setSearchParams])
-
-  // Overview hook
+  // Outline notes hook
   const {
-    attachmentsByCard,
-    isLoadingAttachments,
-    saveContent: saveOverviewContent,
-  } = useOverview({
+    attachments: outlineAttachments,
+    saveContent: saveOutlineNotesContent,
+  } = useOutlineNotes({
     planId: planId || '',
     cards: plan?.cards ?? [],
-    enabled: overviewEnabled && isOverviewActive,
+    enabled: notesEnabled && isOutlineActive,
   })
 
   // Insights panel
@@ -377,6 +369,7 @@ export function PlanPage() {
       {/* Header */}
       <PlanHeader
         planName={plan.name}
+        icon={currentPlan?.icon}
         tasksComplete={tasksComplete}
         totalTasks={totalTasks}
         isFavorite={currentPlan?.is_favorite ?? false}
@@ -384,6 +377,8 @@ export function PlanPage() {
         onFavoriteToggle={() => planId && toggleFavorite(planId)}
         onSettings={() => setShowPlanSettings(true)}
         onShare={() => setShowShareDialog(true)}
+        onExportCSV={() => exportPlanAsCSV(plan, plan.cards, plan.phases)}
+        onExportMarkdown={() => exportPlanAsMarkdown(plan, plan.cards, plan.phases)}
       />
 
       {/* Share Dialog */}
@@ -496,8 +491,8 @@ export function PlanPage() {
                   views={views}
                   activeViewId={activeViewId}
                   onViewSelect={(viewId) => {
-                    // Clear overview param when selecting a regular view
-                    if (isOverviewActive) {
+                    // Clear outline param when selecting a regular view
+                    if (isOutlineActive) {
                       setSearchParams(prev => {
                         prev.delete('view')
                         return prev
@@ -508,11 +503,10 @@ export function PlanPage() {
                   onViewUpdate={handleViewUpdate}
                   onViewCreate={handleViewCreate}
                   onViewDelete={handleViewDelete}
-                  overviewEnabled={overviewEnabled}
-                  isOverviewActive={isOverviewActive}
-                  onOverviewSelect={handleOverviewSelect}
+                  isOutlineActive={isOutlineActive}
+                  onOutlineSelect={handleOutlineSelect}
                 />
-                {activeView && !isOverviewActive && (
+                {activeView && !isOutlineActive && (
                   <div className="flex-shrink-0">
                     <ViewToolbar
                       phases={plan.phases}
@@ -549,15 +543,17 @@ export function PlanPage() {
               </div>
 
               {/* Content area */}
-              {isOverviewActive && overviewEnabled ? (
+              {isOutlineActive ? (
                 <div className="flex-1 overflow-hidden relative">
-                  <OverviewView
-                    planId={planId || ''}
+                  <OutlineView
+                    planId={planId!}
+                    plan={currentPlan!}
+                    cards={plan.cards}
+                    attachments={outlineAttachments}
+                    notesEnabled={notesEnabled}
                     initialContent={currentPlan?.overview_html || ''}
                     initialBlob={currentPlan?.overview_blob}
-                    attachmentsByCard={attachmentsByCard}
-                    isLoadingAttachments={isLoadingAttachments}
-                    onContentChange={saveOverviewContent}
+                    onContentChange={saveOutlineNotesContent}
                     onCardClick={handleCardClick}
                   />
                 </div>

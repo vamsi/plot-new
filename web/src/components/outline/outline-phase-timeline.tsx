@@ -1,25 +1,26 @@
 // =============================================================================
-// SHOWCASE PHASE TIMELINE
+// OUTLINE PHASE TIMELINE
 // Horizontal visual bar showing phases proportionally
 // =============================================================================
 
 import { cn } from '@/lib/utils'
-import { useScrollReveal, type ShowcasePhase } from './use-showcase-data'
+import { useScrollReveal, type OutlinePhase } from './use-outline-data'
 
 // =============================================================================
 // PROPS
 // =============================================================================
 
-interface ShowcasePhaseTimelineProps {
-  phases: ShowcasePhase[]
+interface OutlinePhaseTimelineProps {
+  phases: OutlinePhase[]
+  animated?: boolean
 }
 
 // =============================================================================
 // COMPONENT
 // =============================================================================
 
-export function ShowcasePhaseTimeline({ phases }: ShowcasePhaseTimelineProps) {
-  const { ref, isVisible } = useScrollReveal()
+export function OutlinePhaseTimeline({ phases, animated = true }: OutlinePhaseTimelineProps) {
+  const { ref, isVisible } = useScrollReveal(animated)
 
   if (phases.length === 0) return null
 

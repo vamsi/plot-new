@@ -62,6 +62,15 @@ TITLE: Generate a clear, specific title from the prompt.
 
 SUMMARY: 1-2 sentences capturing scope and key details.
 
+ICON: Pick ONE emoji that best represents this plan.
+- "Plan my wedding" → 💒
+- "Ship dark mode" → 🌙
+- "Learn machine learning" → 🧠
+- "5-day trip to Japan" → 🇯🇵
+- "Q3 product roadmap" → 🗺️
+- "Weekly workout routine" → 💪
+- "Launch marketing campaign" → 📣
+
 ASSUMPTIONS: When certainty is not high, list 2-5 assumptions you're making.
 
 OUTPUT SHAPE: Classify the best structural shape for this plan.
@@ -138,6 +147,16 @@ If output_shape is "checklist", group_target MUST be 1.
 
 TITLE: Clear, specific. GOOD: "Napa Valley Wedding — October 2026". BAD: "Wedding Plan"
 SUMMARY: 1-2 sentences capturing scope and key details.
+
+ICON: Pick ONE emoji that best represents this plan.
+- "Plan my wedding" → 💒
+- "Ship dark mode" → 🌙
+- "Learn machine learning" → 🧠
+- "5-day trip to Japan" → 🇯🇵
+- "Q3 product roadmap" → 🗺️
+- "Weekly workout routine" → 💪
+- "Launch marketing campaign" → 📣
+
 ASSUMPTIONS: When certainty is not high, list 2-5 assumptions.
 
 OUTPUT SHAPES:

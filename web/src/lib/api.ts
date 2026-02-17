@@ -27,6 +27,7 @@ import type {
   BatchAttachmentEvent,
   UsageSummary,
   DetailedUsageData,
+  ExplorePlan,
 } from '@/types'
 
 // =============================================================================
@@ -599,6 +600,20 @@ class ApiClient {
     }).catch(() => {})
   }
 
+  /** Fire-and-forget plan field save that survives page unload. */
+  flushPlanUpdate(planId: string, data: Record<string, unknown>): void {
+    const token = tokenManager.getAccessToken()
+    fetch(`${this.baseUrl}/plans/${planId}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(data),
+      keepalive: true,
+    }).catch(() => {})
+  }
+
   // ---------------------------------------------------------------------------
   // Cards
   // ---------------------------------------------------------------------------
@@ -927,7 +942,7 @@ class ApiClient {
     return this.request<PlanShare | null>(`/plans/${planId}/share`)
   }
 
-  async updateShare(planId: string, data: { allowed_views?: string[] }): Promise<PlanShare> {
+  async updateShare(planId: string, data: { allowed_views?: string[]; is_listed?: boolean }): Promise<PlanShare> {
     return this.request<PlanShare>(`/plans/${planId}/share`, {
       method: 'PATCH',
       body: JSON.stringify(data),
@@ -970,6 +985,34 @@ class ApiClient {
    */
   async getSharedCardAttachments(token: string, cardId: string): Promise<SharedAttachment[]> {
     return this.request<SharedAttachment[]>(`/public/share/${token}/cards/${cardId}/attachments`)
+  }
+
+  /**
+   * Fork a shared plan into the authenticated user's account.
+   * Creates a full copy with phases and cards (statuses reset to todo).
+   */
+  async forkSharedPlan(shareToken: string): Promise<{ plan_id: string }> {
+    return this.request<{ plan_id: string }>(`/public/fork/${shareToken}`, {
+      method: 'POST',
+    })
+  }
+
+  /**
+   * Get public explore gallery of listed plans. No auth required.
+   */
+  async getExplorePlans(params?: {
+    intent?: string
+    search?: string
+    limit?: number
+    offset?: number
+  }): Promise<ExplorePlan[]> {
+    const query = new URLSearchParams()
+    if (params?.intent) query.set('intent', params.intent)
+    if (params?.search) query.set('search', params.search)
+    if (params?.limit) query.set('limit', params.limit.toString())
+    if (params?.offset) query.set('offset', params.offset.toString())
+    const qs = query.toString()
+    return this.request<ExplorePlan[]>(`/public/explore${qs ? `?${qs}` : ''}`)
   }
 
   // ===========================================================================

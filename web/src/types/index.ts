@@ -54,6 +54,7 @@ export interface Plan {
   status?: PlanStatus
   lifecycle: PlanLifecycle
   cover_image_url?: string
+  icon?: string
   total_budget?: number
   currency: string
   start_date?: string
@@ -428,19 +429,40 @@ export interface PlanShare {
   id: string
   token: string
   is_active: boolean
+  is_listed: boolean
   allowed_views: string[]
   view_count: number
   created_at: string
   updated_at: string
 }
 
-/** Public plan response with showcase data for beautiful shared pages */
+/** Lightweight plan data for the public explore gallery */
+export interface ExplorePlan {
+  id: string
+  name: string
+  description?: string
+  intent?: string
+  plan_score?: number
+  total_cards: number
+  completed_cards: number
+  duration_days?: number
+  tags: string[]
+  cover_image_url?: string
+  icon?: string
+  created_by_name?: string
+  share_token: string
+  view_count: number
+  created_at: string
+}
+
+/** Public plan response with outline data for shared pages */
 export interface SharedPlan {
   id: string
   name: string
   slug: string
   description?: string
   cover_image_url?: string
+  icon?: string
   total_budget?: number
   currency: string
   start_date?: string
@@ -455,7 +477,7 @@ export interface SharedPlan {
   created_at: string
   updated_at: string
 
-  // Showcase fields
+  // Outline fields
   plan_score?: number
   intent?: string
   tags: string[]
@@ -470,7 +492,7 @@ export interface SharedPlan {
   created_by_name?: string
 }
 
-/** Computed per-phase statistics for showcase display */
+/** Computed per-phase statistics for outline display */
 export interface SharedPhaseStats {
   phase_id: string
   total_cards: number

@@ -1,16 +1,26 @@
 // =============================================================================
 // SHARED PLAN PAGE
-// Public read-only view with Showcase mode (default) and Views mode
+// Public read-only view with Outline mode (default) and Views mode
 // =============================================================================
 
 import { useEffect, useState, useMemo, useCallback } from 'react'
-import { useParams, Link } from 'react-router-dom'
+import { useParams, useNavigate, Link } from 'react-router-dom'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
-import { Logo } from '@/components/icons'
+import { useAuthStore } from '@/stores/auth-store'
+import { Logo, SparkIcon } from '@/components/icons'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area'
+import { Download, Table, FileCode } from 'lucide-react'
+import { exportPlanAsCSV, exportPlanAsMarkdown } from '@/lib/export'
 import {
   ReadOnlyListView,
   ReadOnlyCalendarView,
@@ -18,16 +28,9 @@ import {
   ReadOnlyGridView,
 } from './read-only-views'
 import {
-  useShowcaseData,
-  ShowcaseHero,
-  ShowcaseMetrics,
-  ShowcasePhaseTimeline,
-  ShowcasePhaseCards,
-  ShowcaseRisks,
-  ShowcaseDeliverables,
-  ShowcaseFooter,
-  ShowcaseModeToggle,
-} from '@/components/showcase'
+  OutlineReadOnly,
+  OutlineModeToggle,
+} from '@/components/outline'
 import type { SharedPlanWithCards, SharedCard, SharedAttachment, SharedView } from '@/types'
 
 // =============================================================================
@@ -298,81 +301,24 @@ function ReadOnlyBoardView({ phases, cards, onCardClick }: ReadOnlyBoardViewProp
 }
 
 // =============================================================================
-// SHOWCASE CONTENT — all showcase sections composed together
-// =============================================================================
-
-interface ShowcaseContentProps {
-  data: SharedPlanWithCards
-  attachments: SharedAttachment[]
-  onCardClick: (card: SharedCard) => void
-  onSwitchToViews: () => void
-}
-
-function ShowcaseContent({ data, attachments, onCardClick, onSwitchToViews }: ShowcaseContentProps) {
-  const showcase = useShowcaseData(data, attachments)
-
-  return (
-    <div className="overflow-y-auto">
-      <ShowcaseHero
-        planName={showcase.planName}
-        description={showcase.description}
-        intent={showcase.intent}
-        score={showcase.score}
-        durationLabel={showcase.durationLabel}
-        totalTasks={showcase.totalTasks}
-        completedTasks={showcase.completedTasks}
-        totalBudgetFormatted={showcase.totalBudgetFormatted}
-        createdByName={showcase.createdByName}
-        tags={showcase.tags}
-      />
-
-      <ShowcaseMetrics
-        completionPct={showcase.completionPct}
-        completedTasks={showcase.completedTasks}
-        totalTasks={showcase.totalTasks}
-        durationLabel={showcase.durationLabel}
-        totalHours={showcase.totalHours}
-        riskCount={showcase.riskCount}
-        totalBudgetFormatted={showcase.totalBudgetFormatted}
-      />
-
-      <ShowcasePhaseTimeline phases={showcase.phases} />
-
-      <ShowcasePhaseCards
-        phases={showcase.phases}
-        onCardClick={onCardClick}
-      />
-
-      <ShowcaseRisks risks={showcase.risks} />
-
-      <ShowcaseDeliverables
-        deliverables={showcase.topDeliverables}
-        totalCount={showcase.totalDeliverables}
-        onSwitchToViews={onSwitchToViews}
-      />
-
-      <ShowcaseFooter />
-    </div>
-  )
-}
-
-// =============================================================================
 // MAIN PAGE
 // =============================================================================
 
 export function SharedPlanPage() {
   const { shareToken } = useParams<{ shareToken: string }>()
+  const navigate = useNavigate()
+  const { isAuthenticated } = useAuthStore()
   const [data, setData] = useState<SharedPlanWithCards | null>(null)
   const [attachments, setAttachments] = useState<SharedAttachment[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [selectedCard, setSelectedCard] = useState<SharedCard | null>(null)
   const [isVisible, setIsVisible] = useState(false)
+  const [isForking, setIsForking] = useState(false)
 
-  // Mode: showcase (default) or views
-  const [mode, setMode] = useState<'showcase' | 'views'>('showcase')
+  // Mode: outline (default) or views
+  const [mode, setMode] = useState<'outline' | 'views'>('outline')
   const [activeViewId, setActiveViewId] = useState<string | null>(null)
-  const [isOverviewActive, setIsOverviewActive] = useState(false)
 
   // Fetch shared plan
   useEffect(() => {
@@ -454,6 +400,54 @@ export function SharedPlanPage() {
     setSelectedCard(card)
   }, [])
 
+  // Fork: duplicate the shared plan into the user's account
+  const handleFork = useCallback(async () => {
+    if (!shareToken) return
+    if (!isAuthenticated) {
+      // Redirect to signup with return URL + fork action
+      navigate(`/signup?redirect=${encodeURIComponent(`/share/${shareToken}`)}&action=fork`)
+      return
+    }
+    try {
+      setIsForking(true)
+      const result = await api.forkSharedPlan(shareToken)
+      navigate(`/plans/${result.plan_id}`)
+    } catch (err) {
+      console.error('Failed to fork plan:', err)
+      setIsForking(false)
+    }
+  }, [shareToken, isAuthenticated, navigate])
+
+  // Export helpers using shared plan data
+  const handleExportCSV = useCallback(() => {
+    if (!data) return
+    const planLike = { name: data.plan.name, description: data.plan.description }
+    const cardsLike = allCards.map(c => ({
+      title: c.title,
+      phase_id: c.phase_id,
+      status: c.status,
+      priority: c.priority,
+      due_date: c.due_date,
+      budget: c.budget,
+      description: c.description,
+    }))
+    exportPlanAsCSV(planLike as any, cardsLike as any, phases as any)
+  }, [data, allCards, phases])
+
+  const handleExportMarkdown = useCallback(() => {
+    if (!data) return
+    const planLike = { name: data.plan.name, description: data.plan.description }
+    const cardsLike = allCards.map(c => ({
+      title: c.title,
+      phase_id: c.phase_id,
+      status: c.status,
+      priority: c.priority,
+      due_date: c.due_date,
+      description: c.description,
+    }))
+    exportPlanAsMarkdown(planLike as any, cardsLike as any, phases as any)
+  }, [data, allCards, phases])
+
   // Loading state
   if (isLoading) {
     return (
@@ -491,21 +485,9 @@ export function SharedPlanPage() {
   }
 
   const { plan } = data
-  const hasOverview = !!(plan.overview_enabled && plan.overview_html)
 
   // Render the active view (for views mode)
   const renderView = () => {
-    if (isOverviewActive && hasOverview) {
-      return (
-        <div className="h-full overflow-y-auto">
-          <div
-            className="overview-editor max-w-4xl mx-auto px-10 py-8"
-            dangerouslySetInnerHTML={{ __html: plan.overview_html! }}
-          />
-        </div>
-      )
-    }
-
     const layout = activeView?.layout || 'board'
     const viewProps = { phases, cards: viewCards, onCardClick: handleCardClick }
     switch (layout) {
@@ -546,37 +528,60 @@ export function SharedPlanPage() {
           <h1 className="text-sm font-medium text-foreground truncate">{plan.name}</h1>
         </div>
 
+        {/* Export dropdown */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground">
+              <Download size={15} />
+              <span className="hidden sm:inline">Export</span>
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={handleExportCSV}>
+              <Table size={14} className="mr-2" />
+              Export as CSV
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={handleExportMarkdown}>
+              <FileCode size={14} className="mr-2" />
+              Export as Markdown
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        {/* Fork / Use this plan button */}
+        <Button
+          size="sm"
+          onClick={handleFork}
+          disabled={isForking}
+          className="gap-1.5"
+        >
+          <SparkIcon size={14} />
+          <span className="hidden sm:inline">{isForking ? 'Copying...' : 'Use this plan'}</span>
+          <span className="sm:hidden">{isForking ? '...' : 'Use'}</span>
+        </Button>
+
         <ThemeToggle />
       </header>
 
       {/* Mode toggle bar */}
-      <ShowcaseModeToggle
+      <OutlineModeToggle
         mode={mode}
         views={sharedViews}
         activeViewId={activeViewId}
-        hasOverview={hasOverview}
-        isOverviewActive={isOverviewActive}
-        onShowcase={() => {
-          setMode('showcase')
-          setIsOverviewActive(false)
-        }}
-        onOverview={() => {
-          setMode('views')
-          setIsOverviewActive(true)
-        }}
+        onOutline={() => setMode('outline')}
         onViewSelect={(viewId) => {
           setMode('views')
           setActiveViewId(viewId)
-          setIsOverviewActive(false)
         }}
       />
 
       {/* Main Content */}
       <div className="flex-1 overflow-hidden">
-        {mode === 'showcase' ? (
-          <ShowcaseContent
+        {mode === 'outline' ? (
+          <OutlineReadOnly
             data={data}
             attachments={attachments}
+            overviewHtml={plan.overview_html}
             onCardClick={handleCardClick}
             onSwitchToViews={() => {
               setMode('views')
@@ -584,6 +589,8 @@ export function SharedPlanPage() {
                 setActiveViewId(sharedViews[0].id)
               }
             }}
+            onUseTemplate={handleFork}
+            isForking={isForking}
           />
         ) : (
           renderView()

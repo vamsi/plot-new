@@ -212,6 +212,7 @@ export function AppSidebar() {
                   <NavItem
                     key={plan.id}
                     icon={Star}
+                    emoji={plan.icon || undefined}
                     label={plan.name}
                     collapsed={collapsed}
                     onClick={() => goTo(`/plans/${plan.id}`)}
@@ -231,6 +232,7 @@ export function AppSidebar() {
                     <NavItem
                       key={plan.id}
                       icon={FileText}
+                      emoji={plan.icon || undefined}
                       label={plan.name}
                       collapsed={collapsed}
                       onClick={() => goTo(`/plans/${plan.id}`)}
@@ -386,13 +388,20 @@ const ThemeUtilityButton = memo(function ThemeUtilityButton({
 
 interface NavItemProps {
   icon: React.ComponentType<{ className?: string }>
+  emoji?: string
   label: string
   collapsed: boolean
   active?: boolean
   onClick: () => void
 }
 
-const NavItem = memo(function NavItem({ icon: Icon, label, collapsed, active, onClick }: NavItemProps) {
+const NavItem = memo(function NavItem({ icon: Icon, emoji, label, collapsed, active, onClick }: NavItemProps) {
+  const iconElement = emoji ? (
+    <span className="w-4 h-4 flex items-center justify-center text-sm flex-shrink-0">{emoji}</span>
+  ) : (
+    <Icon className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+  )
+
   if (collapsed) {
     return (
       <Tooltip>
@@ -408,7 +417,7 @@ const NavItem = memo(function NavItem({ icon: Icon, label, collapsed, active, on
             aria-label={label}
             aria-current={active ? 'page' : undefined}
           >
-            <Icon className="w-4 h-4" aria-hidden="true" />
+            {iconElement}
           </button>
         </TooltipTrigger>
         <TooltipContent side="right">{label}</TooltipContent>
@@ -427,7 +436,7 @@ const NavItem = memo(function NavItem({ icon: Icon, label, collapsed, active, on
       )}
       aria-current={active ? 'page' : undefined}
     >
-      <Icon className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+      {iconElement}
       <span className="truncate flex-1 text-left">{label}</span>
     </button>
   )

@@ -930,6 +930,7 @@ class DecompositionEngine:
             plan.completed_cards = 0
             plan.settings = settings_json
             plan.tags = [classification.intent, classification.complexity]
+            plan.icon = classification.icon or None
             await db.flush()
         else:
             # Create new plan (non-streaming path)
@@ -956,6 +957,7 @@ class DecompositionEngine:
                 created_by_id=user_id,
                 settings=settings_json,
                 tags=[classification.intent, classification.complexity],
+                icon=classification.icon or None,
             )
             db.add(plan)
             await db.flush()  # Get plan.id

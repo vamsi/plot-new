@@ -8,10 +8,10 @@ import { useState, useRef, useEffect } from 'react'
 import { cn } from '@/lib/utils'
 import { LAYOUTS } from '@/constants'
 import { PenLine, Trash2, Check, Ellipsis } from 'lucide-react'
-import { FileText } from 'lucide-react'
 import {
   PlusIcon,
   ChevronDownIcon,
+  SparkIcon,
   BoardIcon,
   ListIcon,
   CalendarIcon,
@@ -56,9 +56,8 @@ interface ViewTabsProps {
   onViewUpdate: (viewId: string, updates: Partial<View>) => void
   onViewCreate: (name: string, layout: LayoutType) => void
   onViewDelete: (viewId: string) => void
-  overviewEnabled?: boolean
-  isOverviewActive?: boolean
-  onOverviewSelect?: () => void
+  isOutlineActive?: boolean
+  onOutlineSelect?: () => void
 }
 
 // =============================================================================
@@ -72,9 +71,8 @@ export function ViewTabs({
   onViewUpdate,
   onViewCreate,
   onViewDelete,
-  overviewEnabled,
-  isOverviewActive,
-  onOverviewSelect,
+  isOutlineActive,
+  onOutlineSelect,
 }: ViewTabsProps) {
   const [isAddingView, setIsAddingView] = useState(false)
   const [newViewName, setNewViewName] = useState('')
@@ -148,7 +146,7 @@ export function ViewTabs({
   }
 
   const renderTab = (view: View) => {
-    const isActive = activeViewId === view.id && !isOverviewActive
+    const isActive = activeViewId === view.id && !isOutlineActive
     const isEditing = editingViewId === view.id
     const LayoutIcon = LAYOUT_ICONS[view.layout]
 
@@ -284,21 +282,19 @@ export function ViewTabs({
 
       {/* Visible row */}
       <nav className="flex items-center gap-1">
-        {/* Pinned overview tab */}
-        {overviewEnabled && (
-          <button
-            onClick={onOverviewSelect}
-            className={cn(
-              'flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm whitespace-nowrap transition-colors cursor-pointer',
-              isOverviewActive
-                ? 'bg-muted text-foreground font-medium'
-                : 'text-muted-foreground hover:text-foreground'
-            )}
-          >
-            <FileText size={15} />
-            <span>Overview</span>
-          </button>
-        )}
+        {/* Pinned outline tab */}
+        <button
+          onClick={onOutlineSelect}
+          className={cn(
+            'flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm whitespace-nowrap transition-colors cursor-pointer',
+            isOutlineActive
+              ? 'bg-muted text-foreground font-medium'
+              : 'text-muted-foreground hover:text-foreground'
+          )}
+        >
+          <SparkIcon size={15} />
+          <span>Outline</span>
+        </button>
 
         {/* Only tabs that fit */}
         {visibleViews.map(renderTab)}

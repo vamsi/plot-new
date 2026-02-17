@@ -1,11 +1,11 @@
 // =============================================================================
-// SHOWCASE DELIVERABLES
+// OUTLINE DELIVERABLES
 // Beautiful grid of AI-generated attachment previews
 // =============================================================================
 
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
-import { useScrollReveal } from './use-showcase-data'
+import { useScrollReveal } from './use-outline-data'
 import type { SharedAttachment } from '@/types'
 
 // =============================================================================
@@ -152,18 +152,20 @@ function AttachmentPreview({ attachment }: { attachment: SharedAttachment }) {
 // MAIN COMPONENT
 // =============================================================================
 
-interface ShowcaseDeliverablesProps {
+interface OutlineDeliverablesProps {
   deliverables: SharedAttachment[]
   totalCount: number
-  onSwitchToViews: () => void
+  onSwitchToViews?: () => void
+  animated?: boolean
 }
 
-export function ShowcaseDeliverables({
+export function OutlineDeliverables({
   deliverables,
   totalCount,
   onSwitchToViews,
-}: ShowcaseDeliverablesProps) {
-  const { ref, isVisible } = useScrollReveal()
+  animated = true,
+}: OutlineDeliverablesProps) {
+  const { ref, isVisible } = useScrollReveal(animated)
 
   if (deliverables.length === 0) return null
 
@@ -180,7 +182,7 @@ export function ShowcaseDeliverables({
           <h2 className="text-sm font-semibold text-foreground uppercase tracking-wide">
             Deliverables
           </h2>
-          {totalCount > deliverables.length && (
+          {totalCount > deliverables.length && onSwitchToViews && (
             <button
               onClick={onSwitchToViews}
               className="text-xs text-primary hover:underline"

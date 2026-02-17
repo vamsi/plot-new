@@ -1,6 +1,6 @@
 // =============================================================================
-// USE OVERVIEW HOOK
-// Manages overview page state: attachments fetching, debounced content save
+// USE OUTLINE NOTES HOOK
+// Manages outline notes state: attachments fetching, debounced content save
 // =============================================================================
 
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
@@ -13,7 +13,7 @@ export interface OverviewData {
   html: string
 }
 
-interface UseOverviewOptions {
+interface UseOutlineNotesOptions {
   planId: string
   cards: Card[]
   enabled: boolean
@@ -25,7 +25,7 @@ interface AttachmentGroup {
   attachments: Attachment[]
 }
 
-export function useOverview({ planId, cards, enabled }: UseOverviewOptions) {
+export function useOutlineNotes({ planId, cards, enabled }: UseOutlineNotesOptions) {
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [isLoadingAttachments, setIsLoadingAttachments] = useState(false)
 

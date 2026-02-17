@@ -1,14 +1,18 @@
 // =============================================================================
-// SHOWCASE PHASE CARDS
+// OUTLINE PHASE CARDS
 // Expandable accordion sections showing cards per phase
+// Editable when onPhaseUpdate callback is provided
 // =============================================================================
 
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
+import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 import { ChevronDownIcon } from '@/components/icons'
-import { useScrollReveal, type ShowcasePhase } from './use-showcase-data'
+import { useScrollReveal, type OutlinePhase } from './use-outline-data'
+import { InlineEdit } from './inline-edit'
+import { PHASE_COLORS } from '@/components/plan-views/shared'
 import type { SharedCard } from '@/types'
 
 // =============================================================================
@@ -27,12 +31,13 @@ const PRIORITY_COLORS: Record<string, string> = {
 // =============================================================================
 
 interface PhaseSectionProps {
-  phase: ShowcasePhase
+  phase: OutlinePhase
   onCardClick: (card: SharedCard) => void
   defaultExpanded?: boolean
+  onPhaseUpdate?: (phaseId: string, data: { name?: string; color?: string; description?: string }) => void
 }
 
-function PhaseSection({ phase, onCardClick, defaultExpanded = false }: PhaseSectionProps) {
+function PhaseSection({ phase, onCardClick, defaultExpanded = false, onPhaseUpdate }: PhaseSectionProps) {
   const [isExpanded, setIsExpanded] = useState(defaultExpanded)
   const [showAll, setShowAll] = useState(false)
   const visibleCards = showAll ? phase.cards : phase.cards.slice(0, 8)
@@ -45,16 +50,56 @@ function PhaseSection({ phase, onCardClick, defaultExpanded = false }: PhaseSect
         onClick={() => setIsExpanded(!isExpanded)}
         className="w-full flex items-center gap-3 p-4 hover:bg-muted/50 transition-colors text-left"
       >
-        {/* Color indicator */}
-        <div
-          className="w-1 h-10 rounded-full flex-shrink-0"
-          style={{ backgroundColor: phase.color }}
-        />
+        {/* Color indicator — clickable if editable */}
+        {onPhaseUpdate ? (
+          <div onClick={(e) => e.stopPropagation()}>
+            <Popover>
+              <PopoverTrigger asChild>
+                <button
+                  className="w-1 h-10 rounded-full flex-shrink-0 hover:ring-2 hover:ring-primary/50 transition-all cursor-pointer"
+                  style={{ backgroundColor: phase.color }}
+                  title="Change color"
+                />
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-44 p-2">
+                <div className="grid grid-cols-6 gap-1.5">
+                  {PHASE_COLORS.map(color => (
+                    <button
+                      key={color}
+                      onClick={() => onPhaseUpdate(phase.id, { color })}
+                      className={cn(
+                        'w-6 h-6 rounded-full transition-transform hover:scale-110',
+                        phase.color === color && 'ring-2 ring-primary ring-offset-2 ring-offset-card',
+                      )}
+                      style={{ backgroundColor: color }}
+                    />
+                  ))}
+                </div>
+              </PopoverContent>
+            </Popover>
+          </div>
+        ) : (
+          <div
+            className="w-1 h-10 rounded-full flex-shrink-0"
+            style={{ backgroundColor: phase.color }}
+          />
+        )}
 
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-1">
-            <h3 className="text-sm font-semibold text-foreground truncate">{phase.name}</h3>
-            <Badge variant="muted" className="text-xs">
+            {onPhaseUpdate ? (
+              <div onClick={(e) => e.stopPropagation()} className="flex-1 min-w-0">
+                <InlineEdit
+                  value={phase.name}
+                  onSave={(name) => onPhaseUpdate(phase.id, { name })}
+                  displayClassName="text-sm font-semibold text-foreground truncate"
+                  placeholder="Phase name"
+                />
+              </div>
+            ) : (
+              <h3 className="text-sm font-semibold text-foreground truncate">{phase.name}</h3>
+            )}
+            <Badge variant="muted" className="text-xs flex-shrink-0">
               {phase.completedCount}/{phase.cardCount}
             </Badge>
           </div>
@@ -73,10 +118,21 @@ function PhaseSection({ phase, onCardClick, defaultExpanded = false }: PhaseSect
       {/* Expandable content */}
       {isExpanded && (
         <div className="px-4 pb-4 pt-1">
-          {/* Phase description */}
-          {phase.description && (
+          {/* Phase description — editable or read-only */}
+          {onPhaseUpdate ? (
+            <div className="mb-4 pl-4">
+              <InlineEdit
+                value={phase.description || ''}
+                onSave={(description) => onPhaseUpdate(phase.id, { description })}
+                multiline
+                placeholder="Add phase description..."
+                displayClassName="text-sm text-muted-foreground"
+                allowEmpty
+              />
+            </div>
+          ) : phase.description ? (
             <p className="text-sm text-muted-foreground mb-4 pl-4">{phase.description}</p>
-          )}
+          ) : null}
 
           {/* Cards grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -150,13 +206,15 @@ function PhaseSection({ phase, onCardClick, defaultExpanded = false }: PhaseSect
 // MAIN COMPONENT
 // =============================================================================
 
-interface ShowcasePhaseCardsProps {
-  phases: ShowcasePhase[]
+interface OutlinePhaseCardsProps {
+  phases: OutlinePhase[]
   onCardClick: (card: SharedCard) => void
+  animated?: boolean
+  onPhaseUpdate?: (phaseId: string, data: { name?: string; color?: string; description?: string }) => void
 }
 
-export function ShowcasePhaseCards({ phases, onCardClick }: ShowcasePhaseCardsProps) {
-  const { ref, isVisible } = useScrollReveal()
+export function OutlinePhaseCards({ phases, onCardClick, animated = true, onPhaseUpdate }: OutlinePhaseCardsProps) {
+  const { ref, isVisible } = useScrollReveal(animated)
 
   if (phases.length === 0) return null
 
@@ -180,6 +238,7 @@ export function ShowcasePhaseCards({ phases, onCardClick }: ShowcasePhaseCardsPr
               phase={phase}
               onCardClick={onCardClick}
               defaultExpanded={i === 0}
+              onPhaseUpdate={onPhaseUpdate}
             />
           ))}
         </div>

@@ -23,6 +23,9 @@ class PlanShare(BaseModel):
     # Which view IDs are shared on the public link (empty = all views)
     allowed_views = Column(JSONB, nullable=False, default=[], server_default='[]')
 
+    # Gallery listing (opt-in to appear in /explore)
+    is_listed = Column(Boolean, default=False, nullable=False, server_default='false')
+
     # Analytics
     view_count = Column(Integer, default=0, nullable=False)
 

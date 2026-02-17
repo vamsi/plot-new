@@ -43,6 +43,7 @@ class PlanCreate(BaseSchema):
     is_public: bool = False
     is_template: bool = False
     tags: Optional[List[str]] = None
+    icon: Optional[str] = None
     space_id: Optional[UUID] = None
 
 
@@ -59,6 +60,7 @@ class PlanUpdate(BaseSchema):
     """Schema for updating a plan."""
 
     name: Optional[str] = Field(None, min_length=1, max_length=255)
+    icon: Optional[str] = None
     description: Optional[str] = None
     intent: Optional[str] = None
     total_budget: Optional[Decimal] = None
@@ -67,6 +69,7 @@ class PlanUpdate(BaseSchema):
     phases: Optional[List[PhaseConfig]] = None
     is_public: Optional[bool] = None
     tags: Optional[List[str]] = None
+    risks: Optional[list] = None
     settings: Optional[dict] = None
     views: Optional[list] = None
     overview_blob: Optional[dict] = None
@@ -84,6 +87,7 @@ class PlanResponse(BaseResponseSchema):
     intent: Optional[str]
     status: str
     cover_image_url: Optional[str]
+    icon: Optional[str] = None
     total_budget: Optional[Decimal]
     currency: str
     start_date: Optional[date]
@@ -119,6 +123,7 @@ class PlanListResponse(BaseResponseSchema):
     intent: Optional[str]
     status: str
     cover_image_url: Optional[str]
+    icon: Optional[str] = None
     total_budget: Optional[Decimal]
     plan_score: Optional[int]
     lifecycle: str

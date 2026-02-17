@@ -51,6 +51,10 @@ class Classification(BaseModel):
         default="project",
         description="One of: project, schedule, itinerary, calendar, routine, budget, curriculum, checklist"
     )
+    icon: str = Field(
+        default="",
+        description="Single emoji that represents this plan (e.g. 🚀, 💒, 📱, 🎓)"
+    )
 
 
 # =============================================================================
@@ -123,6 +127,10 @@ class ClassificationWithPhases(BaseModel):
     output_shape: str = Field(
         default="project",
         description="One of: project, schedule, itinerary, calendar, routine, budget, curriculum, checklist"
+    )
+    icon: str = Field(
+        default="",
+        description="Single emoji that represents this plan (e.g. 🚀, 💒, 📱, 🎓)"
     )
     phases: list[PhaseDef] = Field(
         description="Proposed phases for the plan"

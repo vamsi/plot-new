@@ -924,11 +924,11 @@
 }
 
 /* =============================================================================
-   PRINT STYLES — shared plan showcase
+   PRINT STYLES — shared plan outline
    ============================================================================= */
 
 @media print {
-  .showcase-mode-toggle,
+  .outline-mode-toggle,
   .theme-toggle,
   header nav,
   footer {
@@ -941,7 +941,7 @@
     print-color-adjust: exact;
   }
 
-  .showcase-section {
+  .outline-section {
     break-inside: avoid;
     page-break-inside: avoid;
   }

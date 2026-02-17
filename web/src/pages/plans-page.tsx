@@ -38,6 +38,7 @@ interface PlanCardProps {
   plan: {
     id: string
     name: string
+    icon?: string
     description?: string
     lifecycle: PlanLifecycle
     updated_at: string
@@ -74,7 +75,9 @@ const PlanCard = memo(function PlanCard({
     >
       <div className="flex items-start justify-between mb-3">
         <div className="flex items-center gap-2 min-w-0">
-          {activeTab === 'completed' ? (
+          {plan.icon ? (
+            <span className="w-5 h-5 flex items-center justify-center text-lg shrink-0">{plan.icon}</span>
+          ) : activeTab === 'completed' ? (
             <CheckCircle2 className="w-5 h-5 text-green-500 shrink-0" />
           ) : (
             <FileText className="w-5 h-5 text-muted-foreground shrink-0" />

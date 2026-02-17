@@ -3,11 +3,13 @@
 // =============================================================================
 
 import { useState, useEffect, useRef } from 'react'
-import { Link, useNavigate, useLocation } from 'react-router-dom'
+import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom'
 import { useAuthStore } from '@/stores/auth-store'
+import { api } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { AlertCircle, Loader2, ArrowLeft, Mail } from 'lucide-react'
+import { toast } from 'sonner'
 
 export function AuthPage() {
   const navigate = useNavigate()
@@ -76,6 +78,8 @@ export function AuthPage() {
     await sendCode(email)
   }
 
+  const [searchParams] = useSearchParams()
+
   const handleVerifyCode = async (e: React.FormEvent) => {
     e.preventDefault()
     if (countdown && countdown > 0) return
@@ -83,9 +87,33 @@ export function AuthPage() {
     if (success) {
       // Get fresh state after verification
       const { user } = useAuthStore.getState()
-      // Redirect to onboarding if new user, otherwise library
+      // Redirect to onboarding if new user
       if (user && !user.isOnboarded) {
         navigate('/onboarding')
+        return
+      }
+
+      // Handle fork action redirect
+      const redirectTo = searchParams.get('redirect')
+      const action = searchParams.get('action')
+      if (action === 'fork' && redirectTo) {
+        // Extract share token from redirect path like /share/{token}
+        const match = redirectTo.match(/\/share\/([^/]+)/)
+        if (match) {
+          try {
+            const result = await api.forkSharedPlan(match[1])
+            toast.success('Plan forked to your library')
+            navigate(`/plans/${result.plan_id}`)
+            return
+          } catch {
+            toast.error('Failed to fork plan')
+          }
+        }
+      }
+
+      // Default redirect
+      if (redirectTo) {
+        navigate(redirectTo)
       } else {
         navigate('/')
       }

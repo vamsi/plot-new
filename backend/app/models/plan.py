@@ -23,6 +23,7 @@ class Plan(BaseModel):
     intent = Column(String(20), nullable=True, index=True)
     status = Column(String(20), default="active", nullable=False, index=True)
     cover_image_url = Column(String(500), nullable=True)
+    icon = Column(String(10), nullable=True)  # Unicode emoji character
 
     # Plan metadata
     total_budget = Column(Numeric(12, 2), nullable=True)

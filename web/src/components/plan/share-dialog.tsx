@@ -3,7 +3,7 @@
 // =============================================================================
 
 import { useState, useEffect, useMemo } from 'react'
-import { Link2, Copy, Check, Eye, Trash2, ChevronDown, X, FileText } from 'lucide-react'
+import { Link2, Copy, Check, Eye, Trash2, ChevronDown, X, Globe } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Separator } from '@/components/ui/separator'
@@ -56,11 +56,8 @@ export function ShareDialog({ open, onOpenChange, planId, planName }: ShareDialo
     return currentPlan.views as View[]
   }, [currentPlan?.views])
 
-  // Overview enabled?
-  const overviewEnabled = !!(currentPlan?.settings as Record<string, unknown> | undefined)?.overview_enabled
-
-  // Total shareable items = views + overview (if enabled)
-  const totalShareable = planViews.length + (overviewEnabled ? 1 : 0)
+  // Total shareable items = plan views (Outline is always included)
+  const totalShareable = planViews.length
 
   // Whether all views are shared (empty allowed_views = all)
   const allViewsShared = !share?.allowed_views || share.allowed_views.length === 0
@@ -105,8 +102,8 @@ export function ShareDialog({ open, onOpenChange, planId, planName }: ShareDialo
     const isAllShared = currentAllowed.length === 0
     let next: string[]
 
-    // Build the full set of IDs (views + overview if enabled)
-    const allIds = [...planViews.map(v => v.id), ...(overviewEnabled ? ['__overview__'] : [])]
+    // Build the full set of view IDs
+    const allIds = planViews.map(v => v.id)
 
     if (isAllShared) {
       // Switching from "all" to "all except this one"
@@ -283,16 +280,6 @@ export function ShareDialog({ open, onOpenChange, planId, planName }: ShareDialo
                           <DropdownMenuSeparator />
                         </>
                       )}
-                      {overviewEnabled && (
-                        <DropdownMenuCheckboxItem
-                          checked={allViewsShared || share.allowed_views.includes('__overview__')}
-                          onCheckedChange={() => toggleView('__overview__')}
-                          onSelect={e => e.preventDefault()}
-                        >
-                          <FileText className="size-3.5 mr-1.5 inline-block" />
-                          Overview
-                        </DropdownMenuCheckboxItem>
-                      )}
                       {planViews.map(view => {
                         const checked = allViewsShared || share.allowed_views.includes(view.id)
                         return (
@@ -310,6 +297,35 @@ export function ShareDialog({ open, onOpenChange, planId, planName }: ShareDialo
                   </DropdownMenu>
                 </div>
               )}
+
+              {/* List in Explore gallery toggle */}
+              <label className="flex items-center justify-between gap-3 py-1.5 cursor-pointer">
+                <div className="flex items-center gap-2">
+                  <Globe className="size-3.5 text-muted-foreground" />
+                  <span className="text-xs text-muted-foreground">List in Explore gallery</span>
+                </div>
+                <button
+                  role="switch"
+                  aria-checked={share.is_listed}
+                  onClick={async () => {
+                    const prev = share.is_listed
+                    setShare({ ...share, is_listed: !prev })
+                    try {
+                      await api.updateShare(planId, { is_listed: !prev })
+                    } catch {
+                      setShare({ ...share, is_listed: prev })
+                      toast.error('Failed to update gallery listing')
+                    }
+                  }}
+                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border-2 border-transparent transition-colors ${
+                    share.is_listed ? 'bg-primary' : 'bg-muted'
+                  }`}
+                >
+                  <span className={`pointer-events-none block size-4 rounded-full bg-background shadow-sm transition-transform ${
+                    share.is_listed ? 'translate-x-4' : 'translate-x-0'
+                  }`} />
+                </button>
+              </label>
 
               <div className="flex items-center gap-2">
                 <Button variant="outline" size="sm" className="gap-1.5" onClick={handleCopy}>
