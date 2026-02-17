@@ -69,6 +69,59 @@ _ATTACHMENT_TYPE_MAP = {
 }
 
 
+def _build_preview(attachment_type: str, content: dict) -> dict | None:
+    """Extract lightweight preview data from full attachment content for grid display."""
+    try:
+        if attachment_type == "spreadsheet":
+            headers = content.get("headers", [])
+            rows = content.get("rows", [])
+            return {
+                "headers": headers[:4],
+                "rows": [r[:4] for r in rows[:3]],
+                "total_rows": len(rows),
+            }
+        elif attachment_type == "checklist":
+            items = content.get("items", [])
+            return {
+                "items": items[:4],
+                "total_items": len(items),
+                "checked_count": sum(1 for i in items if i.get("checked")),
+            }
+        elif attachment_type == "document":
+            sections = content.get("sections", [])
+            preview_sections = []
+            for s in sections[:2]:
+                preview_sections.append({
+                    "heading": s.get("heading", ""),
+                    "content": (s.get("content", "") or "")[:200],
+                })
+            return {"sections": preview_sections, "total_sections": len(sections)}
+        elif attachment_type == "email":
+            return {
+                "subject": content.get("subject", ""),
+                "to": content.get("to", ""),
+                "body_preview": (content.get("body", "") or "")[:150],
+            }
+        elif attachment_type == "code":
+            code_content = content.get("content", "")
+            lines = code_content.split("\n") if code_content else []
+            return {
+                "filename": content.get("filename", ""),
+                "language": content.get("language", ""),
+                "preview_lines": lines[:5],
+                "total_lines": len(lines),
+            }
+        elif attachment_type == "visual":
+            return {
+                "description": (content.get("description", "") or "")[:200],
+                "layout": content.get("layout", ""),
+                "element_count": len(content.get("elements", [])),
+            }
+    except Exception:
+        pass
+    return None
+
+
 class DecompositionEngine:
     """
     Single entry point for all AI operations.
@@ -472,12 +525,16 @@ class DecompositionEngine:
         }
         config = type_config.get(attachment_type, {"label": "Custom", "color": "#6B7280", "icon": "file"})
 
+        # Build lightweight preview for grid display
+        preview = _build_preview(attachment_type, content)
+
         # Write to DB
         attachment = Attachment(
             title=attachment_title,
             description=f"AI-generated {attachment_type} for: {card.title}",
             attachment_type=_ATTACHMENT_TYPE_MAP.get(attachment_type, AttachmentType.CUSTOM),
             content=content,
+            preview_content=preview,
             type_label=config["label"],
             type_color=config["color"],
             icon=config["icon"],

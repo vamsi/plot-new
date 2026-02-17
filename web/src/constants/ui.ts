@@ -3,7 +3,7 @@
 // Shared dimensions, colors, and UI configuration
 // =============================================================================
 
-import { TableIcon, MailIcon, ChecklistIcon, DocumentIcon } from '@/components/icons'
+import { TableIcon, MailIcon, ChecklistIcon, DocumentIcon, CodeIcon, ImageIcon } from '@/components/icons'
 
 // =============================================================================
 // PANEL DIMENSIONS
@@ -141,6 +141,8 @@ export const ATTACHMENT_ICONS = {
   Email: MailIcon,
   Checklist: ChecklistIcon,
   Document: DocumentIcon,
+  Code: CodeIcon,
+  Visual: ImageIcon,
 } as const
 
 export type AttachmentIconType = keyof typeof ATTACHMENT_ICONS

@@ -32,6 +32,8 @@ from app.ai.prompts import (
     SURGEON_IDENTIFY_SYSTEM,
     SURGEON_UPDATE_SYSTEM,
     ATTACHMENT_SYSTEM,
+    ATTACHMENT_TYPE_INSTRUCTIONS,
+    _DEFAULT_TYPE_INSTRUCTIONS,
     CHAT_SYSTEM,
 )
 from app.ai.domains import get_intent_adapter
@@ -870,6 +872,10 @@ class AttachmentGenAgent:
         attachment_title: str,
     ) -> dict:
         """Returns the attachment content as a parsed JSON dict."""
+        type_instructions = ATTACHMENT_TYPE_INSTRUCTIONS.get(
+            attachment_type, _DEFAULT_TYPE_INSTRUCTIONS
+        )
+
         system = ATTACHMENT_SYSTEM.format(
             plan_title=plan_title,
             plan_description=plan_description or "",
@@ -879,6 +885,7 @@ class AttachmentGenAgent:
             neighbor_cards="\n".join(f"- {n}" for n in neighbor_cards[:10]) or "None",
             attachment_type=attachment_type,
             attachment_title=attachment_title,
+            type_instructions=type_instructions,
         )
 
         # Use structured output when a schema exists for the type
@@ -890,7 +897,7 @@ class AttachmentGenAgent:
                     user=f"Generate the {attachment_type}: {attachment_title}",
                     output_model=output_model,
                     temperature=TEMP_STRUCTURE,
-                    max_tokens=4096,
+                    max_tokens=8192,
                 )
                 content = result.model_dump()
                 logger.info(f"[AttachmentGen] Generated {attachment_type} (structured): {attachment_title}")
@@ -906,7 +913,7 @@ class AttachmentGenAgent:
             system=system,
             user=f"Generate the {attachment_type}: {attachment_title}",
             temperature=TEMP_STRUCTURE,
-            max_tokens=4096,
+            max_tokens=8192,
         )
 
         import json

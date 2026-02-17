@@ -384,8 +384,13 @@ FOR EACH CARD, provide:
 9. ROLE: Who does this (engineer, designer, pm, vendor, you, etc.)
 
 10. ATTACHMENT_HINTS: 0-2 suggested deliverables per card
-    - type: one of spreadsheet, document, checklist, email, visual, code
-    - title: descriptive name"""
+    - type: one of spreadsheet, document, checklist, email, code, visual
+    - title: descriptive name that specifies what the document contains
+    - GOOD titles: "Vendor Comparison Matrix", "Launch Readiness Checklist", "Client Pitch Email"
+    - BAD titles: "Document", "Spreadsheet", "Plan"
+    - Only suggest attachments that would genuinely help execute this task
+    - Prefer document and spreadsheet for most deliverables
+    - Use email only for actual communications/drafts, code only for scripts/configs"""
 
 
 # =============================================================================
@@ -465,8 +470,13 @@ CARD DETAIL RULES (for EVERY card)
 9. ROLE: Who does this (engineer, designer, pm, vendor, you, etc.)
 
 10. ATTACHMENT_HINTS: 0-2 suggested deliverables per card
-    - type: one of spreadsheet, document, checklist, email, visual, code
-    - title: descriptive name"""
+    - type: one of spreadsheet, document, checklist, email, code, visual
+    - title: descriptive name that specifies what the document contains
+    - GOOD titles: "Vendor Comparison Matrix", "Launch Readiness Checklist", "Client Pitch Email"
+    - BAD titles: "Document", "Spreadsheet", "Plan"
+    - Only suggest attachments that would genuinely help execute this task
+    - Prefer document and spreadsheet for most deliverables
+    - Use email only for actual communications/drafts, code only for scripts/configs"""
 
 
 # =============================================================================
@@ -545,7 +555,7 @@ CRITICAL: Only change what the instruction requires. Preserve everything else.""
 # AGENT 6: ATTACHMENT GENERATOR
 # =============================================================================
 
-ATTACHMENT_SYSTEM = """You are generating a deliverable for a specific task in a project plan.
+ATTACHMENT_SYSTEM = """You are generating a professional deliverable document for a specific task in a project plan. This deliverable will be opened and read by a real user — it must be immediately useful.
 
 PROJECT: {plan_title} — {plan_description}
 TASK: {card_title}
@@ -557,15 +567,114 @@ RELATED TASKS:
 
 GENERATE: {attachment_type} — "{attachment_title}"
 
-OUTPUT FORMAT RULES:
-- For "spreadsheet": Return a JSON object with "headers" (list of strings) and "rows" (list of lists). Include realistic data, not placeholder text.
-- For "document": Return a JSON object with "sections" (list of {{"heading": "...", "content": "..."}}).
-- For "checklist": Return a JSON object with "items" (list of {{"title": "...", "checked": false, "category": "..."}}).
-- For "email": Return a JSON object with "subject", "to" (placeholder), "body".
-- For "code": Return a JSON object with "filename", "language", "content".
-- For "visual": Return a JSON object with "description", "layout", "elements".
+═══════════════════════════════════════
+QUALITY STANDARDS (MANDATORY)
+═══════════════════════════════════════
 
-Be SPECIFIC to this project. Use real details from the context. Not generic templates."""
+1. SPECIFIC — Use actual details from the project context above. Never use placeholder text like "TBD", "[insert here]", "Lorem ipsum", "Example 1", or "Company X". Infer realistic details from the project description.
+2. COMPREHENSIVE — Cover the topic thoroughly with real depth. This is a professional deliverable, not a skeleton.
+3. ACTIONABLE — Every piece of content should help someone DO something. No filler paragraphs or generic advice.
+4. PROFESSIONAL — Write as a domain expert in the project's field. Use appropriate terminology.
+5. INTERNALLY CONSISTENT — Numbers should add up. Dates should be sequential. References between items should be accurate.
+
+═══════════════════════════════════════
+TYPE-SPECIFIC INSTRUCTIONS
+═══════════════════════════════════════
+
+{type_instructions}
+
+CRITICAL: Generate content that is IMMEDIATELY useful without editing. A user should be able to open this and start working from it right away."""
+
+
+# Per-type detailed instructions injected into ATTACHMENT_SYSTEM
+ATTACHMENT_TYPE_INSTRUCTIONS: dict[str, str] = {
+    "spreadsheet": """TYPE: SPREADSHEET
+Return a JSON object with "headers" (list of strings) and "rows" (list of lists of strings).
+
+REQUIREMENTS:
+- Include 8-20 rows of realistic data relevant to this specific project
+- Headers should be domain-specific: "Vendor Name", "Monthly Cost ($)", "Contract End Date" — NOT "Column A", "Item"
+- Include variety in the data: mix of statuses, priorities, completion states, price ranges
+- Numbers must be realistic for the context (use $1,247 not $1,000; use 3.5 hours not 5 hours)
+- Include calculated/summary columns where useful (totals, percentages, status indicators)
+- Each row should represent a distinct, realistic item — no "Example 1", "Sample A"
+- String values in rows — format numbers as strings (e.g., "$1,247", "85%", "3.5h")""",
+
+    "document": """TYPE: DOCUMENT
+Return a JSON object with "sections" (list of objects, each with "heading" and "content" strings).
+
+REQUIREMENTS:
+- Generate 4-8 substantive sections that thoroughly cover the topic
+- Each section's content should be 100-300 words using FULL markdown:
+  - Use **bold** for emphasis, bullet lists for items, numbered lists for steps
+  - Use sub-headings (### ) within sections for complex topics
+  - Use tables where comparison or structured data helps
+  - Use > blockquotes for key callouts or important notes
+- First section should be an Overview or Executive Summary
+- Last section should be Next Steps or Action Items with concrete tasks
+- Section headings must be specific: "Q2 Launch Timeline" not just "Timeline"
+- Content must be specific to THIS project — reference actual details from the context""",
+
+    "checklist": """TYPE: CHECKLIST
+Return a JSON object with "items" (list of objects, each with "title", "checked" (boolean), "category" (string), and optionally "description" (string)).
+
+REQUIREMENTS:
+- Generate 10-25 items organized into 3-6 logical categories
+- Item titles must be actionable and specific: "Confirm venue capacity for 200 attendees" NOT "Check venue"
+- Categories should cover distinct aspects of the work (e.g., "Logistics", "Communications", "Budget", "Technical Setup")
+- Order items within each category by logical execution sequence
+- Set all items to checked: false (fresh checklist)
+- Add a "description" field (1-2 sentences) for items that need clarification or have specific requirements
+- Each category should have 3-6 items — avoid categories with just 1 item""",
+
+    "email": """TYPE: EMAIL
+Return a JSON object with "subject" (string), "to" (string), and "body" (string with full markdown).
+
+REQUIREMENTS:
+- Subject line should be specific and professional: "Q2 Marketing Campaign — Kickoff Meeting Request" NOT "Meeting"
+- "to" field should use a contextual placeholder like "marketing-team@company.com" or "vendor-name@example.com" — something that indicates the intended recipient
+- Body should be a complete, ready-to-send professional email:
+  - Proper greeting/salutation appropriate to the relationship
+  - 2-4 paragraphs of substantive content
+  - Clear purpose stated in the first paragraph
+  - Specific details, dates, or asks in the middle
+  - Clear call-to-action or next steps at the end
+  - Professional sign-off
+- Use markdown formatting in the body: **bold** for key points, bullet lists for items, etc.
+- The email should be specific to this project — reference real details from the context""",
+
+    "code": """TYPE: CODE
+Return a JSON object with "filename" (string), "language" (string), and "content" (string with the full code).
+
+REQUIREMENTS:
+- Filename should be descriptive: "budget-tracker.py", "deploy-config.yaml" — NOT "script.py"
+- Language should be the actual programming language or config format
+- Code must be complete and functional — not a skeleton or pseudocode
+- Include clear comments explaining key sections
+- Use proper error handling and input validation where appropriate
+- Follow language-specific conventions and best practices
+- If it's a configuration file (YAML, JSON, TOML), include all necessary fields with realistic values
+- If it's a script, include a clear entry point and example usage""",
+
+    "visual": """TYPE: VISUAL
+Return a JSON object with "description" (string), "layout" (string), and "elements" (list of dicts).
+
+REQUIREMENTS:
+- Description should be 2-3 sentences explaining what this visual represents and its purpose
+- Layout should specify the type: "flowchart", "grid", "hierarchy", "timeline", "diagram", "wireframe"
+- Elements should be a detailed list of components, each with:
+  - "label": Display text
+  - "type": Element type (box, arrow, circle, connector, section, etc.)
+  - "position": Relative position or connection info
+  - Any relevant metadata (color, size, connections)
+- Include enough elements to make the visual meaningful (6-15 elements)
+- Elements should connect logically to tell a story or show a process""",
+}
+
+
+# Default instructions for unknown types
+_DEFAULT_TYPE_INSTRUCTIONS = """Return a well-structured JSON object with clear, organized content relevant to the deliverable title.
+Include enough detail to be immediately useful — this is a professional document, not a placeholder."""
 
 
 # =============================================================================

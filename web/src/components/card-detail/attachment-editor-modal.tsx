@@ -1,11 +1,13 @@
 // =============================================================================
 // ATTACHMENT EDITOR MODAL
-// Full-screen modal with Write/Preview tabs for editing attachment content
+// Full-screen modal with Write/Preview tabs for editing attachment content.
+// Preview tab: type-aware structured rendering (tables, checklists, emails, etc.)
+// Write tab: markdown editing via textarea
 // =============================================================================
 
 import { useState, useEffect, useRef } from 'react'
 import { CopyIcon } from '@/components/icons'
-import { MarkdownMessage } from './markdown-message'
+import { AttachmentRenderer } from './attachment-renderers'
 import {
   Dialog,
   DialogContent,
@@ -43,6 +45,7 @@ function stripHtml(html: string): string {
     .trim()
 }
 
+/** Convert structured attachment content to a markdown string for editing. */
 export function extractText(content: Record<string, unknown> | undefined | null): string {
   if (!content) return ''
 
@@ -64,19 +67,59 @@ export function extractText(content: Record<string, unknown> | undefined | null)
   }
 
   if (Array.isArray(content.items)) {
-    return (content.items as Record<string, unknown>[])
-      .map(i => `- ${(i.text ?? i.title) as string}`)
-      .join('\n')
+    // Group items by category for checklist
+    const items = content.items as { title?: string; text?: string; checked?: boolean; category?: string; description?: string }[]
+    const grouped: Record<string, typeof items> = {}
+    for (const item of items) {
+      const cat = item.category || 'General'
+      if (!grouped[cat]) grouped[cat] = []
+      grouped[cat].push(item)
+    }
+    const parts: string[] = []
+    for (const [category, catItems] of Object.entries(grouped)) {
+      if (Object.keys(grouped).length > 1) parts.push(`### ${category}`)
+      for (const i of catItems) {
+        const check = i.checked ? '[x]' : '[ ]'
+        const title = (i.text ?? i.title) as string
+        parts.push(`- ${check} ${title}`)
+        if (i.description) parts.push(`  ${i.description}`)
+      }
+      parts.push('')
+    }
+    return parts.join('\n').trim()
   }
 
   if (Array.isArray(content.headers) && Array.isArray(content.rows)) {
-    const headers = (content.headers as string[]).join(' | ')
-    const rows = (content.rows as string[][]).map(r => r.join(' | ')).join('\n')
-    return `${headers}\n${rows}`
+    const headers = content.headers as string[]
+    const rows = content.rows as string[][]
+    const headerLine = `| ${headers.join(' | ')} |`
+    const separatorLine = `| ${headers.map(() => '---').join(' | ')} |`
+    const dataLines = rows.map(r => `| ${r.join(' | ')} |`)
+    return [headerLine, separatorLine, ...dataLines].join('\n')
   }
 
   if (typeof content.subject === 'string') {
-    return [content.subject, content.to ? `To: ${content.to}` : '', '', content.body].filter(Boolean).join('\n')
+    const parts = [
+      `**Subject:** ${content.subject}`,
+      content.to ? `**To:** ${content.to}` : '',
+      '',
+      '---',
+      '',
+      content.body || '',
+    ]
+    return parts.filter(p => p !== undefined).join('\n')
+  }
+
+  // Code type
+  if (typeof content.filename === 'string' && typeof content.language === 'string') {
+    const parts = [
+      `**File:** \`${content.filename}\``,
+      '',
+      `\`\`\`${content.language}`,
+      content.content || '',
+      '```',
+    ]
+    return parts.join('\n')
   }
 
   return JSON.stringify(content, null, 2)
@@ -89,7 +132,12 @@ export function extractText(content: Record<string, unknown> | undefined | null)
 export function AttachmentEditorModal({ attachment, open, onClose }: { attachment: Attachment; open: boolean; onClose: () => void }) {
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
-  const [content, setContent] = useState('')
+  // Raw structured content from the API (for type-aware preview)
+  const [rawContent, setRawContent] = useState<Record<string, unknown> | null>(null)
+  // Markdown string for the Write tab
+  const [editContent, setEditContent] = useState('')
+  // Whether the user has made edits (triggers markdown fallback in preview)
+  const [hasEdited, setHasEdited] = useState(false)
   const [loading, setLoading] = useState(false)
   const [editing, setEditing] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -99,8 +147,12 @@ export function AttachmentEditorModal({ attachment, open, onClose }: { attachmen
     if (!open || !attachment.id) return
     setLoading(true)
     setEditing(false)
+    setHasEdited(false)
     api.getAttachment(attachment.id)
-      .then((full) => setContent(extractText(full.content)))
+      .then((full) => {
+        setRawContent(full.content)
+        setEditContent(extractText(full.content))
+      })
       .catch(() => toast.error('Failed to load attachment'))
       .finally(() => setLoading(false))
   }, [attachment.id, open])
@@ -120,7 +172,8 @@ export function AttachmentEditorModal({ attachment, open, onClose }: { attachmen
   }, [editing])
 
   const handleContentChange = (value: string) => {
-    setContent(value)
+    setEditContent(value)
+    setHasEdited(true)
     // Auto-resize
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto'
@@ -129,15 +182,18 @@ export function AttachmentEditorModal({ attachment, open, onClose }: { attachmen
     // Debounced save
     if (saveTimer.current) clearTimeout(saveTimer.current)
     saveTimer.current = setTimeout(() => {
+      const newContent = { body: value }
       api.updateAttachment(attachment.id, {
-        content: { body: value },
+        content: newContent,
       }).catch(() => toast.error('Failed to save attachment'))
+      // Update raw content so preview reflects saved state
+      setRawContent(newContent)
     }, 800)
   }
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(content)
+      await navigator.clipboard.writeText(editContent)
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
     } catch { /* noop */ }
@@ -146,9 +202,20 @@ export function AttachmentEditorModal({ attachment, open, onClose }: { attachmen
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) onClose() }}>
       <DialogContent className="sm:max-w-4xl h-[85vh] flex flex-col gap-0 p-0">
-        {/* Title bar */}
-        <div className="px-5 pt-5 pb-3 pr-10">
+        {/* Title bar with type badge */}
+        <div className="px-5 pt-5 pb-3 pr-10 flex items-center gap-3">
           <DialogTitle className="text-base font-semibold">{attachment.title}</DialogTitle>
+          {attachment.type_label && (
+            <span
+              className="text-[10px] font-medium px-2 py-0.5 rounded-full uppercase tracking-wider flex-shrink-0"
+              style={{
+                color: attachment.type_color || '#6B7280',
+                backgroundColor: `${attachment.type_color || '#6B7280'}15`,
+              }}
+            >
+              {attachment.type_label}
+            </span>
+          )}
         </div>
 
         {/* GitHub-style tab bar */}
@@ -193,14 +260,21 @@ export function AttachmentEditorModal({ attachment, open, onClose }: { attachmen
           ) : editing ? (
             <textarea
               ref={textareaRef}
-              value={content}
+              value={editContent}
               onChange={(e) => handleContentChange(e.target.value)}
               placeholder="Write your content here using Markdown..."
               className="w-full h-full text-sm text-foreground bg-transparent resize-none outline-hidden leading-relaxed font-mono min-h-[280px]"
             />
           ) : (
             <div className="text-sm leading-relaxed min-h-[280px]">
-              {content ? <MarkdownMessage content={content} /> : <span className="text-muted-foreground italic">Nothing to preview</span>}
+              {rawContent ? (
+                <AttachmentRenderer
+                  type={attachment.attachment_type}
+                  content={hasEdited ? { body: editContent } : rawContent}
+                />
+              ) : (
+                <span className="text-muted-foreground italic">Nothing to preview</span>
+              )}
             </div>
           )}
         </div>
