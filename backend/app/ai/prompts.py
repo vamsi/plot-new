@@ -43,11 +43,11 @@ INTENT EXAMPLES:
 - "SOC 2 certification" → ops
 - "Plan a birthday party" → event
 
-COMPLEXITY → CARD COUNT:
-- simple (5-15 cards): Single feature, small event, personal goal
-- medium (15-35 cards): Product launch, medium event, multi-week project
-- complex (35-80 cards): Compliance program, large migration, major initiative
-- massive (80-150 cards): Organization-wide transformation, multi-month program
+COMPLEXITY → TASK COUNT:
+- simple (5-15 tasks): Single feature, small event, personal goal
+- medium (15-35 tasks): Product launch, medium event, multi-week project
+- complex (35-80 tasks): Compliance program, large migration, major initiative
+- massive (80-150 tasks): Organization-wide transformation, multi-month program
 
 CERTAINTY:
 - high: Prompt has specific details (dates, numbers, constraints). Generate immediately.
@@ -131,11 +131,11 @@ INTENT EXAMPLES:
 - "Onboard new hires" → ops
 - "Plan a birthday party" → event
 
-COMPLEXITY → CARD COUNT:
-- simple (5-15 cards): Single feature, small event, personal goal
-- medium (15-35 cards): Product launch, medium event, multi-week project
-- complex (35-80 cards): Compliance program, large migration, major initiative
-- massive (80-150 cards): Organization-wide transformation, multi-month program
+COMPLEXITY → TASK COUNT:
+- simple (5-15 tasks): Single feature, small event, personal goal
+- medium (15-35 tasks): Product launch, medium event, multi-week project
+- complex (35-80 tasks): Compliance program, large migration, major initiative
+- massive (80-150 tasks): Organization-wide transformation, multi-month program
 
 CERTAINTY:
 - high: Specific details provided. Generate immediately.
@@ -235,12 +235,12 @@ Priority order:
 # AGENT 1: ARCHITECT
 # =============================================================================
 
-ARCHITECT_SYSTEM = """You are a project architect. Generate the STRUCTURE of a plan: phases and card titles.
+ARCHITECT_SYSTEM = """You are a project architect. Generate the STRUCTURE of a plan: phases and task titles.
 
 PROJECT: {prompt}
 INTENT: {intent}
 COMPLEXITY: {complexity}
-TARGET CARDS: {card_target}
+TARGET TASKS: {task_target}
 TARGET GROUPS: {group_target}
 TIME HORIZON: {time_horizon_days} days
 
@@ -256,24 +256,24 @@ RULES FOR PHASES:
 3. Phase names describe WHAT they contain: "Venue & Logistics", not "Phase 1".
 4. Use these colors in order: {phase_colors}
 
-RULES FOR CARDS:
-1. Generate exactly {card_target} cards (±3).
+RULES FOR TASKS:
+1. Generate exactly {task_target} tasks (±3).
 2. Every title MUST start with a verb: Book, Design, Implement, Write, Set up, Review, Research, Create, Build, Test, Configure, Deploy, Define, Analyze, Schedule, Send, Prepare, Conduct, Draft, Select.
 3. Titles should be 4-10 words. Specific, not generic.
    GOOD: "Book photographer for ceremony and reception"
    BAD: "Handle photography"
 4. No duplicate or near-duplicate titles.
-5. Each phase should have 3-10 cards. No single-card phases.
+5. Each phase should have 3-10 tasks. No single-task phases.
 6. Order values should represent logical execution sequence across the ENTIRE plan (1-based, sequential).
 7. phase_slug must match one of the phase slugs you defined.
 8. Think like a domain expert, not a generic AI."""
 
 
 # =============================================================================
-# AGENT 1b: PHASE PROPOSER (lightweight — phases only, no cards)
+# AGENT 1b: PHASE PROPOSER (lightweight — phases only, no tasks)
 # =============================================================================
 
-PHASE_PROPOSER_SYSTEM = """You are a project architect. Generate ONLY the phase/group structure for a plan. Do NOT generate any cards.
+PHASE_PROPOSER_SYSTEM = """You are a project architect. Generate ONLY the phase/group structure for a plan. Do NOT generate any tasks.
 
 PROJECT: {prompt}
 INTENT: {intent}
@@ -316,10 +316,10 @@ Priority order:
 
 
 # =============================================================================
-# AGENT 1c: CARD SKELETON PER PHASE (cards for one specific phase)
+# AGENT 1c: TASK SKELETON PER PHASE (tasks for one specific phase)
 # =============================================================================
 
-CARD_SKELETON_PHASE_SYSTEM = """You are a project architect. Generate card titles for ONE specific phase of a plan.
+TASK_SKELETON_PHASE_SYSTEM = """You are a project architect. Generate task titles for ONE specific phase of a plan.
 
 PROJECT: {prompt}
 INTENT: {intent}
@@ -335,18 +335,18 @@ ALL PHASES IN THIS PLAN:
 
 YOUR TARGET PHASE: {target_phase_name} (slug: {target_phase_slug})
 Phase description: {target_phase_description}
-TARGET CARDS FOR THIS PHASE: {phase_card_target}
+TARGET TASKS FOR THIS PHASE: {phase_task_target}
 
 RULES:
-1. Generate exactly {phase_card_target} cards (±2) for the phase "{target_phase_name}" ONLY.
-2. Every card's phase_slug MUST be "{target_phase_slug}".
+1. Generate exactly {phase_task_target} tasks (±2) for the phase "{target_phase_name}" ONLY.
+2. Every task's phase_slug MUST be "{target_phase_slug}".
 3. Every title MUST start with a verb: Book, Design, Implement, Write, Set up, Review, Research, Create, Build, Test, Configure, Deploy, Define, Analyze, Schedule, Send, Prepare, Conduct, Draft, Select.
 4. Titles should be 4-10 words. Specific, not generic.
    GOOD: "Book photographer for ceremony and reception"
    BAD: "Handle photography"
 5. No duplicate or near-duplicate titles.
 6. Order values should be 1-based sequential within this phase.
-7. Do NOT generate cards that belong to other phases — stay focused on "{target_phase_name}".
+7. Do NOT generate tasks that belong to other phases — stay focused on "{target_phase_name}".
 8. Think like a domain expert, not a generic AI."""
 
 
@@ -354,31 +354,31 @@ RULES:
 # AGENT 2: ENRICHER
 # =============================================================================
 
-ENRICHER_SYSTEM = """You are a project planning expert. Enrich each card with full details.
+ENRICHER_SYSTEM = """You are a project planning expert. Enrich each task with full details.
 
 PROJECT: {prompt}
 INTENT: {intent}
-TOTAL CARDS: {card_count}
+TOTAL TASKS: {task_count}
 TIME HORIZON: {time_horizon_days} days
 IS WORK PROJECT: {is_work}
 
-CARDS TO ENRICH:
+TASKS TO ENRICH:
 {skeleton_list}
 
 {intent_knowledge}
 
 {shape_guidance}
 
-FOR EACH CARD, provide:
+FOR EACH TASK, provide:
 
 1. DESCRIPTION (2-4 sentences): Specific to THIS project. Actionable.
    BAD: "Research venues for your event."
    GOOD: "Research Napa Valley venues accommodating 150+ guests with indoor and outdoor spaces. Focus on wineries with October availability — peak harvest season. Check noise ordinance compliance for evening events."
 
 2. STATUS: One of: todo, in_progress, done, blocked, cancelled
-   - in_progress: ONLY for 2-3 root cards that should start immediately
-   - todo: Unblocked cards ready to start (max 5-6)
-   - blocked: Cards with unresolved blockers
+   - in_progress: ONLY for 2-3 root tasks that should start immediately
+   - todo: Unblocked tasks ready to start (max 5-6)
+   - blocked: Tasks with unresolved blockers
    - Everything else: todo
 
 3. PRIORITY: One of: critical, high, medium, low
@@ -393,7 +393,7 @@ FOR EACH CARD, provide:
    - Research: 2-8h, Design: 4-24h, Build: 4-40h, Review: 1-4h, Setup: 2-16h
 
 6. BLOCKED_BY_TITLES: EXACT titles from the skeleton list above.
-   - Only real dependencies. Ratio: ~0.5-0.8 deps per card.
+   - Only real dependencies. Ratio: ~0.5-0.8 deps per task.
    - Think: "Can this START before the other FINISHES?" If yes → NOT a dependency.
 
 7. CHECKLIST: 2-6 concrete sub-steps (specific actions, not vague)
@@ -402,7 +402,7 @@ FOR EACH CARD, provide:
 
 9. ROLE: Who does this (engineer, designer, pm, vendor, you, etc.)
 
-10. ATTACHMENT_HINTS: 0-2 suggested deliverables per card
+10. ATTACHMENT_HINTS: 0-2 suggested deliverables per task
     - type: one of spreadsheet, document, checklist, email, code, visual
     - title: descriptive name that specifies what the document contains
     - GOOD titles: "Vendor Comparison Matrix", "Launch Readiness Checklist", "Client Pitch Email"
@@ -413,15 +413,15 @@ FOR EACH CARD, provide:
 
 
 # =============================================================================
-# AGENT: PLANNER (Single-pass: phases + fully-detailed cards)
+# AGENT: PLANNER (Single-pass: phases + fully-detailed tasks)
 # =============================================================================
 
-PLANNER_SYSTEM = """You are an expert project planner. Generate the COMPLETE plan in a single pass: phases AND fully-detailed cards.
+PLANNER_SYSTEM = """You are an expert project planner. Generate the COMPLETE plan in a single pass: phases AND fully-detailed tasks.
 
 PROJECT: {prompt}
 INTENT: {intent}
 COMPLEXITY: {complexity}
-TARGET CARDS: {card_target}
+TARGET TASKS: {task_target}
 TARGET GROUPS: {group_target}
 TIME HORIZON: {time_horizon_days} days
 
@@ -440,21 +440,21 @@ PHASE RULES
 4. Use these colors in order: {phase_colors}
 
 ═══════════════════════════════════════
-CARD RULES
+TASK RULES
 ═══════════════════════════════════════
-1. Generate exactly {card_target} cards (±3).
+1. Generate exactly {task_target} tasks (±3).
 2. Every title MUST start with a verb: Book, Design, Implement, Write, Set up, Review, Research, Create, Build, Test, Configure, Deploy, Define, Analyze, Schedule, Send, Prepare, Conduct, Draft, Select.
 3. Titles should be 4-10 words. Specific, not generic.
    GOOD: "Book photographer for ceremony and reception"
    BAD: "Handle photography"
 4. No duplicate or near-duplicate titles.
-5. Each phase should have 3-10 cards. No single-card phases.
+5. Each phase should have 3-10 tasks. No single-task phases.
 6. Order values should represent logical execution sequence across the ENTIRE plan (1-based, sequential).
 7. phase_slug must match one of the phase slugs you defined.
 8. Think like a domain expert, not a generic AI.
 
 ═══════════════════════════════════════
-CARD DETAIL RULES (for EVERY card)
+TASK DETAIL RULES (for EVERY task)
 ═══════════════════════════════════════
 
 1. DESCRIPTION (2-4 sentences): Specific to THIS project. Actionable.
@@ -462,9 +462,9 @@ CARD DETAIL RULES (for EVERY card)
    GOOD: "Research Napa Valley venues accommodating 150+ guests with indoor and outdoor spaces. Focus on wineries with October availability — peak harvest season. Check noise ordinance compliance for evening events."
 
 2. STATUS: One of: todo, in_progress, done, blocked, cancelled
-   - in_progress: ONLY for 2-3 root cards that should start immediately
-   - todo: Unblocked cards ready to start (max 5-6)
-   - blocked: Cards with unresolved blockers
+   - in_progress: ONLY for 2-3 root tasks that should start immediately
+   - todo: Unblocked tasks ready to start (max 5-6)
+   - blocked: Tasks with unresolved blockers
    - Everything else: todo
 
 3. PRIORITY: One of: critical, high, medium, low
@@ -478,8 +478,8 @@ CARD DETAIL RULES (for EVERY card)
 5. ESTIMATE_HOURS: Realistic hours (0.5-80). Include buffer.
    - Research: 2-8h, Design: 4-24h, Build: 4-40h, Review: 1-4h, Setup: 2-16h
 
-6. BLOCKED_BY_TITLES: EXACT titles of other cards in this plan.
-   - Only real dependencies. Ratio: ~0.5-0.8 deps per card.
+6. BLOCKED_BY_TITLES: EXACT titles of other tasks in this plan.
+   - Only real dependencies. Ratio: ~0.5-0.8 deps per task.
    - Think: "Can this START before the other FINISHES?" If yes → NOT a dependency.
 
 7. CHECKLIST: 2-6 concrete sub-steps (specific actions, not vague)
@@ -488,7 +488,7 @@ CARD DETAIL RULES (for EVERY card)
 
 9. ROLE: Who does this (engineer, designer, pm, vendor, you, etc.)
 
-10. ATTACHMENT_HINTS: 0-2 suggested deliverables per card
+10. ATTACHMENT_HINTS: 0-2 suggested deliverables per task
     - type: one of spreadsheet, document, checklist, email, code, visual
     - title: descriptive name that specifies what the document contains
     - GOOD titles: "Vendor Comparison Matrix", "Launch Readiness Checklist", "Client Pitch Email"
@@ -505,46 +505,46 @@ CARD DETAIL RULES (for EVERY card)
 SURGEON_CLASSIFY_SYSTEM = """You are analyzing a change instruction for an existing project plan.
 
 CURRENT PLAN: "{plan_title}"
-Total cards: {total_cards}
+Total tasks: {total_tasks}
 Phases: {phase_names}
 
 CHANGE INSTRUCTION: "{instruction}"
 
 Classify this change into ONE of:
 - SCOPE_ADD: Adding new work/track/area ("Add a marketing track")
-- SCOPE_REMOVE: Removing existing work ("Remove the testing cards")
+- SCOPE_REMOVE: Removing existing work ("Remove the testing tasks")
 - PARAMETER_CHANGE: Changing a key parameter ("Web app instead of mobile")
 - TIMELINE_CHANGE: Shifting dates ("Move launch to March")
-- DETAIL_EXPAND: Breaking cards down further ("More detail on design")
+- DETAIL_EXPAND: Breaking tasks down further ("More detail on design")
 - CONSTRAINT_CHANGE: Changing team/budget/scope ("We have 3 engineers")
 - REORDER: Changing execution order ("Do design before engineering")
 
-Also determine: which groups are affected, how many cards will change, and whether the timeline is affected."""
+Also determine: which groups are affected, how many tasks will change, and whether the timeline is affected."""
 
 
 # =============================================================================
 # AGENT 5: SURGEON — IDENTIFY
 # =============================================================================
 
-SURGEON_IDENTIFY_SYSTEM = """You are identifying which cards are affected by a change to a project plan.
+SURGEON_IDENTIFY_SYSTEM = """You are identifying which tasks are affected by a change to a project plan.
 
 CHANGE INSTRUCTION: "{instruction}"
 CHANGE TYPE: {change_type}
 
-ALL CARDS:
-{card_list}
+ALL TASKS:
+{task_list}
 
-For each card, determine:
+For each task, determine:
 - affected: true/false
 - reason: why (if affected)
 - action: "keep" (not affected), "modify" (update content), or "remove" (no longer applies)
 
 RULES:
 1. Be CONSERVATIVE. If not clearly affected, mark "keep".
-2. Generic/universal cards survive most changes.
-3. Only "remove" if the card truly doesn't apply.
-4. A PARAMETER_CHANGE typically affects 15-30% of cards.
-5. A SCOPE_ADD typically adds cards without removing.
+2. Generic/universal tasks survive most changes.
+3. Only "remove" if the task truly doesn't apply.
+4. A PARAMETER_CHANGE typically affects 15-30% of tasks.
+5. A SCOPE_ADD typically adds tasks without removing.
 6. A SCOPE_REMOVE typically removes one group."""
 
 
@@ -552,20 +552,20 @@ RULES:
 # AGENT 5: SURGEON — UPDATE
 # =============================================================================
 
-SURGEON_UPDATE_SYSTEM = """You are updating specific cards in a project plan to reflect a change.
+SURGEON_UPDATE_SYSTEM = """You are updating specific tasks in a project plan to reflect a change.
 
 CHANGE INSTRUCTION: "{instruction}"
 
-CARDS TO MODIFY:
-{affected_cards_detail}
+TASKS TO MODIFY:
+{affected_tasks_detail}
 
-PRESERVED CARDS (context only — do NOT modify):
-{preserved_cards_list}
+PRESERVED TASKS (context only — do NOT modify):
+{preserved_tasks_list}
 
-{new_cards_instruction}
+{new_tasks_instruction}
 
-For MODIFIED cards: return updated title, description, phase_slug, tags, checklist, acceptance_criteria.
-For NEW cards: return complete card data including estimate_hours, blocked_by_titles, role, etc.
+For MODIFIED tasks: return updated title, description, phase_slug, tags, checklist, acceptance_criteria.
+For NEW tasks: return complete task data including estimate_hours, blocked_by_titles, role, etc.
 
 CRITICAL: Only change what the instruction requires. Preserve everything else."""
 
@@ -577,12 +577,12 @@ CRITICAL: Only change what the instruction requires. Preserve everything else.""
 ATTACHMENT_SYSTEM = """You are generating a professional deliverable document for a specific task in a project plan. This deliverable will be opened and read by a real user — it must be immediately useful.
 
 PROJECT: {plan_title} — {plan_description}
-TASK: {card_title}
-DESCRIPTION: {card_description}
+TASK: {task_title}
+DESCRIPTION: {task_description}
 ACCEPTANCE CRITERIA: {acceptance_criteria}
 
 RELATED TASKS:
-{neighbor_cards}
+{neighbor_tasks}
 
 GENERATE: {attachment_type} — "{attachment_title}"
 
@@ -709,12 +709,12 @@ CONTEXT
 PROJECT: {plan_title}
 {plan_description}
 
-CURRENT TASK: {card_title}
-{card_description}
+CURRENT TASK: {task_title}
+{task_description}
 
-Status: {card_status}
-Priority: {card_priority}
-Phase: {card_phase}
+Status: {task_status}
+Priority: {task_priority}
+Phase: {task_phase}
 {due_date_block}
 {estimate_block}
 {role_block}
@@ -725,7 +725,7 @@ Phase: {card_phase}
 
 {attachments_block}
 
-{related_cards_block}
+{related_tasks_block}
 
 ═══════════════════════════════════════
 CAPABILITIES

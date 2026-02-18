@@ -27,7 +27,7 @@ import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area'
 import { ChevronDownIcon, ChevronUpIcon, GripIcon, DollarIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { PRIORITY_ORDER, STATUS_ORDER } from '@/constants'
-import type { Card, Phase, PlanCollaborator } from '@/types'
+import type { Task, Phase, PlanCollaborator } from '@/types'
 
 import {
   type LayoutProps,
@@ -82,15 +82,15 @@ function SortIcon({ active, dir }: { active: boolean; dir: SortDir }) {
 // =============================================================================
 
 interface RowProps {
-  card: Card
+  task: Task
   phase?: Phase
   onClick: () => void
-  onUpdate: (updates: Partial<Card>) => void
+  onUpdate: (updates: Partial<Task>) => void
   isEven: boolean
   collaborators?: PlanCollaborator[]
 }
 
-function SortableRow({ card, phase, onClick, onUpdate, isEven, collaborators }: RowProps) {
+function SortableRow({ task, phase, onClick, onUpdate, isEven, collaborators }: RowProps) {
   const {
     attributes,
     listeners,
@@ -100,14 +100,14 @@ function SortableRow({ card, phase, onClick, onUpdate, isEven, collaborators }: 
     transition,
     isDragging,
     isOver,
-  } = useSortable({ id: card.id })
+  } = useSortable({ id: task.id })
 
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
   }
 
-  const isDone = card.is_done
+  const isDone = task.is_done
 
   return (
     <div
@@ -151,7 +151,7 @@ function SortableRow({ card, phase, onClick, onUpdate, isEven, collaborators }: 
       >
         <AssigneeEditor
           variant="avatar"
-          assignedToId={card.assigned_to_id}
+          assignedToId={task.assigned_to_id}
           onSelect={(id) => onUpdate({ assigned_to_id: id ?? undefined })}
           collaborators={collaborators}
         />
@@ -159,7 +159,7 @@ function SortableRow({ card, phase, onClick, onUpdate, isEven, collaborators }: 
           'text-sm truncate',
           isDone ? 'text-muted-foreground line-through' : 'text-foreground'
         )}>
-          {card.title}
+          {task.title}
         </span>
       </div>
 
@@ -178,8 +178,8 @@ function SortableRow({ card, phase, onClick, onUpdate, isEven, collaborators }: 
       {/* Status */}
       <div className={cn('px-3 h-full flex items-center justify-center', COLUMNS[2].width)}>
         <StatusEditor
-          status={card.status}
-          onSelect={(status) => onUpdate({ status: status as Card['status'] })}
+          status={task.status}
+          onSelect={(status) => onUpdate({ status: status as Task['status'] })}
         />
       </div>
 
@@ -187,8 +187,8 @@ function SortableRow({ card, phase, onClick, onUpdate, isEven, collaborators }: 
       <div className={cn('px-3 h-full flex items-center justify-center', COLUMNS[3].width)}>
         <PriorityEditor
           variant="compact"
-          priority={card.priority}
-          onSelect={(priority) => onUpdate({ priority: priority as Card['priority'] })}
+          priority={task.priority}
+          onSelect={(priority) => onUpdate({ priority: priority as Task['priority'] })}
         />
       </div>
 
@@ -196,18 +196,18 @@ function SortableRow({ card, phase, onClick, onUpdate, isEven, collaborators }: 
       <div className={cn('px-3 h-full flex items-center justify-center', COLUMNS[4].width)}>
         <DueDateEditor
           variant="compact"
-          dueDate={card.due_date}
-          status={card.status}
+          dueDate={task.due_date}
+          status={task.status}
           onSelect={(date) => onUpdate({ due_date: date ?? undefined })}
         />
       </div>
 
       {/* Budget */}
       <div className={cn('px-3 h-full flex items-center justify-end cursor-pointer', COLUMNS[5].width)} onClick={onClick}>
-        {card.budget ? (
+        {task.budget ? (
           <span className="text-xs font-mono text-muted-foreground flex items-center gap-1">
             <DollarIcon size={10} className="opacity-50" />
-            {formatBudget(card.budget)}
+            {formatBudget(task.budget)}
           </span>
         ) : (
           <span className="text-xs text-muted-foreground/50">—</span>
@@ -221,9 +221,9 @@ function SortableRow({ card, phase, onClick, onUpdate, isEven, collaborators }: 
 // ROW OVERLAY (drag preview)
 // =============================================================================
 
-function RowOverlay({ card, phase }: { card: Card; phase?: Phase }) {
-  const status = getStatusConfig(card.status)
-  const priority = getPriorityConfig(card.priority)
+function RowOverlay({ task, phase }: { task: Task; phase?: Phase }) {
+  const status = getStatusConfig(task.status)
+  const priority = getPriorityConfig(task.priority)
 
   return (
     <div className="flex items-center h-10 bg-card border border-border rounded shadow-lg">
@@ -231,10 +231,10 @@ function RowOverlay({ card, phase }: { card: Card; phase?: Phase }) {
         <GripIcon size={12} className="text-muted-foreground" />
       </div>
       <div className={CHECKBOX_W}>
-        <DoneCheckbox size="compact" isDone={card.is_done} onToggle={() => {}} />
+        <DoneCheckbox size="compact" isDone={task.is_done} onToggle={() => {}} />
       </div>
       <div className={cn('px-3 flex items-center gap-2', COLUMNS[0].width)}>
-        <span className="text-sm text-foreground truncate">{card.title}</span>
+        <span className="text-sm text-foreground truncate">{task.title}</span>
       </div>
       <div className={cn('px-3', COLUMNS[1].width)}>
         {phase && (
@@ -251,14 +251,14 @@ function RowOverlay({ card, phase }: { card: Card; phase?: Phase }) {
         <span className={cn('text-xs', priority.className)}>{priority.label}</span>
       </div>
       <div className={cn('px-3 flex justify-center', COLUMNS[4].width)}>
-        {card.due_date && (
+        {task.due_date && (
           <span className="text-xs text-muted-foreground">
-            {new Date(card.due_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+            {new Date(task.due_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
           </span>
         )}
       </div>
       <div className={cn('px-3 text-right', COLUMNS[5].width)}>
-        {card.budget && <span className="text-xs font-mono text-muted-foreground">{formatBudget(card.budget)}</span>}
+        {task.budget && <span className="text-xs font-mono text-muted-foreground">{formatBudget(task.budget)}</span>}
       </div>
     </div>
   )
@@ -268,24 +268,24 @@ function RowOverlay({ card, phase }: { card: Card; phase?: Phase }) {
 // GRID VIEW
 // =============================================================================
 
-export function GridView({ phases, cards, onCardClick, onCardUpdate: onCardUpdateProp, collaborators }: LayoutProps) {
+export function GridView({ phases, tasks, onTaskClick, onTaskUpdate: onTaskUpdateProp, collaborators }: LayoutProps) {
   const [sortField, setSortField] = useState<SortField>('phase')
   const [sortDir, setSortDir] = useState<SortDir>('asc')
-  const [localCards, setLocalCards] = useState(cards)
+  const [localTasks, setLocalTasks] = useState(tasks)
   const [activeId, setActiveId] = useState<string | null>(null)
 
   useEffect(() => {
-    setLocalCards(cards)
-  }, [cards])
+    setLocalTasks(tasks)
+  }, [tasks])
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   )
 
-  // Sort cards
-  const sortedCards = useMemo(() => {
-    return [...localCards].sort((a, b) => {
+  // Sort tasks
+  const sortedTasks = useMemo(() => {
+    return [...localTasks].sort((a, b) => {
       let cmp = 0
       switch (sortField) {
         case 'title':
@@ -310,15 +310,15 @@ export function GridView({ phases, cards, onCardClick, onCardUpdate: onCardUpdat
       }
       return sortDir === 'asc' ? cmp : -cmp
     })
-  }, [localCards, phases, sortField, sortDir])
+  }, [localTasks, phases, sortField, sortDir])
 
   const getPhase = (id?: string) => id ? phases.find(p => p.id === id) : undefined
-  const activeCard = activeId ? localCards.find(c => c.id === activeId) : null
+  const activeTask = activeId ? localTasks.find(c => c.id === activeId) : null
 
   const stats = useMemo(() => ({
-    total: cards.reduce((sum, c) => sum + (c.budget || 0), 0),
-    done: cards.filter(c => c.is_done).length,
-  }), [cards])
+    total: tasks.reduce((sum, c) => sum + (c.budget || 0), 0),
+    done: tasks.filter(c => c.is_done).length,
+  }), [tasks])
 
   const handleSort = (field: SortField) => {
     if (sortField === field) {
@@ -329,9 +329,9 @@ export function GridView({ phases, cards, onCardClick, onCardUpdate: onCardUpdat
     }
   }
 
-  const handleUpdate = (cardId: string, updates: Partial<Card>) => {
-    setLocalCards(prev => prev.map(c => c.id === cardId ? { ...c, ...updates } : c))
-    onCardUpdateProp?.(cardId, updates)
+  const handleUpdate = (taskId: string, updates: Partial<Task>) => {
+    setLocalTasks(prev => prev.map(c => c.id === taskId ? { ...c, ...updates } : c))
+    onTaskUpdateProp?.(taskId, updates)
   }
 
   const handleDragStart = (e: DragStartEvent) => {
@@ -343,10 +343,10 @@ export function GridView({ phases, cards, onCardClick, onCardUpdate: onCardUpdat
     setActiveId(null)
 
     if (over && active.id !== over.id) {
-      const oldIndex = sortedCards.findIndex(c => c.id === active.id)
-      const newIndex = sortedCards.findIndex(c => c.id === over.id)
+      const oldIndex = sortedTasks.findIndex(c => c.id === active.id)
+      const newIndex = sortedTasks.findIndex(c => c.id === over.id)
       if (oldIndex !== -1 && newIndex !== -1) {
-        setLocalCards(arrayMove(sortedCards, oldIndex, newIndex))
+        setLocalTasks(arrayMove(sortedTasks, oldIndex, newIndex))
       }
     }
   }
@@ -361,7 +361,7 @@ export function GridView({ phases, cards, onCardClick, onCardUpdate: onCardUpdat
       <div className="h-full flex flex-col">
         {/* Stats */}
         <div className="px-5 py-3 border-b border-border flex items-center gap-4 flex-shrink-0">
-          <span className="text-xs text-muted-foreground">{cards.length} tasks</span>
+          <span className="text-xs text-muted-foreground">{tasks.length} tasks</span>
           <span className="text-xs text-muted-foreground">·</span>
           <span className="text-xs text-status-done">{stats.done} done</span>
           <span className="ml-auto text-xs font-mono text-muted-foreground">{formatBudget(stats.total)} total</span>
@@ -394,14 +394,14 @@ export function GridView({ phases, cards, onCardClick, onCardUpdate: onCardUpdat
             </div>
 
             {/* Rows */}
-            <SortableContext items={sortedCards.map(c => c.id)} strategy={verticalListSortingStrategy}>
-              {sortedCards.map((card, i) => (
+            <SortableContext items={sortedTasks.map(c => c.id)} strategy={verticalListSortingStrategy}>
+              {sortedTasks.map((task, i) => (
                 <SortableRow
-                  key={card.id}
-                  card={card}
-                  phase={getPhase(card.phase_id)}
-                  onClick={() => onCardClick(card.id)}
-                  onUpdate={updates => handleUpdate(card.id, updates)}
+                  key={task.id}
+                  task={task}
+                  phase={getPhase(task.phase_id)}
+                  onClick={() => onTaskClick(task.id)}
+                  onUpdate={updates => handleUpdate(task.id, updates)}
                   isEven={i % 2 === 0}
                   collaborators={collaborators}
                 />
@@ -412,10 +412,10 @@ export function GridView({ phases, cards, onCardClick, onCardUpdate: onCardUpdat
             <div className="flex items-center h-9 bg-card border-t border-border sticky bottom-0">
               <div className="w-8 flex-shrink-0" />
               <div className={CHECKBOX_W} />
-              <div className={cn('px-3 text-xs font-medium text-foreground', COLUMNS[0].width)}>{cards.length} tasks</div>
+              <div className={cn('px-3 text-xs font-medium text-foreground', COLUMNS[0].width)}>{tasks.length} tasks</div>
               <div className={cn('px-3 text-xs text-muted-foreground', COLUMNS[1].width)}>{phases.length} phases</div>
               <div className={cn('px-3 flex justify-center text-xs text-muted-foreground', COLUMNS[2].width)}>
-                {stats.done}/{cards.length}
+                {stats.done}/{tasks.length}
               </div>
               <div className={cn('px-3', COLUMNS[3].width)} />
               <div className={cn('px-3', COLUMNS[4].width)} />
@@ -430,7 +430,7 @@ export function GridView({ phases, cards, onCardClick, onCardUpdate: onCardUpdat
 
       {/* Drag Overlay */}
       <DragOverlay>
-        {activeCard && <RowOverlay card={activeCard} phase={getPhase(activeCard.phase_id)} />}
+        {activeTask && <RowOverlay task={activeTask} phase={getPhase(activeTask.phase_id)} />}
       </DragOverlay>
     </DndContext>
   )

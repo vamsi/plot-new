@@ -9,7 +9,7 @@ from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from app.core.auth_context import AuthContext, require_auth
 from app.endpoints.dependencies import PlanDep
 from app.models.llm import LLMUsage
-from app.models.card import Card
+from app.models.task import Task
 from app.models.plan import Plan
 from app.models.thread import Thread
 
@@ -84,14 +84,14 @@ async def get_detailed_usage(
 
     # ── Per-plan breakdown ──
     # Two paths to resolve plan_id:
-    # 1. Thread-based: LLMUsage.thread_id → Thread.plan_id or Thread.card_id → Card.plan_id
-    # 2. extra_data-based: LLMUsage.extra_data->>'card_id' → Card.plan_id (for attachments)
+    # 1. Thread-based: LLMUsage.thread_id → Thread.plan_id or Thread.task_id → Task.plan_id
+    # 2. extra_data-based: LLMUsage.extra_data->>'task_id' → Task.plan_id (for attachments)
     # Path 1: Thread-linked records
     thread_subq = (
         select(
             case(
                 (Thread.plan_id.isnot(None), Thread.plan_id),
-                else_=Card.plan_id,
+                else_=Task.plan_id,
             ).label("resolved_plan_id"),
             LLMUsage.total_tokens.label("usage_tokens"),
             LLMUsage.id.label("usage_id"),
@@ -99,37 +99,37 @@ async def get_detailed_usage(
         )
         .select_from(LLMUsage)
         .outerjoin(Thread, LLMUsage.thread_id == Thread.id)
-        .outerjoin(Card, Thread.card_id == Card.id)
+        .outerjoin(Task, Thread.task_id == Task.id)
         .where(
             LLMUsage.user_id == auth.user_id,
             LLMUsage.thread_id.isnot(None),
         )
     )
 
-    # Path 2: Card-linked records (attachments stored card_id in extra_data)
-    card_subq = (
+    # Path 2: Task-linked records (attachments stored task_id in extra_data)
+    task_subq = (
         select(
-            Card.plan_id.label("resolved_plan_id"),
+            Task.plan_id.label("resolved_plan_id"),
             LLMUsage.total_tokens.label("usage_tokens"),
             LLMUsage.id.label("usage_id"),
             LLMUsage.created_at.label("usage_created_at"),
         )
         .select_from(LLMUsage)
         .join(
-            Card,
-            Card.id == cast(
-                LLMUsage.extra_data["card_id"].astext,
+            Task,
+            Task.id == cast(
+                LLMUsage.extra_data["task_id"].astext,
                 PG_UUID,
             ),
         )
         .where(
             LLMUsage.user_id == auth.user_id,
             LLMUsage.thread_id.is_(None),
-            LLMUsage.extra_data["card_id"].astext.isnot(None),
+            LLMUsage.extra_data["task_id"].astext.isnot(None),
         )
     )
 
-    combined = union_all(thread_subq, card_subq).subquery()
+    combined = union_all(thread_subq, task_subq).subquery()
 
     by_plan_result = await auth.db.execute(
         select(
@@ -216,12 +216,12 @@ async def get_plan_usage(
     """Get token usage breakdown for a specific plan."""
     plan_id = plan.id
 
-    # Get all thread IDs linked to this plan (card-level + plan-level)
+    # Get all thread IDs linked to this plan (task-level + plan-level)
     thread_result = await auth.db.execute(
         select(Thread.id).where(
             or_(
-                Thread.card_id.in_(
-                    select(Card.id).where(Card.plan_id == plan_id)
+                Thread.task_id.in_(
+                    select(Task.id).where(Task.plan_id == plan_id)
                 ),
                 Thread.plan_id == plan_id,
             )

@@ -24,13 +24,13 @@ from app.models.plan import Plan
 from app.models.phase import Phase
 from app.endpoints.phases import phase_to_response as _phase_response
 from app.models.plan_share import PlanShare
-from app.models.card import Card
+from app.models.task import Task
 from app.models.attachment import Attachment
 from app.schemas.public import (
     SharedPlanResponse,
-    SharedCardResponse,
+    SharedTaskResponse,
     SharedAttachmentResponse,
-    SharedPlanWithCardsResponse,
+    SharedPlanWithTasksResponse,
     SharedPhaseStats,
     ExplorePlanResponse,
 )
@@ -81,8 +81,8 @@ def _shared_plan_response(plan: Plan, include_overview: bool = True) -> SharedPl
         duration_days=plan.duration_days,
         phases=[_phase_response(p) for p in (plan.phases or [])],
         is_public=plan.is_public or False,
-        total_cards=plan.total_cards or 0,
-        completed_cards=plan.completed_cards or 0,
+        total_tasks=plan.total_tasks or 0,
+        completed_tasks=plan.completed_tasks or 0,
         overview_html=plan.overview_html if overview_enabled and include_overview else None,
         overview_enabled=overview_enabled and include_overview,
         created_at=plan.created_at,
@@ -98,25 +98,25 @@ def _shared_plan_response(plan: Plan, include_overview: bool = True) -> SharedPl
     )
 
 
-def _shared_card_response(card: Card) -> SharedCardResponse:
-    """Convert Card to public response - excludes ai_suggestions."""
-    return SharedCardResponse(
-        id=card.id,
-        title=card.title,
-        description=card.description,
-        status=card.status,
-        priority=card.priority,
-        phase_id=card.phase_id,
-        order=card.order,
-        start_day=card.start_day,
-        end_day=card.end_day,
-        due_date=card.due_date,
-        budget=card.budget,
-        tags=card.tags or [],
-        plan_id=card.plan_id,
-        parent_card_id=card.parent_card_id,
-        created_at=card.created_at,
-        updated_at=card.updated_at,
+def _shared_task_response(task: Task) -> SharedTaskResponse:
+    """Convert Task to public response - excludes ai_suggestions."""
+    return SharedTaskResponse(
+        id=task.id,
+        title=task.title,
+        description=task.description,
+        status=task.status,
+        priority=task.priority,
+        phase_id=task.phase_id,
+        order=task.order,
+        start_day=task.start_day,
+        end_day=task.end_day,
+        due_date=task.due_date,
+        budget=task.budget,
+        tags=task.tags or [],
+        plan_id=task.plan_id,
+        parent_task_id=task.parent_task_id,
+        created_at=task.created_at,
+        updated_at=task.updated_at,
     )
 
 
@@ -132,7 +132,7 @@ def _shared_attachment_response(attachment: Attachment) -> SharedAttachmentRespo
         type_label=attachment.type_label,
         type_color=attachment.type_color,
         icon=attachment.icon,
-        card_id=attachment.card_id,
+        task_id=attachment.task_id,
         created_at=attachment.created_at,
         updated_at=attachment.updated_at,
     )
@@ -142,7 +142,7 @@ def _shared_attachment_response(attachment: Attachment) -> SharedAttachmentRespo
 # ENDPOINTS
 # =============================================================================
 
-@router.get("/share/{token}", response_model=SharedPlanWithCardsResponse)
+@router.get("/share/{token}", response_model=SharedPlanWithTasksResponse)
 async def get_shared_plan(
     token: str,
     response: Response,
@@ -152,7 +152,7 @@ async def get_shared_plan(
     Get a shared plan by token.
 
     This endpoint is public - no authentication required.
-    Returns the plan with its cards (no threads or AI data).
+    Returns the plan with its tasks (no threads or AI data).
     """
     # Find the share by token
     result = await db.execute(
@@ -181,13 +181,13 @@ async def get_shared_plan(
             detail="Share not found"
         )
 
-    # Get cards for the plan
+    # Get tasks for the plan
     result = await db.execute(
-        select(Card)
-        .where(Card.plan_id == plan.id)
-        .order_by(Card.phase_id, Card.order)
+        select(Task)
+        .where(Task.plan_id == plan.id)
+        .order_by(Task.phase_id, Task.order)
     )
-    cards = result.scalars().all()
+    tasks = result.scalars().all()
 
     # Increment view count
     await db.execute(
@@ -211,29 +211,29 @@ async def get_shared_plan(
     # Overview is included when: allowed_views is empty (all) OR "__overview__" is in allowed_views
     include_overview = not allowed_ids or "__overview__" in allowed_ids
 
-    # Compute per-phase statistics from cards
+    # Compute per-phase statistics from tasks
     stats_map: dict[str, dict] = defaultdict(lambda: {"total": 0, "done": 0, "budget": Decimal(0)})
-    for card in cards:
-        if card.phase_id:
-            stats_map[str(card.phase_id)]["total"] += 1
-            if card.status and card.status.value == "done":
-                stats_map[str(card.phase_id)]["done"] += 1
-            if card.budget:
-                stats_map[str(card.phase_id)]["budget"] += card.budget
+    for task in tasks:
+        if task.phase_id:
+            stats_map[str(task.phase_id)]["total"] += 1
+            if task.status and task.status.value == "done":
+                stats_map[str(task.phase_id)]["done"] += 1
+            if task.budget:
+                stats_map[str(task.phase_id)]["budget"] += task.budget
 
     phase_stats = [
         SharedPhaseStats(
             phase_id=pid,
-            total_cards=s["total"],
-            completed_cards=s["done"],
+            total_tasks=s["total"],
+            completed_tasks=s["done"],
             total_budget=s["budget"] if s["budget"] > 0 else None,
         )
         for pid, s in stats_map.items()
     ]
 
-    return SharedPlanWithCardsResponse(
+    return SharedPlanWithTasksResponse(
         plan=_shared_plan_response(plan, include_overview=include_overview),
-        cards=[_shared_card_response(c) for c in cards],
+        tasks=[_shared_task_response(t) for t in tasks],
         views=shared_views,
         phase_stats=phase_stats,
     )
@@ -249,7 +249,7 @@ async def get_shared_attachments(
     Get all attachments for a shared plan.
 
     This endpoint is public - no authentication required.
-    Returns attachments for all cards in the plan.
+    Returns attachments for all tasks in the plan.
     """
     # Find the share by token
     result = await db.execute(
@@ -264,11 +264,11 @@ async def get_shared_attachments(
             detail="Share not found"
         )
 
-    # Get attachments for all cards in the plan
+    # Get attachments for all tasks in the plan
     result = await db.execute(
         select(Attachment)
-        .join(Card, Attachment.card_id == Card.id)
-        .where(Card.plan_id == share.plan_id)
+        .join(Task, Attachment.task_id == Task.id)
+        .where(Task.plan_id == share.plan_id)
         .order_by(Attachment.created_at)
     )
     attachments = result.scalars().all()
@@ -279,15 +279,15 @@ async def get_shared_attachments(
     return [_shared_attachment_response(a) for a in attachments]
 
 
-@router.get("/share/{token}/cards/{card_id}/attachments", response_model=List[SharedAttachmentResponse])
-async def get_shared_card_attachments(
+@router.get("/share/{token}/tasks/{task_id}/attachments", response_model=List[SharedAttachmentResponse])
+async def get_shared_task_attachments(
     token: str,
-    card_id: str,
+    task_id: str,
     response: Response,
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Get attachments for a specific card in a shared plan.
+    Get attachments for a specific task in a shared plan.
 
     This endpoint is public - no authentication required.
     """
@@ -304,23 +304,23 @@ async def get_shared_card_attachments(
             detail="Share not found"
         )
 
-    # Verify the card belongs to the shared plan
+    # Verify the task belongs to the shared plan
     result = await db.execute(
-        select(Card)
-        .where(Card.id == card_id, Card.plan_id == share.plan_id)
+        select(Task)
+        .where(Task.id == task_id, Task.plan_id == share.plan_id)
     )
-    card = result.scalar_one_or_none()
+    task = result.scalar_one_or_none()
 
-    if not card:
+    if not task:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Card not found"
+            detail="Task not found"
         )
 
-    # Get attachments for the card
+    # Get attachments for the task
     result = await db.execute(
         select(Attachment)
-        .where(Attachment.card_id == card_id)
+        .where(Attachment.task_id == task_id)
         .order_by(Attachment.created_at)
     )
     attachments = result.scalars().all()
@@ -360,8 +360,8 @@ async def get_shared_plan_meta(
         "title": plan.name,
         "description": plan.description or "",
         "score": plan.plan_score,
-        "total_cards": plan.total_cards or 0,
-        "completed_cards": plan.completed_cards or 0,
+        "total_tasks": plan.total_tasks or 0,
+        "completed_tasks": plan.completed_tasks or 0,
         "duration_days": plan.duration_days,
         "cover_image_url": plan.cover_image_url,
         "intent": plan.intent,
@@ -397,7 +397,7 @@ async def get_shared_plan_og_page(
 
     # Build description with stats
     desc = plan.description or ""
-    stats_parts = [f"{plan.total_cards or 0} tasks"]
+    stats_parts = [f"{plan.total_tasks or 0} tasks"]
     if plan.duration_days:
         stats_parts.append(f"{plan.duration_days} days")
     stats = " · ".join(stats_parts)
@@ -445,7 +445,7 @@ async def fork_shared_plan(
 ):
     """
     Fork a shared plan into the authenticated user's account.
-    Creates a full copy with phases and cards (statuses reset to todo).
+    Creates a full copy with phases and tasks (statuses reset to todo).
     """
     # Validate share
     result = await auth.db.execute(
@@ -466,13 +466,13 @@ async def fork_shared_plan(
     if not plan or plan.status in ("generating", "failed"):
         raise HTTPException(status_code=404, detail="Share not found")
 
-    # Load cards
+    # Load tasks
     result = await auth.db.execute(
-        select(Card)
-        .where(Card.plan_id == plan.id)
-        .order_by(Card.phase_id, Card.order)
+        select(Task)
+        .where(Task.plan_id == plan.id)
+        .order_by(Task.phase_id, Task.order)
     )
-    cards = result.scalars().all()
+    tasks = result.scalars().all()
 
     # Create forked plan
     forked = Plan(
@@ -497,8 +497,8 @@ async def fork_shared_plan(
         ai_insights=plan.ai_insights,
         views=plan.views,
         settings=plan.settings,
-        total_cards=plan.total_cards or 0,
-        completed_cards=0,
+        total_tasks=plan.total_tasks or 0,
+        completed_tasks=0,
     )
     auth.db.add(forked)
     await auth.db.flush()
@@ -522,26 +522,26 @@ async def fork_shared_plan(
         await auth.db.flush()
         phase_id_map[orig_phase.id] = new_phase.id
 
-    # Duplicate cards with statuses reset
-    for card in cards:
-        new_phase_id = phase_id_map.get(card.phase_id) if card.phase_id else None
-        new_card = Card(
-            title=card.title,
-            description=card.description,
+    # Duplicate tasks with statuses reset
+    for task in tasks:
+        new_phase_id = phase_id_map.get(task.phase_id) if task.phase_id else None
+        new_task = Task(
+            title=task.title,
+            description=task.description,
             status="todo",
-            priority=card.priority,
+            priority=task.priority,
             phase_id=new_phase_id,
-            order=card.order,
-            start_day=card.start_day,
-            end_day=card.end_day,
-            due_date=card.due_date,
-            budget=card.budget,
-            tags=card.tags,
-            ai_suggestions=card.ai_suggestions,
+            order=task.order,
+            start_day=task.start_day,
+            end_day=task.end_day,
+            due_date=task.due_date,
+            budget=task.budget,
+            tags=task.tags,
+            ai_suggestions=task.ai_suggestions,
             plan_id=forked.id,
             created_by_id=auth.user_id,
         )
-        auth.db.add(new_card)
+        auth.db.add(new_task)
 
     await auth.db.commit()
     await auth.db.refresh(forked)
@@ -553,7 +553,7 @@ async def fork_shared_plan(
 # =============================================================================
 
 def _explore_plan_response(plan: Plan, share: PlanShare) -> dict:
-    """Lightweight response for explore gallery cards."""
+    """Lightweight response for explore gallery items."""
     created_by_name = None
     if plan.created_by:
         created_by_name = plan.created_by.full_name or plan.created_by.email
@@ -564,8 +564,8 @@ def _explore_plan_response(plan: Plan, share: PlanShare) -> dict:
         description=plan.description,
         intent=plan.intent,
         plan_score=plan.plan_score,
-        total_cards=plan.total_cards or 0,
-        completed_cards=plan.completed_cards or 0,
+        total_tasks=plan.total_tasks or 0,
+        completed_tasks=plan.completed_tasks or 0,
         duration_days=plan.duration_days,
         tags=plan.tags or [],
         cover_image_url=plan.cover_image_url,

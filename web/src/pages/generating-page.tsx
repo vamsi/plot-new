@@ -5,7 +5,7 @@
 // Shows real-time progress as the plan generates:
 //   1. Sidecar (left) with stage timeline + Board area (right) with shimmer
 //   2. Phase confirmation embedded in sidecar's "Reviewing structure" stage
-//   3. Cards animate into LiveBoard as they arrive
+//   3. Tasks animate into LiveBoard as they arrive
 //   4. Completion summary in sidecar → redirect to PlanPage
 //
 // Three entry modes:
@@ -22,8 +22,8 @@ import { Logo, CheckIcon } from '@/components/icons'
 import { GenerationSidecar } from '@/components/generation-sidecar'
 import type { GenSidecarMessage, CompletionData, GenStage } from '@/components/generation-sidecar'
 import { cn } from '@/lib/utils'
-import { CARD, AGENT_PANEL } from '@/constants'
-import type { AIGeneratePlanRequest, AIProposedPhase, Card, CardStatus, CardPriority, Phase } from '@/types'
+import { TASK, AGENT_PANEL } from '@/constants'
+import type { AIGeneratePlanRequest, AIProposedPhase, Task, TaskStatus, TaskPriority, Phase } from '@/types'
 
 // =============================================================================
 // TYPES
@@ -34,8 +34,8 @@ type GenerationStatus = 'idle' | 'generating' | 'polling' | 'complete' | 'error'
 interface GenerationState {
   status: GenerationStatus
   phases: Phase[]
-  cards: Card[]
-  cardTarget: number
+  tasks: Task[]
+  taskTarget: number
   planTitle: string
   statusMessage: string
   planId: string | null
@@ -47,7 +47,7 @@ interface GenerationParams {
   budget?: number
   complexity?: string
   intent?: string
-  cardTarget?: number
+  taskTarget?: number
   planId?: string
 }
 
@@ -110,7 +110,7 @@ function createTimelineStages(confirmedStartedAt: number): GenStage[] {
   const now = Date.now()
   return [
     { id: 'confirmed', label: 'Structure confirmed', status: 'done', startedAt: confirmedStartedAt, completedAt: now },
-    { id: 'cards', label: 'Creating cards', status: 'active', startedAt: now },
+    { id: 'tasks', label: 'Creating tasks', status: 'active', startedAt: now },
     { id: 'enriching', label: 'Adding details', status: 'pending' },
     { id: 'scheduling', label: 'Scheduling timeline', status: 'pending' },
     { id: 'validating', label: 'Validating quality', status: 'pending' },
@@ -164,18 +164,18 @@ function ShimmerBoard() {
   return (
     <div className="p-5 pb-8 overflow-x-auto h-full">
       <div className="flex gap-6">
-        {columns.map((cardCount, idx) => (
+        {columns.map((taskCount, idx) => (
           <div
             key={idx}
-            style={{ width: CARD.COLUMN_WIDTH, animationDelay: `${idx * 80}ms` }}
+            style={{ width: TASK.COLUMN_WIDTH, animationDelay: `${idx * 80}ms` }}
             className="flex-shrink-0 flex flex-col animate-in fade-in slide-in-from-bottom-2 duration-300"
           >
             {/* Shimmer column header */}
             <div className="flex items-center gap-2 mb-4 px-1">
               <div className="h-5 w-24 bg-muted/60 rounded animate-pulse" />
             </div>
-            {/* Shimmer cards */}
-            {Array.from({ length: cardCount }).map((_, j) => (
+            {/* Shimmer tasks */}
+            {Array.from({ length: taskCount }).map((_, j) => (
               <div
                 key={j}
                 style={{ animationDelay: `${idx * 80 + j * 40}ms` }}
@@ -194,7 +194,7 @@ function ShimmerBoard() {
 }
 
 // =============================================================================
-// PHASE PREVIEW BOARD — Labeled columns with shimmer cards during confirmation
+// PHASE PREVIEW BOARD — Labeled columns with shimmer tasks during confirmation
 // =============================================================================
 
 function PhasePreviewBoard({ phases }: { phases: AIProposedPhase[] }) {
@@ -204,7 +204,7 @@ function PhasePreviewBoard({ phases }: { phases: AIProposedPhase[] }) {
         {phases.map((phase, idx) => (
           <div
             key={phase.slug}
-            style={{ width: CARD.COLUMN_WIDTH, animationDelay: `${idx * 80}ms` }}
+            style={{ width: TASK.COLUMN_WIDTH, animationDelay: `${idx * 80}ms` }}
             className="flex-shrink-0 flex flex-col animate-in fade-in slide-in-from-bottom-2 duration-300"
           >
             {/* Column Header — real phase name + color */}
@@ -216,7 +216,7 @@ function PhasePreviewBoard({ phases }: { phases: AIProposedPhase[] }) {
                 {phase.name}
               </span>
             </div>
-            {/* Skeleton cards */}
+            {/* Skeleton tasks */}
             {Array.from({ length: 3 + (idx % 2) }).map((_, j) => (
               <div
                 key={j}
@@ -236,27 +236,27 @@ function PhasePreviewBoard({ phases }: { phases: AIProposedPhase[] }) {
 }
 
 // =============================================================================
-// LIVE BOARD — Real columns + animated cards during generation
+// LIVE BOARD — Real columns + animated tasks during generation
 // =============================================================================
 
 interface LiveBoardProps {
   phases: Phase[]
-  cards: Card[]
+  tasks: Task[]
   enrichedTitles: Set<string>
-  cardRefs: React.MutableRefObject<Map<string, HTMLDivElement>>
+  taskRefs: React.MutableRefObject<Map<string, HTMLDivElement>>
   isGenerating?: boolean
 }
 
-function LiveBoard({ phases, cards, enrichedTitles, cardRefs, isGenerating }: LiveBoardProps) {
+function LiveBoard({ phases, tasks, enrichedTitles, taskRefs, isGenerating }: LiveBoardProps) {
   return (
     <div className="p-5 pb-8 overflow-x-auto h-full">
       <div className="flex gap-6">
         {phases.map((phase, idx) => {
-          const phaseCards = cards.filter(c => c.phase_id === phase.id)
+          const phaseTasks = tasks.filter(c => c.phase_id === phase.id)
           return (
             <div
               key={phase.id}
-              style={{ width: CARD.COLUMN_WIDTH, animationDelay: `${idx * 60}ms` }}
+              style={{ width: TASK.COLUMN_WIDTH, animationDelay: `${idx * 60}ms` }}
               className="flex-shrink-0 flex flex-col animate-in fade-in slide-in-from-bottom-2 duration-300"
             >
               {/* Column Header */}
@@ -267,13 +267,13 @@ function LiveBoard({ phases, cards, enrichedTitles, cardRefs, isGenerating }: Li
                 >
                   {phase.name}
                 </span>
-                <span className="text-sm text-muted-foreground">{phaseCards.length}</span>
+                <span className="text-sm text-muted-foreground">{phaseTasks.length}</span>
               </div>
 
-              {/* Cards or skeleton shimmers */}
+              {/* Tasks or skeleton shimmers */}
               <div className="flex-1 space-y-2">
-                {phaseCards.length === 0 && isGenerating ? (
-                  /* Skeleton shimmer cards — bridge the gap while cards generate */
+                {phaseTasks.length === 0 && isGenerating ? (
+                  /* Skeleton shimmer tasks — bridge the gap while tasks generate */
                   Array.from({ length: 3 + (idx % 2) }).map((_, j) => (
                     <div
                       key={`skel-${j}`}
@@ -286,18 +286,18 @@ function LiveBoard({ phases, cards, enrichedTitles, cardRefs, isGenerating }: Li
                     </div>
                   ))
                 ) : (
-                  phaseCards.map((card, cardIdx) => (
+                  phaseTasks.map((task, taskIdx) => (
                     <div
-                      key={card.id}
-                      ref={(el) => { if (el) cardRefs.current.set(card.title, el) }}
-                      style={{ animationDelay: `${cardIdx * 40}ms` }}
+                      key={task.id}
+                      ref={(el) => { if (el) taskRefs.current.set(task.title, el) }}
+                      style={{ animationDelay: `${taskIdx * 40}ms` }}
                       className="relative animate-in fade-in slide-in-from-bottom-1 duration-200 rounded-lg border border-border bg-card p-4 cursor-default"
                     >
                       <h4 className="text-sm font-medium text-foreground leading-snug">
-                        {card.title}
+                        {task.title}
                       </h4>
                       {/* Glow overlay — layered effect: outer glow + border highlight + shimmer */}
-                      {enrichedTitles.has(card.title) && (
+                      {enrichedTitles.has(task.title) && (
                         <>
                           {/* Outer glow */}
                           <div
@@ -369,8 +369,8 @@ export function GeneratingPage() {
   const [state, setState] = useState<GenerationState>({
     status: 'idle',
     phases: [],
-    cards: [],
-    cardTarget: 0,
+    tasks: [],
+    taskTarget: 0,
     planTitle: '',
     statusMessage: '',
     planId: urlPlanId || null,
@@ -393,7 +393,7 @@ export function GeneratingPage() {
   const [completionData, setCompletionData] = useState<CompletionData | null>(null)
   const generationStartTimeRef = useRef<number>(Date.now())
   const phaseProposedAtRef = useRef<number>(Date.now())
-  const cardCountRef = useRef(0)
+  const taskCountRef = useRef(0)
   const enrichedCountRef = useRef(0)
 
   // Elapsed time counter (frontend-side, ticks every second)
@@ -416,25 +416,25 @@ export function GeneratingPage() {
     }
   }, [state.status])
 
-  // Track which card titles have been enriched (for glow animation)
+  // Track which task titles have been enriched (for glow animation)
   const [enrichedTitles, setEnrichedTitles] = useState<Set<string>>(new Set())
 
-  // Refs for card DOM elements (keyed by title) — used for auto-scroll
-  const cardRefs = useRef<Map<string, HTMLDivElement>>(new Map())
+  // Refs for task DOM elements (keyed by title) — used for auto-scroll
+  const taskRefs = useRef<Map<string, HTMLDivElement>>(new Map())
 
-  // Staggered card animation — reveal cards one-by-one
-  const [visibleCardCount, setVisibleCardCount] = useState(0)
+  // Staggered task animation — reveal tasks one-by-one
+  const [visibleTaskCount, setVisibleTaskCount] = useState(0)
 
   useEffect(() => {
-    if (state.cards.length > visibleCardCount) {
+    if (state.tasks.length > visibleTaskCount) {
       const timer = setTimeout(() => {
-        setVisibleCardCount(prev => prev + 1)
+        setVisibleTaskCount(prev => prev + 1)
       }, 80)
       return () => clearTimeout(timer)
     }
-  }, [state.cards.length, visibleCardCount])
+  }, [state.tasks.length, visibleTaskCount])
 
-  const visibleCards = state.cards.slice(0, visibleCardCount)
+  const visibleTasks = state.tasks.slice(0, visibleTaskCount)
 
   // Resize handler for sidecar panel
   useEffect(() => {
@@ -464,7 +464,7 @@ export function GeneratingPage() {
         budget: location.state.budget,
         complexity: location.state.complexity,
         intent: location.state.intent,
-        cardTarget: location.state.cardTarget,
+        taskTarget: location.state.taskTarget,
       }
       saveToSession(params)
       return params
@@ -546,7 +546,7 @@ export function GeneratingPage() {
     setProgressStatus(null)
     setIsConfirmWaiting(false)
     setShowTips(false)
-    cardCountRef.current = 0
+    taskCountRef.current = 0
     enrichedCountRef.current = 0
 
     const request: AIGeneratePlanRequest = {
@@ -555,7 +555,7 @@ export function GeneratingPage() {
       stream: true,
       complexity: params.complexity as AIGeneratePlanRequest['complexity'],
       intent: params.intent as AIGeneratePlanRequest['intent'],
-      card_target: params.cardTarget,
+      task_target: params.taskTarget,
     }
 
     try {
@@ -596,8 +596,8 @@ export function GeneratingPage() {
             setState(prev => ({
               ...prev,
               planTitle: (data?.title as string) || prev.planTitle,
-              cardTarget: (data?.card_target as number) || prev.cardTarget,
-              statusMessage: 'Generating cards...',
+              taskTarget: (data?.task_target as number) || prev.taskTarget,
+              statusMessage: 'Generating tasks...',
             }))
             break
           case 'heartbeat':
@@ -648,7 +648,7 @@ export function GeneratingPage() {
               content: '',
               stages: createTimelineStages(phaseProposedAtRef.current),
             }))
-            setProgressStatus('Generating cards...')
+            setProgressStatus('Generating tasks...')
             break
           }
           case 'phase':
@@ -668,25 +668,25 @@ export function GeneratingPage() {
               }
             })
             break
-          case 'card': {
-            cardCountRef.current += 1
-            const count = cardCountRef.current
-            const cardPhaseId = data?.phase_id as string
+          case 'task': {
+            taskCountRef.current += 1
+            const count = taskCountRef.current
+            const taskPhaseId = data?.phase_id as string
             setState(prev => {
               // Defensive: if phase_id doesn't match any known phase, assign to first phase
               const validPhaseIds = new Set(prev.phases.map(p => p.id))
-              const resolvedPhaseId = validPhaseIds.has(cardPhaseId)
-                ? cardPhaseId
-                : (prev.phases[0]?.id || cardPhaseId)
+              const resolvedPhaseId = validPhaseIds.has(taskPhaseId)
+                ? taskPhaseId
+                : (prev.phases[0]?.id || taskPhaseId)
               return {
                 ...prev,
-                cards: [...prev.cards, {
+                tasks: [...prev.tasks, {
                   id: crypto.randomUUID(),
                   title: data?.title as string,
                   phase_id: resolvedPhaseId,
-                  priority: ((data?.priority as string) || 'medium') as CardPriority,
-                  status: ((data?.status as string) || 'todo') as CardStatus,
-                  order: prev.cards.length,
+                  priority: ((data?.priority as string) || 'medium') as TaskPriority,
+                  status: ((data?.status as string) || 'todo') as TaskStatus,
+                  order: prev.tasks.length,
                   tags: (data?.tags as string[]) || [],
                   plan_id: prev.planId || '',
                   ai_generated: true,
@@ -698,13 +698,13 @@ export function GeneratingPage() {
                 }],
               }
             })
-            setProgressStatus(`${count} cards created`)
+            setProgressStatus(`${count} tasks created`)
             setSidecarMessages(prev => updateTimelineMsg(prev, stages =>
-              updateTimelineDetail(stages, 'cards', `${count} cards`)
+              updateTimelineDetail(stages, 'tasks', `${count} tasks`)
             ))
             break
           }
-          case 'card_enriched': {
+          case 'task_enriched': {
             const titles: string[] = (data?.titles as string[]) || []
             if (titles.length > 0) {
               enrichedCountRef.current += titles.length
@@ -716,14 +716,14 @@ export function GeneratingPage() {
               })
               const firstTitle = titles[0]
               setTimeout(() => {
-                const el = cardRefs.current.get(firstTitle)
+                const el = taskRefs.current.get(firstTitle)
                 if (el) {
                   el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
                 }
               }, 100)
-              setProgressStatus(`${enriched} cards enriched`)
+              setProgressStatus(`${enriched} tasks enriched`)
               setSidecarMessages(prev => updateTimelineMsg(prev, stages =>
-                updateTimelineDetail(stages, 'enriching', `${enriched} cards`)
+                updateTimelineDetail(stages, 'enriching', `${enriched} tasks`)
               ))
             }
             break
@@ -742,7 +742,7 @@ export function GeneratingPage() {
 
               setProgressStatus(null)
               const duration = Date.now() - generationStartTimeRef.current
-              const totalCards = cardCountRef.current
+              const totalTasks = taskCountRef.current
 
               // Complete all timeline stages, then append the completion message
               setSidecarMessages(prev => [
@@ -750,10 +750,10 @@ export function GeneratingPage() {
                 {
                   id: `complete-${Date.now()}`,
                   role: 'assistant',
-                  content: `Your plan is ready! ${totalCards} cards across ${(data?.phase_count as number) || 'multiple'} phases.`,
+                  content: `Your plan is ready! ${totalTasks} tasks across ${(data?.phase_count as number) || 'multiple'} phases.`,
                 },
               ])
-              setCompletionData({ totalCards, duration })
+              setCompletionData({ totalTasks, duration })
             }
             break
           }
@@ -890,25 +890,25 @@ export function GeneratingPage() {
 
   // Progress computation — MUST be before early returns (React Rules of Hooks)
   const isComplete = state.status === 'complete'
-  const totalCards = state.cards.length
+  const totalTasks = state.tasks.length
   const hasBoard = state.phases.length > 0
   const enrichedCount = enrichedTitles.size
   const progressPercent = useMemo<number | null>(() => {
     if (isComplete) return 100
     if (state.status !== 'generating') return null
     if (enrichedCount > 0) {
-      const target = totalCards || state.cardTarget
+      const target = totalTasks || state.taskTarget
       return target > 0 ? Math.round(30 + Math.min(65, (enrichedCount / target) * 65)) : 30
     }
-    if (totalCards > 0) {
-      const frac = state.cardTarget > 0 ? totalCards / state.cardTarget : 0.5
+    if (totalTasks > 0) {
+      const frac = state.taskTarget > 0 ? totalTasks / state.taskTarget : 0.5
       return Math.round(15 + Math.min(15, frac * 15))
     }
     if (hasBoard) return 15
     if (awaitingConfirmation) return 10
-    if (state.cardTarget > 0) return 5
+    if (state.taskTarget > 0) return 5
     return null
-  }, [isComplete, state.status, enrichedCount, totalCards, state.cardTarget, hasBoard, awaitingConfirmation])
+  }, [isComplete, state.status, enrichedCount, totalTasks, state.taskTarget, hasBoard, awaitingConfirmation])
 
   // =============================================================================
   // RENDER: Error State
@@ -974,9 +974,9 @@ export function GeneratingPage() {
           <h1 className="text-sm font-medium text-foreground truncate min-w-0">
             {displayPrompt}
           </h1>
-          {totalCards > 0 && (
+          {totalTasks > 0 && (
             <span className="text-xs text-muted-foreground tabular-nums flex-shrink-0">
-              {totalCards} card{totalCards !== 1 ? 's' : ''}
+              {totalTasks} task{totalTasks !== 1 ? 's' : ''}
             </span>
           )}
         </div>
@@ -1059,9 +1059,9 @@ export function GeneratingPage() {
           ) : hasBoard ? (
             <LiveBoard
               phases={state.phases}
-              cards={visibleCards}
+              tasks={visibleTasks}
               enrichedTitles={enrichedTitles}
-              cardRefs={cardRefs}
+              taskRefs={taskRefs}
               isGenerating={state.status === 'generating'}
             />
           ) : (

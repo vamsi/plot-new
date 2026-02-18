@@ -51,8 +51,8 @@ const PAGE_SIZE = 20
 // =============================================================================
 
 function PlanCard({ plan }: { plan: ExplorePlan }) {
-  const progress = plan.total_cards > 0
-    ? Math.round((plan.completed_cards / plan.total_cards) * 100)
+  const progress = plan.total_tasks > 0
+    ? Math.round((plan.completed_tasks / plan.total_tasks) * 100)
     : 0
 
   return (
@@ -102,7 +102,7 @@ function PlanCard({ plan }: { plan: ExplorePlan }) {
         <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
           <span className="flex items-center gap-1">
             <LayoutGrid className="size-3" />
-            {plan.total_cards} tasks
+            {plan.total_tasks} tasks
           </span>
           {plan.duration_days && (
             <span className="flex items-center gap-1">
@@ -123,7 +123,7 @@ function PlanCard({ plan }: { plan: ExplorePlan }) {
         </div>
 
         {/* Progress bar */}
-        {plan.total_cards > 0 && (
+        {plan.total_tasks > 0 && (
           <div className="space-y-1">
             <div className="h-1 rounded-full bg-muted overflow-hidden">
               <div
@@ -132,7 +132,7 @@ function PlanCard({ plan }: { plan: ExplorePlan }) {
               />
             </div>
             <p className="text-[10px] text-muted-foreground">
-              {plan.completed_cards}/{plan.total_cards} complete
+              {plan.completed_tasks}/{plan.total_tasks} complete
             </p>
           </div>
         )}

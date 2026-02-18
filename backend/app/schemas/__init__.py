@@ -40,13 +40,13 @@ from app.schemas.plan import (
     PhaseConfig,
     RiskItem,
 )
-from app.schemas.card import (
-    CardCreate,
-    CardUpdate,
-    CardResponse,
-    CardListResponse,
-    CardActivityResponse,
-    CardDependencyUpdate,
+from app.schemas.task import (
+    TaskCreate,
+    TaskUpdate,
+    TaskResponse,
+    TaskListResponse,
+    TaskActivityResponse,
+    TaskDependencyUpdate,
 )
 from app.schemas.thread import (
     ThreadCreate,
@@ -108,13 +108,13 @@ __all__ = [
     "PlanGenerateRequest",
     "PhaseConfig",
     "RiskItem",
-    # Card
-    "CardCreate",
-    "CardUpdate",
-    "CardResponse",
-    "CardListResponse",
-    "CardActivityResponse",
-    "CardDependencyUpdate",
+    # Task
+    "TaskCreate",
+    "TaskUpdate",
+    "TaskResponse",
+    "TaskListResponse",
+    "TaskActivityResponse",
+    "TaskDependencyUpdate",
     # Thread
     "ThreadCreate",
     "ThreadUpdate",

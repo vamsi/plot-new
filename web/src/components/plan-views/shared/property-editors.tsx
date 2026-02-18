@@ -1,7 +1,7 @@
 // =============================================================================
 // SHARED PROPERTY EDITORS
 // Inline-editable property components used across all layout views.
-// These provide a consistent editing experience for card properties.
+// These provide a consistent editing experience for task properties.
 // =============================================================================
 
 import {
@@ -38,7 +38,7 @@ interface AssigneeEditorProps {
 }
 
 export function AssigneeEditor({ assignedToId, onSelect, variant = 'full', collaborators = [] }: AssigneeEditorProps) {
-  // Only resolved collaborators (with user accounts) can be assigned to cards
+  // Only resolved collaborators (with user accounts) can be assigned to tasks
   const resolvedCollaborators = collaborators.filter(c => !c.is_pending)
   const hasAssignee = !!assignedToId
   const assignedCollab = resolvedCollaborators.find(c => c.user_id === assignedToId)

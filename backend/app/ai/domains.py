@@ -34,7 +34,7 @@ class DomainAdapter:
                 lines.append(f"- {m}")
 
         if self.pitfalls:
-            lines.append("\nCOMMON MISTAKES (design cards to prevent these):")
+            lines.append("\nCOMMON MISTAKES (design tasks to prevent these):")
             for p in self.pitfalls:
                 lines.append(f"- {p}")
 

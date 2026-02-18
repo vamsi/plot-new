@@ -24,7 +24,7 @@ export function OutlinePhaseTimeline({ phases, animated = true }: OutlinePhaseTi
 
   if (phases.length === 0) return null
 
-  const totalCards = phases.reduce((sum, p) => sum + p.cardCount, 0)
+  const totalTasks = phases.reduce((sum, p) => sum + p.taskCount, 0)
 
   return (
     <div
@@ -44,7 +44,7 @@ export function OutlinePhaseTimeline({ phases, animated = true }: OutlinePhaseTi
           {/* Phase bar */}
           <div className="flex rounded-lg overflow-hidden h-3 mb-4">
             {phases.map(phase => {
-              const widthPct = totalCards > 0 ? (phase.cardCount / totalCards) * 100 : 100 / phases.length
+              const widthPct = totalTasks > 0 ? (phase.taskCount / totalTasks) * 100 : 100 / phases.length
               return (
                 <div
                   key={phase.id}
@@ -54,7 +54,7 @@ export function OutlinePhaseTimeline({ phases, animated = true }: OutlinePhaseTi
                     backgroundColor: phase.color,
                     opacity: phase.progressPct > 0 ? 1 : 0.5,
                   }}
-                  title={`${phase.name}: ${phase.cardCount} tasks, ${phase.progressPct}% complete`}
+                  title={`${phase.name}: ${phase.taskCount} tasks, ${phase.progressPct}% complete`}
                 >
                   {/* Progress overlay */}
                   <div
@@ -69,7 +69,7 @@ export function OutlinePhaseTimeline({ phases, animated = true }: OutlinePhaseTi
           {/* Phase labels */}
           <div className="flex">
             {phases.map(phase => {
-              const widthPct = totalCards > 0 ? (phase.cardCount / totalCards) * 100 : 100 / phases.length
+              const widthPct = totalTasks > 0 ? (phase.taskCount / totalTasks) * 100 : 100 / phases.length
               return (
                 <div
                   key={phase.id}
@@ -78,7 +78,7 @@ export function OutlinePhaseTimeline({ phases, animated = true }: OutlinePhaseTi
                 >
                   <p className="text-sm font-medium text-foreground truncate">{phase.name}</p>
                   <p className="text-xs text-muted-foreground">
-                    {phase.cardCount} tasks · {phase.progressPct}%
+                    {phase.taskCount} tasks · {phase.progressPct}%
                   </p>
                 </div>
               )
@@ -97,7 +97,7 @@ export function OutlinePhaseTimeline({ phases, animated = true }: OutlinePhaseTi
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium text-foreground truncate">{phase.name}</p>
                 <p className="text-xs text-muted-foreground">
-                  {phase.cardCount} tasks · {phase.progressPct}% complete
+                  {phase.taskCount} tasks · {phase.progressPct}% complete
                 </p>
               </div>
             </div>

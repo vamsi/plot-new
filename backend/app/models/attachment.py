@@ -1,4 +1,4 @@
-"""Attachment model - AI-generated content attached to cards."""
+"""Attachment model - AI-generated content attached to tasks."""
 from sqlalchemy import Column, String, Text, Boolean, ForeignKey, Enum
 from sqlalchemy.orm import relationship
 
@@ -33,12 +33,12 @@ class Attachment(BaseModel):
     extra_data = Column(json_type, default=dict)
 
     # Foreign keys (indexed for query performance)
-    card_id = Column(uuid_fk_type, ForeignKey("cards.id", ondelete="CASCADE"), nullable=False, index=True)
+    task_id = Column(uuid_fk_type, ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False, index=True)
     created_by_id = Column(uuid_fk_type, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     generated_by_message_id = Column(uuid_fk_type, ForeignKey("messages.id", ondelete="SET NULL"), nullable=True, index=True)
 
     # Relationships
-    card = relationship("Card", back_populates="attachments")
+    task = relationship("Task", back_populates="attachments")
     created_by = relationship("User")
     generated_by_message = relationship("Message")
 

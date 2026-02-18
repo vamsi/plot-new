@@ -66,35 +66,35 @@ class Phase(BaseModel):
 
     # Relationships
     plan = relationship("Plan", back_populates="phases")
-    cards = relationship("Card", back_populates="phase", lazy="dynamic")
+    tasks = relationship("Task", back_populates="phase", lazy="dynamic")
     created_by = relationship("User", foreign_keys=[created_by_id])
 
     @property
-    def card_count(self) -> int:
-        return self.cards.count() if self.cards else 0
+    def task_count(self) -> int:
+        return self.tasks.count() if self.tasks else 0
 
     @property
-    def completed_card_count(self) -> int:
-        from app.models.enum import CardStatus
-        return self.cards.filter_by(status=CardStatus.DONE).count() if self.cards else 0
+    def completed_task_count(self) -> int:
+        from app.models.enum import TaskStatus
+        return self.tasks.filter_by(status=TaskStatus.DONE).count() if self.tasks else 0
 
     @property
     def completion_pct(self) -> float:
-        total = self.card_count
+        total = self.task_count
         if total == 0:
             return 0.0
-        return round(self.completed_card_count / total * 100, 1)
+        return round(self.completed_task_count / total * 100, 1)
 
     @property
     def budget_remaining(self):
         if self.budget is None:
             return None
-        used = sum(c.budget or 0 for c in self.cards.all())
+        used = sum(c.budget or 0 for c in self.tasks.all())
         return self.budget - used
 
     @property
     def budget_utilization_pct(self) -> float | None:
         if self.budget is None or self.budget == 0:
             return None
-        used = sum(c.budget or 0 for c in self.cards.all())
+        used = sum(c.budget or 0 for c in self.tasks.all())
         return round(float(used / self.budget * 100), 1)

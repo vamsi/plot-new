@@ -20,7 +20,7 @@ import { Button } from '@/components/ui/button'
 import { ChevronLeftIcon, ChevronRightIcon, FlagIcon, DollarIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { CALENDAR, DAYS_SHORT, MONTHS } from '@/constants'
-import type { Card, Phase } from '@/types'
+import type { Task, Phase } from '@/types'
 
 import {
   type LayoutProps,
@@ -37,7 +37,7 @@ import {
 // =============================================================================
 
 interface TaskPillProps {
-  task: Card
+  task: Task
   phaseColor: string
   onClick: () => void
 }
@@ -90,7 +90,7 @@ function DraggableTaskPill({ task, phaseColor, onClick }: TaskPillProps) {
 // Drag preview shown while dragging
 // =============================================================================
 
-function TaskPillOverlay({ task, phaseColor }: { task: Card; phaseColor: string }) {
+function TaskPillOverlay({ task, phaseColor }: { task: Task; phaseColor: string }) {
   const isDone = task.is_done
 
   return (
@@ -129,10 +129,10 @@ interface DayCellProps {
   isSelected: boolean
   isLastColumn: boolean
   isLastRow: boolean
-  tasks: Card[]
+  tasks: Task[]
   getPhaseColor: (phaseId?: string) => string
   onDateClick: () => void
-  onCardClick: (cardId: string) => void
+  onTaskClick: (taskId: string) => void
 }
 
 function DroppableDayCell({
@@ -147,7 +147,7 @@ function DroppableDayCell({
   tasks,
   getPhaseColor,
   onDateClick,
-  onCardClick,
+  onTaskClick,
 }: DayCellProps) {
   const { setNodeRef, isOver } = useDroppable({
     id: formatDateKey(date),
@@ -199,7 +199,7 @@ function DroppableDayCell({
             key={task.id}
             task={task}
             phaseColor={getPhaseColor(task.phase_id)}
-            onClick={() => onCardClick(task.id)}
+            onClick={() => onTaskClick(task.id)}
           />
         ))}
       </div>
@@ -214,13 +214,13 @@ function DroppableDayCell({
 
 interface DatePanelProps {
   date: Date
-  tasks: Card[]
+  tasks: Task[]
   phases: Phase[]
-  onCardClick: (cardId: string) => void
+  onTaskClick: (taskId: string) => void
   onClose: () => void
 }
 
-function SelectedDatePanel({ date, tasks, phases, onCardClick, onClose }: DatePanelProps) {
+function SelectedDatePanel({ date, tasks, phases, onTaskClick, onClose }: DatePanelProps) {
   const getPhaseColor = (phaseId?: string) => {
     if (!phaseId) return '#6b7280'
     return phases.find((p) => p.id === phaseId)?.color || '#6b7280'
@@ -252,7 +252,7 @@ function SelectedDatePanel({ date, tasks, phases, onCardClick, onClose }: DatePa
             return (
               <div
                 key={task.id}
-                onClick={() => onCardClick(task.id)}
+                onClick={() => onTaskClick(task.id)}
                 className="flex items-center gap-4 px-4 py-3 cursor-pointer hover:bg-card-hover transition-colors"
               >
                 {/* Phase Color */}
@@ -298,16 +298,16 @@ function SelectedDatePanel({ date, tasks, phases, onCardClick, onClose }: DatePa
 // CALENDAR VIEW (Main Export)
 // =============================================================================
 
-export function CalendarView({ phases, cards, onCardClick }: LayoutProps) {
+export function CalendarView({ phases, tasks, onTaskClick }: LayoutProps) {
   const [currentDate, setCurrentDate] = useState(() => new Date())
   const [selectedDate, setSelectedDate] = useState<Date | null>(null)
-  const [localCards, setLocalCards] = useState(cards)
+  const [localTasks, setLocalTasks] = useState(tasks)
   const [activeId, setActiveId] = useState<string | null>(null)
 
-  // Sync with parent when cards change
+  // Sync with parent when tasks change
   useEffect(() => {
-    setLocalCards(cards)
-  }, [cards])
+    setLocalTasks(tasks)
+  }, [tasks])
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } })
@@ -379,20 +379,20 @@ export function CalendarView({ phases, cards, onCardClick }: LayoutProps) {
     return days
   }, [year, month])
 
-  // Group cards by date
-  const cardsByDate = useMemo(() => {
-    const map = new Map<string, Card[]>()
-    localCards.forEach((card) => {
-      if (card.due_date) {
-        const key = formatDateKey(new Date(card.due_date))
+  // Group tasks by date
+  const tasksByDate = useMemo(() => {
+    const map = new Map<string, Task[]>()
+    localTasks.forEach((task) => {
+      if (task.due_date) {
+        const key = formatDateKey(new Date(task.due_date))
         if (!map.has(key)) map.set(key, [])
-        map.get(key)?.push(card)
+        map.get(key)?.push(task)
       }
     })
     return map
-  }, [localCards])
+  }, [localTasks])
 
-  const getTasksForDate = (date: Date) => cardsByDate.get(formatDateKey(date)) || []
+  const getTasksForDate = (date: Date) => tasksByDate.get(formatDateKey(date)) || []
 
   const getPhaseColor = (phaseId?: string) => {
     if (!phaseId) return '#6b7280'
@@ -421,10 +421,10 @@ export function CalendarView({ phases, cards, onCardClick }: LayoutProps) {
     return !isNaN(y) && !isNaN(m) && !isNaN(d) && y > 2000
   }
 
-  const getCardDateKey = (cardId: string): string | null => {
-    const card = localCards.find((c) => c.id === cardId)
-    if (!card?.due_date) return null
-    return formatDateKey(new Date(card.due_date))
+  const getTaskDateKey = (taskId: string): string | null => {
+    const task = localTasks.find((c) => c.id === taskId)
+    if (!task?.due_date) return null
+    return formatDateKey(new Date(task.due_date))
   }
 
   const handleDragStart = (event: DragStartEvent) => {
@@ -437,7 +437,7 @@ export function CalendarView({ phases, cards, onCardClick }: LayoutProps) {
 
     if (!over) return
 
-    const cardId = active.id as string
+    const taskId = active.id as string
     const overId = over.id as string
 
     // Determine target date
@@ -446,46 +446,46 @@ export function CalendarView({ phases, cards, onCardClick }: LayoutProps) {
     if (isDateKey(overId)) {
       targetDateKey = overId
     } else {
-      targetDateKey = getCardDateKey(overId)
+      targetDateKey = getTaskDateKey(overId)
     }
 
     if (!targetDateKey) return
 
     // Check if same date
-    const sourceCard = localCards.find((c) => c.id === cardId)
-    if (sourceCard?.due_date) {
-      const sourceKey = formatDateKey(new Date(sourceCard.due_date))
+    const sourceTask = localTasks.find((c) => c.id === taskId)
+    if (sourceTask?.due_date) {
+      const sourceKey = formatDateKey(new Date(sourceTask.due_date))
       if (sourceKey === targetDateKey) return
     }
 
-    // Parse target date and update card
+    // Parse target date and update task
     const [yearStr, monthStr, dayStr] = targetDateKey.split('-')
     const targetDate = new Date(parseInt(yearStr), parseInt(monthStr), parseInt(dayStr))
 
-    setLocalCards((prev) =>
-      prev.map((card) =>
-        card.id === cardId ? { ...card, due_date: toISODateString(targetDate) } : card
+    setLocalTasks((prev) =>
+      prev.map((task) =>
+        task.id === taskId ? { ...task, due_date: toISODateString(targetDate) } : task
       )
     )
   }
 
-  const activeCard = activeId ? localCards.find((c) => c.id === activeId) : null
+  const activeTask = activeId ? localTasks.find((c) => c.id === activeId) : null
 
   // ─────────────────────────────────────────────────────────────────────────────
   // Stats
   // ─────────────────────────────────────────────────────────────────────────────
 
   const monthStats = useMemo(() => {
-    const tasksThisMonth = localCards.filter((card) => {
-      if (!card.due_date) return false
-      const d = new Date(card.due_date)
+    const tasksThisMonth = localTasks.filter((task) => {
+      if (!task.due_date) return false
+      const d = new Date(task.due_date)
       return d.getMonth() === month && d.getFullYear() === year
     })
     return {
       total: tasksThisMonth.length,
       done: tasksThisMonth.filter((c) => c.is_done).length,
     }
-  }, [localCards, month, year])
+  }, [localTasks, month, year])
 
   // ─────────────────────────────────────────────────────────────────────────────
   // Render
@@ -567,7 +567,7 @@ export function CalendarView({ phases, cards, onCardClick }: LayoutProps) {
                       tasks={tasks}
                       getPhaseColor={getPhaseColor}
                       onDateClick={() => item.isCurrentMonth && setSelectedDate(item.date)}
-                      onCardClick={onCardClick}
+                      onTaskClick={onTaskClick}
                     />
                   )
                 })}
@@ -580,7 +580,7 @@ export function CalendarView({ phases, cards, onCardClick }: LayoutProps) {
                 date={selectedDate}
                 tasks={getTasksForDate(selectedDate)}
                 phases={phases}
-                onCardClick={onCardClick}
+                onTaskClick={onTaskClick}
                 onClose={() => setSelectedDate(null)}
               />
             )}
@@ -600,8 +600,8 @@ export function CalendarView({ phases, cards, onCardClick }: LayoutProps) {
 
       {/* Drag Overlay */}
       <DragOverlay>
-        {activeCard && (
-          <TaskPillOverlay task={activeCard} phaseColor={getPhaseColor(activeCard.phase_id)} />
+        {activeTask && (
+          <TaskPillOverlay task={activeTask} phaseColor={getPhaseColor(activeTask.phase_id)} />
         )}
       </DragOverlay>
     </DndContext>

@@ -15,10 +15,10 @@ import { EXAMPLES } from '@/data'
 // =============================================================================
 
 const COMPLEXITY_OPTIONS = [
-  { value: 'auto', label: 'Auto', cards: null },
-  { value: 'simple', label: 'Simple', cards: 8 },
-  { value: 'medium', label: 'Medium', cards: 20 },
-  { value: 'complex', label: 'Complex', cards: 45 },
+  { value: 'auto', label: 'Auto', tasks: null },
+  { value: 'simple', label: 'Simple', tasks: 8 },
+  { value: 'medium', label: 'Medium', tasks: 20 },
+  { value: 'complex', label: 'Complex', tasks: 45 },
 ] as const
 
 const INTENT_OPTIONS = [
@@ -126,16 +126,16 @@ export function NewPlanPage() {
     if (value.trim() && !isSubmitting) {
       setIsSubmitting(true)
 
-      // Get card target from complexity
+      // Get task target from complexity
       const complexityOption = COMPLEXITY_OPTIONS.find(c => c.value === complexity)
-      const cardTarget = complexityOption?.cards || undefined
+      const taskTarget = complexityOption?.tasks || undefined
 
       navigate('/generating', {
         state: {
           prompt: value,
           complexity: complexity !== 'auto' ? complexity : undefined,
           intent: intent !== 'auto' ? intent : undefined,
-          cardTarget,
+          taskTarget,
         }
       })
     }

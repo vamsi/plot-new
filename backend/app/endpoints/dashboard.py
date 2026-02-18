@@ -1,7 +1,7 @@
 """
 Dashboard endpoint
 ==================
-Returns "today's focus" data from the user's active plans.
+Returns "today's focus" data from the user's active tasks.
 """
 
 from datetime import date, timedelta
@@ -14,23 +14,23 @@ from app.core.auth_context import AuthContext, require_auth
 from app.endpoints.dependencies import _plan_access_filter
 from app.models.plan import Plan
 from app.models.phase import Phase
-from app.models.card import Card
-from app.models.enum import CardStatus
+from app.models.task import Task
+from app.models.enum import TaskStatus
 
 router = APIRouter()
 
 PRIORITY_ORDER: dict[str, int] = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 
 
-def _card_to_dashboard(card: Card, plan_name: str, phase_name: str | None) -> dict:
+def _task_to_dashboard(task: Task, plan_name: str, phase_name: str | None) -> dict:
     return {
-        "id": str(card.id),
-        "title": card.title,
-        "plan_id": str(card.plan_id),
+        "id": str(task.id),
+        "title": task.title,
+        "plan_id": str(task.plan_id),
         "plan_name": plan_name,
-        "due_date": card.due_date.isoformat() if card.due_date else None,
-        "status": card.status.value,
-        "priority": card.priority.value,
+        "due_date": task.due_date.isoformat() if task.due_date else None,
+        "status": task.status.value,
+        "priority": task.priority.value,
         "phase_name": phase_name,
     }
 
@@ -66,27 +66,27 @@ async def get_dashboard(
             "suggested_next": [],
             "recently_completed": [],
             "stats": {
-                "total_active_cards": 0,
+                "total_active_tasks": 0,
                 "completed_today": 0,
                 "completed_this_week": 0,
             },
         }
 
-    # Load all non-cancelled cards from active plans with their phases
-    cards_query = (
-        select(Card)
-        .outerjoin(Phase, Card.phase_id == Phase.id)
+    # Load all non-cancelled tasks from active plans with their phases
+    tasks_query = (
+        select(Task)
+        .outerjoin(Phase, Task.phase_id == Phase.id)
         .where(
-            Card.plan_id.in_(plan_ids),
-            Card.status != CardStatus.CANCELLED,
+            Task.plan_id.in_(plan_ids),
+            Task.status != TaskStatus.CANCELLED,
         )
         .options()
     )
-    cards_result = await db.execute(cards_query)
-    all_cards = cards_result.scalars().all()
+    tasks_result = await db.execute(tasks_query)
+    all_tasks = tasks_result.scalars().all()
 
     # Load phase names
-    phase_ids = {c.phase_id for c in all_cards if c.phase_id}
+    phase_ids = {t.phase_id for t in all_tasks if t.phase_id}
     phase_names: dict[UUID, str] = {}
     if phase_ids:
         phase_result = await db.execute(
@@ -94,63 +94,63 @@ async def get_dashboard(
         )
         phase_names = {r[0]: r[1] for r in phase_result.all()}
 
-    def to_dash(card: Card) -> dict:
-        return _card_to_dashboard(
-            card,
-            plan_names.get(card.plan_id, ""),
-            phase_names.get(card.phase_id),
+    def to_dash(task: Task) -> dict:
+        return _task_to_dashboard(
+            task,
+            plan_names.get(task.plan_id, ""),
+            phase_names.get(task.phase_id),
         )
 
     # Categorize
-    overdue: list[Card] = []
-    due_this_week: list[Card] = []
-    in_progress: list[Card] = []
-    suggested_next: list[Card] = []
-    recently_completed: list[Card] = []
+    overdue: list[Task] = []
+    due_this_week: list[Task] = []
+    in_progress: list[Task] = []
+    suggested_next: list[Task] = []
+    recently_completed: list[Task] = []
 
-    for card in all_cards:
-        if card.is_done:
-            if card.updated_at and card.updated_at.date() >= week_ago:
-                recently_completed.append(card)
+    for task in all_tasks:
+        if task.is_done:
+            if task.updated_at and task.updated_at.date() >= week_ago:
+                recently_completed.append(task)
             continue
 
-        if card.status == CardStatus.IN_PROGRESS:
-            in_progress.append(card)
+        if task.status == TaskStatus.IN_PROGRESS:
+            in_progress.append(task)
 
-        if card.due_date:
-            if card.due_date < today:
-                overdue.append(card)
-            elif card.due_date <= week_from_now:
-                due_this_week.append(card)
+        if task.due_date:
+            if task.due_date < today:
+                overdue.append(task)
+            elif task.due_date <= week_from_now:
+                due_this_week.append(task)
 
-        if card.status == CardStatus.TODO:
-            suggested_next.append(card)
+        if task.status == TaskStatus.TODO:
+            suggested_next.append(task)
 
     # Sort
-    overdue.sort(key=lambda c: c.due_date or today)
-    due_this_week.sort(key=lambda c: c.due_date or today)
-    in_progress.sort(key=lambda c: PRIORITY_ORDER.get(c.priority.value, 2))
-    suggested_next.sort(key=lambda c: PRIORITY_ORDER.get(c.priority.value, 2))
+    overdue.sort(key=lambda t: t.due_date or today)
+    due_this_week.sort(key=lambda t: t.due_date or today)
+    in_progress.sort(key=lambda t: PRIORITY_ORDER.get(t.priority.value, 2))
+    suggested_next.sort(key=lambda t: PRIORITY_ORDER.get(t.priority.value, 2))
     recently_completed.sort(
-        key=lambda c: c.updated_at or c.created_at, reverse=True
+        key=lambda t: t.updated_at or t.created_at, reverse=True
     )
 
     # Stats
-    total_active = sum(1 for c in all_cards if not c.is_done)
+    total_active = sum(1 for t in all_tasks if not t.is_done)
     completed_today = sum(
-        1 for c in all_cards
-        if c.is_done and c.updated_at and c.updated_at.date() == today
+        1 for t in all_tasks
+        if t.is_done and t.updated_at and t.updated_at.date() == today
     )
     completed_this_week = len(recently_completed)
 
     return {
-        "overdue": [to_dash(c) for c in overdue[:10]],
-        "due_this_week": [to_dash(c) for c in due_this_week[:10]],
-        "in_progress": [to_dash(c) for c in in_progress[:10]],
-        "suggested_next": [to_dash(c) for c in suggested_next[:10]],
-        "recently_completed": [to_dash(c) for c in recently_completed[:10]],
+        "overdue": [to_dash(t) for t in overdue[:10]],
+        "due_this_week": [to_dash(t) for t in due_this_week[:10]],
+        "in_progress": [to_dash(t) for t in in_progress[:10]],
+        "suggested_next": [to_dash(t) for t in suggested_next[:10]],
+        "recently_completed": [to_dash(t) for t in recently_completed[:10]],
         "stats": {
-            "total_active_cards": total_active,
+            "total_active_tasks": total_active,
             "completed_today": completed_today,
             "completed_this_week": completed_this_week,
         },

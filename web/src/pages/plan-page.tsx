@@ -11,7 +11,7 @@ import { AgentSidecar } from '@/components/agent-sidecar'
 import type { AgentContext } from '@/components/agent-sidecar'
 import { BoardView, ListView, CalendarView, TimelineView, GridView } from '@/components/plan-views'
 import { OutlineView } from '@/components/outline'
-import { InlineCardDetail } from '@/components/card-detail'
+import { InlineTaskDetail } from '@/components/task-detail'
 import {
   PlanHeader,
   PlanSettingsDialog,
@@ -28,7 +28,7 @@ import { usePlanStore } from '@/stores/plan-store'
 import { api } from '@/lib/api'
 import { useOutlineNotes } from '@/hooks/use-outline-notes'
 import { exportPlanAsCSV, exportPlanAsMarkdown } from '@/lib/export'
-import type { Card, Attachment } from '@/types'
+import type { Task, Attachment } from '@/types'
 
 // =============================================================================
 // LAYOUT COMPONENTS MAP
@@ -68,7 +68,7 @@ export function PlanPage() {
     views,
     activeViewId,
     activeView,
-    sortedCards,
+    sortedTasks,
     handleViewSelect,
     handleViewUpdate,
     handleConfigChange,
@@ -76,7 +76,7 @@ export function PlanPage() {
     handleViewDelete,
   } = useViewManager({
     planId,
-    cards: plan?.cards ?? [],
+    tasks: plan?.tasks ?? [],
     phases: plan?.phases ?? [],
     serverViews: currentPlan?.views as unknown[] | undefined,
     planLoaded: currentPlan !== null,
@@ -89,24 +89,24 @@ export function PlanPage() {
   const [showPlanSettings, setShowPlanSettings] = useState(false)
   const [agentWidth, setAgentWidth] = useState<number>(AGENT_PANEL.DEFAULT_WIDTH)
   const [isResizing, setIsResizing] = useState(false)
-  const [highlightedCardId, setHighlightedCardId] = useState<string | null>(null)
+  const [highlightedTaskId, setHighlightedTaskId] = useState<string | null>(null)
 
   // Agent context state
   const [agentContext, setAgentContext] = useState<AgentContext>({
     planId: planId || '',
     planName: '',
-    cardId: null,
-    cardTitle: null,
+    taskId: null,
+    taskTitle: null,
   })
 
-  // Card-level state for inline detail
-  const [cardAttachments, setCardAttachments] = useState<Attachment[]>([])
-  const [cardRefreshKey, setCardRefreshKey] = useState(0)
+  // Task-level state for inline detail
+  const [taskAttachments, setTaskAttachments] = useState<Attachment[]>([])
+  const [taskRefreshKey, setTaskRefreshKey] = useState(0)
 
   // Batch attachment generation state
   const [showBatchProgress, setShowBatchProgress] = useState(false)
 
-  const hasAttachmentHints = (plan?.cards ?? []).some((c: Card) => {
+  const hasAttachmentHints = (plan?.tasks ?? []).some((c: Task) => {
     const suggestions = c.ai_suggestions || {}
     const hints = (suggestions as Record<string, unknown>).attachment_hints
     return Array.isArray(hints) && hints.length > 0
@@ -143,11 +143,11 @@ export function PlanPage() {
   const handleOutlineSelect = useCallback(() => {
     setSearchParams(prev => {
       prev.set('view', 'outline')
-      prev.delete('card')
+      prev.delete('task')
       return prev
     })
-    // Clear card context when switching to outline
-    setAgentContext(prev => ({ ...prev, cardId: null, cardTitle: null }))
+    // Clear task context when switching to outline
+    setAgentContext(prev => ({ ...prev, taskId: null, taskTitle: null }))
   }, [setSearchParams])
 
   // Outline notes hook
@@ -156,7 +156,7 @@ export function PlanPage() {
     saveContent: saveOutlineNotesContent,
   } = useOutlineNotes({
     planId: planId || '',
-    cards: plan?.cards ?? [],
+    tasks: plan?.tasks ?? [],
     enabled: notesEnabled && isOutlineActive,
   })
 
@@ -185,27 +185,27 @@ export function PlanPage() {
     }
   }, [plan?.id, plan?.name])
 
-  // Read ?card= query param on mount to open card inline
+  // Read ?task= query param on mount to open task inline
   useEffect(() => {
-    const cardParam = searchParams.get('card')
-    if (cardParam && plan?.cards) {
-      const card = plan.cards.find(c => c.id === cardParam)
-      if (card) {
-        setAgentContext(prev => ({ ...prev, cardId: card.id, cardTitle: card.title }))
+    const taskParam = searchParams.get('task')
+    if (taskParam && plan?.tasks) {
+      const task = plan.tasks.find(c => c.id === taskParam)
+      if (task) {
+        setAgentContext(prev => ({ ...prev, taskId: task.id, taskTitle: task.title }))
       }
     }
-  }, [plan?.cards]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [plan?.tasks]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Load attachments when card context changes
+  // Load attachments when task context changes
   useEffect(() => {
-    if (agentContext.cardId) {
-      api.getAttachments(agentContext.cardId)
-        .then(setCardAttachments)
-        .catch(() => setCardAttachments([]))
+    if (agentContext.taskId) {
+      api.getAttachments(agentContext.taskId)
+        .then(setTaskAttachments)
+        .catch(() => setTaskAttachments([]))
     } else {
-      setCardAttachments([])
+      setTaskAttachments([])
     }
-  }, [agentContext.cardId])
+  }, [agentContext.taskId])
 
   // Fade-in animation
   useEffect(() => {
@@ -237,35 +237,35 @@ export function PlanPage() {
   }, [isResizing])
 
   // Handlers
-  const handleCardClick = useCallback(
-    (cardId: string) => {
-      // Find the card to get its title
-      const card = plan?.cards.find(c => c.id === cardId)
-      if (card) {
-        setAgentContext(prev => ({ ...prev, cardId: card.id, cardTitle: card.title }))
+  const handleTaskClick = useCallback(
+    (taskId: string) => {
+      // Find the task to get its title
+      const task = plan?.tasks.find(c => c.id === taskId)
+      if (task) {
+        setAgentContext(prev => ({ ...prev, taskId: task.id, taskTitle: task.title }))
         // Update query param
         setSearchParams(prev => {
-          prev.set('card', cardId)
+          prev.set('task', taskId)
           return prev
         })
       }
     },
-    [plan?.cards, setSearchParams]
+    [plan?.tasks, setSearchParams]
   )
 
-  const handleInlineCardBack = useCallback(() => {
-    setAgentContext(prev => ({ ...prev, cardId: null, cardTitle: null }))
+  const handleInlineTaskBack = useCallback(() => {
+    setAgentContext(prev => ({ ...prev, taskId: null, taskTitle: null }))
     setSearchParams(prev => {
-      prev.delete('card')
+      prev.delete('task')
       return prev
     })
   }, [setSearchParams])
 
   const handleContextChange = useCallback((context: AgentContext) => {
     setAgentContext(context)
-    if (!context.cardId) {
+    if (!context.taskId) {
       setSearchParams(prev => {
-        prev.delete('card')
+        prev.delete('task')
         return prev
       })
     }
@@ -275,32 +275,32 @@ export function PlanPage() {
     navigate('/')
   }, [navigate])
 
-  // Handle quick card creation (inline input)
-  const handleCardCreate = useCallback(async (phaseId: string, title: string) => {
+  // Handle quick task creation (inline input)
+  const handleTaskCreate = useCallback(async (phaseId: string, title: string) => {
     if (!planId) return
-    await usePlanStore.getState().createCard(planId, { title, phase_id: phaseId })
+    await usePlanStore.getState().createTask(planId, { title, phase_id: phaseId })
   }, [planId])
 
-  // Handle full card creation (modal with all fields)
-  const handleCardCreateFull = useCallback(async (data: { title: string; description?: string; phase_id?: string; priority?: Card['priority']; status?: Card['status']; due_date?: string; budget?: number }) => {
+  // Handle full task creation (modal with all fields)
+  const handleTaskCreateFull = useCallback(async (data: { title: string; description?: string; phase_id?: string; priority?: Task['priority']; status?: Task['status']; due_date?: string; budget?: number }) => {
     if (!planId) return
-    await usePlanStore.getState().createCard(planId, data)
+    await usePlanStore.getState().createTask(planId, data)
   }, [planId])
 
-  // Handle card deletion (confirmation is handled at the component level)
-  const handleCardDelete = useCallback(async (cardId: string) => {
-    await usePlanStore.getState().deleteCard(cardId)
+  // Handle task deletion (confirmation is handled at the component level)
+  const handleTaskDelete = useCallback(async (taskId: string) => {
+    await usePlanStore.getState().deleteTask(taskId)
   }, [])
 
-  // Handle card update - persist to API
-  const handleCardUpdate = useCallback(async (cardId: string, updates: Partial<Card>) => {
+  // Handle task update - persist to API
+  const handleTaskUpdate = useCallback(async (taskId: string, updates: Partial<Task>) => {
     // Optimistic local update
-    usePlanStore.getState().updateCard(cardId, updates)
+    usePlanStore.getState().updateTask(taskId, updates)
 
     try {
-      await api.updateCard(cardId, updates)
+      await api.updateTask(taskId, updates)
 
-      // If is_done changed, refresh plan to get updated completed_cards counter
+      // If is_done changed, refresh plan to get updated completed_tasks counter
       if ('is_done' in updates && planId) {
         const refreshedPlan = await api.getPlan(planId)
         usePlanStore.getState().setCurrentPlan(refreshedPlan)
@@ -308,8 +308,8 @@ export function PlanPage() {
     } catch {
       // Revert on failure by re-fetching
       if (planId) {
-        const cards = await api.getCards(planId)
-        usePlanStore.getState().setCards(cards)
+        const tasks = await api.getTasks(planId)
+        usePlanStore.getState().setTasks(tasks)
       }
     }
   }, [planId])
@@ -346,20 +346,20 @@ export function PlanPage() {
     )
   }
 
-  const isInlineCardOpen = !!agentContext.cardId
+  const isInlineTaskOpen = !!agentContext.taskId
 
   // Layout component based on active view's layout
   const LayoutComponent = activeView ? LAYOUT_COMPONENTS[activeView.layout] : LAYOUT_COMPONENTS.board
   const layoutProps = {
     phases: plan.phases,
-    cards: sortedCards,
-    onCardClick: handleCardClick,
+    tasks: sortedTasks,
+    onTaskClick: handleTaskClick,
     compactMode: activeView?.config.settings.compactMode ?? false,
-    highlightedCardId,
-    onCardUpdate: handleCardUpdate,
-    onCardCreate: handleCardCreate,
-    onCardCreateFull: handleCardCreateFull,
-    onCardDelete: handleCardDelete,
+    highlightedTaskId,
+    onTaskUpdate: handleTaskUpdate,
+    onTaskCreate: handleTaskCreate,
+    onTaskCreateFull: handleTaskCreateFull,
+    onTaskDelete: handleTaskDelete,
     collaborators,
     properties: activeView?.config.settings.properties,
     planStartDate: currentPlan?.start_date,
@@ -384,8 +384,8 @@ export function PlanPage() {
         onFavoriteToggle={() => planId && toggleFavorite(planId)}
         onSettings={() => setShowPlanSettings(true)}
         onShare={() => setShowShareDialog(true)}
-        onExportCSV={() => exportPlanAsCSV(plan, plan.cards, plan.phases)}
-        onExportMarkdown={() => exportPlanAsMarkdown(plan, plan.cards, plan.phases)}
+        onExportCSV={() => exportPlanAsCSV(plan, plan.tasks, plan.phases)}
+        onExportMarkdown={() => exportPlanAsMarkdown(plan, plan.tasks, plan.phases)}
       />
 
       {/* Share Dialog */}
@@ -425,27 +425,27 @@ export function PlanPage() {
               onClose={() => setShowAgent(false)}
               agentContext={agentContext}
               onContextChange={handleContextChange}
-              onHighlightCard={setHighlightedCardId}
-              onCardClick={handleCardClick}
-              attachments={cardAttachments}
-              onCardUpdated={() => {
-                setCardRefreshKey(k => k + 1)
+              onHighlightTask={setHighlightedTaskId}
+              onTaskClick={handleTaskClick}
+              attachments={taskAttachments}
+              onTaskUpdated={() => {
+                setTaskRefreshKey(k => k + 1)
                 if (planId) {
-                  api.getCards(planId)
-                    .then(cards => usePlanStore.getState().setCards(cards))
+                  api.getTasks(planId)
+                    .then(tasks => usePlanStore.getState().setTasks(tasks))
                     .catch(() => {})
                 }
               }}
               onAttachmentCreated={() => {
-                setCardRefreshKey(k => k + 1)
-                if (agentContext.cardId) {
-                  api.getAttachments(agentContext.cardId)
-                    .then(setCardAttachments)
+                setTaskRefreshKey(k => k + 1)
+                if (agentContext.taskId) {
+                  api.getAttachments(agentContext.taskId)
+                    .then(setTaskAttachments)
                     .catch(() => {})
                 }
               }}
               onAttachmentClick={() => {
-                // Could open attachment in the inline card detail's attachments tray
+                // Could open attachment in the inline task detail's attachments tray
               }}
               showBatchProgress={showBatchProgress}
               onBatchClose={() => setShowBatchProgress(false)}
@@ -468,24 +468,24 @@ export function PlanPage() {
 
         {/* Main View Area */}
         <div className={cn('flex-1 flex flex-col overflow-hidden min-w-0', showInsights && 'mr-0')}>
-          {isInlineCardOpen ? (
-            /* Inline Card Detail */
-            <InlineCardDetail
-              cardId={agentContext.cardId!}
-              refreshKey={cardRefreshKey}
-              onBack={handleInlineCardBack}
-              onCardUpdated={() => {
-                // Refresh plan cards
+          {isInlineTaskOpen ? (
+            /* Inline Task Detail */
+            <InlineTaskDetail
+              taskId={agentContext.taskId!}
+              refreshKey={taskRefreshKey}
+              onBack={handleInlineTaskBack}
+              onTaskUpdated={() => {
+                // Refresh plan tasks
                 if (planId) {
-                  api.getCards(planId)
-                    .then(cards => usePlanStore.getState().setCards(cards))
+                  api.getTasks(planId)
+                    .then(tasks => usePlanStore.getState().setTasks(tasks))
                     .catch(() => {})
                 }
               }}
               onAttachmentCreated={() => {
-                if (agentContext.cardId) {
-                  api.getAttachments(agentContext.cardId)
-                    .then(setCardAttachments)
+                if (agentContext.taskId) {
+                  api.getAttachments(agentContext.taskId)
+                    .then(setTaskAttachments)
                     .catch(() => {})
                 }
               }}
@@ -519,8 +519,8 @@ export function PlanPage() {
                       phases={plan.phases}
                       config={activeView.config}
                       onConfigChange={handleConfigChange}
-                      resultCount={sortedCards.length}
-                      totalCount={plan.cards.length}
+                      resultCount={sortedTasks.length}
+                      totalCount={plan.tasks.length}
                     />
                   </div>
                 )}
@@ -555,13 +555,13 @@ export function PlanPage() {
                   <OutlineView
                     planId={planId!}
                     plan={currentPlan!}
-                    cards={plan.cards}
+                    tasks={plan.tasks}
                     attachments={outlineAttachments}
                     notesEnabled={notesEnabled}
                     initialContent={currentPlan?.overview_html || ''}
                     initialBlob={currentPlan?.overview_blob}
                     onContentChange={saveOutlineNotesContent}
-                    onCardClick={handleCardClick}
+                    onTaskClick={handleTaskClick}
                   />
                 </div>
               ) : (
@@ -578,7 +578,7 @@ export function PlanPage() {
           <aside className="w-72 flex-shrink-0 border-l border-border bg-background overflow-hidden">
             <InsightsPanel
               phases={plan.phases}
-              cards={plan.cards}
+              tasks={plan.tasks}
               budgetItems={plan.budgetItems}
               risks={plan.risks}
               totalBudget={plan.totalBudget}

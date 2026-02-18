@@ -2,7 +2,7 @@
 Background Batch Attachment Generation
 =======================================
 Generates all suggested attachments (from ai_suggestions.attachment_hints)
-for every card in a plan as a background asyncio task with SSE progress
+for every task in a plan as a background asyncio task with SSE progress
 streaming.
 
 Usage:
@@ -26,7 +26,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.database import async_session_maker
 from app.models.plan import Plan
-from app.models.card import Card
+from app.models.task import Task
 from app.models.attachment import Attachment
 
 logger = logging.getLogger("app.bgtasks.attachments")
@@ -104,29 +104,29 @@ async def count_pending_attachments(plan_id: str, user_id: UUID) -> int:
     """Count how many attachment hints exist for a plan that haven't been generated yet."""
     async with async_session_maker() as db:
         result = await db.execute(
-            select(Card).where(Card.plan_id == UUID(plan_id))
+            select(Task).where(Task.plan_id == UUID(plan_id))
         )
-        cards = result.scalars().all()
+        tasks = result.scalars().all()
 
-        # Build set of already-generated attachments: (card_id, title)
-        card_ids = [c.id for c in cards]
+        # Build set of already-generated attachments: (task_id, title)
+        task_ids = [t.id for t in tasks]
         att_result = await db.execute(
-            select(Attachment.card_id, Attachment.title).where(
-                Attachment.card_id.in_(card_ids)
+            select(Attachment.task_id, Attachment.title).where(
+                Attachment.task_id.in_(task_ids)
             )
-        ) if card_ids else None
+        ) if task_ids else None
         existing_titles: set[tuple] = {
-            (row.card_id, row.title) for row in att_result.all()
+            (row.task_id, row.title) for row in att_result.all()
         } if att_result else set()
 
         total = 0
-        for card in cards:
-            suggestions = card.ai_suggestions or {}
+        for t in tasks:
+            suggestions = t.ai_suggestions or {}
             hints = suggestions.get("attachment_hints", [])
             if isinstance(hints, list):
                 for hint in hints:
                     if isinstance(hint, dict) and hint.get("title"):
-                        if (card.id, hint["title"]) not in existing_titles:
+                        if (t.id, hint["title"]) not in existing_titles:
                             total += 1
         return total
 
@@ -145,39 +145,39 @@ async def _run_batch(
 
     try:
         async with async_session_maker() as db:
-            # Load all cards with attachment hints
+            # Load all tasks with attachment hints
             result = await db.execute(
-                select(Card).where(Card.plan_id == UUID(task.plan_id))
+                select(Task).where(Task.plan_id == UUID(task.plan_id))
             )
-            cards = result.scalars().all()
+            tasks_list = result.scalars().all()
 
-            # Build set of already-generated attachments: (card_id, title)
-            card_ids = [c.id for c in cards]
+            # Build set of already-generated attachments: (task_id, title)
+            task_ids = [t.id for t in tasks_list]
             att_result = await db.execute(
-                select(Attachment.card_id, Attachment.title).where(
-                    Attachment.card_id.in_(card_ids)
+                select(Attachment.task_id, Attachment.title).where(
+                    Attachment.task_id.in_(task_ids)
                 )
-            ) if card_ids else None
+            ) if task_ids else None
             existing_titles: set[tuple[UUID, str]] = {
-                (row.card_id, row.title) for row in att_result.all()
+                (row.task_id, row.title) for row in att_result.all()
             } if att_result else set()
 
-            # Build work queue: (card_id, card_title, hint_type, hint_title)
+            # Build work queue: (task_id, task_title, hint_type, hint_title)
             # Skip hints where an attachment with matching title already exists
             queue: list[tuple[UUID, str, str, str]] = []
             skipped = 0
-            for card in cards:
-                suggestions = card.ai_suggestions or {}
+            for t in tasks_list:
+                suggestions = t.ai_suggestions or {}
                 hints = suggestions.get("attachment_hints", [])
                 if isinstance(hints, list):
                     for hint in hints:
                         if isinstance(hint, dict) and hint.get("type") and hint.get("title"):
-                            if (card.id, hint["title"]) in existing_titles:
+                            if (t.id, hint["title"]) in existing_titles:
                                 skipped += 1
                                 continue
                             queue.append((
-                                card.id,
-                                card.title,
+                                t.id,
+                                t.title,
                                 hint["type"],
                                 hint["title"],
                             ))
@@ -203,13 +203,13 @@ async def _run_batch(
             generated = 0
             failed = 0
 
-            for i, (card_id, card_title, hint_type, hint_title) in enumerate(queue):
+            for i, (task_id, task_title, hint_type, hint_title) in enumerate(queue):
                 task.emit({
                     "type": "progress",
                     "data": {
                         "current": i + 1,
                         "total": task.total,
-                        "card_title": card_title,
+                        "task_title": task_title,
                         "attachment_title": hint_title,
                         "attachment_type": hint_type,
                     },
@@ -221,7 +221,7 @@ async def _run_batch(
                     async with async_session_maker() as gen_db:
                         attachment = await engine.generate_attachment(
                             db=gen_db,
-                            card_id=card_id,
+                            task_id=task_id,
                             user_id=user_id,
                             attachment_type=hint_type,
                             attachment_title=hint_title,
@@ -233,8 +233,8 @@ async def _run_batch(
                     task.emit({
                         "type": "attachment_complete",
                         "data": {
-                            "card_id": str(card_id),
-                            "card_title": card_title,
+                            "task_id": str(task_id),
+                            "task_title": task_title,
                             "attachment_id": str(attachment.id),
                             "attachment_title": attachment.title,
                             "attachment_type": hint_type,
@@ -249,14 +249,14 @@ async def _run_batch(
                     failed += 1
                     logger.error(
                         f"[BatchAttach] Failed to generate '{hint_title}' "
-                        f"for card '{card_title}': {e}",
+                        f"for task '{task_title}': {e}",
                         exc_info=True,
                     )
                     task.emit({
                         "type": "attachment_failed",
                         "data": {
-                            "card_id": str(card_id),
-                            "card_title": card_title,
+                            "task_id": str(task_id),
+                            "task_title": task_title,
                             "attachment_title": hint_title,
                             "error": str(e),
                             "current": i + 1,

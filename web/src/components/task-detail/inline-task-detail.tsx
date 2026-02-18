@@ -1,24 +1,24 @@
 // =============================================================================
-// INLINE CARD DETAIL COMPONENT
-// Card detail view rendered inline within the PlanPage (no separate page)
+// INLINE TASK DETAIL COMPONENT
+// Task detail view rendered inline within the PlanPage (no separate page)
 // =============================================================================
 
 import { useState, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { ChevronLeftIcon } from '@/components/icons'
-import { CardDetails } from './card-details'
+import { TaskDetails } from './task-details'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { usePlanStore } from '@/stores/plan-store'
 import { Loader2, Trash2 } from 'lucide-react'
-import type { Card, Attachment, CardDetail, PhaseConfig } from '@/types'
+import type { Task, Attachment, TaskDetail, PhaseConfig } from '@/types'
 
 // =============================================================================
 // HELPERS
 // =============================================================================
 
-function cardToCardDetail(card: Card, phaseConfig?: { name: string; color: string }): CardDetail {
-  const suggestions = (card.ai_suggestions || {}) as Record<string, unknown>
+function taskToTaskDetail(task: Task, phaseConfig?: { name: string; color: string }): TaskDetail {
+  const suggestions = (task.ai_suggestions || {}) as Record<string, unknown>
   const aiChecklist = (suggestions.checklist as Array<{ title: string; checked: boolean }>) || []
   const estimateHours = suggestions.estimate_hours as number | undefined
   const acceptanceCriteria = (suggestions.acceptance_criteria as string[]) || []
@@ -26,18 +26,18 @@ function cardToCardDetail(card: Card, phaseConfig?: { name: string; color: strin
   const role = suggestions.role as string | undefined
 
   return {
-    id: card.id,
-    title: card.title,
-    phase_id: card.phase_id || '',
+    id: task.id,
+    title: task.title,
+    phase_id: task.phase_id || '',
     phaseName: phaseConfig?.name || 'Unassigned',
     phaseColor: phaseConfig?.color || '#6B7280',
-    status: card.status,
-    priority: card.priority,
-    budget: card.budget || 0,
-    dueDate: card.due_date || '',
+    status: task.status,
+    priority: task.priority,
+    budget: task.budget || 0,
+    dueDate: task.due_date || '',
     estimatedTime: estimateHours ? `${estimateHours}h` : '',
-    description: card.description || '',
-    labels: card.tags.map((tag, i) => ({ id: `tag-${i}`, name: tag, color: '#6B7280' })),
+    description: task.description || '',
+    labels: task.tags.map((tag, i) => ({ id: `tag-${i}`, name: tag, color: '#6B7280' })),
     checklist: aiChecklist.map((item, i) => ({ id: `ai-${i}`, text: item.title, checked: item.checked })),
     dependsOn: [],
     blocking: [],
@@ -51,11 +51,11 @@ function cardToCardDetail(card: Card, phaseConfig?: { name: string; color: strin
 // PROPS
 // =============================================================================
 
-interface InlineCardDetailProps {
-  cardId: string
+interface InlineTaskDetailProps {
+  taskId: string
   refreshKey?: number
   onBack: () => void
-  onCardUpdated?: () => void
+  onTaskUpdated?: () => void
   onAttachmentCreated?: () => void
 }
 
@@ -63,48 +63,48 @@ interface InlineCardDetailProps {
 // COMPONENT
 // =============================================================================
 
-export function InlineCardDetail({
-  cardId,
+export function InlineTaskDetail({
+  taskId,
   refreshKey,
   onBack,
-}: InlineCardDetailProps) {
-  const [card, setCard] = useState<Card | null>(null)
+}: InlineTaskDetailProps) {
+  const [task, setTask] = useState<Task | null>(null)
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const currentPlan = usePlanStore((s) => s.currentPlan)
   const phases: PhaseConfig[] = currentPlan?.phases ?? []
 
-  // Fetch card data
+  // Fetch task data
   useEffect(() => {
-    if (!cardId) return
+    if (!taskId) return
 
     const fetchData = async () => {
       setLoading(true)
       setError(null)
 
       try {
-        const [cardData, attachmentsData] = await Promise.all([
-          api.getCard(cardId),
-          api.getAttachments(cardId),
+        const [taskData, attachmentsData] = await Promise.all([
+          api.getTask(taskId),
+          api.getAttachments(taskId),
         ])
 
-        setCard(cardData)
+        setTask(taskData)
         setAttachments(attachmentsData)
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load card')
+        setError(err instanceof Error ? err.message : 'Failed to load task')
       } finally {
         setLoading(false)
       }
     }
 
     fetchData()
-  }, [cardId, refreshKey])
+  }, [taskId, refreshKey])
 
-  const handleUpdate = async (updates: Partial<CardDetail>) => {
-    if (!card) return
+  const handleUpdate = async (updates: Partial<TaskDetail>) => {
+    if (!task) return
 
-    // Map CardDetail fields → API update fields
+    // Map TaskDetail fields → API update fields
     const apiUpdates: Record<string, unknown> = {}
     if ('title' in updates) apiUpdates.title = updates.title
     if ('description' in updates) apiUpdates.description = updates.description
@@ -116,25 +116,25 @@ export function InlineCardDetail({
     if (Object.keys(apiUpdates).length === 0) return
 
     // Optimistic local update
-    setCard(prev => prev ? { ...prev, ...apiUpdates as Partial<Card> } : prev)
-    usePlanStore.getState().updateCard(cardId, apiUpdates as Partial<Card>)
+    setTask(prev => prev ? { ...prev, ...apiUpdates as Partial<Task> } : prev)
+    usePlanStore.getState().updateTask(taskId, apiUpdates as Partial<Task>)
 
     try {
-      await api.updateCard(cardId, apiUpdates)
+      await api.updateTask(taskId, apiUpdates)
     } catch {
-      toast.error('Failed to update card')
-      setCard(card)
+      toast.error('Failed to update task')
+      setTask(task)
     }
   }
 
   const handleDelete = async () => {
-    if (!confirm('Are you sure you want to delete this card?')) return
+    if (!confirm('Are you sure you want to delete this task?')) return
     try {
-      await api.deleteCard(cardId)
-      usePlanStore.getState().removeCard(cardId)
+      await api.deleteTask(taskId)
+      usePlanStore.getState().removeTask(taskId)
       onBack()
     } catch {
-      toast.error('Failed to delete card')
+      toast.error('Failed to delete task')
     }
   }
 
@@ -146,11 +146,11 @@ export function InlineCardDetail({
     )
   }
 
-  if (error || !card) {
+  if (error || !task) {
     return (
       <div className="flex-1 flex items-center justify-center">
         <div className="text-center">
-          <h2 className="text-lg font-semibold text-foreground mb-2">{error || 'Card not found'}</h2>
+          <h2 className="text-lg font-semibold text-foreground mb-2">{error || 'Task not found'}</h2>
           <button onClick={onBack} className="text-primary hover:underline text-sm">
             Go back
           </button>
@@ -159,9 +159,9 @@ export function InlineCardDetail({
     )
   }
 
-  const phaseConfig = phases.find(p => p.id === card.phase_id)
-  const cardDetail = cardToCardDetail(
-    card,
+  const phaseConfig = phases.find(p => p.id === task.phase_id)
+  const taskDetail = taskToTaskDetail(
+    task,
     phaseConfig ? { name: phaseConfig.name, color: phaseConfig.color || '#6B7280' } : undefined,
   )
 
@@ -177,8 +177,8 @@ export function InlineCardDetail({
           <span className="text-sm">Back</span>
         </button>
         <div className="w-px h-5 bg-border" />
-        <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: cardDetail.phaseColor }} />
-        <span className="text-sm text-foreground font-medium truncate flex-1">{card.title}</span>
+        <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: taskDetail.phaseColor }} />
+        <span className="text-sm text-foreground font-medium truncate flex-1">{task.title}</span>
         <div className="flex items-center gap-2">
           <Button
             variant="ghost"
@@ -193,14 +193,14 @@ export function InlineCardDetail({
 
       {/* Content */}
       <div className="flex-1 flex flex-col overflow-hidden">
-        <CardDetails
-          card={cardDetail}
-          cardId={cardId}
+        <TaskDetails
+          task={taskDetail}
+          taskId={taskId}
           attachments={attachments}
           phases={phases}
           onUpdate={handleUpdate}
           onAttachmentGenerated={async () => {
-            const updated = await api.getAttachments(cardId)
+            const updated = await api.getAttachments(taskId)
             setAttachments(updated)
           }}
         />
@@ -210,4 +210,4 @@ export function InlineCardDetail({
 }
 
 // Export helpers for external use
-export { cardToCardDetail }
+export { taskToTaskDetail }

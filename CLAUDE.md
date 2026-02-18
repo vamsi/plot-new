@@ -20,7 +20,7 @@ plot/
     └── src/
         ├── components/   # kebab-case files (see naming rules below)
         │   ├── ui/           # shadcn primitives (lowercase: button.tsx, dialog.tsx)
-        │   ├── card-detail/  # Card detail components + barrel index.ts
+        │   ├── task-detail/  # Task detail components + barrel index.ts
         │   ├── plan-views/   # Layout views (board, list, etc.) + barrel index.ts
         │   │   └── shared/   # Shared types, utils, constants for views
         │   └── plan/         # Plan-level UI (header, toolbar, etc.) + barrel index.ts
@@ -41,9 +41,9 @@ A Plan is the core domain object representing a user's project or campaign:
 - Marketing campaign plans
 - Product launch roadmaps
 - Event planning documents
-- Any structured project with tasks/cards
+- Any structured project with tasks
 
-Plans contain Cards (tasks), which have Threads (AI conversations) and Attachments (generated content).
+Plans contain Tasks, which have Threads (AI conversations) and Attachments (generated content).
 
 ## Architecture: Plan-First
 
@@ -73,23 +73,23 @@ All authenticated endpoints use flat paths — no workspace prefix. All IDs in U
 /api/plans/{plan_id}                    # Get/Update/Delete
 /api/plans/{plan_id}/duplicate          # Duplicate
 
-# Cards
-/api/plans/{plan_id}/cards              # List/Create (need plan context)
-/api/cards/{card_id}                    # Get/Update/Delete (card_id is unique)
+# Tasks
+/api/plans/{plan_id}/tasks              # List/Create (need plan context)
+/api/tasks/{task_id}                    # Get/Update/Delete (task_id is unique)
 
 # Phases
 /api/plans/{plan_id}/phases             # List/Create
 /api/phases/{phase_id}                  # Get/Update/Delete
 
 # Threads
-/api/cards/{card_id}/threads            # List/Create (need card context)
+/api/tasks/{task_id}/threads            # List/Create (need task context)
 /api/plans/{plan_id}/threads            # List/Create plan-level threads
 /api/threads/{thread_id}               # Get/Update/Delete
 /api/threads/{thread_id}/messages      # Messages in thread
 /api/threads/{thread_id}/chat          # AI chat
 
 # Attachments
-/api/cards/{card_id}/attachments       # List/Create
+/api/tasks/{task_id}/attachments       # List/Create
 /api/attachments/{attachment_id}       # Get/Update/Delete
 
 # Collaborators & Sharing
@@ -100,7 +100,7 @@ All authenticated endpoints use flat paths — no workspace prefix. All IDs in U
 /api/ai/generate                       # AI plan generation (SSE)
 /api/ai/plans/{plan_id}/update         # AI plan update
 /api/ai/plans/{plan_id}/chat           # AI plan chat
-/api/ai/cards/{card_id}/generate-attachment  # AI attachment generation
+/api/ai/tasks/{task_id}/generate-attachment  # AI attachment generation
 /api/ai/threads/{thread_id}/chat       # AI thread chat
 ```
 
@@ -109,12 +109,12 @@ All authenticated endpoints use flat paths — no workspace prefix. All IDs in U
 Resources with globally unique UUIDs use two URL patterns:
 
 - **List/Create** → Nested under parent (need parent context)
-  - `/plans/{plan_id}/cards`
-  - `/cards/{card_id}/threads`
-  - `/cards/{card_id}/attachments`
+  - `/plans/{plan_id}/tasks`
+  - `/tasks/{task_id}/threads`
+  - `/tasks/{task_id}/attachments`
 
 - **Get/Update/Delete** → Direct access by ID (UUID is unique)
-  - `/cards/{card_id}`
+  - `/tasks/{task_id}`
   - `/threads/{thread_id}`
   - `/attachments/{attachment_id}`
 
@@ -129,7 +129,7 @@ app/endpoints/
 ├── __init__.py       # Router registration (no workspace prefix)
 ├── dependencies.py   # Resource dependencies with plan-access filters
 ├── plans.py
-├── cards.py
+├── tasks.py
 ├── threads.py
 ├── attachments.py
 ├── phases.py
@@ -186,41 +186,41 @@ All resources use dependency injection for automatic access validation:
 ```python
 PlanDep / PlanWriteDep        # Auto-validates user can access plan
 PhaseDep / PhaseWriteDep      # Auto-validates phase -> plan access
-CardDep / CardWriteDep        # Auto-validates card -> plan access
-ThreadDep / ThreadWriteDep    # Auto-validates thread -> card -> plan access
-AttachmentDep / AttachmentWriteDep # Auto-validates attachment -> card -> plan access
+TaskDep / TaskWriteDep        # Auto-validates task -> plan access
+ThreadDep / ThreadWriteDep    # Auto-validates thread -> task -> plan access
+AttachmentDep / AttachmentWriteDep # Auto-validates attachment -> task -> plan access
 ```
 
 **Usage Pattern:**
 
 ```python
-from app.endpoints.dependencies import CardDep, CardWriteDep
+from app.endpoints.dependencies import TaskDep, TaskWriteDep
 
 # Read-only endpoint
-@router.get("/cards/{card_id}")
-async def get_card(card: CardDep):  # Auto-validated
-    return card_to_response(card)
+@router.get("/tasks/{task_id}")
+async def get_task(task: TaskDep):  # Auto-validated
+    return task_to_response(task)
 
 # Write endpoint
-@router.patch("/cards/{card_id}")
-async def update_card(
-    data: CardUpdate,
-    card: CardWriteDep,  # Auto-validated + write permission
+@router.patch("/tasks/{task_id}")
+async def update_task(
+    data: TaskUpdate,
+    task: TaskWriteDep,  # Auto-validated + write permission
     auth: AuthContext = Depends(require_auth),
 ):
     for field, value in data.model_dump(exclude_unset=True).items():
-        setattr(card, field, value)
+        setattr(task, field, value)
     await auth.db.commit()
-    return card_to_response(card)
+    return task_to_response(task)
 
 # Creating child resources
-@router.post("/cards/{card_id}/threads")
+@router.post("/tasks/{task_id}/threads")
 async def create_thread(
     data: ThreadCreate,
-    card: CardWriteDep,
+    task: TaskWriteDep,
     auth: AuthContext = Depends(require_auth),
 ):
-    thread = Thread(card_id=card.id, ...)
+    thread = Thread(task_id=task.id, ...)
     auth.db.add(thread)
     await auth.db.commit()
     return thread
@@ -229,7 +229,7 @@ async def create_thread(
 **Key Benefits:**
 - Impossible to forget access validation — enforced by the type system
 - Write permission automatically checked with `*WriteDep` variants
-- Join chain validates entire hierarchy (e.g., attachment -> card -> plan -> owner/collaborator check)
+- Join chain validates entire hierarchy (e.g., attachment -> task -> plan -> owner/collaborator check)
 - Returns 404 if resource doesn't exist or user doesn't have access
 
 ## Frontend Patterns
@@ -261,10 +261,10 @@ Components are grouped by feature domain with barrel `index.ts` files:
 
 ```
 components/
-├── card-detail/          # Card detail feature
-│   ├── index.ts          # Barrel: exports CardDetails, AttachmentGrid, InlineCardDetail
-│   ├── card-details.tsx
-│   ├── inline-card-detail.tsx
+├── task-detail/          # Task detail feature
+│   ├── index.ts          # Barrel: exports TaskDetails, AttachmentGrid, InlineTaskDetail
+│   ├── task-details.tsx
+│   ├── inline-task-detail.tsx
 │   ├── attachment-grid.tsx
 │   ├── attachment-editor-modal.tsx
 │   └── markdown-message.tsx
@@ -275,7 +275,7 @@ components/
 │   ├── calendar-view.tsx
 │   ├── timeline-view.tsx
 │   ├── grid-view.tsx
-│   ├── create-card-dialog.tsx
+│   ├── create-task-dialog.tsx
 │   └── shared/           # Shared view utilities
 │       ├── index.ts
 │       ├── types.ts
@@ -298,19 +298,19 @@ components/
 ```
 
 **Import rules:**
-- External consumers import from barrel `index.ts`: `import { CardDetails } from '@/components/card-detail'`
+- External consumers import from barrel `index.ts`: `import { TaskDetails } from '@/components/task-detail'`
 - Internal siblings use relative paths: `import { MarkdownMessage } from './markdown-message'`
-- Cross-domain components use absolute paths: `import { MarkdownMessage } from '@/components/card-detail/markdown-message'`
+- Cross-domain components use absolute paths: `import { MarkdownMessage } from '@/components/task-detail/markdown-message'`
 
 ### Key Components
 
 | Component | File | Purpose |
 |-----------|------|---------|
-| `AgentSidecar` | `agent-sidecar.tsx` | Left sidebar AI chat panel in PlanPage. Handles plan-level and card-level threads. |
-| `InlineCardDetail` | `card-detail/inline-card-detail.tsx` | Card detail view rendered inline in PlanPage (replaces main view area). |
-| `CardDetails` | `card-detail/card-details.tsx` | The actual card content: title, properties, description, attachments, checklist. |
-| `AttachmentGrid` | `card-detail/attachment-grid.tsx` | Grid of attachment tiles with mini previews and editor modal. |
-| `PlanPage` | `pages/plan-page.tsx` | Main plan workspace. Orchestrates agent sidebar, views, and inline card detail. |
+| `AgentSidecar` | `agent-sidecar.tsx` | Left sidebar AI chat panel in PlanPage. Handles plan-level and task-level threads. |
+| `InlineTaskDetail` | `task-detail/inline-task-detail.tsx` | Task detail view rendered inline in PlanPage (replaces main view area). |
+| `TaskDetails` | `task-detail/task-details.tsx` | The actual task content: title, properties, description, attachments, checklist. |
+| `AttachmentGrid` | `task-detail/attachment-grid.tsx` | Grid of attachment tiles with mini previews and editor modal. |
+| `PlanPage` | `pages/plan-page.tsx` | Main plan workspace. Orchestrates agent sidebar, views, and inline task detail. |
 
 ### Adding New Components
 
@@ -345,7 +345,7 @@ All authenticated routes are wrapped in `AuthGuard` (in `providers/auth-guard.ts
 /generating                          # AI generation in progress
 /plans/:planId                       # Plan detail
 /plans/:planId/generating            # Plan AI generation
-/plans/:planId/cards/:cardId         # Card detail redirect
+/plans/:planId/tasks/:taskId         # Task detail redirect
 /templates                           # Templates
 ```
 
@@ -360,14 +360,14 @@ api.getPlan(planId)
 api.createPlan(data)
 api.deletePlan(planId)
 
-// Cards
-api.getCards(planId)
-api.getCard(cardId)
-api.updateCard(cardId, data)
+// Tasks
+api.getTasks(planId)
+api.getTask(taskId)
+api.updateTask(taskId, data)
 
 // Threads
-api.getThreads(cardId)
-api.createThread(cardId)
+api.getThreads(taskId)
+api.createThread(taskId)
 api.getMessages(threadId)
 
 // AI
@@ -442,7 +442,7 @@ When adding a new resource type:
    - The app uses plan-first architecture. No workspace scoping.
 
 2. **Manual validation instead of dependency injection**
-   - Use `CardDep`/`CardWriteDep`, not manual helper calls
+   - Use `TaskDep`/`TaskWriteDep`, not manual helper calls
 
 3. **Forgetting write permission check**
    - Use `*WriteDep` for PATCH/DELETE/POST endpoints

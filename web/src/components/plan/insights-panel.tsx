@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import { SparkIcon, AlertIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
-import type { Card, Phase, BudgetItem, Risk } from '@/types'
+import type { Task, Phase, BudgetItem, Risk } from '@/types'
 
 // =============================================================================
 // PROPS
@@ -16,7 +16,7 @@ import type { Card, Phase, BudgetItem, Risk } from '@/types'
 
 interface InsightsPanelProps {
   phases: Phase[]
-  cards: Card[]
+  tasks: Task[]
   budgetItems: BudgetItem[]
   risks: Risk[]
   totalBudget: number
@@ -29,14 +29,14 @@ interface InsightsPanelProps {
 
 export function InsightsPanel({
   phases,
-  cards,
+  tasks,
   budgetItems,
   risks,
   totalBudget,
   score = 91,
 }: InsightsPanelProps) {
-  const tasksComplete = cards.filter((c) => c.is_done).length
-  const totalTasks = cards.length
+  const tasksComplete = tasks.filter((c) => c.is_done).length
+  const totalTasks = tasks.length
   const spentBudget = budgetItems.reduce((sum, b) => sum + b.amount, 0)
 
   return (

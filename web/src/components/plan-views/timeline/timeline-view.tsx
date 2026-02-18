@@ -4,8 +4,8 @@
 // panel, grab-to-pan scrolling, and zoom levels (week/month/quarter/year).
 //
 // All coordinate math uses integer day arithmetic (DST-proof).
-// Card positions are derived from `cardToDayRange()` which handles both
-// start_day/end_day cards and due_date-only cards consistently.
+// Task positions are derived from `taskToDayRange()` which handles both
+// start_day/end_day tasks and due_date-only tasks consistently.
 // =============================================================================
 
 import { useState, useMemo, useRef, useCallback, useEffect } from 'react'
@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { ChevronLeftIcon, ChevronRightIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
-import type { Card } from '@/types'
+import type { Task } from '@/types'
 import type { LayoutProps } from '../shared'
 import { ZOOM_CONFIGS } from './timeline-types'
 import type { ZoomLevel } from './timeline-types'
@@ -44,9 +44,9 @@ const ZOOM_HEADER_CONFIG: Record<ZoomLevel, { top: 'month' | 'quarter' | 'year';
 
 export function TimelineView({
   phases,
-  cards,
-  onCardClick,
-  onCardUpdate: onCardUpdateProp,
+  tasks,
+  onTaskClick,
+  onTaskUpdate: onTaskUpdateProp,
   properties,
   collaborators,
   planStartDate,
@@ -58,21 +58,21 @@ export function TimelineView({
 
   // ── State ──
   const [navOffset, setNavOffset] = useState(0)
-  const [localCards, setLocalCards] = useState(cards)
+  const [localTasks, setLocalTasks] = useState(tasks)
   const containerRef = useRef<HTMLDivElement>(null)
   const scrolledRef = useRef(false)
 
-  // Sync cards from parent
-  useEffect(() => { setLocalCards(cards) }, [cards])
+  // Sync tasks from parent
+  useEffect(() => { setLocalTasks(tasks) }, [tasks])
 
-  // Keep localCards accessible from drag hook via ref
-  const localCardsRef = useRef(localCards)
-  localCardsRef.current = localCards
+  // Keep localTasks accessible from drag hook via ref
+  const localTasksRef = useRef(localTasks)
+  localTasksRef.current = localTasks
 
   // ── Anchor: the reference date for day offsets ──
   const anchor = useMemo(
-    () => resolveAnchor(planStartDate, cards),
-    [planStartDate, cards],
+    () => resolveAnchor(planStartDate, tasks),
+    [planStartDate, tasks],
   )
 
   // ── View computation ──
@@ -120,17 +120,17 @@ export function TimelineView({
   }, [])
 
   // ── Drag hook ──
-  const handleCommit = useCallback((cardId: string, updates: Partial<Card>) => {
-    setLocalCards(prev => prev.map(c => c.id === cardId ? { ...c, ...updates } : c))
-    onCardUpdateProp?.(cardId, updates)
-  }, [onCardUpdateProp])
+  const handleCommit = useCallback((taskId: string, updates: Partial<Task>) => {
+    setLocalTasks(prev => prev.map(c => c.id === taskId ? { ...c, ...updates } : c))
+    onTaskUpdateProp?.(taskId, updates)
+  }, [onTaskUpdateProp])
 
   const { dragState, handleBarMouseDown } = useTimelineDrag({
     anchor,
     dayWidth,
-    localCardsRef,
+    localTasksRef,
     containerRef,
-    onCardClick,
+    onTaskClick,
     onCommit: handleCommit,
   })
 
@@ -178,11 +178,11 @@ export function TimelineView({
     }, 80)
   }, [getViewport])
 
-  // ── Card update for left panel property edits ──
-  const handleCardUpdate = useCallback((cardId: string, updates: Partial<Card>) => {
-    setLocalCards(prev => prev.map(c => c.id === cardId ? { ...c, ...updates } : c))
-    onCardUpdateProp?.(cardId, updates)
-  }, [onCardUpdateProp])
+  // ── Task update for left panel property edits ──
+  const handleTaskUpdate = useCallback((taskId: string, updates: Partial<Task>) => {
+    setLocalTasks(prev => prev.map(c => c.id === taskId ? { ...c, ...updates } : c))
+    onTaskUpdateProp?.(taskId, updates)
+  }, [onTaskUpdateProp])
 
   // ── Cursor / interaction state ──
   const isInteracting = !!dragState || isPanning || isResizing
@@ -229,7 +229,7 @@ export function TimelineView({
           ))}
         </div>
         <div className="flex items-center gap-3 text-xs text-muted-foreground">
-          <span>{localCards.length} tasks</span>
+          <span>{localTasks.length} tasks</span>
           {dragState && (
             <span className="text-primary font-medium">
               {dragState.type === 'move' ? 'Moving...' : 'Resizing...'}
@@ -244,14 +244,14 @@ export function TimelineView({
           {/* Left Panel */}
           <TimelineLeftPanel
             phases={phases}
-            localCards={localCards}
+            localTasks={localTasks}
             leftWidth={leftWidth}
             isResizing={isResizing}
             dragState={dragState}
             properties={properties}
             collaborators={collaborators}
-            onCardClick={onCardClick}
-            onCardUpdate={handleCardUpdate}
+            onTaskClick={onTaskClick}
+            onTaskUpdate={handleTaskUpdate}
             onDividerMouseDown={handleDividerMouseDown}
           />
 
@@ -270,7 +270,7 @@ export function TimelineView({
             />
             <TimelineGrid
               phases={phases}
-              localCards={localCards}
+              localTasks={localTasks}
               days={days}
               anchor={anchor}
               viewStartDay={viewStartDay}

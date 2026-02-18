@@ -6,7 +6,7 @@
 import { CONFIG } from '@/config'
 import type {
   Plan,
-  Card,
+  Task,
   Thread,
   Message,
   Attachment,
@@ -20,7 +20,7 @@ import type {
   AIPlanChatResponse,
   PlanShare,
   PlanCollaborator,
-  SharedPlanWithCards,
+  SharedPlanWithTasks,
   SharedAttachment,
   DashboardData,
   BatchAttachmentStartResponse,
@@ -159,19 +159,19 @@ interface GeneratePlanData {
   budget?: number
 }
 
-interface CreateCardData {
+interface CreateTaskData {
   title: string
   description?: string
   phase_id?: string
-  priority?: Card['priority']
-  status?: Card['status']
+  priority?: Task['priority']
+  status?: Task['status']
   due_date?: string
   budget?: number
   start_day?: number
   end_day?: number
 }
 
-interface UpdateCardData extends Partial<CreateCardData> {
+interface UpdateTaskData extends Partial<CreateTaskData> {
   order?: number
   dependency_ids?: string[]
   slate?: string
@@ -615,33 +615,33 @@ class ApiClient {
   }
 
   // ---------------------------------------------------------------------------
-  // Cards
+  // Tasks
   // ---------------------------------------------------------------------------
 
-  async getCards(planId: string): Promise<Card[]> {
-    return this.request<Card[]>(`/plans/${planId}/cards`)
+  async getTasks(planId: string): Promise<Task[]> {
+    return this.request<Task[]>(`/plans/${planId}/tasks`)
   }
 
-  async createCard(planId: string, data: CreateCardData): Promise<Card> {
-    return this.request<Card>(`/plans/${planId}/cards`, {
+  async createTask(planId: string, data: CreateTaskData): Promise<Task> {
+    return this.request<Task>(`/plans/${planId}/tasks`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
   }
 
-  async getCard(cardId: string): Promise<Card> {
-    return this.request<Card>(`/cards/${cardId}`)
+  async getTask(taskId: string): Promise<Task> {
+    return this.request<Task>(`/tasks/${taskId}`)
   }
 
-  async updateCard(cardId: string, data: UpdateCardData): Promise<Card> {
-    return this.request<Card>(`/cards/${cardId}`, {
+  async updateTask(taskId: string, data: UpdateTaskData): Promise<Task> {
+    return this.request<Task>(`/tasks/${taskId}`, {
       method: 'PATCH',
       body: JSON.stringify(data),
     })
   }
 
-  async deleteCard(cardId: string): Promise<void> {
-    return this.request<void>(`/cards/${cardId}`, {
+  async deleteTask(taskId: string): Promise<void> {
+    return this.request<void>(`/tasks/${taskId}`, {
       method: 'DELETE',
     })
   }
@@ -650,12 +650,12 @@ class ApiClient {
   // Threads
   // ---------------------------------------------------------------------------
 
-  async getThreads(cardId: string): Promise<Thread[]> {
-    return this.request<Thread[]>(`/cards/${cardId}/threads`)
+  async getThreads(taskId: string): Promise<Thread[]> {
+    return this.request<Thread[]>(`/tasks/${taskId}/threads`)
   }
 
-  async createThread(cardId: string, data?: CreateThreadData): Promise<Thread> {
-    return this.request<Thread>(`/cards/${cardId}/threads`, {
+  async createThread(taskId: string, data?: CreateThreadData): Promise<Thread> {
+    return this.request<Thread>(`/tasks/${taskId}/threads`, {
       method: 'POST',
       body: JSON.stringify(data || {}),
     })
@@ -705,23 +705,23 @@ class ApiClient {
   // Attachments
   // ---------------------------------------------------------------------------
 
-  async getAttachments(cardId: string): Promise<Attachment[]> {
-    return this.request<Attachment[]>(`/cards/${cardId}/attachments`)
+  async getAttachments(taskId: string): Promise<Attachment[]> {
+    return this.request<Attachment[]>(`/tasks/${taskId}/attachments`)
   }
 
   async getPlanAttachments(planId: string): Promise<Attachment[]> {
     return this.request<Attachment[]>(`/plans/${planId}/attachments`)
   }
 
-  async createAttachment(cardId: string, data: CreateAttachmentData): Promise<Attachment> {
-    return this.request<Attachment>(`/cards/${cardId}/attachments`, {
+  async createAttachment(taskId: string, data: CreateAttachmentData): Promise<Attachment> {
+    return this.request<Attachment>(`/tasks/${taskId}/attachments`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
   }
 
-  async generateAttachment(cardId: string, data: GenerateAttachmentData): Promise<Attachment> {
-    return this.request<Attachment>(`/cards/${cardId}/attachments/generate`, {
+  async generateAttachment(taskId: string, data: GenerateAttachmentData): Promise<Attachment> {
+    return this.request<Attachment>(`/tasks/${taskId}/attachments/generate`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
@@ -865,10 +865,10 @@ class ApiClient {
   }
 
   async generateAttachmentAI(
-    cardId: string,
+    taskId: string,
     data: AIGenerateAttachmentRequest
   ): Promise<Attachment> {
-    return this.request<Attachment>(`/ai/cards/${cardId}/attachment`, {
+    return this.request<Attachment>(`/ai/tasks/${taskId}/attachment`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
@@ -962,10 +962,10 @@ class ApiClient {
   /**
    * Get a shared plan by token (public endpoint - no auth required).
    * @param token - Share token from the URL
-   * @returns Shared plan with cards
+   * @returns Shared plan with tasks
    */
-  async getSharedPlan(token: string): Promise<SharedPlanWithCards> {
-    return this.request<SharedPlanWithCards>(`/public/share/${token}`)
+  async getSharedPlan(token: string): Promise<SharedPlanWithTasks> {
+    return this.request<SharedPlanWithTasks>(`/public/share/${token}`)
   }
 
   /**
@@ -978,18 +978,18 @@ class ApiClient {
   }
 
   /**
-   * Get attachments for a specific card in a shared plan (public endpoint - no auth required).
+   * Get attachments for a specific task in a shared plan (public endpoint - no auth required).
    * @param token - Share token from the URL
-   * @param cardId - Card ID
-   * @returns List of attachments for the card
+   * @param taskId - Task ID
+   * @returns List of attachments for the task
    */
-  async getSharedCardAttachments(token: string, cardId: string): Promise<SharedAttachment[]> {
-    return this.request<SharedAttachment[]>(`/public/share/${token}/cards/${cardId}/attachments`)
+  async getSharedTaskAttachments(token: string, taskId: string): Promise<SharedAttachment[]> {
+    return this.request<SharedAttachment[]>(`/public/share/${token}/tasks/${taskId}/attachments`)
   }
 
   /**
    * Fork a shared plan into the authenticated user's account.
-   * Creates a full copy with phases and cards (statuses reset to todo).
+   * Creates a full copy with phases and tasks (statuses reset to todo).
    */
   async forkSharedPlan(shareToken: string): Promise<{ plan_id: string }> {
     return this.request<{ plan_id: string }>(`/public/fork/${shareToken}`, {

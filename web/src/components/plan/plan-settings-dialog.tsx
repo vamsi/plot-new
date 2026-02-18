@@ -17,7 +17,7 @@ import { usePlanStore } from '@/stores/plan-store'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { PHASE_COLORS } from '@/components/plan-views/shared'
-import type { PhaseConfig, Card } from '@/types'
+import type { PhaseConfig, Task } from '@/types'
 
 type SettingsSection = 'general' | 'phases'
 
@@ -212,7 +212,7 @@ function GeneralSection({ planId }: { planId: string }) {
 // =============================================================================
 
 function PhasesSection({ planId }: { planId: string }) {
-  const { currentPlan, cards, createPhase, updatePhase, deletePhase, reorderPhases } = usePlanStore()
+  const { currentPlan, tasks, createPhase, updatePhase, deletePhase, reorderPhases } = usePlanStore()
 
   const phases = [...(currentPlan?.phases || [])].sort((a, b) => a.order - b.order)
 
@@ -257,7 +257,7 @@ function PhasesSection({ planId }: { planId: string }) {
       <div>
         <h3 className="text-lg font-semibold">Phases</h3>
         <p className="text-sm text-muted-foreground mt-0.5">
-          Manage the phases of your plan. Phases organize cards into columns on the board.
+          Manage the phases of your plan. Phases organize tasks into columns on the board.
         </p>
       </div>
 
@@ -272,7 +272,7 @@ function PhasesSection({ planId }: { planId: string }) {
               phase={phase}
               index={index}
               total={phases.length}
-              cards={cards}
+              tasks={tasks}
               onUpdate={updatePhase}
               onDelete={deletePhase}
               onMove={handleMove}
@@ -337,21 +337,21 @@ interface PhaseRowProps {
   phase: PhaseConfig
   index: number
   total: number
-  cards: Card[]
+  tasks: Task[]
   onUpdate: (phaseId: string, data: { name?: string; color?: string }) => Promise<boolean>
   onDelete: (phaseId: string) => Promise<boolean>
   onMove: (index: number, direction: -1 | 1) => Promise<void>
   isLast: boolean
 }
 
-function PhaseRow({ phase, index, total, cards, onUpdate, onDelete, onMove, isLast }: PhaseRowProps) {
+function PhaseRow({ phase, index, total, tasks, onUpdate, onDelete, onMove, isLast }: PhaseRowProps) {
   const [editingName, setEditingName] = useState(phase.name)
   const [isEditing, setIsEditing] = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState(false)
   const deleteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
-  const cardCount = cards.filter(c => c.phase_id === phase.id).length
+  const taskCount = tasks.filter(c => c.phase_id === phase.id).length
 
   useEffect(() => {
     if (deleteConfirm) {
@@ -426,9 +426,9 @@ function PhaseRow({ phase, index, total, cards, onUpdate, onDelete, onMove, isLa
         </button>
       )}
 
-      {/* Card count */}
+      {/* Task count */}
       <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
-        {cardCount} {cardCount === 1 ? 'card' : 'cards'}
+        {taskCount} {taskCount === 1 ? 'task' : 'tasks'}
       </span>
 
       {/* Actions — visible on hover */}

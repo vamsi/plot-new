@@ -32,7 +32,7 @@ class ThreadResponse(BaseResponseSchema):
     is_active: bool
     is_primary: bool
     model: str
-    card_id: Optional[UUID] = None
+    task_id: Optional[UUID] = None
     plan_id: Optional[UUID] = None
     created_by_id: Optional[UUID]
     message_count: int = 0

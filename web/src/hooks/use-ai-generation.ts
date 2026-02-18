@@ -10,7 +10,7 @@ import type {
   AISSEEventType,
   AIClassification,
   AIPhase,
-  AICard,
+  AITask,
   AIDependency,
   AIGenerationComplete,
   AIProgress,
@@ -19,7 +19,7 @@ import type {
 interface UseAIGenerationOptions {
   onClassification?: (classification: AIClassification) => void
   onPhase?: (phase: AIPhase) => void
-  onCard?: (card: AICard) => void
+  onTask?: (task: AITask) => void
   onDependency?: (dependency: AIDependency) => void
   onComplete?: (result: AIGenerationComplete) => void
   onError?: (error: string) => void
@@ -38,7 +38,7 @@ const initialProgress: AIProgress = {
   status: '',
   classification: undefined,
   phases: [],
-  cards: [],
+  tasks: [],
   dependencies: [],
 }
 
@@ -70,10 +70,10 @@ export function useAIGeneration(options: UseAIGenerationOptions = {}): UseAIGene
           options.onPhase?.(phase)
           break
 
-        case 'card':
-          const card = event.data as AICard
-          setProgress((prev) => ({ ...prev, cards: [...prev.cards, card] }))
-          options.onCard?.(card)
+        case 'task':
+          const task = event.data as AITask
+          setProgress((prev) => ({ ...prev, tasks: [...prev.tasks, task] }))
+          options.onTask?.(task)
           break
 
         case 'dependency':

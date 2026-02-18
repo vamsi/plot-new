@@ -10,7 +10,7 @@ import { useState, useRef, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { Logo, SendIcon, CheckIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
-import { MarkdownMessage } from '@/components/card-detail/markdown-message'
+import { MarkdownMessage } from '@/components/task-detail/markdown-message'
 import type { AIProposedPhase } from '@/types'
 
 // =============================================================================
@@ -38,7 +38,7 @@ export interface GenSidecarMessage {
 }
 
 export interface CompletionData {
-  totalCards: number
+  totalTasks: number
   duration: number
 }
 
@@ -72,10 +72,10 @@ function formatDuration(ms: number): string {
 const TIPS = [
   'You can invite collaborators to any plan via the Share button',
   'Use the timeline view to visualize task dependencies',
-  'Cards support rich markdown descriptions with checklists',
-  'Pin important cards to keep them visible at the top of your board',
-  'Use the board view to drag and drop cards between phases',
-  'Every card has its own AI thread for detailed planning',
+  'Tasks support rich markdown descriptions with checklists',
+  'Pin important tasks to keep them visible at the top of your board',
+  'Use the board view to drag and drop tasks between phases',
+  'Every task has its own AI thread for detailed planning',
 ]
 
 // =============================================================================
@@ -336,8 +336,8 @@ function CompletionSummary({ data }: { data: CompletionData }) {
           <span className="text-sm font-semibold text-foreground">Plan ready!</span>
           <div className="flex items-center gap-4">
             <div>
-              <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-0.5">Cards</div>
-              <div className="text-base font-semibold text-foreground tabular-nums">{data.totalCards}</div>
+              <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-0.5">Tasks</div>
+              <div className="text-base font-semibold text-foreground tabular-nums">{data.totalTasks}</div>
             </div>
             <div className="w-px h-8 bg-emerald-500/15" />
             <div>

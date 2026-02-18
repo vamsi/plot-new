@@ -7,7 +7,7 @@ from app.endpoints import (
     workspaces,
     plans,
     phases,
-    cards,
+    tasks,
     threads,
     attachments,
     collaborators,
@@ -37,7 +37,7 @@ router.include_router(workspaces.router, prefix="/workspaces", tags=["workspaces
 
 router.include_router(plans.router, tags=["plans"])
 router.include_router(phases.router, tags=["phases"])
-router.include_router(cards.router, tags=["cards"])
+router.include_router(tasks.router, tags=["tasks"])
 router.include_router(threads.router, tags=["threads"])
 router.include_router(attachments.router, tags=["attachments"])
 router.include_router(collaborators.router, tags=["collaborators"])

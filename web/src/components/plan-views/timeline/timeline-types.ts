@@ -39,7 +39,7 @@ export type TimelineConfig = typeof TIMELINE_CONFIG
 
 /** Immutable drag snapshot */
 export interface DragState {
-  cardId: string
+  taskId: string
   type: 'move' | 'resize-left' | 'resize-right'
   startX: number
   originalStartDay: number
@@ -71,7 +71,7 @@ export interface HeaderSpan {
   days: number
 }
 
-/** Range of days for a card bar (integer offsets from anchor) */
+/** Range of days for a task bar (integer offsets from anchor) */
 export interface DayRange {
   startDay: number
   endDay: number

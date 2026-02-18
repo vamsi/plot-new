@@ -7,7 +7,7 @@ import { useMemo } from 'react'
 import { cn } from '@/lib/utils'
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area'
 import { TIMELINE_VIEW } from '@/constants'
-import type { SharedCard } from '@/types'
+import type { SharedTask } from '@/types'
 
 // =============================================================================
 // SHARED TYPES
@@ -21,60 +21,60 @@ interface Phase {
 
 export interface ReadOnlyViewProps {
   phases: Phase[]
-  cards: SharedCard[]
-  onCardClick: (card: SharedCard) => void
+  tasks: SharedTask[]
+  onTaskClick: (task: SharedTask) => void
 }
 
 // =============================================================================
 // LIST VIEW
 // =============================================================================
 
-export function ReadOnlyListView({ phases, cards, onCardClick }: ReadOnlyViewProps) {
-  const cardsByPhase = useMemo(() => {
-    const grouped: Record<string, SharedCard[]> = {}
-    phases.forEach(p => { grouped[p.id] = cards.filter(c => c.phase_id === p.id) })
-    const uncategorized = cards.filter(c => !c.phase_id || !phases.find(p => p.id === c.phase_id))
+export function ReadOnlyListView({ phases, tasks, onTaskClick }: ReadOnlyViewProps) {
+  const tasksByPhase = useMemo(() => {
+    const grouped: Record<string, SharedTask[]> = {}
+    phases.forEach(p => { grouped[p.id] = tasks.filter(c => c.phase_id === p.id) })
+    const uncategorized = tasks.filter(c => !c.phase_id || !phases.find(p => p.id === c.phase_id))
     if (uncategorized.length > 0) grouped['_uncategorized'] = uncategorized
     return grouped
-  }, [phases, cards])
+  }, [phases, tasks])
 
   const allPhases = useMemo(() => {
     const result = [...phases]
-    if (cardsByPhase['_uncategorized']?.length) {
+    if (tasksByPhase['_uncategorized']?.length) {
       result.push({ id: '_uncategorized', name: 'Uncategorized', color: '#6B7280' })
     }
     return result
-  }, [phases, cardsByPhase])
+  }, [phases, tasksByPhase])
 
   return (
     <ScrollArea className="h-full">
       <div className="p-4 space-y-6 max-w-3xl">
         {allPhases.map(phase => {
-          const phaseCards = cardsByPhase[phase.id] || []
-          if (phaseCards.length === 0) return null
+          const phaseTasks = tasksByPhase[phase.id] || []
+          if (phaseTasks.length === 0) return null
           return (
             <div key={phase.id}>
               <div className="flex items-center gap-2 mb-2">
                 <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: phase.color }} />
                 <h3 className="text-sm font-medium text-foreground">{phase.name}</h3>
-                <span className="text-xs text-muted-foreground">{phaseCards.length}</span>
+                <span className="text-xs text-muted-foreground">{phaseTasks.length}</span>
               </div>
               <div className="space-y-1">
-                {phaseCards.map(card => (
+                {phaseTasks.map(task => (
                   <button
-                    key={card.id}
-                    onClick={() => onCardClick(card)}
+                    key={task.id}
+                    onClick={() => onTaskClick(task)}
                     className={cn(
                       'w-full text-left px-3 py-2 rounded-md transition-colors',
                       'hover:bg-muted/60 cursor-pointer',
-                      card.status === 'done' && 'opacity-60'
+                      task.status === 'done' && 'opacity-60'
                     )}
                   >
                     <span className={cn(
                       'text-sm text-foreground',
-                      card.status === 'done' && 'line-through text-muted-foreground'
+                      task.status === 'done' && 'line-through text-muted-foreground'
                     )}>
-                      {card.title}
+                      {task.title}
                     </span>
                   </button>
                 ))}
@@ -91,7 +91,7 @@ export function ReadOnlyListView({ phases, cards, onCardClick }: ReadOnlyViewPro
 // CALENDAR VIEW
 // =============================================================================
 
-export function ReadOnlyCalendarView({ cards, onCardClick }: ReadOnlyViewProps) {
+export function ReadOnlyCalendarView({ tasks, onTaskClick }: ReadOnlyViewProps) {
   const today = new Date()
   const year = today.getFullYear()
   const month = today.getMonth()
@@ -113,19 +113,19 @@ export function ReadOnlyCalendarView({ cards, onCardClick }: ReadOnlyViewProps) 
     return { weeks: w }
   }, [year, month])
 
-  const cardsByDay = useMemo(() => {
-    const map: Record<number, SharedCard[]> = {}
-    cards.forEach(card => {
-      if (!card.due_date) return
-      const d = new Date(card.due_date)
+  const tasksByDay = useMemo(() => {
+    const map: Record<number, SharedTask[]> = {}
+    tasks.forEach(task => {
+      if (!task.due_date) return
+      const d = new Date(task.due_date)
       if (d.getFullYear() === year && d.getMonth() === month) {
         const day = d.getDate()
         if (!map[day]) map[day] = []
-        map[day].push(card)
+        map[day].push(task)
       }
     })
     return map
-  }, [cards, year, month])
+  }, [tasks, year, month])
 
   const monthName = new Date(year, month).toLocaleString('default', { month: 'long', year: 'numeric' })
   const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -157,18 +157,18 @@ export function ReadOnlyCalendarView({ cards, onCardClick }: ReadOnlyViewProps) 
                     {day}
                   </span>
                   <div className="space-y-0.5 mt-0.5">
-                    {(cardsByDay[day] || []).slice(0, 3).map(card => (
+                    {(tasksByDay[day] || []).slice(0, 3).map(task => (
                       <button
-                        key={card.id}
-                        onClick={() => onCardClick(card)}
+                        key={task.id}
+                        onClick={() => onTaskClick(task)}
                         className="w-full text-left px-1 py-0.5 rounded text-[10px] leading-tight truncate bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
                       >
-                        {card.title}
+                        {task.title}
                       </button>
                     ))}
-                    {(cardsByDay[day] || []).length > 3 && (
+                    {(tasksByDay[day] || []).length > 3 && (
                       <span className="text-[10px] text-muted-foreground px-1">
-                        +{(cardsByDay[day] || []).length - 3} more
+                        +{(tasksByDay[day] || []).length - 3} more
                       </span>
                     )}
                   </div>
@@ -186,21 +186,21 @@ export function ReadOnlyCalendarView({ cards, onCardClick }: ReadOnlyViewProps) 
 // TIMELINE VIEW
 // =============================================================================
 
-export function ReadOnlyTimelineView({ phases, cards, onCardClick }: ReadOnlyViewProps) {
+export function ReadOnlyTimelineView({ phases, tasks, onTaskClick }: ReadOnlyViewProps) {
   const maxDay = useMemo(() => {
     let max = 30
-    cards.forEach(c => {
+    tasks.forEach(c => {
       if (c.end_day && c.end_day > max) max = c.end_day
       if (c.start_day && c.start_day > max) max = c.start_day
     })
     return max + 5
-  }, [cards])
+  }, [tasks])
 
-  const cardsByPhase = useMemo(() => {
-    const grouped: Record<string, SharedCard[]> = {}
-    phases.forEach(p => { grouped[p.id] = cards.filter(c => c.phase_id === p.id) })
+  const tasksByPhase = useMemo(() => {
+    const grouped: Record<string, SharedTask[]> = {}
+    phases.forEach(p => { grouped[p.id] = tasks.filter(c => c.phase_id === p.id) })
     return grouped
-  }, [phases, cards])
+  }, [phases, tasks])
 
   return (
     <ScrollArea className="h-full">
@@ -220,26 +220,26 @@ export function ReadOnlyTimelineView({ phases, cards, onCardClick }: ReadOnlyVie
 
         {/* Phase rows */}
         {phases.map(phase => {
-          const phaseCards = cardsByPhase[phase.id] || []
-          if (phaseCards.length === 0) return null
+          const phaseTasks = tasksByPhase[phase.id] || []
+          if (phaseTasks.length === 0) return null
           return (
             <div key={phase.id} className="mb-4">
               <div className="flex items-center gap-2 mb-1">
                 <div className="w-2 h-2 rounded-full" style={{ backgroundColor: phase.color }} />
                 <span className="text-xs font-medium text-foreground w-44 truncate">{phase.name}</span>
               </div>
-              {phaseCards.map(card => {
-                const start = (card.start_day || 1) - 1
-                const end = (card.end_day || (card.start_day || 1) + 3) - 1
+              {phaseTasks.map(task => {
+                const start = (task.start_day || 1) - 1
+                const end = (task.end_day || (task.start_day || 1) + 3) - 1
                 const width = Math.max(end - start, 1)
                 return (
-                  <div key={card.id} className="flex items-center mb-1">
+                  <div key={task.id} className="flex items-center mb-1">
                     <div className="w-48 pr-2">
-                      <span className="text-[11px] text-muted-foreground truncate block">{card.title}</span>
+                      <span className="text-[11px] text-muted-foreground truncate block">{task.title}</span>
                     </div>
                     <div className="relative flex-1 h-5">
                       <button
-                        onClick={() => onCardClick(card)}
+                        onClick={() => onTaskClick(task)}
                         className="absolute top-0 h-5 rounded text-[10px] text-white font-medium px-1.5 truncate hover:opacity-80 transition-opacity"
                         style={{
                           left: `${start * TIMELINE_VIEW.CELL_WIDTH}px`,
@@ -247,7 +247,7 @@ export function ReadOnlyTimelineView({ phases, cards, onCardClick }: ReadOnlyVie
                           backgroundColor: phase.color,
                         }}
                       >
-                        {card.title}
+                        {task.title}
                       </button>
                     </div>
                   </div>
@@ -266,7 +266,7 @@ export function ReadOnlyTimelineView({ phases, cards, onCardClick }: ReadOnlyVie
 // GRID VIEW
 // =============================================================================
 
-export function ReadOnlyGridView({ phases, cards, onCardClick }: ReadOnlyViewProps) {
+export function ReadOnlyGridView({ phases, tasks, onTaskClick }: ReadOnlyViewProps) {
   const phaseMap = useMemo(() => {
     const m: Record<string, Phase> = {}
     phases.forEach(p => { m[p.id] = p })
@@ -288,20 +288,20 @@ export function ReadOnlyGridView({ phases, cards, onCardClick }: ReadOnlyViewPro
             </tr>
           </thead>
           <tbody>
-            {cards.map(card => {
-              const phase = card.phase_id ? phaseMap[card.phase_id] : null
+            {tasks.map(task => {
+              const phase = task.phase_id ? phaseMap[task.phase_id] : null
               return (
                 <tr
-                  key={card.id}
-                  onClick={() => onCardClick(card)}
+                  key={task.id}
+                  onClick={() => onTaskClick(task)}
                   className="border-b border-border/50 hover:bg-muted/40 cursor-pointer transition-colors"
                 >
                   <td className="py-2 px-3">
                     <span className={cn(
                       'text-foreground',
-                      card.status === 'done' && 'line-through text-muted-foreground'
+                      task.status === 'done' && 'line-through text-muted-foreground'
                     )}>
-                      {card.title}
+                      {task.title}
                     </span>
                   </td>
                   <td className="py-2 px-3">
@@ -313,16 +313,16 @@ export function ReadOnlyGridView({ phases, cards, onCardClick }: ReadOnlyViewPro
                     )}
                   </td>
                   <td className="py-2 px-3 text-xs text-muted-foreground capitalize">
-                    {card.status.replace('_', ' ')}
+                    {task.status.replace('_', ' ')}
                   </td>
                   <td className="py-2 px-3 text-xs text-muted-foreground capitalize">
-                    {card.priority}
+                    {task.priority}
                   </td>
                   <td className="py-2 px-3 text-xs text-muted-foreground">
-                    {card.due_date ? new Date(card.due_date).toLocaleDateString() : ''}
+                    {task.due_date ? new Date(task.due_date).toLocaleDateString() : ''}
                   </td>
                   <td className="py-2 px-3 text-xs text-muted-foreground text-right">
-                    {card.budget ? `$${card.budget.toLocaleString()}` : ''}
+                    {task.budget ? `$${task.budget.toLocaleString()}` : ''}
                   </td>
                 </tr>
               )

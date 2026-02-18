@@ -4,7 +4,7 @@
 
 import { cn } from '@/lib/utils'
 import { FlagIcon } from '@/components/icons'
-import type { Card, Phase, PlanCollaborator } from '@/types'
+import type { Task, Phase, PlanCollaborator } from '@/types'
 import type { PropertiesVisibility } from '@/components/plan'
 import type { DragState } from './timeline-types'
 import { TIMELINE_CONFIG } from './timeline-types'
@@ -22,18 +22,18 @@ import {
 // =============================================================================
 
 interface LeftRowProps {
-  card: Card
+  task: Task
   onClick: () => void
-  onUpdate: (updates: Partial<Card>) => void
+  onUpdate: (updates: Partial<Task>) => void
   isActive: boolean
   properties?: PropertiesVisibility
   collaborators?: PlanCollaborator[]
 }
 
-function LeftTaskRow({ card, onClick, onUpdate, isActive, properties, collaborators }: LeftRowProps) {
-  const isDone = card.is_done
-  const status = getStatusConfig(card.status)
-  const priority = getPriorityConfig(card.priority)
+function LeftTaskRow({ task, onClick, onUpdate, isActive, properties, collaborators }: LeftRowProps) {
+  const isDone = task.is_done
+  const status = getStatusConfig(task.status)
+  const priority = getPriorityConfig(task.priority)
 
   return (
     <div
@@ -60,7 +60,7 @@ function LeftTaskRow({ card, onClick, onUpdate, isActive, properties, collaborat
           isDone ? 'text-muted-foreground line-through' : 'text-muted-foreground group-hover:text-foreground',
         )}
       >
-        {card.title}
+        {task.title}
       </span>
 
       <div className="flex items-center gap-1.5 flex-shrink-0">
@@ -72,7 +72,7 @@ function LeftTaskRow({ card, onClick, onUpdate, isActive, properties, collaborat
         {properties?.assignee !== false && (
           <AssigneeEditor
             variant="avatar"
-            assignedToId={card.assigned_to_id}
+            assignedToId={task.assigned_to_id}
             onSelect={id => onUpdate({ assigned_to_id: id ?? undefined })}
             collaborators={collaborators}
           />
@@ -88,27 +88,27 @@ function LeftTaskRow({ card, onClick, onUpdate, isActive, properties, collaborat
 
 interface TimelineLeftPanelProps {
   phases: Phase[]
-  localCards: Card[]
+  localTasks: Task[]
   leftWidth: number
   isResizing: boolean
   dragState: DragState | null
   properties?: PropertiesVisibility
   collaborators?: PlanCollaborator[]
-  onCardClick: (cardId: string) => void
-  onCardUpdate: (cardId: string, updates: Partial<Card>) => void
+  onTaskClick: (taskId: string) => void
+  onTaskUpdate: (taskId: string, updates: Partial<Task>) => void
   onDividerMouseDown: (e: React.MouseEvent) => void
 }
 
 export function TimelineLeftPanel({
   phases,
-  localCards,
+  localTasks,
   leftWidth,
   isResizing,
   dragState,
   properties,
   collaborators,
-  onCardClick,
-  onCardUpdate,
+  onTaskClick,
+  onTaskUpdate,
   onDividerMouseDown,
 }: TimelineLeftPanelProps) {
   return (
@@ -127,8 +127,8 @@ export function TimelineLeftPanel({
       {/* Phase groups */}
       <div className="border-r border-border">
         {phases.map(phase => {
-          const phaseCards = localCards.filter(c => c.phase_id === phase.id)
-          const progress = calculateProgress(phaseCards)
+          const phaseTasks = localTasks.filter(c => c.phase_id === phase.id)
+          const progress = calculateProgress(phaseTasks)
           const colorClass = getProgressColorClass(progress)
 
           return (
@@ -139,16 +139,16 @@ export function TimelineLeftPanel({
               >
                 <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: phase.color }} />
                 <span className={cn('text-xs font-medium truncate', colorClass)}>{phase.name}</span>
-                <span className="text-[10px] text-muted-foreground ml-auto flex-shrink-0">{phaseCards.length}</span>
+                <span className="text-[10px] text-muted-foreground ml-auto flex-shrink-0">{phaseTasks.length}</span>
               </div>
 
-              {phaseCards.map(card => (
+              {phaseTasks.map(task => (
                 <LeftTaskRow
-                  key={card.id}
-                  card={card}
-                  onClick={() => !dragState && onCardClick(card.id)}
-                  onUpdate={updates => onCardUpdate(card.id, updates)}
-                  isActive={dragState?.cardId === card.id}
+                  key={task.id}
+                  task={task}
+                  onClick={() => !dragState && onTaskClick(task.id)}
+                  onUpdate={updates => onTaskUpdate(task.id, updates)}
+                  isActive={dragState?.taskId === task.id}
                   properties={properties}
                   collaborators={collaborators}
                 />

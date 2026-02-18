@@ -35,11 +35,11 @@ import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { usePlanStore } from '@/stores/plan-store'
-import { MarkdownMessage } from '@/components/card-detail/markdown-message'
+import { MarkdownMessage } from '@/components/task-detail/markdown-message'
 import { ATTACHMENT_ICONS } from '@/constants'
 import type { AttachmentIconType } from '@/constants'
 import { AttachmentProgress } from '@/components/plan'
-import type { Thread, Message as APIMessage, CardChange, Attachment } from '@/types'
+import type { Thread, Message as APIMessage, TaskChange, Attachment } from '@/types'
 
 // =============================================================================
 // TYPES
@@ -48,8 +48,8 @@ import type { Thread, Message as APIMessage, CardChange, Attachment } from '@/ty
 export interface AgentContext {
   planId: string
   planName: string
-  cardId: string | null
-  cardTitle: string | null
+  taskId: string | null
+  taskTitle: string | null
 }
 
 interface ChatActionResult {
@@ -69,10 +69,10 @@ interface SidecarMessage {
   attachment_ids?: string[]
   actions?: ChatActionResult[]
   tokens_used?: { input: number; output: number; total?: number }
-  cardChanges?: {
-    added: CardChange[]
-    modified: CardChange[]
-    removed: CardChange[]
+  taskChanges?: {
+    added: TaskChange[]
+    modified: TaskChange[]
+    removed: TaskChange[]
   }
 }
 
@@ -86,9 +86,9 @@ interface AgentSidecarProps {
   onClose: () => void
   agentContext: AgentContext
   onContextChange: (context: AgentContext) => void
-  onHighlightCard?: (cardId: string | null) => void
-  onCardClick?: (cardId: string) => void
-  onCardUpdated?: () => void
+  onHighlightTask?: (taskId: string | null) => void
+  onTaskClick?: (taskId: string) => void
+  onTaskUpdated?: () => void
   onAttachmentCreated?: () => void
   attachments?: Attachment[]
   onAttachmentClick?: (id: string) => void
@@ -130,13 +130,13 @@ function stripMarkdown(text: string): string {
 
 interface MessageActionsProps {
   content: string
-  cardId: string
+  taskId: string
   onExpand?: () => void
-  onCardUpdated?: () => void
+  onTaskUpdated?: () => void
   onAttachmentCreated?: () => void
 }
 
-function MessageActions({ content, cardId, onExpand, onCardUpdated, onAttachmentCreated }: MessageActionsProps) {
+function MessageActions({ content, taskId, onExpand, onTaskUpdated, onAttachmentCreated }: MessageActionsProps) {
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(content)
@@ -148,8 +148,8 @@ function MessageActions({ content, cardId, onExpand, onCardUpdated, onAttachment
 
   const handleUseAsDescription = async () => {
     try {
-      await api.updateCard(cardId, { description: content })
-      onCardUpdated?.()
+      await api.updateTask(taskId, { description: content })
+      onTaskUpdated?.()
       toast.success('Description updated')
     } catch {
       toast.error('Failed to update description')
@@ -159,7 +159,7 @@ function MessageActions({ content, cardId, onExpand, onCardUpdated, onAttachment
   const handleSaveAsAttachment = async () => {
     const title = stripMarkdown(content.split('\n')[0]).slice(0, 80) || 'Untitled'
     try {
-      await api.createAttachment(cardId, {
+      await api.createAttachment(taskId, {
         title,
         attachment_type: 'document',
         content: { body: content },
@@ -209,17 +209,17 @@ function MessageActions({ content, cardId, onExpand, onCardUpdated, onAttachment
 }
 
 // =============================================================================
-// CARD CHANGE CHIP
+// TASK CHANGE CHIP
 // =============================================================================
 
-interface CardChangeChipProps {
-  card: CardChange
+interface TaskChangeChipProps {
+  task: TaskChange
   type: 'added' | 'modified' | 'removed'
-  onHover: (cardId: string | null) => void
-  onClick: (cardId: string) => void
+  onHover: (taskId: string | null) => void
+  onClick: (taskId: string) => void
 }
 
-function CardChangeChip({ card, type, onHover, onClick }: CardChangeChipProps) {
+function TaskChangeChip({ task, type, onHover, onClick }: TaskChangeChipProps) {
   const styles = {
     added: 'border-l-emerald-500/50 text-emerald-300/80 hover:text-emerald-300',
     modified: 'border-l-amber-500/50 text-amber-300/80 hover:text-amber-300',
@@ -234,11 +234,11 @@ function CardChangeChip({ card, type, onHover, onClick }: CardChangeChipProps) {
         'transition-colors duration-150 cursor-pointer text-left truncate',
         styles[type]
       )}
-      onMouseEnter={() => type !== 'removed' && onHover(card.id)}
+      onMouseEnter={() => type !== 'removed' && onHover(task.id)}
       onMouseLeave={() => onHover(null)}
-      onClick={() => type !== 'removed' && onClick(card.id)}
+      onClick={() => type !== 'removed' && onClick(task.id)}
     >
-      {card.title}
+      {task.title}
     </button>
   )
 }
@@ -284,33 +284,33 @@ function ActionChips({ actions }: { actions: ChatActionResult[] }) {
 
 interface MessageBubbleProps {
   message: SidecarMessage
-  isCardContext: boolean
-  cardId?: string | null
+  isTaskContext: boolean
+  taskId?: string | null
   attachments?: Attachment[]
-  onHighlightCard?: (cardId: string | null) => void
-  onCardClick?: (cardId: string) => void
+  onHighlightTask?: (taskId: string | null) => void
+  onTaskClick?: (taskId: string) => void
   onAttachmentClick?: (id: string) => void
-  onCardUpdated?: () => void
+  onTaskUpdated?: () => void
   onAttachmentCreated?: () => void
 }
 
 function MessageBubble({
   message,
-  isCardContext,
-  cardId,
+  isTaskContext,
+  taskId,
   attachments,
-  onHighlightCard,
-  onCardClick,
+  onHighlightTask,
+  onTaskClick,
   onAttachmentClick,
-  onCardUpdated,
+  onTaskUpdated,
   onAttachmentCreated,
 }: MessageBubbleProps) {
   const isUser = message.role === 'user'
   const [expanded, setExpanded] = useState(false)
-  const hasChanges = message.cardChanges && (
-    message.cardChanges.added.length > 0 ||
-    message.cardChanges.modified.length > 0 ||
-    message.cardChanges.removed.length > 0
+  const hasChanges = message.taskChanges && (
+    message.taskChanges.added.length > 0 ||
+    message.taskChanges.modified.length > 0 ||
+    message.taskChanges.removed.length > 0
   )
 
   return (
@@ -337,22 +337,22 @@ function MessageBubble({
             )}
           </div>
 
-          {/* Card change chips */}
-          {hasChanges && message.cardChanges && (
+          {/* Task change chips */}
+          {hasChanges && message.taskChanges && (
             <div className="mt-2 space-y-0.5 min-w-0">
-              {message.cardChanges.added.map(card => (
-                <CardChangeChip key={card.id} card={card} type="added" onHover={onHighlightCard || (() => {})} onClick={onCardClick || (() => {})} />
+              {message.taskChanges.added.map(task => (
+                <TaskChangeChip key={task.id} task={task} type="added" onHover={onHighlightTask || (() => {})} onClick={onTaskClick || (() => {})} />
               ))}
-              {message.cardChanges.modified.map(card => (
-                <CardChangeChip key={card.id} card={card} type="modified" onHover={onHighlightCard || (() => {})} onClick={onCardClick || (() => {})} />
+              {message.taskChanges.modified.map(task => (
+                <TaskChangeChip key={task.id} task={task} type="modified" onHover={onHighlightTask || (() => {})} onClick={onTaskClick || (() => {})} />
               ))}
-              {message.cardChanges.removed.map(card => (
-                <CardChangeChip key={card.id} card={card} type="removed" onHover={onHighlightCard || (() => {})} onClick={onCardClick || (() => {})} />
+              {message.taskChanges.removed.map(task => (
+                <TaskChangeChip key={task.id} task={task} type="removed" onHover={onHighlightTask || (() => {})} onClick={onTaskClick || (() => {})} />
               ))}
             </div>
           )}
 
-          {/* Action chips (from card-level chat actions) */}
+          {/* Action chips (from task-level chat actions) */}
           {message.actions && message.actions.length > 0 && (
             <ActionChips actions={message.actions} />
           )}
@@ -390,12 +390,12 @@ function MessageBubble({
                 {message.tokens_used.total || (message.tokens_used.input + message.tokens_used.output)} tokens
               </span>
             )}
-            {!isUser && isCardContext && cardId && (
+            {!isUser && isTaskContext && taskId && (
               <MessageActions
                 content={message.content}
-                cardId={cardId}
+                taskId={taskId}
                 onExpand={() => setExpanded(true)}
-                onCardUpdated={onCardUpdated}
+                onTaskUpdated={onTaskUpdated}
                 onAttachmentCreated={onAttachmentCreated}
               />
             )}
@@ -618,9 +618,9 @@ export function AgentSidecar({
   onClose,
   agentContext,
   onContextChange,
-  onHighlightCard,
-  onCardClick,
-  onCardUpdated,
+  onHighlightTask,
+  onTaskClick,
+  onTaskUpdated,
   onAttachmentCreated,
   attachments,
   onAttachmentClick,
@@ -629,7 +629,7 @@ export function AgentSidecar({
   onBatchComplete,
 }: AgentSidecarProps) {
   const planChatAI = usePlanStore((state) => state.planChatAI)
-  const isCardContext = !!agentContext.cardId
+  const isTaskContext = !!agentContext.taskId
 
   // Messages
   const [messages, setMessages] = useState<SidecarMessage[]>([])
@@ -644,7 +644,7 @@ export function AgentSidecar({
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
-  const prevCardIdRef = useRef<string | null>(null)
+  const prevTaskIdRef = useRef<string | null>(null)
   const initialPlanLoadRef = useRef(false)
   const skipNextLoadRef = useRef(false)
 
@@ -661,37 +661,37 @@ export function AgentSidecar({
 
   // Load plan threads on initial mount
   useEffect(() => {
-    if (!agentContext.cardId && !initialPlanLoadRef.current) {
+    if (!agentContext.taskId && !initialPlanLoadRef.current) {
       initialPlanLoadRef.current = true
       loadPlanThreads(agentContext.planId)
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Handle context changes between plan and card mode
+  // Handle context changes between plan and task mode
   useEffect(() => {
-    const prevCardId = prevCardIdRef.current
-    const currentCardId = agentContext.cardId
+    const prevTaskId = prevTaskIdRef.current
+    const currentTaskId = agentContext.taskId
 
-    if (prevCardId === currentCardId) return
+    if (prevTaskId === currentTaskId) return
 
-    if (currentCardId && !prevCardId) {
+    if (currentTaskId && !prevTaskId) {
       setMessages([])
-      loadCardThreads(currentCardId)
-    } else if (!currentCardId && prevCardId) {
+      loadTaskThreads(currentTaskId)
+    } else if (!currentTaskId && prevTaskId) {
       setMessages([])
       loadPlanThreads(agentContext.planId)
-    } else if (currentCardId && prevCardId && currentCardId !== prevCardId) {
+    } else if (currentTaskId && prevTaskId && currentTaskId !== prevTaskId) {
       setMessages([])
-      loadCardThreads(currentCardId)
+      loadTaskThreads(currentTaskId)
     }
 
-    prevCardIdRef.current = currentCardId
-  }, [agentContext.cardId]) // eslint-disable-line react-hooks/exhaustive-deps
+    prevTaskIdRef.current = currentTaskId
+  }, [agentContext.taskId]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const loadCardThreads = async (cardId: string) => {
+  const loadTaskThreads = async (taskId: string) => {
     setIsLoadingThread(true)
     try {
-      const threadsData = await api.getThreads(cardId)
+      const threadsData = await api.getThreads(taskId)
       setThreads(threadsData)
       setActiveThread(threadsData.length > 0
         ? (threadsData.find(t => t.is_primary) || threadsData[0])
@@ -738,7 +738,7 @@ export function AgentSidecar({
         const msgs = await api.getMessages(activeThread.id)
         setMessages(msgs.map((m: APIMessage) => {
           const meta = m.metadata || {}
-          const cardChanges = meta.card_changes as { added?: CardChange[]; modified?: CardChange[]; removed?: CardChange[] } | undefined
+          const taskChanges = meta.task_changes as { added?: TaskChange[]; modified?: TaskChange[]; removed?: TaskChange[] } | undefined
           return {
             id: m.id,
             role: m.role as 'user' | 'assistant',
@@ -746,10 +746,10 @@ export function AgentSidecar({
             created_at: m.created_at,
             attachment_ids: m.attachment_ids,
             tokens_used: m.tokens_used || undefined,
-            cardChanges: cardChanges ? {
-              added: cardChanges.added || [],
-              modified: cardChanges.modified || [],
-              removed: cardChanges.removed || [],
+            taskChanges: taskChanges ? {
+              added: taskChanges.added || [],
+              modified: taskChanges.modified || [],
+              removed: taskChanges.removed || [],
             } : undefined,
           }
         }))
@@ -785,8 +785,8 @@ export function AgentSidecar({
     try {
       let thread = activeThread
       if (!thread) {
-        if (agentContext.cardId) {
-          thread = await api.createThread(agentContext.cardId)
+        if (agentContext.taskId) {
+          thread = await api.createThread(agentContext.taskId)
         } else {
           thread = await api.createPlanThread(agentContext.planId)
         }
@@ -795,7 +795,7 @@ export function AgentSidecar({
         setActiveThread(thread)
       }
 
-      if (isCardContext) {
+      if (isTaskContext) {
         const response = await api.chatAI(thread.id, { message: content })
         const responseActions = (response as { actions?: ChatActionResult[] }).actions || []
         setMessages(prev => [...prev, {
@@ -808,9 +808,9 @@ export function AgentSidecar({
         if (response.thread_title) {
           updateThreadTitle(thread.id, response.thread_title)
         }
-        // Refresh card detail and attachments if actions were executed
+        // Refresh task detail and attachments if actions were executed
         if (responseActions.length > 0) {
-          onCardUpdated?.()
+          onTaskUpdated?.()
           if (responseActions.some(a => a.action === 'generate_attachment')) {
             onAttachmentCreated?.()
           }
@@ -819,13 +819,13 @@ export function AgentSidecar({
         const result = await planChatAI(agentContext.planId, thread.id, content)
         if (result) {
           const msg = result.message
-          const changes = msg.extra_data?.card_changes
+          const changes = msg.extra_data?.task_changes
           setMessages(prev => [...prev, {
             id: msg.id,
             role: 'assistant',
             content: msg.content,
             created_at: msg.created_at || new Date().toISOString(),
-            cardChanges: changes ? {
+            taskChanges: changes ? {
               added: changes.added || [],
               modified: changes.modified || [],
               removed: changes.removed || [],
@@ -854,7 +854,7 @@ export function AgentSidecar({
     } finally {
       setIsTyping(false)
     }
-  }, [input, isTyping, isCardContext, activeThread, agentContext.planId, agentContext.cardId, planChatAI])
+  }, [input, isTyping, isTaskContext, activeThread, agentContext.planId, agentContext.taskId, planChatAI])
 
   const handleToggleTask = (taskId: string) => {
     setTasks(prev => prev.map(t => t.id === taskId ? { ...t, completed: !t.completed } : t))
@@ -867,8 +867,8 @@ export function AgentSidecar({
     }
   }
 
-  const handleRemoveCard = () => {
-    onContextChange({ ...agentContext, cardId: null, cardTitle: null })
+  const handleRemoveTask = () => {
+    onContextChange({ ...agentContext, taskId: null, taskTitle: null })
   }
 
   const handleRenameThread = async (threadId: string, title: string) => {
@@ -899,7 +899,7 @@ export function AgentSidecar({
     setMessages([])
   }
 
-  const placeholderText = isCardContext
+  const placeholderText = isTaskContext
     ? 'Ask about this task...'
     : 'Tell me how to modify the plan...'
 
@@ -962,12 +962,12 @@ export function AgentSidecar({
             <div className="flex flex-col items-center justify-center pt-24 pb-12">
               <Logo size={28} className="text-primary mb-4" />
               <p className="text-sm text-muted-foreground mb-1">
-                {isCardContext ? 'Ask about this task' : 'Ask about this plan'}
+                {isTaskContext ? 'Ask about this task' : 'Ask about this plan'}
               </p>
               <p className="text-xs text-muted-foreground/60">
-                {isCardContext
+                {isTaskContext
                   ? 'Get help with details, descriptions, or strategy'
-                  : 'Modify cards, add phases, or refine scope'}
+                  : 'Modify tasks, add phases, or refine scope'}
               </p>
             </div>
           ) : (
@@ -976,13 +976,13 @@ export function AgentSidecar({
                 <MessageBubble
                   key={message.id}
                   message={message}
-                  isCardContext={isCardContext}
-                  cardId={agentContext.cardId}
+                  isTaskContext={isTaskContext}
+                  taskId={agentContext.taskId}
                   attachments={attachments}
-                  onHighlightCard={onHighlightCard}
-                  onCardClick={onCardClick}
+                  onHighlightTask={onHighlightTask}
+                  onTaskClick={onTaskClick}
                   onAttachmentClick={onAttachmentClick}
-                  onCardUpdated={onCardUpdated}
+                  onTaskUpdated={onTaskUpdated}
                   onAttachmentCreated={onAttachmentCreated}
                 />
               ))}
@@ -1005,12 +1005,12 @@ export function AgentSidecar({
             <BoardIcon size={11} />
             <span className="truncate max-w-[120px]">{agentContext.planName}</span>
           </span>
-          {agentContext.cardId && agentContext.cardTitle && (
+          {agentContext.taskId && agentContext.taskTitle && (
             <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-muted text-foreground text-[11px] font-medium">
               <CheckIcon size={10} className="text-muted-foreground" />
-              <span className="truncate max-w-[120px]">{agentContext.cardTitle}</span>
+              <span className="truncate max-w-[120px]">{agentContext.taskTitle}</span>
               <button
-                onClick={handleRemoveCard}
+                onClick={handleRemoveTask}
                 className="p-0.5 rounded hover:bg-muted-foreground/20 text-muted-foreground hover:text-foreground transition-colors"
               >
                 <XIcon size={9} />

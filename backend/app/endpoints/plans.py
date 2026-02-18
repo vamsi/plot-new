@@ -18,9 +18,9 @@ from app.models.plan import Plan
 from app.models.phase import Phase
 from app.models.plan_share import PlanShare
 from app.models.plan_collaborator import PlanCollaborator
-from app.models.card import Card
+from app.models.task import Task
 from app.endpoints.dependencies import PlanDep, PlanWriteDep, _plan_access_filter
-from app.services.sample_cards import generate_sample_cards
+from app.services.sample_tasks import generate_sample_tasks
 from app.services.title_generator import generate_plan_title, generate_plan_description
 from app.schemas import (
     PlanCreate,
@@ -184,7 +184,7 @@ async def generate_plan(
     data: PlanGenerateRequest,
     auth: AuthContext = Depends(require_auth),
 ):
-    """Generate a plan from a goal description with auto-generated cards."""
+    """Generate a plan from a goal description with auto-generated tasks."""
     # Generate creative title and description from the goal
     name = generate_plan_title(data.goal)
     description = generate_plan_description(data.goal)
@@ -223,15 +223,15 @@ async def generate_plan(
     await auth.db.flush()
     slug_to_phase_id = {p.slug: p.id for p in phases_to_add}
 
-    # Generate sample cards based on the goal
-    sample_cards = generate_sample_cards(data.goal, plan.id, auth.user_id, slug_to_phase_id)
-    for card_data in sample_cards:
-        card = Card(**card_data)
-        auth.db.add(card)
+    # Generate sample tasks based on the goal
+    sample_tasks = generate_sample_tasks(data.goal, plan.id, auth.user_id, slug_to_phase_id)
+    for task_data in sample_tasks:
+        task = Task(**task_data)
+        auth.db.add(task)
 
-    # Update plan card counts
-    plan.total_cards = len(sample_cards)
-    plan.completed_cards = 0
+    # Update plan task counts
+    plan.total_tasks = len(sample_tasks)
+    plan.completed_tasks = 0
 
     await auth.db.commit()
     await auth.db.refresh(plan)
@@ -317,7 +317,7 @@ async def duplicate_plan(
     auth: AuthContext = Depends(require_auth),
     new_name: Optional[str] = Query(None),
 ):
-    """Duplicate a plan including phases and cards."""
+    """Duplicate a plan including phases and tasks."""
     name = new_name or f"{original.name} (Copy)"
 
     duplicate = Plan(
@@ -342,8 +342,8 @@ async def duplicate_plan(
         ai_insights=original.ai_insights,
         views=original.views,
         settings=original.settings,
-        total_cards=original.total_cards or 0,
-        completed_cards=0,
+        total_tasks=original.total_tasks or 0,
+        completed_tasks=0,
     )
     auth.db.add(duplicate)
     await auth.db.flush()
@@ -367,33 +367,33 @@ async def duplicate_plan(
         await auth.db.flush()
         phase_id_map[orig_phase.id] = new_phase.id
 
-    # Duplicate Card rows with status reset
+    # Duplicate Task rows with status reset
     result = await auth.db.execute(
-        select(Card)
-        .where(Card.plan_id == original.id)
-        .order_by(Card.phase_id, Card.order)
+        select(Task)
+        .where(Task.plan_id == original.id)
+        .order_by(Task.phase_id, Task.order)
     )
-    orig_cards = result.scalars().all()
+    orig_tasks = result.scalars().all()
 
-    for card in orig_cards:
-        new_phase_id = phase_id_map.get(card.phase_id) if card.phase_id else None
-        new_card = Card(
-            title=card.title,
-            description=card.description,
+    for task in orig_tasks:
+        new_phase_id = phase_id_map.get(task.phase_id) if task.phase_id else None
+        new_task = Task(
+            title=task.title,
+            description=task.description,
             status="todo",
-            priority=card.priority,
+            priority=task.priority,
             phase_id=new_phase_id,
-            order=card.order,
-            start_day=card.start_day,
-            end_day=card.end_day,
-            due_date=card.due_date,
-            budget=card.budget,
-            tags=card.tags,
-            ai_suggestions=card.ai_suggestions,
+            order=task.order,
+            start_day=task.start_day,
+            end_day=task.end_day,
+            due_date=task.due_date,
+            budget=task.budget,
+            tags=task.tags,
+            ai_suggestions=task.ai_suggestions,
             plan_id=duplicate.id,
             created_by_id=auth.user_id,
         )
-        auth.db.add(new_card)
+        auth.db.add(new_task)
 
     await auth.db.commit()
     await auth.db.refresh(duplicate)
@@ -601,8 +601,8 @@ def _plan_list_response(plan: Plan) -> PlanListResponse:
         lifecycle=plan.lifecycle or "active",
         is_public=plan.is_public,
         is_favorite=plan.is_favorite or False,
-        total_cards=plan.total_cards or 0,
-        completed_cards=plan.completed_cards or 0,
+        total_tasks=plan.total_tasks or 0,
+        completed_tasks=plan.completed_tasks or 0,
         created_by_id=plan.created_by_id,
         created_at=plan.created_at,
         updated_at=plan.updated_at,
@@ -642,8 +642,8 @@ def _plan_response(plan: Plan) -> PlanResponse:
         overview_text=plan.overview_text,
         overview_html=plan.overview_html,
         settings=plan.settings,
-        total_cards=plan.total_cards or 0,
-        completed_cards=plan.completed_cards or 0,
+        total_tasks=plan.total_tasks or 0,
+        completed_tasks=plan.completed_tasks or 0,
         workspace_id=plan.workspace_id,
         forked_from_id=plan.forked_from_id,
         created_by_id=plan.created_by_id,

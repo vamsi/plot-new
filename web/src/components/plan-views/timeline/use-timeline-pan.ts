@@ -19,7 +19,7 @@ export function useTimelinePan({ containerRef, getViewport }: UseTimelinePanOpti
   const resizeRef = useRef<{ startX: number; startWidth: number } | null>(null)
 
   const handleGridMouseDown = useCallback((e: React.MouseEvent) => {
-    if ((e.target as HTMLElement).closest('[data-card-id]')) return
+    if ((e.target as HTMLElement).closest('[data-task-id]')) return
     e.preventDefault()
     const vp = getViewport()
     if (!vp) return

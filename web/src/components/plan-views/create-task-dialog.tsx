@@ -1,6 +1,6 @@
 // =============================================================================
-// CREATE CARD DIALOG
-// Modal for creating a card with full details
+// CREATE TASK DIALOG
+// Modal for creating a task with full details
 // =============================================================================
 
 import { useState } from 'react'
@@ -12,27 +12,27 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import type { Phase, CardPriority, CardStatus } from '@/types'
+import type { Phase, TaskPriority, TaskStatus } from '@/types'
 
 // =============================================================================
 // PROPS
 // =============================================================================
 
-interface CreateCardDialogProps {
+interface CreateTaskDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   phases: Phase[]
   /** Pre-selected phase (from the column/group the user clicked "Add new" in) */
   defaultPhase?: string
-  onSubmit: (data: CreateCardFormData) => Promise<void>
+  onSubmit: (data: CreateTaskFormData) => Promise<void>
 }
 
-export interface CreateCardFormData {
+export interface CreateTaskFormData {
   title: string
   description?: string
   phase_id?: string
-  priority?: CardPriority
-  status?: CardStatus
+  priority?: TaskPriority
+  status?: TaskStatus
   due_date?: string
   budget?: number
 }
@@ -59,13 +59,13 @@ const PRIORITY_OPTIONS = [
 // COMPONENT
 // =============================================================================
 
-export function CreateCardDialog({
+export function CreateTaskDialog({
   open,
   onOpenChange,
   phases,
   defaultPhase,
   onSubmit,
-}: CreateCardDialogProps) {
+}: CreateTaskDialogProps) {
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [phase, setPhase] = useState(defaultPhase ?? phases[0]?.id ?? '')
@@ -101,8 +101,8 @@ export function CreateCardDialog({
         title: trimmedTitle,
         description: description.trim() || undefined,
         phase_id: phase || undefined,
-        priority: priority as CardPriority,
-        status: status as CardStatus,
+        priority: priority as TaskPriority,
+        status: status as TaskStatus,
         due_date: dueDate || undefined,
         budget: budget ? parseFloat(budget) : undefined,
       })
@@ -116,7 +116,7 @@ export function CreateCardDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>New Card</DialogTitle>
+          <DialogTitle>New Task</DialogTitle>
         </DialogHeader>
 
         {/* Form */}
@@ -235,7 +235,7 @@ export function CreateCardDialog({
                 Creating...
               </>
             ) : (
-              'Create Card'
+              'Create Task'
             )}
           </Button>
         </div>

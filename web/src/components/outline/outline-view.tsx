@@ -10,13 +10,13 @@ import { buildOutlineData } from './use-outline-data'
 import { OutlineHero } from './outline-hero'
 import { OutlineMetrics } from './outline-metrics'
 import { OutlinePhaseTimeline } from './outline-phase-timeline'
-import { OutlinePhaseCards } from './outline-phase-cards'
+import { OutlinePhaseTasks } from './outline-phase-tasks'
 import { OutlineRisks } from './outline-risks'
 import { OutlineDeliverables } from './outline-deliverables'
 import { createEditorExtensions, createSlashCommand, BubbleToolbar, FixedToolbar } from '@/components/plan-views/editor'
 import { useOutlineEdits } from '@/hooks/use-outline-edits'
 import type { OverviewData } from '@/hooks/use-outline-notes'
-import type { Plan, Card, Attachment, SharedCard } from '@/types'
+import type { Plan, Task, Attachment, SharedTask } from '@/types'
 
 // =============================================================================
 // PROPS
@@ -25,13 +25,13 @@ import type { Plan, Card, Attachment, SharedCard } from '@/types'
 interface OutlineViewProps {
   planId: string
   plan: Plan
-  cards: Card[]
+  tasks: Task[]
   attachments?: Attachment[]
   notesEnabled: boolean
   initialContent: string
   initialBlob?: Record<string, unknown>
   onContentChange: (data: OverviewData) => void
-  onCardClick?: (cardId: string) => void
+  onTaskClick?: (taskId: string) => void
 }
 
 // =============================================================================
@@ -41,23 +41,23 @@ interface OutlineViewProps {
 export function OutlineView({
   planId,
   plan,
-  cards,
+  tasks,
   attachments,
   notesEnabled,
   initialContent,
   initialBlob,
   onContentChange,
-  onCardClick,
+  onTaskClick,
 }: OutlineViewProps) {
   const outline = useMemo(
-    () => buildOutlineData(plan, cards, attachments),
-    [plan, cards, attachments],
+    () => buildOutlineData(plan, tasks, attachments),
+    [plan, tasks, attachments],
   )
 
   const edits = useOutlineEdits({ planId })
 
-  const handleCardClick = (card: SharedCard) => {
-    onCardClick?.(card.id)
+  const handleTaskClick = (task: SharedTask) => {
+    onTaskClick?.(task.id)
   }
 
   // Tiptap editor for notes section
@@ -141,9 +141,9 @@ export function OutlineView({
 
       <OutlinePhaseTimeline phases={outline.phases} animated={false} />
 
-      <OutlinePhaseCards
+      <OutlinePhaseTasks
         phases={outline.phases}
-        onCardClick={handleCardClick}
+        onTaskClick={handleTaskClick}
         animated={false}
         onPhaseUpdate={(phaseId, data) => edits.savePhase(phaseId, data)}
       />

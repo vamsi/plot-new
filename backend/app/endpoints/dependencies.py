@@ -7,13 +7,13 @@ These dependencies automatically validate that the authenticated user
 has access to the resource (owner, collaborator, or space member).
 
 Usage:
-    @router.get("/cards/{card_id}")
-    async def get_card(card: CardDep):
-        return card  # Already validated
+    @router.get("/tasks/{task_id}")
+    async def get_task(task: TaskDep):
+        return task  # Already validated
 
-    @router.patch("/cards/{card_id}")
-    async def update_card(card: CardWriteDep, data: CardUpdate):
-        # card validated + write permission checked
+    @router.patch("/tasks/{task_id}")
+    async def update_task(task: TaskWriteDep, data: TaskUpdate):
+        # task validated + write permission checked
         ...
 """
 
@@ -27,7 +27,7 @@ from sqlalchemy.orm import selectinload
 from app.core.auth_context import AuthContext, require_auth
 from app.models.plan import Plan
 from app.models.phase import Phase
-from app.models.card import Card
+from app.models.task import Task
 from app.models.thread import Thread
 from app.models.attachment import Attachment
 from app.models.plan_collaborator import PlanCollaborator
@@ -170,51 +170,51 @@ PhaseWriteDep = Annotated[Phase, Depends(_get_phase_write)]
 
 
 # =============================================================================
-# CARD DEPENDENCIES
+# TASK DEPENDENCIES
 # =============================================================================
 
-async def _get_card(
-    card_id: UUID = Path(...),
+async def _get_task(
+    task_id: UUID = Path(...),
     auth: AuthContext = Depends(require_auth),
-) -> Card:
-    """Validate card belongs to an accessible plan."""
+) -> Task:
+    """Validate task belongs to an accessible plan."""
     result = await auth.db.execute(
-        select(Card)
-        .join(Plan, Card.plan_id == Plan.id)
-        .options(selectinload(Card.dependencies))
+        select(Task)
+        .join(Plan, Task.plan_id == Plan.id)
+        .options(selectinload(Task.dependencies))
         .where(
-            Card.id == card_id,
+            Task.id == task_id,
             *_plan_access_filter(auth.user_id),
         )
     )
-    card = result.scalar_one_or_none()
-    if not card:
-        raise HTTPException(status_code=404, detail="Card not found")
-    return card
+    task = result.scalar_one_or_none()
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return task
 
 
-async def _get_card_write(
-    card_id: UUID = Path(...),
+async def _get_task_write(
+    task_id: UUID = Path(...),
     auth: AuthContext = Depends(require_auth),
-) -> Card:
-    """Validate card belongs to writable plan."""
+) -> Task:
+    """Validate task belongs to writable plan."""
     result = await auth.db.execute(
-        select(Card)
-        .join(Plan, Card.plan_id == Plan.id)
-        .options(selectinload(Card.dependencies))
+        select(Task)
+        .join(Plan, Task.plan_id == Plan.id)
+        .options(selectinload(Task.dependencies))
         .where(
-            Card.id == card_id,
+            Task.id == task_id,
             *_plan_write_filter(auth.user_id),
         )
     )
-    card = result.scalar_one_or_none()
-    if not card:
-        raise HTTPException(status_code=404, detail="Card not found")
-    return card
+    task = result.scalar_one_or_none()
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return task
 
 
-CardDep = Annotated[Card, Depends(_get_card)]
-CardWriteDep = Annotated[Card, Depends(_get_card_write)]
+TaskDep = Annotated[Task, Depends(_get_task)]
+TaskWriteDep = Annotated[Task, Depends(_get_task_write)]
 
 
 # =============================================================================
@@ -228,11 +228,11 @@ async def _get_thread(
     """Validate thread belongs to an accessible plan."""
     result = await auth.db.execute(
         select(Thread)
-        .outerjoin(Card, Thread.card_id == Card.id)
+        .outerjoin(Task, Thread.task_id == Task.id)
         .join(
             Plan,
             or_(
-                Plan.id == Card.plan_id,
+                Plan.id == Task.plan_id,
                 Plan.id == Thread.plan_id,
             ),
         )
@@ -254,11 +254,11 @@ async def _get_thread_write(
     """Validate thread belongs to writable plan."""
     result = await auth.db.execute(
         select(Thread)
-        .outerjoin(Card, Thread.card_id == Card.id)
+        .outerjoin(Task, Thread.task_id == Task.id)
         .join(
             Plan,
             or_(
-                Plan.id == Card.plan_id,
+                Plan.id == Task.plan_id,
                 Plan.id == Thread.plan_id,
             ),
         )
@@ -288,8 +288,8 @@ async def _get_attachment(
     """Validate attachment belongs to an accessible plan."""
     result = await auth.db.execute(
         select(Attachment)
-        .join(Card, Attachment.card_id == Card.id)
-        .join(Plan, Card.plan_id == Plan.id)
+        .join(Task, Attachment.task_id == Task.id)
+        .join(Plan, Task.plan_id == Plan.id)
         .where(
             Attachment.id == attachment_id,
             *_plan_access_filter(auth.user_id),
@@ -308,8 +308,8 @@ async def _get_attachment_write(
     """Validate attachment belongs to writable plan."""
     result = await auth.db.execute(
         select(Attachment)
-        .join(Card, Attachment.card_id == Card.id)
-        .join(Plan, Card.plan_id == Plan.id)
+        .join(Task, Attachment.task_id == Task.id)
+        .join(Plan, Task.plan_id == Plan.id)
         .where(
             Attachment.id == attachment_id,
             *_plan_write_filter(auth.user_id),

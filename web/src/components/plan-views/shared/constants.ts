@@ -3,7 +3,7 @@
 // =============================================================================
 
 /**
- * Status options for task cards.
+ * Status options for tasks.
  * Used in dropdowns and badges across all layouts.
  */
 export const STATUS_OPTIONS = [
@@ -14,7 +14,7 @@ export const STATUS_OPTIONS = [
 ] as const
 
 /**
- * Priority options for task cards.
+ * Priority options for tasks.
  * Used in dropdowns and badges across all layouts.
  */
 export const PRIORITY_OPTIONS = [

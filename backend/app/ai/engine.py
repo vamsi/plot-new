@@ -15,10 +15,10 @@ from sqlalchemy.orm import selectinload
 
 from app.models.plan import Plan
 from app.models.phase import Phase
-from app.models.card import Card, CardDependency
+from app.models.task import Task, TaskDependency
 from app.models.attachment import Attachment
 from app.models.thread import Thread, Message
-from app.models.enum import CardStatus, CardPriority, AttachmentType, MessageRole
+from app.models.enum import TaskStatus, TaskPriority, AttachmentType, MessageRole
 
 from app.ai.client import LLMClient, track_usage
 from app.models.llm import LLMUsage
@@ -44,18 +44,18 @@ logger = logging.getLogger("app.ai.engine")
 # =============================================================================
 
 _STATUS_MAP = {
-    "todo": CardStatus.TODO,
-    "in_progress": CardStatus.IN_PROGRESS,
-    "done": CardStatus.DONE,
-    "blocked": CardStatus.BLOCKED,
-    "cancelled": CardStatus.CANCELLED,
+    "todo": TaskStatus.TODO,
+    "in_progress": TaskStatus.IN_PROGRESS,
+    "done": TaskStatus.DONE,
+    "blocked": TaskStatus.BLOCKED,
+    "cancelled": TaskStatus.CANCELLED,
 }
 
 _PRIORITY_MAP = {
-    "critical": CardPriority.CRITICAL,
-    "high": CardPriority.HIGH,
-    "medium": CardPriority.MEDIUM,
-    "low": CardPriority.LOW,
+    "critical": TaskPriority.CRITICAL,
+    "high": TaskPriority.HIGH,
+    "medium": TaskPriority.MEDIUM,
+    "low": TaskPriority.LOW,
 }
 
 _ATTACHMENT_TYPE_MAP = {
@@ -129,8 +129,8 @@ class DecompositionEngine:
     Methods:
         generate_plan()     → Full plan from prompt
         update_plan()       → Surgical update to existing plan
-        generate_attachment() → On-demand deliverable for a card
-        chat()              → Contextual conversation on a card thread
+        generate_attachment() → On-demand deliverable for a task
+        chat()              → Contextual conversation on a task thread
     """
 
     def __init__(self):
@@ -158,7 +158,7 @@ class DecompositionEngine:
         currency: str = "USD",
         complexity: str | None = None,
         intent: str | None = None,
-        card_target: int | None = None,
+        task_target: int | None = None,
     ) -> Plan:
         """
         Generate a complete plan from a natural language prompt.
@@ -167,15 +167,15 @@ class DecompositionEngine:
 
         If complexity and intent are provided, skips Router agent to save tokens.
 
-        Returns the created Plan SQLAlchemy object with cards loaded.
+        Returns the created Plan SQLAlchemy object with tasks loaded.
         """
         # ── Step 1: Classify ──
         logger.info(f"[Engine] Generating plan for: {prompt[:80]}...")
 
         if complexity and intent:
             # Build synthetic classification from pre-selected values
-            default_cards, default_groups = COMPLEXITY_TARGETS.get(complexity, (20, 4))
-            final_card_target = card_target or default_cards
+            default_tasks, default_groups = COMPLEXITY_TARGETS.get(complexity, (20, 4))
+            final_task_target = task_target or default_tasks
             inferred_shape = infer_output_shape(intent, prompt, complexity)
 
             classification = Classification(
@@ -184,14 +184,14 @@ class DecompositionEngine:
                 certainty="high",
                 time_horizon_days=compute_time_horizon(complexity, target_date),
                 is_work=intent not in ("personal", "learn"),
-                card_target=final_card_target,
+                task_target=final_task_target,
                 group_target=default_groups,
                 title=prompt[:100],
                 summary=prompt[:200],
                 assumptions=[],
                 output_shape=inferred_shape,
             )
-            logger.info(f"[Engine] Using pre-selected: intent={intent}, complexity={complexity}, shape={inferred_shape}, cards={final_card_target}")
+            logger.info(f"[Engine] Using pre-selected: intent={intent}, complexity={complexity}, shape={inferred_shape}, tasks={final_task_target}")
         else:
             classification = await self.router.run(
                 prompt=prompt,
@@ -199,19 +199,19 @@ class DecompositionEngine:
                 target_date=target_date,
             )
 
-        # ── Step 2: Plan (single-pass: phases + detailed cards) ──
+        # ── Step 2: Plan (single-pass: phases + detailed tasks) ──
         planner_result = await self.planner.run(prompt=prompt, classification=classification)
 
         # ── Build title→ID map for dependency resolution ──
         title_to_id: dict[str, str] = {}
-        card_data_list: list[dict] = []
+        task_data_list: list[dict] = []
 
-        for ec in planner_result.cards:
-            card_id = str(uuid.uuid4())
-            title_to_id[ec.title.lower().strip()] = card_id
+        for ec in planner_result.tasks:
+            task_id = str(uuid.uuid4())
+            title_to_id[ec.title.lower().strip()] = task_id
 
-            card_data_list.append({
-                "id": card_id,
+            task_data_list.append({
+                "id": task_id,
                 "title": ec.title,
                 "description": ec.description,
                 "phase": ec.phase_slug,
@@ -228,15 +228,15 @@ class DecompositionEngine:
             })
 
         # ── Resolve dependencies (title → ID) ──
-        dependencies: list[tuple[str, str]] = []  # (card_id, depends_on_id)
-        for cd in card_data_list:
-            for dep_title in cd["blocked_by_titles"]:
+        dependencies: list[tuple[str, str]] = []  # (task_id, depends_on_id)
+        for td in task_data_list:
+            for dep_title in td["blocked_by_titles"]:
                 dep_id = self._resolve_title(dep_title, title_to_id)
-                if dep_id and dep_id != cd["id"]:
-                    dependencies.append((cd["id"], dep_id))
+                if dep_id and dep_id != td["id"]:
+                    dependencies.append((td["id"], dep_id))
 
         # ── Step 4: Schedule ──
-        estimates = {cd["id"]: cd["estimate_hours"] for cd in card_data_list}
+        estimates = {td["id"]: td["estimate_hours"] for td in task_data_list}
         plan_start = date.fromisoformat(target_date) if target_date else date.today()
         # If target_date is specified, it's the END date — start from today
         if target_date:
@@ -244,7 +244,7 @@ class DecompositionEngine:
 
         shape_spec = get_shape_spec(classification.output_shape)
         sched_result = await self.scheduler.run(
-            card_ids=[cd["id"] for cd in card_data_list],
+            task_ids=[td["id"] for td in task_data_list],
             estimates=estimates,
             dependencies=dependencies,
             plan_start=plan_start,
@@ -252,23 +252,23 @@ class DecompositionEngine:
             scheduler_mode=shape_spec.scheduler_mode,
         )
 
-        # Apply schedule to card data
-        for cd in card_data_list:
-            sched = sched_result["schedule"].get(cd["id"], {})
-            cd["start_day"] = sched.get("start_day")
-            cd["end_day"] = sched.get("end_day")
-            cd["due_date"] = sched.get("due_date")
+        # Apply schedule to task data
+        for td in task_data_list:
+            sched = sched_result["schedule"].get(td["id"], {})
+            td["start_day"] = sched.get("start_day")
+            td["end_day"] = sched.get("end_day")
+            td["due_date"] = sched.get("due_date")
 
         # Mark critical path
         cp_set = set(sched_result["critical_path"])
-        for cd in card_data_list:
-            if cd["id"] in cp_set:
-                if "critical-path" not in cd["tags"]:
-                    cd["tags"].append("critical-path")
+        for td in task_data_list:
+            if td["id"] in cp_set:
+                if "critical-path" not in td["tags"]:
+                    td["tags"].append("critical-path")
 
         # ── Step 3: Validate ──
         validation = await self.validator.run(
-            cards=card_data_list,
+            tasks=task_data_list,
             phases=[p.model_dump() for p in planner_result.phases],
             classification=classification,
             dag_issues=sched_result.get("dag_issues", []),
@@ -283,7 +283,7 @@ class DecompositionEngine:
             prompt=prompt,
             classification=classification,
             phases=planner_result.phases,
-            card_data_list=card_data_list,
+            task_data_list=task_data_list,
             dependencies=dependencies,
             sched_result=sched_result,
             validation=validation,
@@ -292,7 +292,7 @@ class DecompositionEngine:
         )
 
         logger.info(
-            f"[Engine] Plan '{plan.name}' created: {plan.total_cards} cards, "
+            f"[Engine] Plan '{plan.name}' created: {plan.total_tasks} tasks, "
             f"score={plan.plan_score}, duration={plan.duration_days}d"
         )
         return plan
@@ -319,7 +319,7 @@ class DecompositionEngine:
                 "change_type": str,
             }
         """
-        # Load plan + cards + phases
+        # Load plan + tasks + phases
         plan = await db.get(Plan, plan_id)
         if not plan:
             raise ValueError(f"Plan {plan_id} not found")
@@ -332,13 +332,13 @@ class DecompositionEngine:
         slug_to_phase_id = {p.slug: p.id for p in plan_phases}
 
         result = await db.execute(
-            select(Card).where(Card.plan_id == plan_id).order_by(Card.order)
+            select(Task).where(Task.plan_id == plan_id).order_by(Task.order)
         )
-        cards = result.scalars().all()
+        tasks = result.scalars().all()
 
-        # Build card data for surgeon (uses slugs — surgeon works with slugs)
+        # Build task data for surgeon (uses slugs — surgeon works with slugs)
         existing = []
-        for c in cards:
+        for c in tasks:
             suggestions = c.ai_suggestions or {}
             existing.append({
                 "id": str(c.id),
@@ -356,62 +356,62 @@ class DecompositionEngine:
         surgeon_result = await self.surgeon.run(
             plan_title=plan.name,
             phase_names=phase_names,
-            existing_cards=existing,
+            existing_tasks=existing,
             instruction=instruction,
         )
 
         # Apply changes to DB
-        title_to_card = {c.title.lower().strip(): c for c in cards}
+        title_to_task = {c.title.lower().strip(): c for c in tasks}
 
         # Track changes for response
-        added_cards = []
-        modified_cards = []
-        removed_cards = []
+        added_tasks = []
+        modified_tasks = []
+        removed_tasks = []
 
-        # Remove cards
+        # Remove tasks
         removed_count = 0
         for title in surgeon_result["removed_titles"]:
-            card = title_to_card.get(title.lower().strip())
-            if card:
-                removed_cards.append({"id": str(card.id), "title": card.title})
-                await db.delete(card)
+            task = title_to_task.get(title.lower().strip())
+            if task:
+                removed_tasks.append({"id": str(task.id), "title": task.title})
+                await db.delete(task)
                 removed_count += 1
 
-        # Modify cards
+        # Modify tasks
         modified_count = 0
         first_phase_id = slug_to_phase_id[next(iter(slug_to_phase_id))] if slug_to_phase_id else None
         for mod in surgeon_result["modified"]:
-            card = title_to_card.get(mod.original_title.lower().strip())
-            if card:
-                card.title = mod.title
-                card.description = mod.description
+            task = title_to_task.get(mod.original_title.lower().strip())
+            if task:
+                task.title = mod.title
+                task.description = mod.description
                 mod_phase_id = slug_to_phase_id.get(mod.phase_slug)
                 if mod_phase_id is None and first_phase_id is not None:
-                    logger.warning(f"Modified card '{mod.title}' had unknown phase slug '{mod.phase_slug}', assigned to first phase")
+                    logger.warning(f"Modified task '{mod.title}' had unknown phase slug '{mod.phase_slug}', assigned to first phase")
                     mod_phase_id = first_phase_id
-                card.phase_id = mod_phase_id
-                card.tags = mod.tags
-                suggestions = card.ai_suggestions or {}
+                task.phase_id = mod_phase_id
+                task.tags = mod.tags
+                suggestions = task.ai_suggestions or {}
                 suggestions["checklist"] = [item.model_dump() for item in mod.checklist]
                 suggestions["acceptance_criteria"] = mod.acceptance_criteria
-                card.ai_suggestions = suggestions
-                modified_cards.append({"id": str(card.id), "title": card.title})
+                task.ai_suggestions = suggestions
+                modified_tasks.append({"id": str(task.id), "title": task.title})
                 modified_count += 1
 
-        # Add new cards
+        # Add new tasks
         added_count = 0
-        max_order = max((c.order or 0 for c in cards), default=0)
-        for nc in surgeon_result["new_cards"]:
+        max_order = max((c.order or 0 for c in tasks), default=0)
+        for nc in surgeon_result["new_tasks"]:
             max_order += 1
             nc_phase_id = slug_to_phase_id.get(nc.phase_slug)
             if nc_phase_id is None and first_phase_id is not None:
-                logger.warning(f"New card '{nc.title}' had unknown phase slug '{nc.phase_slug}', assigned to first phase")
+                logger.warning(f"New task '{nc.title}' had unknown phase slug '{nc.phase_slug}', assigned to first phase")
                 nc_phase_id = first_phase_id
-            new_card = Card(
+            new_task = Task(
                 title=nc.title,
                 description=nc.description,
-                status=_STATUS_MAP.get(nc.status, CardStatus.TODO),
-                priority=_PRIORITY_MAP.get(nc.priority, CardPriority.MEDIUM),
+                status=_STATUS_MAP.get(nc.status, TaskStatus.TODO),
+                priority=_PRIORITY_MAP.get(nc.priority, TaskPriority.MEDIUM),
                 phase_id=nc_phase_id,
                 order=max_order,
                 tags=nc.tags,
@@ -426,20 +426,20 @@ class DecompositionEngine:
                 plan_id=plan_id,
                 created_by_id=plan.created_by_id,
             )
-            db.add(new_card)
-            added_cards.append({"card": new_card, "title": nc.title})
+            db.add(new_task)
+            added_tasks.append({"task": new_task, "title": nc.title})
             added_count += 1
 
-        # Update plan card count
-        plan.total_cards = (plan.total_cards or 0) - removed_count + added_count
+        # Update plan task count
+        plan.total_tasks = (plan.total_tasks or 0) - removed_count + added_count
 
-        # Flush to get IDs for new cards
+        # Flush to get IDs for new tasks
         await db.flush()
 
-        # Build added_cards list with IDs now available
-        added_cards_result = [
-            {"id": str(item["card"].id), "title": item["title"]}
-            for item in added_cards
+        # Build added_tasks list with IDs now available
+        added_tasks_result = [
+            {"id": str(item["task"].id), "title": item["title"]}
+            for item in added_tasks
         ]
 
         await db.commit()
@@ -456,9 +456,9 @@ class DecompositionEngine:
             "modified_count": modified_count,
             "preserved_count": len(surgeon_result["preserved_titles"]),
             "change_type": surgeon_result["change_type"],
-            "added_cards": added_cards_result,
-            "modified_cards": modified_cards,
-            "removed_cards": removed_cards,
+            "added_tasks": added_tasks_result,
+            "modified_tasks": modified_tasks,
+            "removed_tasks": removed_tasks,
         }
 
     # =========================================================================
@@ -468,48 +468,48 @@ class DecompositionEngine:
     async def generate_attachment(
         self,
         db: AsyncSession,
-        card_id,
+        task_id,
         user_id,
         attachment_type: str,
         attachment_title: str,
     ) -> Attachment:
-        """Generate an attachment for a card and save to DB."""
-        # Load card + plan
-        card = await db.get(Card, card_id)
-        if not card:
-            raise ValueError(f"Card {card_id} not found")
+        """Generate an attachment for a task and save to DB."""
+        # Load task + plan
+        task = await db.get(Task, task_id)
+        if not task:
+            raise ValueError(f"Task {task_id} not found")
 
-        plan = await db.get(Plan, card.plan_id)
+        plan = await db.get(Plan, task.plan_id)
 
-        # Get neighboring cards for context (same phase)
-        neighbor_filter = [Card.plan_id == card.plan_id, Card.id != card_id]
-        if card.phase_id:
-            neighbor_filter.append(Card.phase_id == card.phase_id)
+        # Get neighboring tasks for context (same phase)
+        neighbor_filter = [Task.plan_id == task.plan_id, Task.id != task_id]
+        if task.phase_id:
+            neighbor_filter.append(Task.phase_id == task.phase_id)
         result = await db.execute(
-            select(Card)
+            select(Task)
             .where(*neighbor_filter)
-            .order_by(Card.order)
+            .order_by(Task.order)
             .limit(10)
         )
         neighbors = result.scalars().all()
         # Get phase name for display
         phase_name = ""
-        if card.phase_id:
-            phase_obj = await db.get(Phase, card.phase_id)
+        if task.phase_id:
+            phase_obj = await db.get(Phase, task.phase_id)
             phase_name = phase_obj.name if phase_obj else ""
         neighbor_titles = [f"[{phase_name}] {n.title}" for n in neighbors]
 
-        suggestions = card.ai_suggestions or {}
+        suggestions = task.ai_suggestions or {}
 
         # Generate with token tracking
         with track_usage() as tracker:
             content = await self.attachment_gen.run(
                 plan_title=plan.name if plan else "Unknown Plan",
                 plan_description=plan.description if plan else "",
-                card_title=card.title,
-                card_description=card.description or "",
+                task_title=task.title,
+                task_description=task.description or "",
                 acceptance_criteria=suggestions.get("acceptance_criteria", []),
-                neighbor_cards=neighbor_titles,
+                neighbor_tasks=neighbor_titles,
                 attachment_type=attachment_type,
                 attachment_title=attachment_title,
             )
@@ -531,7 +531,7 @@ class DecompositionEngine:
         # Write to DB
         attachment = Attachment(
             title=attachment_title,
-            description=f"AI-generated {attachment_type} for: {card.title}",
+            description=f"AI-generated {attachment_type} for: {task.title}",
             attachment_type=_ATTACHMENT_TYPE_MAP.get(attachment_type, AttachmentType.CUSTOM),
             content=content,
             preview_content=preview,
@@ -540,7 +540,7 @@ class DecompositionEngine:
             icon=config["icon"],
             is_generated=True,
             is_suggested=False,
-            card_id=card_id,
+            task_id=task_id,
             created_by_id=user_id,
         )
         db.add(attachment)
@@ -555,7 +555,7 @@ class DecompositionEngine:
                 total_tokens=tracker.total_tokens,
                 request_type="attachment",
                 user_id=user_id,
-                extra_data={"card_id": str(card_id)},
+                extra_data={"task_id": str(task_id)},
             )
             db.add(usage_record)
 
@@ -564,7 +564,7 @@ class DecompositionEngine:
         await db.refresh(attachment)
 
         logger.info(
-            f"[Engine] Attachment '{attachment_title}' created for card '{card.title}' "
+            f"[Engine] Attachment '{attachment_title}' created for task '{task.title}' "
             f"({tracker.total_tokens} tokens)"
         )
         return attachment
@@ -581,16 +581,16 @@ class DecompositionEngine:
         message: str,
     ) -> Message:
         """Send a message to a thread and get AI response with optional actions."""
-        # Load thread + card + plan
+        # Load thread + task + plan
         thread = await db.get(Thread, thread_id)
         if not thread:
             raise ValueError(f"Thread {thread_id} not found")
 
         result = await db.execute(
-            select(Card).options(selectinload(Card.phase)).where(Card.id == thread.card_id)
+            select(Task).options(selectinload(Task.phase)).where(Task.id == thread.task_id)
         )
-        card = result.scalar_one_or_none()
-        plan = await db.get(Plan, card.plan_id) if card else None
+        task = result.scalar_one_or_none()
+        plan = await db.get(Plan, task.plan_id) if task else None
 
         # Load conversation history
         result = await db.execute(
@@ -615,30 +615,30 @@ class DecompositionEngine:
         db.add(user_msg)
         await db.flush()
 
-        # Get related cards
+        # Get related tasks
         related = []
-        if card:
-            related_filter = [Card.plan_id == card.plan_id, Card.id != card.id]
-            if card.phase_id:
-                related_filter.append(Card.phase_id == card.phase_id)
+        if task:
+            related_filter = [Task.plan_id == task.plan_id, Task.id != task.id]
+            if task.phase_id:
+                related_filter.append(Task.phase_id == task.phase_id)
             result = await db.execute(
-                select(Card)
+                select(Task)
                 .where(*related_filter)
-                .order_by(Card.order)
+                .order_by(Task.order)
                 .limit(8)
             )
             related = [f"{r.title} ({r.status.value})" for r in result.scalars().all()]
 
-        suggestions = card.ai_suggestions or {} if card else {}
+        suggestions = task.ai_suggestions or {} if task else {}
 
-        # Phase already eager-loaded on card
-        card_phase_name = card.phase.name if card and card.phase else ""
+        # Phase already eager-loaded on task
+        task_phase_name = task.phase.name if task and task.phase else ""
 
         # Get existing attachments for context
         attachment_titles = []
-        if card:
+        if task:
             att_result = await db.execute(
-                select(Attachment).where(Attachment.card_id == card.id).limit(10)
+                select(Attachment).where(Attachment.task_id == task.id).limit(10)
             )
             attachment_titles = [a.title for a in att_result.scalars().all()]
 
@@ -647,16 +647,16 @@ class DecompositionEngine:
             chat_result = await self.chat_agent.run(
                 plan_title=plan.name if plan else "Unknown",
                 plan_description=plan.description if plan else "",
-                card_title=card.title if card else "Unknown",
-                card_description=card.description if card else "",
-                card_status=card.status.value if card and card.status else "todo",
-                card_priority=card.priority.value if card and card.priority else "medium",
-                card_phase=card_phase_name,
+                task_title=task.title if task else "Unknown",
+                task_description=task.description if task else "",
+                task_status=task.status.value if task and task.status else "todo",
+                task_priority=task.priority.value if task and task.priority else "medium",
+                task_phase=task_phase_name,
                 checklist=suggestions.get("checklist", []),
-                related_cards=related,
+                related_tasks=related,
                 conversation_history=history,
                 user_message=message,
-                due_date=str(card.due_date) if card and card.due_date else "",
+                due_date=str(task.due_date) if task and task.due_date else "",
                 estimate_hours=suggestions.get("estimate_hours"),
                 role=suggestions.get("role", ""),
                 acceptance_criteria=suggestions.get("acceptance_criteria"),
@@ -666,13 +666,13 @@ class DecompositionEngine:
         response_text = chat_result["message"]
         actions = chat_result.get("actions", [])
 
-        # Execute actions on the card (may include generate_attachment which also tracks)
+        # Execute actions on the task (may include generate_attachment which also tracks)
         executed_actions = []
-        if card and actions:
+        if task and actions:
             for action_data in actions:
                 try:
                     result_info = await self._execute_chat_action(
-                        db, card, plan, action_data, user_id
+                        db, task, plan, action_data, user_id
                     )
                     if result_info:
                         executed_actions.append(result_info)
@@ -726,12 +726,12 @@ class DecompositionEngine:
     async def _execute_chat_action(
         self,
         db: AsyncSession,
-        card: Card,
+        task: Task,
         plan: Plan | None,
         action_data: dict,
         user_id,
     ) -> dict | None:
-        """Execute a single chat action on a card. Returns action result or None."""
+        """Execute a single chat action on a task. Returns action result or None."""
         action = action_data.get("action", "")
         params = action_data.get("params", {})
 
@@ -740,14 +740,14 @@ class DecompositionEngine:
             new_status = _STATUS_MAP.get(new_status_str)
             if not new_status:
                 return None
-            old_status = card.status.value
-            card.status = new_status
-            card.is_done = new_status == CardStatus.DONE
-            # Update plan completed_cards count
-            if plan and card.is_done and old_status != "done":
-                plan.completed_cards = (plan.completed_cards or 0) + 1
-            elif plan and not card.is_done and old_status == "done":
-                plan.completed_cards = max(0, (plan.completed_cards or 0) - 1)
+            old_status = task.status.value
+            task.status = new_status
+            task.is_done = new_status == TaskStatus.DONE
+            # Update plan completed_tasks count
+            if plan and task.is_done and old_status != "done":
+                plan.completed_tasks = (plan.completed_tasks or 0) + 1
+            elif plan and not task.is_done and old_status == "done":
+                plan.completed_tasks = max(0, (plan.completed_tasks or 0) - 1)
             return {"action": "update_status", "old": old_status, "new": new_status_str}
 
         elif action == "update_priority":
@@ -755,22 +755,22 @@ class DecompositionEngine:
             new_priority = _PRIORITY_MAP.get(new_priority_str)
             if not new_priority:
                 return None
-            old_priority = card.priority.value
-            card.priority = new_priority
+            old_priority = task.priority.value
+            task.priority = new_priority
             return {"action": "update_priority", "old": old_priority, "new": new_priority_str}
 
         elif action == "toggle_checklist_item":
             index = params.get("index")
             if index is None:
                 return None
-            suggestions = card.ai_suggestions or {}
+            suggestions = task.ai_suggestions or {}
             checklist = suggestions.get("checklist", [])
             if 0 <= index < len(checklist):
                 checklist[index]["checked"] = not checklist[index].get("checked", False)
                 suggestions["checklist"] = checklist
-                card.ai_suggestions = suggestions
+                task.ai_suggestions = suggestions
                 from sqlalchemy.orm.attributes import flag_modified
-                flag_modified(card, "ai_suggestions")
+                flag_modified(task, "ai_suggestions")
                 return {
                     "action": "toggle_checklist_item",
                     "index": index,
@@ -783,20 +783,20 @@ class DecompositionEngine:
             title = params.get("title", "").strip()
             if not title:
                 return None
-            suggestions = card.ai_suggestions or {}
+            suggestions = task.ai_suggestions or {}
             checklist = suggestions.get("checklist", [])
             checklist.append({"title": title, "checked": False})
             suggestions["checklist"] = checklist
-            card.ai_suggestions = suggestions
+            task.ai_suggestions = suggestions
             from sqlalchemy.orm.attributes import flag_modified
-            flag_modified(card, "ai_suggestions")
+            flag_modified(task, "ai_suggestions")
             return {"action": "add_checklist_item", "title": title}
 
         elif action == "update_description":
             new_desc = params.get("description", "").strip()
             if not new_desc:
                 return None
-            card.description = new_desc
+            task.description = new_desc
             return {"action": "update_description"}
 
         elif action == "generate_attachment":
@@ -805,7 +805,7 @@ class DecompositionEngine:
             try:
                 attachment = await self.generate_attachment(
                     db=db,
-                    card_id=card.id,
+                    task_id=task.id,
                     user_id=user_id,
                     attachment_type=att_type,
                     attachment_title=att_title,
@@ -826,8 +826,8 @@ class DecompositionEngine:
                 return None
             try:
                 new_date = date.fromisoformat(due_date_str)
-                old_date = str(card.due_date) if card.due_date else None
-                card.due_date = new_date
+                old_date = str(task.due_date) if task.due_date else None
+                task.due_date = new_date
                 return {"action": "update_due_date", "old": old_date, "new": due_date_str}
             except ValueError:
                 return None
@@ -880,7 +880,7 @@ class DecompositionEngine:
         prompt: str,
         classification: Classification,
         phases,
-        card_data_list: list[dict],
+        task_data_list: list[dict],
         dependencies: list[tuple[str, str]],
         sched_result: dict,
         validation,
@@ -896,6 +896,8 @@ class DecompositionEngine:
 
         If phase_id_map is provided, uses pre-generated UUIDs for Phase PKs
         (used by SSE streaming to send phase IDs before DB write).
+
+        task_data_list contains the generated task data dicts to persist.
         """
         settings_json = {
             "classification": {
@@ -926,8 +928,8 @@ class DecompositionEngine:
             plan.plan_score = validation.score
             plan.ai_insights = validation.insights
             plan.risks = validation.risks
-            plan.total_cards = len(card_data_list)
-            plan.completed_cards = 0
+            plan.total_tasks = len(task_data_list)
+            plan.completed_tasks = 0
             plan.settings = settings_json
             plan.tags = [classification.intent, classification.complexity]
             plan.icon = classification.icon or None
@@ -951,8 +953,8 @@ class DecompositionEngine:
                 risks=validation.risks,
                 is_public=False,
                 is_template=False,
-                total_cards=len(card_data_list),
-                completed_cards=0,
+                total_tasks=len(task_data_list),
+                completed_tasks=0,
                 workspace_id=workspace_id,
                 created_by_id=user_id,
                 settings=settings_json,
@@ -988,50 +990,50 @@ class DecompositionEngine:
             await db.flush()  # Single round-trip for all phases
             slug_to_phase_id = {p.slug: p.id for p in phase_objects}
 
-        # Create Cards (batch — single flush for all cards)
+        # Create Tasks (batch — single flush for all tasks)
         first_phase_id = slug_to_phase_id[next(iter(slug_to_phase_id))] if slug_to_phase_id else None
-        temp_to_card: list[tuple[str, Card]] = []
-        for cd in card_data_list:
-            phase_id = slug_to_phase_id.get(cd.get("phase"))
+        temp_to_task: list[tuple[str, Task]] = []
+        for td in task_data_list:
+            phase_id = slug_to_phase_id.get(td.get("phase"))
             if phase_id is None and first_phase_id is not None:
-                logger.warning(f"Card '{cd['title']}' had unknown phase slug '{cd.get('phase')}', assigned to first phase")
+                logger.warning(f"Task '{td['title']}' had unknown phase slug '{td.get('phase')}', assigned to first phase")
                 phase_id = first_phase_id
-            card = Card(
-                title=cd["title"],
-                description=cd["description"],
-                status=_STATUS_MAP.get(cd.get("status", "todo"), CardStatus.TODO),
-                priority=_PRIORITY_MAP.get(cd.get("priority", "medium"), CardPriority.MEDIUM),
+            task = Task(
+                title=td["title"],
+                description=td["description"],
+                status=_STATUS_MAP.get(td.get("status", "todo"), TaskStatus.TODO),
+                priority=_PRIORITY_MAP.get(td.get("priority", "medium"), TaskPriority.MEDIUM),
                 phase_id=phase_id,
-                order=cd.get("order", 0),
-                start_day=cd.get("start_day"),
-                end_day=cd.get("end_day"),
-                due_date=cd.get("due_date"),
+                order=td.get("order", 0),
+                start_day=td.get("start_day"),
+                end_day=td.get("end_day"),
+                due_date=td.get("due_date"),
                 budget=None,
                 ai_generated=True,
                 ai_suggestions={
-                    "checklist": cd.get("checklist", []),
-                    "acceptance_criteria": cd.get("acceptance_criteria", []),
-                    "role": cd.get("role"),
-                    "estimate_hours": cd.get("estimate_hours"),
-                    "attachment_hints": cd.get("attachment_hints", []),
+                    "checklist": td.get("checklist", []),
+                    "acceptance_criteria": td.get("acceptance_criteria", []),
+                    "role": td.get("role"),
+                    "estimate_hours": td.get("estimate_hours"),
+                    "attachment_hints": td.get("attachment_hints", []),
                 },
-                tags=cd.get("tags", []),
+                tags=td.get("tags", []),
                 plan_id=plan.id,
                 created_by_id=user_id,
             )
-            db.add(card)
-            temp_to_card.append((cd["id"], card))
+            db.add(task)
+            temp_to_task.append((td["id"], task))
 
-        await db.flush()  # Single round-trip for all cards
-        id_map: dict[str, object] = {tid: c.id for tid, c in temp_to_card}
+        await db.flush()  # Single round-trip for all tasks
+        id_map: dict[str, object] = {tid: t.id for tid, t in temp_to_task}
 
-        # Create CardDependency records
-        for card_temp_id, depends_on_temp_id in dependencies:
-            real_card_id = id_map.get(card_temp_id)
+        # Create TaskDependency records
+        for task_temp_id, depends_on_temp_id in dependencies:
+            real_task_id = id_map.get(task_temp_id)
             real_dep_id = id_map.get(depends_on_temp_id)
-            if real_card_id and real_dep_id:
-                dep = CardDependency(
-                    card_id=real_card_id,
+            if real_task_id and real_dep_id:
+                dep = TaskDependency(
+                    task_id=real_task_id,
                     depends_on_id=real_dep_id,
                 )
                 db.add(dep)
@@ -1044,7 +1046,7 @@ class DecompositionEngine:
         return plan
 
     def _resolve_title(self, dep_title: str, title_to_id: dict[str, str]) -> str | None:
-        """Fuzzy-match a dependency title to a card ID."""
+        """Fuzzy-match a dependency title to a task ID."""
         key = dep_title.lower().strip()
 
         # Exact match
@@ -1052,8 +1054,8 @@ class DecompositionEngine:
             return title_to_id[key]
 
         # Partial match
-        for known_title, card_id in title_to_id.items():
+        for known_title, task_id in title_to_id.items():
             if key in known_title or known_title in key:
-                return card_id
+                return task_id
 
         return None

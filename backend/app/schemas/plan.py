@@ -107,8 +107,8 @@ class PlanResponse(BaseResponseSchema):
     overview_html: Optional[str] = None
     settings: Optional[dict] = None
     lifecycle: str
-    total_cards: int
-    completed_cards: int
+    total_tasks: int
+    completed_tasks: int
     workspace_id: Optional[UUID] = None
     forked_from_id: Optional[UUID]
     created_by_id: Optional[UUID] = None
@@ -129,8 +129,8 @@ class PlanListResponse(BaseResponseSchema):
     lifecycle: str
     is_public: bool
     is_favorite: bool
-    total_cards: int
-    completed_cards: int
+    total_tasks: int
+    completed_tasks: int
     created_by_id: Optional[UUID] = None
     created_by_name: Optional[str] = None
     created_by_avatar_url: Optional[str] = None

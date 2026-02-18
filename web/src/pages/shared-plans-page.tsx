@@ -33,7 +33,7 @@ function formatRelativeTime(dateStr: string): string {
 // =============================================================================
 
 function SharedPlanCard({ plan, onClick }: { plan: Plan; onClick: () => void }) {
-  const pct = plan.total_cards > 0 ? Math.round((plan.completed_cards / plan.total_cards) * 100) : 0
+  const pct = plan.total_tasks > 0 ? Math.round((plan.completed_tasks / plan.total_tasks) * 100) : 0
 
   return (
     <div
@@ -67,12 +67,12 @@ function SharedPlanCard({ plan, onClick }: { plan: Plan; onClick: () => void }) 
           <Calendar className="w-3.5 h-3.5" />
           {formatRelativeTime(plan.updated_at)}
         </span>
-        <span>{plan.total_cards} cards</span>
+        <span>{plan.total_tasks} tasks</span>
         {pct > 0 && (
           <span className="text-green-600">{pct}% done</span>
         )}
       </div>
-      {plan.total_cards > 0 && (
+      {plan.total_tasks > 0 && (
         <div className="h-1 bg-border rounded-full overflow-hidden mt-3">
           <div
             className={cn('h-full rounded-full transition-all', pct === 100 ? 'bg-green-500' : 'bg-primary')}

@@ -22,7 +22,7 @@ interface ExportPlan {
   description?: string | null
 }
 
-interface ExportCard {
+interface ExportTask {
   title: string
   phase_id?: string | null
   status: string
@@ -43,20 +43,20 @@ interface ExportPhase {
 
 export function exportPlanAsCSV(
   plan: ExportPlan,
-  cards: ExportCard[],
+  tasks: ExportTask[],
   phases: ExportPhase[],
 ): void {
   const phaseMap = Object.fromEntries(phases.map(p => [p.id, p.name]))
   const headers = ['Title', 'Phase', 'Status', 'Priority', 'Due Date', 'Budget', 'Description']
 
-  const rows = cards.map(card => [
-    card.title,
-    card.phase_id ? phaseMap[card.phase_id] || '' : '',
-    card.status,
-    card.priority,
-    card.due_date || '',
-    card.budget != null ? card.budget.toString() : '',
-    (card.description || '').replace(/\n/g, ' '),
+  const rows = tasks.map(task => [
+    task.title,
+    task.phase_id ? phaseMap[task.phase_id] || '' : '',
+    task.status,
+    task.priority,
+    task.due_date || '',
+    task.budget != null ? task.budget.toString() : '',
+    (task.description || '').replace(/\n/g, ' '),
   ])
 
   const csvContent = [headers, ...rows]
@@ -72,7 +72,7 @@ export function exportPlanAsCSV(
 
 export function exportPlanAsMarkdown(
   plan: ExportPlan,
-  cards: ExportCard[],
+  tasks: ExportTask[],
   phases: ExportPhase[],
 ): void {
   let md = `# ${plan.name}\n\n`
@@ -80,31 +80,31 @@ export function exportPlanAsMarkdown(
   md += '---\n\n'
 
   for (const phase of phases) {
-    const phaseCards = cards.filter(c => c.phase_id === phase.id)
-    if (phaseCards.length === 0) continue
+    const phaseTasks = tasks.filter(c => c.phase_id === phase.id)
+    if (phaseTasks.length === 0) continue
 
     md += `## ${phase.name}\n\n`
-    for (const card of phaseCards) {
-      const checkbox = card.status === 'done' ? '[x]' : '[ ]'
-      md += `- ${checkbox} **${card.title}**`
-      if (card.priority && card.priority !== 'medium') md += ` (${card.priority})`
-      if (card.due_date) md += ` — due ${card.due_date}`
+    for (const task of phaseTasks) {
+      const checkbox = task.status === 'done' ? '[x]' : '[ ]'
+      md += `- ${checkbox} **${task.title}**`
+      if (task.priority && task.priority !== 'medium') md += ` (${task.priority})`
+      if (task.due_date) md += ` — due ${task.due_date}`
       md += '\n'
-      if (card.description) {
-        const firstLine = card.description.split('\n')[0].trim()
+      if (task.description) {
+        const firstLine = task.description.split('\n')[0].trim()
         if (firstLine) md += `  ${firstLine}\n`
       }
     }
     md += '\n'
   }
 
-  // Handle uncategorized cards
-  const uncategorized = cards.filter(c => !c.phase_id || !phases.find(p => p.id === c.phase_id))
+  // Handle uncategorized tasks
+  const uncategorized = tasks.filter(c => !c.phase_id || !phases.find(p => p.id === c.phase_id))
   if (uncategorized.length > 0) {
     md += `## Other Tasks\n\n`
-    for (const card of uncategorized) {
-      const checkbox = card.status === 'done' ? '[x]' : '[ ]'
-      md += `- ${checkbox} **${card.title}**\n`
+    for (const task of uncategorized) {
+      const checkbox = task.status === 'done' ? '[x]' : '[ ]'
+      md += `- ${checkbox} **${task.title}**\n`
     }
     md += '\n'
   }

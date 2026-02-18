@@ -6,7 +6,7 @@ from datetime import date, datetime
 from pydantic import Field
 from app.schemas.base import BaseSchema
 from app.schemas.phase import PhaseResponse
-from app.models.enum import CardStatus, CardPriority, AttachmentType
+from app.models.enum import TaskStatus, TaskPriority, AttachmentType
 
 
 class SharedPlanResponse(BaseSchema):
@@ -25,8 +25,8 @@ class SharedPlanResponse(BaseSchema):
     duration_days: Optional[int]
     phases: List[PhaseResponse]
     is_public: bool
-    total_cards: int
-    completed_cards: int
+    total_tasks: int
+    completed_tasks: int
     overview_html: Optional[str] = None
     overview_enabled: bool = False
     created_at: datetime
@@ -42,14 +42,14 @@ class SharedPlanResponse(BaseSchema):
     created_by_name: Optional[str] = None
 
 
-class SharedCardResponse(BaseSchema):
-    """Public card response - excludes ai_suggestions and internal IDs."""
+class SharedTaskResponse(BaseSchema):
+    """Public task response - excludes ai_suggestions and internal IDs."""
 
     id: UUID
     title: str
     description: Optional[str]
-    status: CardStatus
-    priority: CardPriority
+    status: TaskStatus
+    priority: TaskPriority
     phase_id: Optional[UUID]
     order: int
     start_day: Optional[int]
@@ -58,7 +58,7 @@ class SharedCardResponse(BaseSchema):
     budget: Optional[Decimal]
     tags: List[str]
     plan_id: UUID
-    parent_card_id: Optional[UUID]
+    parent_task_id: Optional[UUID]
     created_at: datetime
     updated_at: datetime
 
@@ -75,7 +75,7 @@ class SharedAttachmentResponse(BaseSchema):
     type_label: Optional[str]
     type_color: Optional[str]
     icon: Optional[str]
-    card_id: UUID
+    task_id: UUID
     created_at: datetime
     updated_at: datetime
 
@@ -84,16 +84,16 @@ class SharedPhaseStats(BaseSchema):
     """Computed per-phase statistics for showcase display."""
 
     phase_id: UUID
-    total_cards: int
-    completed_cards: int
+    total_tasks: int
+    completed_tasks: int
     total_budget: Optional[Decimal] = None
 
 
-class SharedPlanWithCardsResponse(BaseSchema):
-    """Public plan response including cards, views, and phase stats."""
+class SharedPlanWithTasksResponse(BaseSchema):
+    """Public plan response including tasks, views, and phase stats."""
 
     plan: SharedPlanResponse
-    cards: List[SharedCardResponse]
+    tasks: List[SharedTaskResponse]
     views: List[Any] = []  # Actual view objects (id, name, layout, config)
     phase_stats: List[SharedPhaseStats] = []
 
@@ -132,8 +132,8 @@ class ExplorePlanResponse(BaseSchema):
     description: Optional[str]
     intent: Optional[str]
     plan_score: Optional[int]
-    total_cards: int
-    completed_cards: int
+    total_tasks: int
+    completed_tasks: int
     duration_days: Optional[int]
     tags: List[str] = []
     cover_image_url: Optional[str]

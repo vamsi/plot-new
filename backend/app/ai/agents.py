@@ -13,7 +13,7 @@ from app.ai.client import LLMClient, llm
 from app.ai.schemas import (
     Classification,
     ArchitectOutput,
-    EnrichedCard,
+    EnrichedTask,
     EnricherOutput,
     PlannerOutput,
     ValidationResult,
@@ -54,7 +54,7 @@ logger = logging.getLogger("app.ai.agents")
 # =============================================================================
 
 class RouterAgent:
-    """Classify the prompt → domain, complexity, card targets."""
+    """Classify the prompt → domain, complexity, task targets."""
 
     def __init__(self, client: LLMClient | None = None):
         self.llm = client or llm
@@ -79,7 +79,7 @@ class RouterAgent:
         )
         logger.info(
             f"[Router] intent={result.intent} complexity={result.complexity} "
-            f"cards={result.card_target} groups={result.group_target} "
+            f"tasks={result.task_target} groups={result.group_target} "
             f"shape={result.output_shape}"
         )
         return result
@@ -90,7 +90,7 @@ class RouterAgent:
 # =============================================================================
 
 class ArchitectAgent:
-    """Generate plan skeleton: phases + card titles + ordering."""
+    """Generate plan skeleton: phases + task titles + ordering."""
 
     def __init__(self, client: LLMClient | None = None):
         self.llm = client or llm
@@ -112,7 +112,7 @@ class ArchitectAgent:
         shape_guidance = (
             f"OUTPUT SHAPE: {shape_spec.name}\n"
             f"- Phases represent: {shape_spec.phase_semantics}\n"
-            f"- Card details should emphasize: {shape_spec.card_detail_focus}"
+            f"- Task details should emphasize: {shape_spec.task_detail_focus}"
         )
 
         group_target = get_group_target(classification.output_shape, classification.group_target)
@@ -121,7 +121,7 @@ class ArchitectAgent:
             prompt=prompt,
             intent=classification.intent,
             complexity=classification.complexity,
-            card_target=classification.card_target,
+            task_target=classification.task_target,
             group_target=group_target,
             time_horizon_days=classification.time_horizon_days,
             intent_knowledge=intent_block,
@@ -137,23 +137,23 @@ class ArchitectAgent:
             temperature=TEMP_STRUCTURE,
         )
 
-        # Validate: retry if too few cards
-        if len(result.cards) < classification.card_target * 0.4:
+        # Validate: retry if too few tasks
+        if len(result.cards) < classification.task_target * 0.4:
             logger.warning(
-                f"[Architect] Only {len(result.cards)} cards, target {classification.card_target}. Retrying."
+                f"[Architect] Only {len(result.cards)} tasks, target {classification.task_target}. Retrying."
             )
             result = await self.llm.generate_structured(
                 system=system,
                 user=(
                     f"Generate the plan structure for: {prompt}\n\n"
-                    f"IMPORTANT: Generate at least {classification.card_target} cards. "
+                    f"IMPORTANT: Generate at least {classification.task_target} tasks. "
                     f"You only generated {len(result.cards)} last time."
                 ),
                 output_model=ArchitectOutput,
                 temperature=TEMP_CREATIVE,
             )
 
-        logger.info(f"[Architect] {len(result.phases)} phases, {len(result.cards)} cards")
+        logger.info(f"[Architect] {len(result.phases)} phases, {len(result.cards)} tasks")
         return result
 
 
@@ -163,7 +163,7 @@ class ArchitectAgent:
 
 class EnricherAgent:
     """
-    Add full details to card skeletons.
+    Add full details to task skeletons.
 
     Uses parallel processing to enrich multiple batches simultaneously,
     dramatically reducing total time for plan generation.
@@ -190,7 +190,7 @@ class EnricherAgent:
         shape_guidance = (
             f"OUTPUT SHAPE: {shape_spec.name}\n"
             f"- Phases represent: {shape_spec.phase_semantics}\n"
-            f"- Card details should emphasize: {shape_spec.card_detail_focus}"
+            f"- Task details should emphasize: {shape_spec.task_detail_focus}"
         )
 
         skeleton_list = "\n".join(
@@ -200,7 +200,7 @@ class EnricherAgent:
         system = ENRICHER_SYSTEM.format(
             prompt=prompt,
             intent=classification.intent,
-            card_count=classification.card_target,
+            task_count=classification.task_target,
             time_horizon_days=classification.time_horizon_days,
             is_work=classification.is_work,
             skeleton_list=skeleton_list,
@@ -216,12 +216,12 @@ class EnricherAgent:
         for i in range(0, len(skeletons), self.BATCH_SIZE):
             batches.append(skeletons[i:i + self.BATCH_SIZE])
 
-        logger.info(f"[Enricher] Processing {len(skeletons)} cards in {len(batches)} parallel batches")
+        logger.info(f"[Enricher] Processing {len(skeletons)} tasks in {len(batches)} parallel batches")
 
         # Process batches in parallel with concurrency limit
         semaphore = asyncio.Semaphore(self.MAX_CONCURRENT)
 
-        async def enrich_batch(batch_idx: int, batch: list[dict]) -> list[EnrichedCard]:
+        async def enrich_batch(batch_idx: int, batch: list[dict]) -> list[EnrichedTask]:
             async with semaphore:
                 return await self._enrich_single_batch(
                     system, prompt, batch, all_titles, batch_idx
@@ -235,16 +235,16 @@ class EnricherAgent:
         results = await asyncio.gather(*tasks, return_exceptions=True)
 
         # Collect results, handling any errors
-        all_cards = []
+        all_tasks = []
         for idx, result in enumerate(results):
             if isinstance(result, Exception):
                 logger.error(f"[Enricher] Batch {idx + 1} failed: {result}")
                 # Continue with other batches
             else:
-                all_cards.extend(result)
+                all_tasks.extend(result)
 
-        logger.info(f"[Enricher] {len(all_cards)} cards enriched in parallel")
-        return EnricherOutput(cards=all_cards)
+        logger.info(f"[Enricher] {len(all_tasks)} tasks enriched in parallel")
+        return EnricherOutput(cards=all_tasks)
 
     async def _enrich_single_batch(
         self,
@@ -253,15 +253,15 @@ class EnricherAgent:
         batch: list[dict],
         all_titles: list[str],
         batch_idx: int,
-    ) -> list[EnrichedCard]:
-        """Enrich a single batch of cards."""
+    ) -> list[EnrichedTask]:
+        """Enrich a single batch of tasks."""
         batch_titles = {s["title"] for s in batch}
         other_titles = [t for t in all_titles if t not in batch_titles]
 
         user_msg = (
-            f"Enrich ONLY these {len(batch)} cards:\n"
+            f"Enrich ONLY these {len(batch)} tasks:\n"
             + "\n".join(f"- [{s['phase_slug']}] {s['title']}" for s in batch)
-            + "\n\nOther cards in the plan (for dependency context):\n"
+            + "\n\nOther tasks in the plan (for dependency context):\n"
             + "\n".join(f"- {t}" for t in other_titles[:15])
             + f"\n\nProject: {prompt}"
         )
@@ -279,27 +279,27 @@ class EnricherAgent:
             temperature=TEMP_DETAILS,
         )
 
-        logger.info(f"[Enricher] Batch {batch_idx + 1}: {len(result.cards)} cards")
+        logger.info(f"[Enricher] Batch {batch_idx + 1}: {len(result.cards)} tasks")
         return result.cards
 
 
 # =============================================================================
-# AGENT: PLANNER (Single-pass: phases + full cards)
+# AGENT: PLANNER (Single-pass: phases + full tasks)
 # =============================================================================
 
 class PlannerAgent:
     """
-    Single-pass plan generation: phases + fully-detailed cards in one LLM call.
+    Single-pass plan generation: phases + fully-detailed tasks in one LLM call.
 
-    For plans ≤40 cards: single Sonnet call (~25-35s).
-    For plans >40 cards: generate phases+titles first, then parallel per-phase enrichment.
+    For plans ≤40 tasks: single Sonnet call (~25-35s).
+    For plans >40 tasks: generate phases+titles first, then parallel per-phase enrichment.
     """
 
-    # Threshold for switching to parallel strategy
+    # Threshold for switching to parallel strategy (task count)
     PARALLEL_THRESHOLD = 40
 
     def __init__(self, client: LLMClient | None = None):
-        # Use a longer timeout for the Planner — generating 30+ detailed cards
+        # Use a longer timeout for the Planner — generating 30+ detailed tasks
         # as structured output can take 60-120s depending on model load.
         self.llm = client or LLMClient(timeout=180.0)
 
@@ -308,7 +308,7 @@ class PlannerAgent:
         prompt: str,
         classification: Classification,
     ) -> PlannerOutput:
-        if classification.card_target <= self.PARALLEL_THRESHOLD:
+        if classification.task_target <= self.PARALLEL_THRESHOLD:
             return await self._run_single(prompt, classification)
         else:
             return await self._run_parallel(prompt, classification)
@@ -318,7 +318,7 @@ class PlannerAgent:
         prompt: str,
         classification: Classification,
     ) -> PlannerOutput:
-        """Single LLM call for ≤40 cards."""
+        """Single LLM call for ≤40 tasks."""
         adapter = get_intent_adapter(classification.intent)
         intent_block = adapter.to_prompt_block() if adapter else "No domain-specific knowledge available."
         assumptions_block = ""
@@ -331,7 +331,7 @@ class PlannerAgent:
         shape_guidance = (
             f"OUTPUT SHAPE: {shape_spec.name}\n"
             f"- Phases represent: {shape_spec.phase_semantics}\n"
-            f"- Card details should emphasize: {shape_spec.card_detail_focus}"
+            f"- Task details should emphasize: {shape_spec.task_detail_focus}"
         )
 
         group_target = get_group_target(classification.output_shape, classification.group_target)
@@ -340,7 +340,7 @@ class PlannerAgent:
             prompt=prompt,
             intent=classification.intent,
             complexity=classification.complexity,
-            card_target=classification.card_target,
+            task_target=classification.task_target,
             group_target=group_target,
             time_horizon_days=classification.time_horizon_days,
             intent_knowledge=intent_block,
@@ -351,22 +351,22 @@ class PlannerAgent:
 
         result = await self.llm.generate_structured(
             system=system,
-            user=f"Generate the complete plan (phases + detailed cards) for: {prompt}",
+            user=f"Generate the complete plan (phases + detailed tasks) for: {prompt}",
             output_model=PlannerOutput,
             max_tokens=16384,
             temperature=TEMP_STRUCTURE,
         )
 
-        # Validate: retry if too few cards
-        if len(result.cards) < classification.card_target * 0.4:
+        # Validate: retry if too few tasks
+        if len(result.cards) < classification.task_target * 0.4:
             logger.warning(
-                f"[Planner] Only {len(result.cards)} cards, target {classification.card_target}. Retrying."
+                f"[Planner] Only {len(result.cards)} tasks, target {classification.task_target}. Retrying."
             )
             result = await self.llm.generate_structured(
                 system=system,
                 user=(
-                    f"Generate the complete plan (phases + detailed cards) for: {prompt}\n\n"
-                    f"IMPORTANT: Generate at least {classification.card_target} cards. "
+                    f"Generate the complete plan (phases + detailed tasks) for: {prompt}\n\n"
+                    f"IMPORTANT: Generate at least {classification.task_target} tasks. "
                     f"You only generated {len(result.cards)} last time."
                 ),
                 output_model=PlannerOutput,
@@ -374,7 +374,7 @@ class PlannerAgent:
                 temperature=TEMP_CREATIVE,
             )
 
-        logger.info(f"[Planner] {len(result.phases)} phases, {len(result.cards)} cards (single pass)")
+        logger.info(f"[Planner] {len(result.phases)} phases, {len(result.cards)} tasks (single pass)")
         return result
 
     async def _run_parallel(
@@ -382,15 +382,15 @@ class PlannerAgent:
         prompt: str,
         classification: Classification,
     ) -> PlannerOutput:
-        """Phase-parallel strategy for >40 cards: architect first, then parallel enrichment per phase."""
-        # Step 1: Generate phases + card titles (ArchitectOutput)
+        """Phase-parallel strategy for >40 tasks: architect first, then parallel enrichment per phase."""
+        # Step 1: Generate phases + task titles (ArchitectOutput)
         architect = ArchitectAgent(client=self.llm)
         skeleton = await architect.run(prompt=prompt, classification=classification)
 
         # Step 2: Group skeletons by phase for parallel enrichment
         phase_groups: dict[str, list[dict]] = {}
-        for card in skeleton.cards:
-            phase_groups.setdefault(card.phase_slug, []).append(card.model_dump())
+        for task in skeleton.cards:
+            phase_groups.setdefault(task.phase_slug, []).append(task.model_dump())
 
         adapter = get_intent_adapter(classification.intent)
         intent_block = adapter.to_prompt_block() if adapter else ""
@@ -403,7 +403,7 @@ class PlannerAgent:
         shape_guidance = (
             f"OUTPUT SHAPE: {shape_spec.name}\n"
             f"- Phases represent: {shape_spec.phase_semantics}\n"
-            f"- Card details should emphasize: {shape_spec.card_detail_focus}"
+            f"- Task details should emphasize: {shape_spec.task_detail_focus}"
         )
 
         from app.ai.prompts import ENRICHER_SYSTEM
@@ -411,7 +411,7 @@ class PlannerAgent:
         enricher_system = ENRICHER_SYSTEM.format(
             prompt=prompt,
             intent=classification.intent,
-            card_count=classification.card_target,
+            task_count=classification.task_target,
             time_horizon_days=classification.time_horizon_days,
             is_work=classification.is_work,
             skeleton_list=all_skeleton_lines,
@@ -421,15 +421,15 @@ class PlannerAgent:
 
         semaphore = asyncio.Semaphore(5)
 
-        async def enrich_phase(phase_slug: str, skeletons: list[dict]) -> list[EnrichedCard]:
+        async def enrich_phase(phase_slug: str, skeletons: list[dict]) -> list[EnrichedTask]:
             async with semaphore:
                 batch_titles = {s["title"] for s in skeletons}
                 other_titles = [t for t in all_titles if t not in batch_titles]
 
                 user_msg = (
-                    f"Enrich ONLY these {len(skeletons)} cards in phase '{phase_slug}':\n"
+                    f"Enrich ONLY these {len(skeletons)} tasks in phase '{phase_slug}':\n"
                     + "\n".join(f"- [{s['phase_slug']}] {s['title']}" for s in skeletons)
-                    + "\n\nOther cards in the plan (for dependency context):\n"
+                    + "\n\nOther tasks in the plan (for dependency context):\n"
                     + "\n".join(f"- {t}" for t in other_titles[:15])
                     + f"\n\nProject: {prompt}"
                 )
@@ -452,15 +452,15 @@ class PlannerAgent:
         results = await asyncio.gather(*tasks, return_exceptions=True)
 
         # Step 4: Merge into PlannerOutput
-        all_cards = []
+        all_tasks = []
         for idx, result in enumerate(results):
             if isinstance(result, Exception):
                 logger.error(f"[Planner] Phase enrichment {idx} failed: {result}")
             else:
-                all_cards.extend(result)
+                all_tasks.extend(result)
 
-        logger.info(f"[Planner] {len(skeleton.phases)} phases, {len(all_cards)} cards (parallel)")
-        return PlannerOutput(phases=skeleton.phases, cards=all_cards)
+        logger.info(f"[Planner] {len(skeleton.phases)} phases, {len(all_tasks)} tasks (parallel)")
+        return PlannerOutput(phases=skeleton.phases, cards=all_tasks)
 
 
 # =============================================================================
@@ -472,7 +472,7 @@ class SchedulerAgent:
 
     async def run(
         self,
-        card_ids: list[str],
+        task_ids: list[str],
         estimates: dict[str, float],
         dependencies: list[tuple[str, str]],
         plan_start: date | None = None,
@@ -482,8 +482,8 @@ class SchedulerAgent:
         """
         Returns:
             {
-                "schedule": {card_id: {"start_day", "end_day", "due_date"}},
-                "critical_path": [card_ids],
+                "schedule": {task_id: {"start_day", "end_day", "due_date"}},
+                "critical_path": [task_ids],
                 "duration_days": int,
                 "end_date": str,
                 "dag_issues": [str],
@@ -492,16 +492,16 @@ class SchedulerAgent:
         scheduler_mode:
             "dag"  — full dependency graph scheduling (default)
             "slot" — sequential slot ordering, no dependency graph
-            "pass" — all cards start_day=0, end_day=0, due_date=plan_start
+            "pass" — all tasks start_day=0, end_day=0, due_date=plan_start
         """
         start = plan_start or date.today()
 
         if scheduler_mode == "pass":
             schedule = {
-                cid: {"start_day": 0, "end_day": 0, "due_date": start}
-                for cid in card_ids
+                tid: {"start_day": 0, "end_day": 0, "due_date": start}
+                for tid in task_ids
             }
-            logger.info(f"[Scheduler] pass mode: {len(schedule)} cards, all day 0")
+            logger.info(f"[Scheduler] pass mode: {len(schedule)} tasks, all day 0")
             return {
                 "schedule": schedule,
                 "critical_path": [],
@@ -515,12 +515,12 @@ class SchedulerAgent:
             schedule = {}
             current_day = 0
             hours_per_day = HOURS_PER_WORKDAY
-            for cid in card_ids:
-                hours = estimates.get(cid, 4.0)
+            for tid in task_ids:
+                hours = estimates.get(tid, 4.0)
                 work_days = max(1, round(hours / hours_per_day))
                 end_day = current_day + work_days - 1
                 due_date = add_workdays(start, end_day, skip_weekends=is_work)
-                schedule[cid] = {
+                schedule[tid] = {
                     "start_day": current_day,
                     "end_day": end_day,
                     "due_date": due_date,
@@ -528,8 +528,8 @@ class SchedulerAgent:
                 current_day = end_day + 1
 
             max_end_day = current_day - 1 if current_day > 0 else 0
-            end_date = schedule[card_ids[-1]]["due_date"] if schedule else start
-            logger.info(f"[Scheduler] slot mode: {len(schedule)} cards, {max_end_day} days")
+            end_date = schedule[task_ids[-1]]["due_date"] if schedule else start
+            logger.info(f"[Scheduler] slot mode: {len(schedule)} tasks, {max_end_day} days")
             return {
                 "schedule": schedule,
                 "critical_path": [],
@@ -541,7 +541,7 @@ class SchedulerAgent:
 
         # Default: DAG mode
         # Build and validate DAG
-        G = build_dag(card_ids, dependencies)
+        G = build_dag(task_ids, dependencies)
         dag_issues = validate_dag(G)
         if dag_issues:
             logger.warning(f"[Scheduler] DAG issues: {dag_issues}")
@@ -558,13 +558,13 @@ class SchedulerAgent:
         if schedule:
             max_end_day = max(s["end_day"] for s in schedule.values())
             end_date = schedule[
-                max(schedule, key=lambda cid: schedule[cid]["end_day"])
+                max(schedule, key=lambda tid: schedule[tid]["end_day"])
             ]["due_date"]
         else:
             max_end_day = 0
             end_date = start
 
-        logger.info(f"[Scheduler] dag mode: {len(schedule)} cards scheduled, {max_end_day} days, critical path={len(cp)} cards")
+        logger.info(f"[Scheduler] dag mode: {len(schedule)} tasks scheduled, {max_end_day} days, critical path={len(cp)} tasks")
 
         return {
             "schedule": schedule,
@@ -585,7 +585,7 @@ class ValidatorAgent:
 
     async def run(
         self,
-        cards: list[dict],
+        tasks: list[dict],
         phases: list[dict],
         classification: Classification,
         dag_issues: list[str],
@@ -599,37 +599,37 @@ class ValidatorAgent:
         shape_spec = get_shape_spec(output_shape)
         is_pass_mode = shape_spec.scheduler_mode == "pass"
 
-        # Card count
-        target = classification.card_target
-        count = len(cards)
+        # Task count
+        target = classification.task_target
+        count = len(tasks)
         if count < target * 0.4:
-            failures.append(f"Too few cards: {count} (target: {target})")
+            failures.append(f"Too few tasks: {count} (target: {target})")
         elif count < target * 0.6:
-            warnings.append(f"Fewer cards than expected: {count} (target: {target})")
+            warnings.append(f"Fewer tasks than expected: {count} (target: {target})")
         elif count > target * 1.5:
-            warnings.append(f"More cards than expected: {count} (target: {target})")
+            warnings.append(f"More tasks than expected: {count} (target: {target})")
 
         # Titles
-        titles = [c.get("title", "") for c in cards]
+        titles = [c.get("title", "") for c in tasks]
         if len(set(t.lower() for t in titles)) != len(titles):
-            warnings.append("Duplicate card titles detected")
+            warnings.append("Duplicate task titles detected")
 
         # Phases
         phase_counts: dict[str, int] = {}
-        for c in cards:
+        for c in tasks:
             p = c.get("phase", "unknown")
             phase_counts[p] = phase_counts.get(p, 0) + 1
 
-        # Single-card phase warning: skip for checklist (1 phase is expected)
+        # Single-task phase warning: skip for checklist (1 phase is expected)
         # and shapes where uneven distribution is natural (itinerary, budget)
         if output_shape not in ("checklist", "itinerary", "budget"):
             single = [p for p, n in phase_counts.items() if n == 1]
             if single:
-                warnings.append(f"Phases with only 1 card: {single}")
+                warnings.append(f"Phases with only 1 task: {single}")
 
         giant = [p for p, n in phase_counts.items() if n > 15]
         if giant:
-            warnings.append(f"Phases with 15+ cards: {giant}")
+            warnings.append(f"Phases with 15+ tasks: {giant}")
 
         # DAG issues (only relevant for dag mode)
         if shape_spec.scheduler_mode == "dag":
@@ -638,24 +638,24 @@ class ValidatorAgent:
 
         # Dates — only warn for shapes that use dates (dag/slot)
         if not is_pass_mode:
-            undated = [c for c in cards if not c.get("due_date")]
+            undated = [c for c in tasks if not c.get("due_date")]
             if undated:
-                warnings.append(f"{len(undated)} cards missing due dates")
+                warnings.append(f"{len(undated)} tasks missing due dates")
 
         # Estimates
-        unestimated = [c for c in cards if not c.get("estimate_hours")]
+        unestimated = [c for c in tasks if not c.get("estimate_hours")]
         if unestimated:
-            warnings.append(f"{len(unestimated)} cards without time estimates")
+            warnings.append(f"{len(unestimated)} tasks without time estimates")
 
-        huge = [c for c in cards if (c.get("estimate_hours") or 0) > 80]
+        huge = [c for c in tasks if (c.get("estimate_hours") or 0) > 80]
         if huge:
-            warnings.append(f"{len(huge)} cards with estimates >80h (should be split)")
+            warnings.append(f"{len(huge)} tasks with estimates >80h (should be split)")
 
         # Priority distribution — skip for checklist/routine where uniform priority is fine
         if output_shape not in ("checklist", "routine"):
-            priorities = [c.get("priority") for c in cards]
+            priorities = [c.get("priority") for c in tasks]
             if len(set(priorities)) <= 1 and count > 5:
-                warnings.append("All cards have the same priority — should be distributed")
+                warnings.append("All tasks have the same priority — should be distributed")
 
         # Certainty-based insights
         certainty = classification.certainty
@@ -673,7 +673,7 @@ class ValidatorAgent:
                 )
 
         # Risks from domain
-        total_hours = sum(c.get("estimate_hours", 0) for c in cards)
+        total_hours = sum(c.get("estimate_hours", 0) for c in tasks)
         if classification.time_horizon_days and total_hours:
             hours_per_day = total_hours / max(1, classification.time_horizon_days)
             if hours_per_day > 8:
@@ -687,17 +687,17 @@ class ValidatorAgent:
         if output_shape == "itinerary" and len(phase_counts) < 2:
             warnings.append("Itinerary shape should have at least 2 phases (days/segments)")
         if output_shape in ("schedule", "itinerary", "routine"):
-            dep_count = sum(len(c.get("blocked_by_titles", [])) for c in cards)
+            dep_count = sum(len(c.get("blocked_by_titles", [])) for c in tasks)
             if count > 0 and dep_count / count > 0.3:
                 warnings.append(
-                    f"{output_shape} shape has too many dependencies ({dep_count}/{count} cards) — "
-                    f"consider fewer inter-card blocks"
+                    f"{output_shape} shape has too many dependencies ({dep_count}/{count} tasks) — "
+                    f"consider fewer inter-task blocks"
                 )
         if output_shape == "budget":
-            missing_estimates = sum(1 for c in cards if not c.get("estimate_hours"))
+            missing_estimates = sum(1 for c in tasks if not c.get("estimate_hours"))
             if count > 0 and missing_estimates / count > 0.3:
                 warnings.append(
-                    f"Budget shape has {missing_estimates}/{count} cards missing cost estimates"
+                    f"Budget shape has {missing_estimates}/{count} tasks missing cost estimates"
                 )
 
         # Score
@@ -709,10 +709,10 @@ class ValidatorAgent:
         score = max(0, score - len(warnings) * 3)
 
         insights = {
-            "total_cards": count,
+            "total_tasks": count,
             "total_hours": round(total_hours, 1),
             "phases": len(phase_counts),
-            "cards_per_phase": {p: n for p, n in phase_counts.items()},
+            "tasks_per_phase": {p: n for p, n in phase_counts.items()},
         }
 
         logger.info(f"[Validator] score={score}, failures={len(failures)}, warnings={len(warnings)}")
@@ -741,7 +741,7 @@ class SurgeonAgent:
         self,
         plan_title: str,
         phase_names: list[str],
-        existing_cards: list[dict],
+        existing_tasks: list[dict],
         instruction: str,
     ) -> dict:
         """
@@ -755,11 +755,11 @@ class SurgeonAgent:
             }
         """
         # Phase 1: Classify the change
-        change = await self._classify(plan_title, phase_names, existing_cards, instruction)
+        change = await self._classify(plan_title, phase_names, existing_tasks, instruction)
         logger.info(f"[Surgeon] Change type: {change.change_type}, est. affected: {change.estimated_affected_count}")
 
-        # Phase 2: Identify affected cards
-        assessments = await self._identify(instruction, change, existing_cards)
+        # Phase 2: Identify affected tasks
+        assessments = await self._identify(instruction, change, existing_tasks)
 
         removed_titles = [a.title for a in assessments.assessments if a.action == "remove"]
         modify_titles = [a.title for a in assessments.assessments if a.action == "modify"]
@@ -772,7 +772,7 @@ class SurgeonAgent:
 
         # Phase 3: Generate updates
         updates = await self._update(
-            instruction, change, existing_cards,
+            instruction, change, existing_tasks,
             modify_titles, preserved_titles, removed_titles
         )
 
@@ -784,10 +784,10 @@ class SurgeonAgent:
             "preserved_titles": preserved_titles,
         }
 
-    async def _classify(self, plan_title, phase_names, cards, instruction):
+    async def _classify(self, plan_title, phase_names, tasks, instruction):
         system = SURGEON_CLASSIFY_SYSTEM.format(
             plan_title=plan_title,
-            total_cards=len(cards),
+            total_tasks=len(tasks),
             phase_names=", ".join(phase_names),
             instruction=instruction,
         )
@@ -798,44 +798,44 @@ class SurgeonAgent:
             temperature=TEMP_CLASSIFICATION,
         )
 
-    async def _identify(self, instruction, change, cards):
-        card_list = "\n".join(
+    async def _identify(self, instruction, change, tasks):
+        task_list = "\n".join(
             f"- [{c.get('phase', '?')}] {c['title']}: {(c.get('description', '') or '')[:80]}"
-            for c in cards
+            for c in tasks
         )
         system = SURGEON_IDENTIFY_SYSTEM.format(
             instruction=instruction,
             change_type=change.change_type,
-            card_list=card_list,
+            task_list=task_list,
         )
         return await self.llm.generate_structured(
             system=system,
-            user=f"Identify affected cards for: {instruction}",
+            user=f"Identify affected tasks for: {instruction}",
             output_model=SurgeonAssessmentOutput,
             temperature=TEMP_CLASSIFICATION,
         )
 
-    async def _update(self, instruction, change, cards, modify_titles, preserved_titles, removed_titles):
+    async def _update(self, instruction, change, tasks, modify_titles, preserved_titles, removed_titles):
         affected_detail = "\n---\n".join(
             f"Title: {c['title']}\nPhase: {c.get('phase', '?')}\n"
             f"Description: {c.get('description', 'N/A')}\nTags: {c.get('tags', [])}"
-            for c in cards if c["title"] in modify_titles
+            for c in tasks if c["title"] in modify_titles
         )
         preserved_list = "\n".join(f"- {t}" for t in preserved_titles[:30])
 
-        new_cards_instruction = ""
+        new_tasks_instruction = ""
         if change.change_type in ("SCOPE_ADD", "PARAMETER_CHANGE"):
             new_count = max(3, change.estimated_affected_count - len(modify_titles))
-            new_cards_instruction = (
-                f"ALSO GENERATE {new_count} NEW CARDS to cover what the change requires.\n"
-                f"New cards should integrate with the existing plan structure."
+            new_tasks_instruction = (
+                f"ALSO GENERATE {new_count} NEW TASKS to cover what the change requires.\n"
+                f"New tasks should integrate with the existing plan structure."
             )
 
         system = SURGEON_UPDATE_SYSTEM.format(
             instruction=instruction,
-            affected_cards_detail=affected_detail or "None to modify",
-            preserved_cards_list=preserved_list or "None",
-            new_cards_instruction=new_cards_instruction,
+            affected_tasks_detail=affected_detail or "None to modify",
+            preserved_tasks_list=preserved_list or "None",
+            new_tasks_instruction=new_tasks_instruction,
         )
         return await self.llm.generate_structured(
             system=system,
@@ -851,7 +851,7 @@ class SurgeonAgent:
 # =============================================================================
 
 class AttachmentGenAgent:
-    """Generate deliverables for individual cards. On-demand.
+    """Generate deliverables for individual tasks. On-demand.
 
     Uses generate_structured() with per-type Pydantic models for consistent output.
     Falls back to raw generate() + JSON parse for unknown types.
@@ -864,10 +864,10 @@ class AttachmentGenAgent:
         self,
         plan_title: str,
         plan_description: str,
-        card_title: str,
-        card_description: str,
+        task_title: str,
+        task_description: str,
         acceptance_criteria: list[str],
-        neighbor_cards: list[str],
+        neighbor_tasks: list[str],
         attachment_type: str,
         attachment_title: str,
     ) -> dict:
@@ -879,10 +879,10 @@ class AttachmentGenAgent:
         system = ATTACHMENT_SYSTEM.format(
             plan_title=plan_title,
             plan_description=plan_description or "",
-            card_title=card_title,
-            card_description=card_description or "",
+            task_title=task_title,
+            task_description=task_description or "",
             acceptance_criteria="\n".join(f"- {ac}" for ac in acceptance_criteria) or "None specified",
-            neighbor_cards="\n".join(f"- {n}" for n in neighbor_cards[:10]) or "None",
+            neighbor_tasks="\n".join(f"- {n}" for n in neighbor_tasks[:10]) or "None",
             attachment_type=attachment_type,
             attachment_title=attachment_title,
             type_instructions=type_instructions,
@@ -936,7 +936,7 @@ class AttachmentGenAgent:
 # =============================================================================
 
 class ChatAgent:
-    """Contextual chat within a card thread. Returns structured response with optional actions."""
+    """Contextual chat within a task thread. Returns structured response with optional actions."""
 
     def __init__(self, client: LLMClient | None = None):
         self.llm = client or llm
@@ -945,13 +945,13 @@ class ChatAgent:
         self,
         plan_title: str,
         plan_description: str,
-        card_title: str,
-        card_description: str,
-        card_status: str,
-        card_priority: str,
-        card_phase: str,
+        task_title: str,
+        task_description: str,
+        task_status: str,
+        task_priority: str,
+        task_phase: str,
         checklist: list[dict],
-        related_cards: list[str],
+        related_tasks: list[str],
         conversation_history: list[dict],
         user_message: str,
         due_date: str = "",
@@ -970,8 +970,8 @@ class ChatAgent:
             checklist_block = f"CHECKLIST:\n{items}"
 
         related_block = ""
-        if related_cards:
-            related_block = "RELATED TASKS:\n" + "\n".join(f"- {c}" for c in related_cards[:8])
+        if related_tasks:
+            related_block = "RELATED TASKS:\n" + "\n".join(f"- {t}" for t in related_tasks[:8])
 
         due_date_block = f"Due Date: {due_date}" if due_date else ""
         estimate_block = f"Estimate: {estimate_hours}h" if estimate_hours else ""
@@ -988,18 +988,18 @@ class ChatAgent:
         system = CHAT_SYSTEM.format(
             plan_title=plan_title,
             plan_description=plan_description or "",
-            card_title=card_title,
-            card_description=card_description or "",
-            card_status=card_status,
-            card_priority=card_priority,
-            card_phase=card_phase or "Unassigned",
+            task_title=task_title,
+            task_description=task_description or "",
+            task_status=task_status,
+            task_priority=task_priority,
+            task_phase=task_phase or "Unassigned",
             due_date_block=due_date_block,
             estimate_block=estimate_block,
             role_block=role_block,
             checklist_block=checklist_block,
             acceptance_criteria_block=ac_block,
             attachments_block=att_block,
-            related_cards_block=related_block,
+            related_tasks_block=related_block,
         )
 
         # Build messages array with history

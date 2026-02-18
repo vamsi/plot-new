@@ -1,7 +1,7 @@
 // =============================================================================
 // BOARD VIEW
 // Kanban-style board with drag-and-drop support.
-// Cards are organized into columns by phase.
+// Tasks are organized into columns by phase.
 // =============================================================================
 
 import { useState, useEffect, useCallback } from 'react'
@@ -35,8 +35,8 @@ import {
 import { PlusIcon } from '@/components/icons'
 import { MoreHorizontal, Expand, Paperclip } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { CARD } from '@/constants'
-import type { Card, Phase, PlanCollaborator } from '@/types'
+import { TASK } from '@/constants'
+import type { Task, Phase, PlanCollaborator } from '@/types'
 
 import type { PropertiesVisibility } from '@/components/plan'
 import {
@@ -47,18 +47,18 @@ import {
   PriorityEditor,
   DoneCheckbox,
 } from './shared'
-import { CreateCardDialog, type CreateCardFormData } from './create-card-dialog'
+import { CreateTaskDialog, type CreateTaskFormData } from './create-task-dialog'
 
 // =============================================================================
 // TASK CARD
-// Individual card with inline-editable properties
+// Individual task with inline-editable properties
 // =============================================================================
 
 interface TaskCardProps {
-  card: Card
+  task: Task
   onClick: () => void
-  onUpdate: (updates: Partial<Card>) => void
-  onDelete?: (cardId: string) => void
+  onUpdate: (updates: Partial<Task>) => void
+  onDelete?: (taskId: string) => void
   isDragging?: boolean
   isHighlighted?: boolean
   collaborators?: PlanCollaborator[]
@@ -66,8 +66,8 @@ interface TaskCardProps {
   compactMode?: boolean
 }
 
-function TaskCard({ card, onClick, onUpdate, onDelete, isDragging, isHighlighted, collaborators, properties, compactMode }: TaskCardProps) {
-  const isDone = card.is_done
+function TaskCard({ task, onClick, onUpdate, onDelete, isDragging, isHighlighted, collaborators, properties, compactMode }: TaskCardProps) {
+  const isDone = task.is_done
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   const handleDelete = useCallback(() => {
@@ -75,8 +75,8 @@ function TaskCard({ card, onClick, onUpdate, onDelete, isDragging, isHighlighted
       setConfirmDelete(true)
       return
     }
-    onDelete?.(card.id)
-  }, [confirmDelete, onDelete, card.id])
+    onDelete?.(task.id)
+  }, [confirmDelete, onDelete, task.id])
 
   return (
     <div
@@ -99,7 +99,7 @@ function TaskCard({ card, onClick, onUpdate, onDelete, isDragging, isHighlighted
             isDone && 'line-through text-muted-foreground'
           )}
         >
-          {card.title}
+          {task.title}
         </h4>
         {onDelete && (
           <DropdownMenu onOpenChange={(open) => { if (!open) setConfirmDelete(false) }}>
@@ -128,28 +128,28 @@ function TaskCard({ card, onClick, onUpdate, onDelete, isDragging, isHighlighted
         <div className="space-y-1">
           {properties?.assignee !== false && (
             <AssigneeEditor
-              assignedToId={card.assigned_to_id}
+              assignedToId={task.assigned_to_id}
               onSelect={id => onUpdate({ assigned_to_id: id ?? undefined })}
               collaborators={collaborators}
             />
           )}
           {properties?.due_date !== false && (
             <DueDateEditor
-              dueDate={card.due_date}
-              status={card.status}
+              dueDate={task.due_date}
+              status={task.status}
               onSelect={date => onUpdate({ due_date: date ?? undefined })}
             />
           )}
           {properties?.priority !== false && (
             <PriorityEditor
-              priority={card.priority}
-              onSelect={priority => onUpdate({ priority: priority as Card['priority'] })}
+              priority={task.priority}
+              onSelect={priority => onUpdate({ priority: priority as Task['priority'] })}
             />
           )}
-          {properties?.attachments !== false && (card.attachment_count ?? 0) > 0 && (
+          {properties?.attachments !== false && (task.attachment_count ?? 0) > 0 && (
             <div className="flex items-center gap-1.5 text-muted-foreground py-0.5">
               <Paperclip className="w-3.5 h-3.5 opacity-60" />
-              <span className="text-xs">{card.attachment_count}</span>
+              <span className="text-xs">{task.attachment_count}</span>
             </div>
           )}
         </div>
@@ -159,11 +159,11 @@ function TaskCard({ card, onClick, onUpdate, onDelete, isDragging, isHighlighted
 }
 
 // =============================================================================
-// SORTABLE CARD WRAPPER
+// SORTABLE TASK WRAPPER
 // Adds drag-and-drop capabilities to TaskCard
 // =============================================================================
 
-function SortableCard({ card, onClick, onUpdate, onDelete, isHighlighted, collaborators, properties, compactMode }: Omit<TaskCardProps, 'isDragging'>) {
+function SortableTask({ task, onClick, onUpdate, onDelete, isHighlighted, collaborators, properties, compactMode }: Omit<TaskCardProps, 'isDragging'>) {
   const {
     attributes,
     listeners,
@@ -171,7 +171,7 @@ function SortableCard({ card, onClick, onUpdate, onDelete, isHighlighted, collab
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: card.id })
+  } = useSortable({ id: task.id })
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -181,31 +181,31 @@ function SortableCard({ card, onClick, onUpdate, onDelete, isHighlighted, collab
 
   return (
     <div ref={setNodeRef} style={style} {...attributes} {...listeners}>
-      <TaskCard card={card} onClick={onClick} onUpdate={onUpdate} onDelete={onDelete} isDragging={isDragging} isHighlighted={isHighlighted} collaborators={collaborators} properties={properties} compactMode={compactMode} />
+      <TaskCard task={task} onClick={onClick} onUpdate={onUpdate} onDelete={onDelete} isDragging={isDragging} isHighlighted={isHighlighted} collaborators={collaborators} properties={properties} compactMode={compactMode} />
     </div>
   )
 }
 
 // =============================================================================
 // PHASE COLUMN
-// Droppable column containing cards for a single phase
+// Droppable column containing tasks for a single phase
 // =============================================================================
 
 interface PhaseColumnProps {
   phase: Phase
-  cards: Card[]
-  onCardClick: (cardId: string) => void
-  onCardUpdate: (cardId: string, updates: Partial<Card>) => void
-  onCardCreate?: (phase: string, title: string) => Promise<void>
+  tasks: Task[]
+  onTaskClick: (taskId: string) => void
+  onTaskUpdate: (taskId: string, updates: Partial<Task>) => void
+  onTaskCreate?: (phase: string, title: string) => Promise<void>
   onOpenCreateDialog?: (phaseId: string) => void
-  onCardDelete?: (cardId: string) => void
+  onTaskDelete?: (taskId: string) => void
   highlightedCardId?: string | null
   collaborators?: PlanCollaborator[]
   properties?: PropertiesVisibility
   compactMode?: boolean
 }
 
-function PhaseColumn({ phase, cards, onCardClick, onCardUpdate, onCardCreate, onOpenCreateDialog, onCardDelete, highlightedCardId, collaborators, properties, compactMode }: PhaseColumnProps) {
+function PhaseColumn({ phase, tasks, onTaskClick, onTaskUpdate, onTaskCreate, onOpenCreateDialog, onTaskDelete, highlightedCardId, collaborators, properties, compactMode }: PhaseColumnProps) {
   const { setNodeRef, isOver } = useDroppable({
     id: `phase:${phase.id}`,
     data: { type: 'phase', phaseId: phase.id },
@@ -219,10 +219,10 @@ function PhaseColumn({ phase, cards, onCardClick, onCardUpdate, onCardCreate, on
 
   const handleSubmit = async () => {
     const title = newTitle.trim()
-    if (!title || isSubmitting || !onCardCreate) return
+    if (!title || isSubmitting || !onTaskCreate) return
     setIsSubmitting(true)
     try {
-      await onCardCreate(phase.id, title)
+      await onTaskCreate(phase.id, title)
       setNewTitle('')
     } finally {
       setIsSubmitting(false)
@@ -232,7 +232,7 @@ function PhaseColumn({ phase, cards, onCardClick, onCardUpdate, onCardCreate, on
   return (
     <div
       ref={setNodeRef}
-      style={{ width: CARD.COLUMN_WIDTH }}
+      style={{ width: TASK.COLUMN_WIDTH }}
       className={cn(
         'flex-shrink-0 flex flex-col h-full rounded-lg transition-colors',
         isOver && 'bg-primary/5 ring-2 ring-primary/20'
@@ -243,18 +243,18 @@ function PhaseColumn({ phase, cards, onCardClick, onCardUpdate, onCardCreate, on
         <span className={cn('column-header', colorClass)}>{phase.name}</span>
       </div>
 
-      {/* Cards */}
+      {/* Tasks */}
       <div className="flex-1 overflow-y-auto min-h-[100px]">
-        <SortableContext items={cards.map(c => c.id)} strategy={verticalListSortingStrategy}>
+        <SortableContext items={tasks.map(c => c.id)} strategy={verticalListSortingStrategy}>
           <div className="space-y-2">
-            {cards.map(card => (
-              <SortableCard
-                key={card.id}
-                card={card}
-                onClick={() => onCardClick(card.id)}
-                onUpdate={updates => onCardUpdate(card.id, updates)}
-                onDelete={onCardDelete}
-                isHighlighted={highlightedCardId === card.id}
+            {tasks.map(task => (
+              <SortableTask
+                key={task.id}
+                task={task}
+                onClick={() => onTaskClick(task.id)}
+                onUpdate={updates => onTaskUpdate(task.id, updates)}
+                onDelete={onTaskDelete}
+                isHighlighted={highlightedCardId === task.id}
                 collaborators={collaborators}
                 properties={properties}
                 compactMode={compactMode}
@@ -264,7 +264,7 @@ function PhaseColumn({ phase, cards, onCardClick, onCardUpdate, onCardCreate, on
         </SortableContext>
 
         {/* Empty State */}
-        {cards.length === 0 && (
+        {tasks.length === 0 && (
           <div className={cn(
             'flex items-center justify-center h-20 border-2 border-dashed rounded-lg text-sm text-muted-foreground',
             isOver ? 'border-primary bg-primary/5' : 'border-border/50'
@@ -286,7 +286,7 @@ function PhaseColumn({ phase, cards, onCardClick, onCardUpdate, onCardCreate, on
                 if (e.key === 'Escape') { setIsCreating(false); setNewTitle('') }
               }}
               onBlur={() => { if (!newTitle.trim()) { setIsCreating(false); setNewTitle('') } }}
-              placeholder="Card title..."
+              placeholder="Task title..."
               disabled={isSubmitting}
               className="w-full px-3 py-2 rounded-lg border border-border bg-card text-sm text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/50"
             />
@@ -320,8 +320,8 @@ function PhaseColumn({ phase, cards, onCardClick, onCardUpdate, onCardCreate, on
 // BOARD VIEW (Main Export)
 // =============================================================================
 
-export function BoardView({ phases, cards, onCardClick, highlightedCardId, onCardUpdate: onCardUpdateProp, onCardCreate, onCardCreateFull, onCardDelete, collaborators, properties, compactMode }: LayoutProps) {
-  const [localCards, setLocalCards] = useState(cards)
+export function BoardView({ phases, tasks, onTaskClick, highlightedCardId, onTaskUpdate: onTaskUpdateProp, onTaskCreate, onTaskCreateFull, onTaskDelete, collaborators, properties, compactMode }: LayoutProps) {
+  const [localTasks, setLocalTasks] = useState(tasks)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [dialogPhase, setDialogPhase] = useState<string | undefined>(undefined)
@@ -331,29 +331,29 @@ export function BoardView({ phases, cards, onCardClick, highlightedCardId, onCar
     setDialogOpen(true)
   }
 
-  const handleDialogSubmit = async (data: CreateCardFormData) => {
-    await onCardCreateFull?.(data)
+  const handleDialogSubmit = async (data: CreateTaskFormData) => {
+    await onTaskCreateFull?.(data)
   }
 
-  // Sync with parent when cards change (filtering, etc.)
+  // Sync with parent when tasks change (filtering, etc.)
   useEffect(() => {
-    setLocalCards(cards)
-  }, [cards])
+    setLocalTasks(tasks)
+  }, [tasks])
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   )
 
-  const activeCard = activeId ? localCards.find(c => c.id === activeId) : null
+  const activeTask = activeId ? localTasks.find(c => c.id === activeId) : null
 
   // ─────────────────────────────────────────────────────────────────────────────
   // Handlers
   // ─────────────────────────────────────────────────────────────────────────────
 
-  const handleCardUpdate = (cardId: string, updates: Partial<Card>) => {
-    setLocalCards(prev => prev.map(c => c.id === cardId ? { ...c, ...updates } : c))
-    onCardUpdateProp?.(cardId, updates)
+  const handleTaskUpdate = (taskId: string, updates: Partial<Task>) => {
+    setLocalTasks(prev => prev.map(c => c.id === taskId ? { ...c, ...updates } : c))
+    onTaskUpdateProp?.(taskId, updates)
   }
 
   const handleDragStart = (event: DragStartEvent) => {
@@ -364,24 +364,24 @@ export function BoardView({ phases, cards, onCardClick, highlightedCardId, onCar
     const { active, over } = event
     if (!over) return
 
-    const card = localCards.find(c => c.id === active.id)
-    if (!card) return
+    const task = localTasks.find(c => c.id === active.id)
+    if (!task) return
 
     const overId = over.id as string
 
     // Dropping over a phase column
     if (overId.startsWith('phase:')) {
       const targetPhase = overId.replace('phase:', '')
-      if (card.phase_id !== targetPhase) {
-        setLocalCards(prev => prev.map(c => c.id === active.id ? { ...c, phase_id: targetPhase } : c))
+      if (task.phase_id !== targetPhase) {
+        setLocalTasks(prev => prev.map(c => c.id === active.id ? { ...c, phase_id: targetPhase } : c))
       }
       return
     }
 
-    // Dropping over another card
-    const overCard = localCards.find(c => c.id === overId)
-    if (overCard && card.phase_id !== overCard.phase_id) {
-      setLocalCards(prev => prev.map(c => c.id === active.id ? { ...c, phase_id: overCard.phase_id } : c))
+    // Dropping over another task
+    const overTask = localTasks.find(c => c.id === overId)
+    if (overTask && task.phase_id !== overTask.phase_id) {
+      setLocalTasks(prev => prev.map(c => c.id === active.id ? { ...c, phase_id: overTask.phase_id } : c))
     }
   }
 
@@ -391,31 +391,31 @@ export function BoardView({ phases, cards, onCardClick, highlightedCardId, onCar
 
     if (!over) return
 
-    const card = localCards.find(c => c.id === active.id)
-    if (!card) return
+    const task = localTasks.find(c => c.id === active.id)
+    if (!task) return
 
     const overId = over.id as string
 
     // Dropping on a phase column
     if (overId.startsWith('phase:')) {
       const targetPhase = overId.replace('phase:', '')
-      setLocalCards(prev => prev.map(c => c.id === active.id ? { ...c, phase_id: targetPhase } : c))
+      setLocalTasks(prev => prev.map(c => c.id === active.id ? { ...c, phase_id: targetPhase } : c))
       return
     }
 
-    // Dropping on another card - reorder
-    const overCard = localCards.find(c => c.id === overId)
-    if (!overCard || card.id === overCard.id) return
+    // Dropping on another task - reorder
+    const overTask = localTasks.find(c => c.id === overId)
+    if (!overTask || task.id === overTask.id) return
 
-    const activeIndex = localCards.findIndex(c => c.id === active.id)
-    const overIndex = localCards.findIndex(c => c.id === over.id)
+    const activeIndex = localTasks.findIndex(c => c.id === active.id)
+    const overIndex = localTasks.findIndex(c => c.id === over.id)
 
-    const newCards = [...localCards]
-    const [removed] = newCards.splice(activeIndex, 1)
-    removed.phase_id = overCard.phase_id
-    newCards.splice(overIndex, 0, removed)
+    const newTasks = [...localTasks]
+    const [removed] = newTasks.splice(activeIndex, 1)
+    removed.phase_id = overTask.phase_id
+    newTasks.splice(overIndex, 0, removed)
 
-    setLocalCards(newCards)
+    setLocalTasks(newTasks)
   }
 
   // ─────────────────────────────────────────────────────────────────────────────
@@ -437,12 +437,12 @@ export function BoardView({ phases, cards, onCardClick, highlightedCardId, onCar
               <PhaseColumn
                 key={phase.id}
                 phase={phase}
-                cards={localCards.filter(c => c.phase_id === phase.id)}
-                onCardClick={onCardClick}
-                onCardUpdate={handleCardUpdate}
-                onCardCreate={onCardCreate}
-                onOpenCreateDialog={onCardCreateFull ? handleOpenCreateDialog : undefined}
-                onCardDelete={onCardDelete ? (cardId) => onCardDelete(cardId) : undefined}
+                tasks={localTasks.filter(c => c.phase_id === phase.id)}
+                onTaskClick={onTaskClick}
+                onTaskUpdate={handleTaskUpdate}
+                onTaskCreate={onTaskCreate}
+                onOpenCreateDialog={onTaskCreateFull ? handleOpenCreateDialog : undefined}
+                onTaskDelete={onTaskDelete ? (taskId) => onTaskDelete(taskId) : undefined}
                 highlightedCardId={highlightedCardId}
                 collaborators={collaborators}
                 properties={properties}
@@ -456,16 +456,16 @@ export function BoardView({ phases, cards, onCardClick, highlightedCardId, onCar
 
       {/* Drag Overlay */}
       <DragOverlay>
-        {activeCard && (
-          <div style={{ width: CARD.COLUMN_WIDTH }}>
-            <TaskCard card={activeCard} onClick={() => {}} onUpdate={() => {}} isDragging />
+        {activeTask && (
+          <div style={{ width: TASK.COLUMN_WIDTH }}>
+            <TaskCard task={activeTask} onClick={() => {}} onUpdate={() => {}} isDragging />
           </div>
         )}
       </DragOverlay>
 
-      {/* Create Card Dialog */}
-      {onCardCreateFull && (
-        <CreateCardDialog
+      {/* Create Task Dialog */}
+      {onTaskCreateFull && (
+        <CreateTaskDialog
           open={dialogOpen}
           onOpenChange={setDialogOpen}
           phases={phases}

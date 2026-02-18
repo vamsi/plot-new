@@ -1,7 +1,7 @@
 """
-Sample card generator for plan creation.
+Sample task generator for plan creation.
 
-This module generates randomized placeholder cards when a plan is created.
+This module generates randomized placeholder tasks when a plan is created.
 It will be replaced with actual AI generation later.
 """
 import random
@@ -40,74 +40,74 @@ def _random_status() -> str:
     return STATUS_IN_PROGRESS if random.random() < 0.15 else STATUS_TODO
 
 
-def generate_sample_cards(goal: str, plan_id: UUID, user_id: UUID, slug_to_phase_id: dict | None = None) -> List[dict]:
+def generate_sample_tasks(goal: str, plan_id: UUID, user_id: UUID, slug_to_phase_id: dict | None = None) -> List[dict]:
     """
-    Generate randomized sample cards based on the goal.
+    Generate randomized sample tasks based on the goal.
 
     This is a placeholder that will be replaced with AI generation.
     slug_to_phase_id maps phase slugs to their UUID phase_ids.
     """
     goal_lower = goal.lower()
-    cards = []
+    tasks = []
 
-    # Planning phase cards - pick 2-4 randomly
-    planning_cards = _get_planning_cards(goal, plan_id, user_id)
-    cards.extend(random.sample(planning_cards, min(len(planning_cards), random.randint(2, 4))))
+    # Planning phase tasks - pick 2-4 randomly
+    planning_tasks = _get_planning_tasks(goal, plan_id, user_id)
+    tasks.extend(random.sample(planning_tasks, min(len(planning_tasks), random.randint(2, 4))))
 
-    # Preparation phase cards - pick 2-3 randomly
-    prep_cards = _get_preparation_cards(goal, plan_id, user_id)
-    cards.extend(random.sample(prep_cards, min(len(prep_cards), random.randint(2, 3))))
+    # Preparation phase tasks - pick 2-3 randomly
+    prep_tasks = _get_preparation_tasks(goal, plan_id, user_id)
+    tasks.extend(random.sample(prep_tasks, min(len(prep_tasks), random.randint(2, 3))))
 
-    # Execution phase cards - pick 2-4 randomly
-    exec_cards = _get_execution_cards(goal, plan_id, user_id)
-    cards.extend(random.sample(exec_cards, min(len(exec_cards), random.randint(2, 4))))
+    # Execution phase tasks - pick 2-4 randomly
+    exec_tasks = _get_execution_tasks(goal, plan_id, user_id)
+    tasks.extend(random.sample(exec_tasks, min(len(exec_tasks), random.randint(2, 4))))
 
-    # Review phase cards - pick 1-2 randomly
-    review_cards = _get_review_cards(goal, plan_id, user_id)
-    cards.extend(random.sample(review_cards, min(len(review_cards), random.randint(1, 2))))
+    # Review phase tasks - pick 1-2 randomly
+    review_tasks = _get_review_tasks(goal, plan_id, user_id)
+    tasks.extend(random.sample(review_tasks, min(len(review_tasks), random.randint(1, 2))))
 
-    # Add context-specific cards based on goal keywords
+    # Add context-specific tasks based on goal keywords
     if "wedding" in goal_lower:
-        wedding_cards = _wedding_cards(plan_id, user_id)
-        cards.extend(random.sample(wedding_cards, min(len(wedding_cards), random.randint(2, 4))))
+        wedding_tasks = _wedding_tasks(plan_id, user_id)
+        tasks.extend(random.sample(wedding_tasks, min(len(wedding_tasks), random.randint(2, 4))))
 
     if "app" in goal_lower or "software" in goal_lower or "website" in goal_lower:
-        software_cards = _software_cards(plan_id, user_id)
-        cards.extend(random.sample(software_cards, min(len(software_cards), random.randint(2, 4))))
+        software_tasks = _software_tasks(plan_id, user_id)
+        tasks.extend(random.sample(software_tasks, min(len(software_tasks), random.randint(2, 4))))
 
     if "event" in goal_lower or "party" in goal_lower or "conference" in goal_lower:
-        event_cards = _event_cards(plan_id, user_id)
-        cards.extend(random.sample(event_cards, min(len(event_cards), random.randint(2, 3))))
+        event_tasks = _event_tasks(plan_id, user_id)
+        tasks.extend(random.sample(event_tasks, min(len(event_tasks), random.randint(2, 3))))
 
     if "move" in goal_lower or "relocat" in goal_lower or "house" in goal_lower:
-        moving_cards = _moving_cards(plan_id, user_id)
-        cards.extend(random.sample(moving_cards, min(len(moving_cards), random.randint(2, 3))))
+        moving_tasks = _moving_tasks(plan_id, user_id)
+        tasks.extend(random.sample(moving_tasks, min(len(moving_tasks), random.randint(2, 3))))
 
     # Assign order numbers within each phase
     phase_orders = {"planning": 0, "preparation": 0, "execution": 0, "review": 0}
-    for card in cards:
-        phase_slug = card["phase"]
-        card["order"] = phase_orders[phase_slug]
+    for t in tasks:
+        phase_slug = t["phase"]
+        t["order"] = phase_orders[phase_slug]
         phase_orders[phase_slug] += 1
 
     # Randomize start/end days to create variety in timeline
     current_day = 0
-    for card in sorted(cards, key=lambda c: (["planning", "preparation", "execution", "review"].index(c["phase"]), c["order"])):
+    for t in sorted(tasks, key=lambda c: (["planning", "preparation", "execution", "review"].index(c["phase"]), c["order"])):
         duration = random.randint(2, 7)
-        card["start_day"] = current_day
-        card["end_day"] = current_day + duration
+        t["start_day"] = current_day
+        t["end_day"] = current_day + duration
         current_day += random.randint(1, 4)  # Some overlap allowed
 
     # Convert phase slug → phase_id
-    for card in cards:
-        phase_slug = card.pop("phase")
-        card["phase_id"] = slug_to_phase_id.get(phase_slug) if slug_to_phase_id else None
+    for t in tasks:
+        phase_slug = t.pop("phase")
+        t["phase_id"] = slug_to_phase_id.get(phase_slug) if slug_to_phase_id else None
 
-    return cards
+    return tasks
 
 
-def _get_planning_cards(goal: str, plan_id: UUID, user_id: UUID) -> List[dict]:
-    """Get pool of planning phase cards."""
+def _get_planning_tasks(goal: str, plan_id: UUID, user_id: UUID) -> List[dict]:
+    """Get pool of planning phase tasks."""
     templates = [
         ("Define project scope and objectives", f"Clearly outline what needs to be achieved: {goal}"),
         ("Create detailed timeline", "Break down the project into milestones with deadlines"),
@@ -139,8 +139,8 @@ def _get_planning_cards(goal: str, plan_id: UUID, user_id: UUID) -> List[dict]:
     ]
 
 
-def _get_preparation_cards(goal: str, plan_id: UUID, user_id: UUID) -> List[dict]:
-    """Get pool of preparation phase cards."""
+def _get_preparation_tasks(goal: str, plan_id: UUID, user_id: UUID) -> List[dict]:
+    """Get pool of preparation phase tasks."""
     templates = [
         ("Set up project infrastructure", "Prepare all necessary tools and systems"),
         ("Gather materials and resources", "Collect all required materials for the project"),
@@ -171,8 +171,8 @@ def _get_preparation_cards(goal: str, plan_id: UUID, user_id: UUID) -> List[dict
     ]
 
 
-def _get_execution_cards(goal: str, plan_id: UUID, user_id: UUID) -> List[dict]:
-    """Get pool of execution phase cards."""
+def _get_execution_tasks(goal: str, plan_id: UUID, user_id: UUID) -> List[dict]:
+    """Get pool of execution phase tasks."""
     templates = [
         ("Begin main execution phase", "Start working on the core deliverables"),
         ("Monitor progress and adjust", "Track progress and make necessary adjustments"),
@@ -203,8 +203,8 @@ def _get_execution_cards(goal: str, plan_id: UUID, user_id: UUID) -> List[dict]:
     ]
 
 
-def _get_review_cards(goal: str, plan_id: UUID, user_id: UUID) -> List[dict]:
-    """Get pool of review phase cards."""
+def _get_review_tasks(goal: str, plan_id: UUID, user_id: UUID) -> List[dict]:
+    """Get pool of review phase tasks."""
     templates = [
         ("Quality check and testing", "Review deliverables and test for quality"),
         ("Final review and completion", "Complete final checks and mark project as done"),
@@ -233,8 +233,8 @@ def _get_review_cards(goal: str, plan_id: UUID, user_id: UUID) -> List[dict]:
     ]
 
 
-def _wedding_cards(plan_id: UUID, user_id: UUID) -> List[dict]:
-    """Wedding-specific sample cards."""
+def _wedding_tasks(plan_id: UUID, user_id: UUID) -> List[dict]:
+    """Wedding-specific sample tasks."""
     templates = [
         ("Book venue", "Research and book the perfect wedding venue", "planning", PRIORITY_CRITICAL),
         ("Hire photographer", "Find and book a professional wedding photographer", "preparation", PRIORITY_HIGH),
@@ -267,8 +267,8 @@ def _wedding_cards(plan_id: UUID, user_id: UUID) -> List[dict]:
     ]
 
 
-def _software_cards(plan_id: UUID, user_id: UUID) -> List[dict]:
-    """Software/app/website-specific sample cards."""
+def _software_tasks(plan_id: UUID, user_id: UUID) -> List[dict]:
+    """Software/app/website-specific sample tasks."""
     templates = [
         ("Design UI/UX mockups", "Create wireframes and design mockups", "planning", PRIORITY_HIGH),
         ("Set up development environment", "Configure development tools and repositories", "preparation", PRIORITY_HIGH),
@@ -301,8 +301,8 @@ def _software_cards(plan_id: UUID, user_id: UUID) -> List[dict]:
     ]
 
 
-def _event_cards(plan_id: UUID, user_id: UUID) -> List[dict]:
-    """Event/party/conference-specific sample cards."""
+def _event_tasks(plan_id: UUID, user_id: UUID) -> List[dict]:
+    """Event/party/conference-specific sample tasks."""
     templates = [
         ("Book venue", "Reserve location for the event", "planning", PRIORITY_CRITICAL),
         ("Create guest list", "Compile list of attendees", "planning", PRIORITY_HIGH),
@@ -333,8 +333,8 @@ def _event_cards(plan_id: UUID, user_id: UUID) -> List[dict]:
     ]
 
 
-def _moving_cards(plan_id: UUID, user_id: UUID) -> List[dict]:
-    """Moving/relocation-specific sample cards."""
+def _moving_tasks(plan_id: UUID, user_id: UUID) -> List[dict]:
+    """Moving/relocation-specific sample tasks."""
     templates = [
         ("Research new location", "Explore neighborhoods and amenities", "planning", PRIORITY_HIGH),
         ("Get moving quotes", "Compare prices from moving companies", "planning", PRIORITY_HIGH),

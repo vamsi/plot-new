@@ -10,8 +10,8 @@ export {
   // Panel dimensions
   AGENT_PANEL,
   INSIGHTS_PANEL,
-  // Card/Task dimensions
-  CARD,
+  // Task dimensions
+  TASK,
   GRID_VIEW,
   TIMELINE_VIEW,
   // Calendar

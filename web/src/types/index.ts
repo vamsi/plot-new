@@ -1,7 +1,7 @@
 // Core types for the application
 
-export type CardStatus = 'todo' | 'in_progress' | 'done' | 'blocked' | 'cancelled'
-export type CardPriority = 'critical' | 'high' | 'medium' | 'low'
+export type TaskStatus = 'todo' | 'in_progress' | 'done' | 'blocked' | 'cancelled'
+export type TaskPriority = 'critical' | 'high' | 'medium' | 'low'
 export type AttachmentType = 'spreadsheet' | 'document' | 'checklist' | 'email' | 'visual' | 'code' | 'custom'
 export type MessageRole = 'user' | 'assistant' | 'system'
 export type PlanIntent = 'build' | 'launch' | 'campaign' | 'pipeline' | 'roadmap' | 'ops' | 'event' | 'create' | 'learn' | 'personal'
@@ -73,8 +73,8 @@ export interface Plan {
   overview_text?: string
   overview_html?: string
   settings?: Record<string, unknown>
-  total_cards: number
-  completed_cards: number
+  total_tasks: number
+  completed_tasks: number
   workspace_id?: string
   forked_from_id?: string
   created_by_id?: string
@@ -85,12 +85,12 @@ export interface Plan {
   updated_at: string
 }
 
-export interface Card {
+export interface Task {
   id: string
   title: string
   description?: string
-  status: CardStatus
-  priority: CardPriority
+  status: TaskStatus
+  priority: TaskPriority
   phase_id?: string
   order: number
   start_day?: number
@@ -104,7 +104,7 @@ export interface Card {
   tags: string[]
   plan_id: string
   assigned_to_id?: string
-  parent_card_id?: string
+  parent_task_id?: string
   is_done: boolean
   dependency_ids: string[]
   attachment_count?: number
@@ -118,7 +118,7 @@ export interface Thread {
   is_active: boolean
   is_primary: boolean
   model: string
-  card_id?: string
+  task_id?: string
   plan_id?: string
   created_by_id?: string
   message_count: number
@@ -152,7 +152,7 @@ export interface Attachment {
   is_generated: boolean
   is_suggested: boolean
   metadata: Record<string, unknown>
-  card_id: string
+  task_id: string
   created_by_id?: string
   generated_by_message_id?: string
   created_at: string
@@ -197,7 +197,7 @@ export interface Dependency {
   done: boolean
 }
 
-export interface CardDetail {
+export interface TaskDetail {
   id: string
   title: string
   phase_id: string
@@ -238,7 +238,7 @@ export interface AIGeneratePlanRequest {
   // Optional pre-selected values to skip Router agent
   complexity?: 'simple' | 'medium' | 'complex' | 'massive'
   intent?: PlanIntent
-  card_target?: number
+  task_target?: number
 }
 
 export interface AIClassification {
@@ -246,7 +246,7 @@ export interface AIClassification {
   complexity: string
   title: string
   summary: string
-  card_target: number
+  task_target: number
   group_target: number
   assumptions: string[]
 }
@@ -258,11 +258,11 @@ export interface AIPhase {
   color: string
 }
 
-export interface AICard {
+export interface AITask {
   title: string
   phase_id: string
-  priority: CardPriority
-  status: CardStatus
+  priority: TaskPriority
+  status: TaskStatus
   estimate_hours: number
   tags: string[]
 }
@@ -280,7 +280,7 @@ export interface AIGenerationComplete {
   plan_id: string
   title: string
   description?: string
-  total_cards: number
+  total_tasks: number
   total_hours: number
   duration_days: number
   start_date?: string
@@ -316,8 +316,8 @@ export type AISSEEventType =
   | 'phases_proposed'
   | 'phases_confirmed'
   | 'phase'
-  | 'card'
-  | 'card_enriched'
+  | 'task'
+  | 'task_enriched'
   | 'dependency'
   | 'complete'
   | 'error'
@@ -325,14 +325,14 @@ export type AISSEEventType =
 export interface AISSEEvent {
   type: AISSEEventType
   message?: string
-  data?: AIPlanCreated | AIClassification | AIPhase | AICard | AIDependency | AIGenerationComplete | AIPhasesProposedData
+  data?: AIPlanCreated | AIClassification | AIPhase | AITask | AIDependency | AIGenerationComplete | AIPhasesProposedData
 }
 
 export interface AIUpdatePlanRequest {
   instruction: string
 }
 
-export interface CardChange {
+export interface TaskChange {
   id: string
   title: string
 }
@@ -343,9 +343,9 @@ export interface AIUpdatePlanResponse {
   removed_count: number
   modified_count: number
   preserved_count: number
-  added_cards: CardChange[]
-  modified_cards: CardChange[]
-  removed_cards: CardChange[]
+  added_tasks: TaskChange[]
+  modified_tasks: TaskChange[]
+  removed_tasks: TaskChange[]
 }
 
 export interface AIGenerateAttachmentRequest {
@@ -373,10 +373,10 @@ export interface AIPlanChatResponse {
     role: 'assistant'
     content: string
     extra_data?: {
-      card_changes?: {
-        added: CardChange[]
-        modified: CardChange[]
-        removed: CardChange[]
+      task_changes?: {
+        added: TaskChange[]
+        modified: TaskChange[]
+        removed: TaskChange[]
       }
       change_type?: string
     }
@@ -391,7 +391,7 @@ export interface AIProgress {
   status: string
   classification?: AIClassification
   phases: AIPhase[]
-  cards: AICard[]
+  tasks: AITask[]
   dependencies: AIDependency[]
 }
 
@@ -443,8 +443,8 @@ export interface ExplorePlan {
   description?: string
   intent?: string
   plan_score?: number
-  total_cards: number
-  completed_cards: number
+  total_tasks: number
+  completed_tasks: number
   duration_days?: number
   tags: string[]
   cover_image_url?: string
@@ -470,8 +470,8 @@ export interface SharedPlan {
   duration_days?: number
   phases: PhaseConfig[]
   is_public: boolean
-  total_cards: number
-  completed_cards: number
+  total_tasks: number
+  completed_tasks: number
   overview_html?: string
   overview_enabled?: boolean
   created_at: string
@@ -483,10 +483,10 @@ export interface SharedPlan {
   tags: string[]
   risks: Risk[]
   ai_insights?: {
-    total_cards: number
+    total_tasks: number
     total_hours: number
     phases: number
-    cards_per_phase: Record<string, number>
+    tasks_per_phase: Record<string, number>
   }
   goal?: string
   created_by_name?: string
@@ -495,18 +495,18 @@ export interface SharedPlan {
 /** Computed per-phase statistics for outline display */
 export interface SharedPhaseStats {
   phase_id: string
-  total_cards: number
-  completed_cards: number
+  total_tasks: number
+  completed_tasks: number
   total_budget?: number
 }
 
-/** Public card response - excludes ai_suggestions */
-export interface SharedCard {
+/** Public task response - excludes ai_suggestions */
+export interface SharedTask {
   id: string
   title: string
   description?: string
-  status: CardStatus
-  priority: CardPriority
+  status: TaskStatus
+  priority: TaskPriority
   phase_id?: string
   order: number
   start_day?: number
@@ -516,7 +516,7 @@ export interface SharedCard {
   is_done: boolean
   tags: string[]
   plan_id: string
-  parent_card_id?: string
+  parent_task_id?: string
   created_at: string
   updated_at: string
 }
@@ -532,7 +532,7 @@ export interface SharedAttachment {
   type_label?: string
   type_color?: string
   icon?: string
-  card_id: string
+  task_id: string
   created_at: string
   updated_at: string
 }
@@ -555,9 +555,9 @@ export interface SharedView {
   isDefault?: boolean
 }
 
-export interface SharedPlanWithCards {
+export interface SharedPlanWithTasks {
   plan: SharedPlan
-  cards: SharedCard[]
+  tasks: SharedTask[]
   views: SharedView[]
   phase_stats: SharedPhaseStats[]
 }
@@ -566,25 +566,25 @@ export interface SharedPlanWithCards {
 // DASHBOARD TYPES
 // =============================================================================
 
-export interface DashboardCard {
+export interface DashboardTask {
   id: string
   title: string
   plan_id: string
   plan_name: string
   due_date?: string
-  status: CardStatus
-  priority: CardPriority
+  status: TaskStatus
+  priority: TaskPriority
   phase_name?: string
 }
 
 export interface DashboardData {
-  overdue: DashboardCard[]
-  due_this_week: DashboardCard[]
-  in_progress: DashboardCard[]
-  recently_completed: DashboardCard[]
-  suggested_next: DashboardCard[]
+  overdue: DashboardTask[]
+  due_this_week: DashboardTask[]
+  in_progress: DashboardTask[]
+  recently_completed: DashboardTask[]
+  suggested_next: DashboardTask[]
   stats: {
-    total_active_cards: number
+    total_active_tasks: number
     completed_today: number
     completed_this_week: number
   }
@@ -607,8 +607,8 @@ export interface BatchAttachmentEvent {
     total?: number
     total_generated?: number
     total_failed?: number
-    card_id?: string
-    card_title?: string
+    task_id?: string
+    task_title?: string
     attachment_id?: string
     attachment_title?: string
     attachment_type?: string

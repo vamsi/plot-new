@@ -5,14 +5,14 @@
 
 import { useMemo, useRef, useState, useEffect } from 'react'
 import type {
-  SharedPlanWithCards,
+  SharedPlanWithTasks,
   SharedAttachment,
   SharedPhaseStats,
-  SharedCard,
+  SharedTask,
   PhaseConfig,
   Risk,
   Plan,
-  Card,
+  Task,
   Attachment,
 } from '@/types'
 
@@ -27,11 +27,11 @@ export interface OutlinePhase {
   description?: string
   weeksLabel?: string
   order: number
-  cardCount: number
+  taskCount: number
   completedCount: number
   progressPct: number
   budget?: number
-  cards: SharedCard[]
+  tasks: SharedTask[]
 }
 
 export interface OutlineData {
@@ -117,23 +117,23 @@ function selectTopDeliverables(attachments: SharedAttachment[]): SharedAttachmen
 
 export function buildOutlineData(
   plan: Plan,
-  cards: Card[],
+  tasks: Task[],
   attachments?: Attachment[],
 ): OutlineData {
-  // Group cards by phase
-  const cardsByPhase = new Map<string, Card[]>()
-  for (const card of cards) {
-    const pid = card.phase_id || '_none'
-    if (!cardsByPhase.has(pid)) cardsByPhase.set(pid, [])
-    cardsByPhase.get(pid)!.push(card)
+  // Group tasks by phase
+  const tasksByPhase = new Map<string, Task[]>()
+  for (const task of tasks) {
+    const pid = task.phase_id || '_none'
+    if (!tasksByPhase.has(pid)) tasksByPhase.set(pid, [])
+    tasksByPhase.get(pid)!.push(task)
   }
 
   // Build outline phases
   const phases: OutlinePhase[] = (plan.phases || [])
     .sort((a, b) => a.order - b.order)
     .map((p: PhaseConfig) => {
-      const phaseCards = cardsByPhase.get(p.id) || []
-      const completed = phaseCards.filter(c => c.status === 'done').length
+      const phaseTasks = tasksByPhase.get(p.id) || []
+      const completed = phaseTasks.filter(c => c.status === 'done').length
       return {
         id: p.id,
         name: p.name,
@@ -141,11 +141,11 @@ export function buildOutlineData(
         description: p.description,
         weeksLabel: p.weeks_label,
         order: p.order,
-        cardCount: phaseCards.length,
+        taskCount: phaseTasks.length,
         completedCount: completed,
-        progressPct: phaseCards.length > 0 ? Math.round((completed / phaseCards.length) * 100) : 0,
+        progressPct: phaseTasks.length > 0 ? Math.round((completed / phaseTasks.length) * 100) : 0,
         budget: undefined,
-        cards: phaseCards.map(c => ({
+        tasks: phaseTasks.map(c => ({
           id: c.id,
           title: c.title,
           description: c.description,
@@ -160,7 +160,7 @@ export function buildOutlineData(
           is_done: c.status === 'done',
           tags: c.tags || [],
           plan_id: c.plan_id,
-          parent_card_id: c.parent_card_id,
+          parent_task_id: c.parent_task_id,
           created_at: c.created_at,
           updated_at: c.updated_at,
         })).sort((a, b) => a.order - b.order),
@@ -168,7 +168,7 @@ export function buildOutlineData(
     })
 
   const totalHours = (plan.ai_insights as Record<string, unknown>)?.total_hours as number || 0
-  const completedTasks = cards.filter(c => c.status === 'done').length
+  const completedTasks = tasks.filter(c => c.status === 'done').length
 
   // Convert attachments to SharedAttachment shape for deliverables display
   const sharedAttachments: SharedAttachment[] = (attachments || []).map(a => ({
@@ -181,7 +181,7 @@ export function buildOutlineData(
     type_label: a.type_label,
     type_color: a.type_color,
     icon: a.icon,
-    card_id: a.card_id,
+    task_id: a.task_id,
     created_at: a.created_at,
     updated_at: a.updated_at,
   }))
@@ -197,9 +197,9 @@ export function buildOutlineData(
     goal: plan.goal,
 
     durationLabel: formatDuration(plan.duration_days),
-    totalTasks: cards.length,
+    totalTasks: tasks.length,
     completedTasks,
-    completionPct: cards.length > 0 ? Math.round((completedTasks / cards.length) * 100) : 0,
+    completionPct: tasks.length > 0 ? Math.round((completedTasks / tasks.length) * 100) : 0,
     totalBudgetFormatted: formatBudget(plan.total_budget, plan.currency),
     totalHours,
     riskCount: (plan.risks || []).length,
@@ -218,11 +218,11 @@ export function buildOutlineData(
 // =============================================================================
 
 export function useOutlineData(
-  data: SharedPlanWithCards,
+  data: SharedPlanWithTasks,
   attachments: SharedAttachment[],
 ): OutlineData {
   return useMemo(() => {
-    const { plan, cards, phase_stats } = data
+    const { plan, tasks, phase_stats } = data
 
     // Build phase stats lookup
     const statsMap = new Map<string, SharedPhaseStats>()
@@ -230,12 +230,12 @@ export function useOutlineData(
       statsMap.set(s.phase_id, s)
     }
 
-    // Group cards by phase
-    const cardsByPhase = new Map<string, SharedCard[]>()
-    for (const card of cards) {
-      const pid = card.phase_id || '_none'
-      if (!cardsByPhase.has(pid)) cardsByPhase.set(pid, [])
-      cardsByPhase.get(pid)!.push(card)
+    // Group tasks by phase
+    const tasksByPhase = new Map<string, SharedTask[]>()
+    for (const task of tasks) {
+      const pid = task.phase_id || '_none'
+      if (!tasksByPhase.has(pid)) tasksByPhase.set(pid, [])
+      tasksByPhase.get(pid)!.push(task)
     }
 
     // Build outline phases
@@ -243,9 +243,9 @@ export function useOutlineData(
       .sort((a, b) => a.order - b.order)
       .map((p: PhaseConfig) => {
         const stats = statsMap.get(p.id)
-        const phaseCards = cardsByPhase.get(p.id) || []
-        const total = stats?.total_cards || phaseCards.length
-        const completed = stats?.completed_cards || phaseCards.filter(c => c.status === 'done').length
+        const phaseTasks = tasksByPhase.get(p.id) || []
+        const total = stats?.total_tasks || phaseTasks.length
+        const completed = stats?.completed_tasks || phaseTasks.filter(c => c.status === 'done').length
         return {
           id: p.id,
           name: p.name,
@@ -253,11 +253,11 @@ export function useOutlineData(
           description: p.description,
           weeksLabel: p.weeks_label,
           order: p.order,
-          cardCount: total,
+          taskCount: total,
           completedCount: completed,
           progressPct: total > 0 ? Math.round((completed / total) * 100) : 0,
           budget: stats?.total_budget,
-          cards: phaseCards.sort((a, b) => a.order - b.order),
+          tasks: phaseTasks.sort((a, b) => a.order - b.order),
         }
       })
 
@@ -267,7 +267,7 @@ export function useOutlineData(
     // Select top 6 diverse attachments
     const topDeliverables = selectTopDeliverables(attachments)
 
-    const completedTasks = cards.filter(c => c.status === 'done').length
+    const completedTasks = tasks.filter(c => c.status === 'done').length
 
     return {
       planName: plan.name,
@@ -278,9 +278,9 @@ export function useOutlineData(
       goal: plan.goal,
 
       durationLabel: formatDuration(plan.duration_days),
-      totalTasks: cards.length,
+      totalTasks: tasks.length,
       completedTasks,
-      completionPct: cards.length > 0 ? Math.round((completedTasks / cards.length) * 100) : 0,
+      completionPct: tasks.length > 0 ? Math.round((completedTasks / tasks.length) * 100) : 0,
       totalBudgetFormatted: formatBudget(plan.total_budget, plan.currency),
       totalHours,
       riskCount: (plan.risks || []).length,

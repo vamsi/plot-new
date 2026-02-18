@@ -1,6 +1,6 @@
 // =============================================================================
-// OUTLINE PHASE CARDS
-// Expandable accordion sections showing cards per phase
+// OUTLINE PHASE TASKS
+// Expandable accordion sections showing tasks per phase
 // Editable when onPhaseUpdate callback is provided
 // =============================================================================
 
@@ -13,7 +13,7 @@ import { ChevronDownIcon } from '@/components/icons'
 import { useScrollReveal, type OutlinePhase } from './use-outline-data'
 import { InlineEdit } from './inline-edit'
 import { PHASE_COLORS } from '@/components/plan-views/shared'
-import type { SharedCard } from '@/types'
+import type { SharedTask } from '@/types'
 
 // =============================================================================
 // PRIORITY DOT
@@ -32,16 +32,16 @@ const PRIORITY_COLORS: Record<string, string> = {
 
 interface PhaseSectionProps {
   phase: OutlinePhase
-  onCardClick: (card: SharedCard) => void
+  onTaskClick: (task: SharedTask) => void
   defaultExpanded?: boolean
   onPhaseUpdate?: (phaseId: string, data: { name?: string; color?: string; description?: string }) => void
 }
 
-function PhaseSection({ phase, onCardClick, defaultExpanded = false, onPhaseUpdate }: PhaseSectionProps) {
+function PhaseSection({ phase, onTaskClick, defaultExpanded = false, onPhaseUpdate }: PhaseSectionProps) {
   const [isExpanded, setIsExpanded] = useState(defaultExpanded)
   const [showAll, setShowAll] = useState(false)
-  const visibleCards = showAll ? phase.cards : phase.cards.slice(0, 8)
-  const hasMore = phase.cards.length > 8
+  const visibleTasks = showAll ? phase.tasks : phase.tasks.slice(0, 8)
+  const hasMore = phase.tasks.length > 8
 
   return (
     <div className="border border-border rounded-xl overflow-hidden bg-card">
@@ -100,7 +100,7 @@ function PhaseSection({ phase, onCardClick, defaultExpanded = false, onPhaseUpda
               <h3 className="text-sm font-semibold text-foreground truncate">{phase.name}</h3>
             )}
             <Badge variant="muted" className="text-xs flex-shrink-0">
-              {phase.completedCount}/{phase.cardCount}
+              {phase.completedCount}/{phase.taskCount}
             </Badge>
           </div>
           <Progress value={phase.progressPct} className="h-1" />
@@ -134,14 +134,14 @@ function PhaseSection({ phase, onCardClick, defaultExpanded = false, onPhaseUpda
             <p className="text-sm text-muted-foreground mb-4 pl-4">{phase.description}</p>
           ) : null}
 
-          {/* Cards grid */}
+          {/* Tasks grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {visibleCards.map(card => {
-              const isDone = card.status === 'done'
+            {visibleTasks.map(task => {
+              const isDone = task.status === 'done'
               return (
                 <button
-                  key={card.id}
-                  onClick={() => onCardClick(card)}
+                  key={task.id}
+                  onClick={() => onTaskClick(task)}
                   className={cn(
                     'flex items-center gap-2.5 p-2.5 rounded-lg text-left transition-colors',
                     'hover:bg-muted/70',
@@ -171,16 +171,16 @@ function PhaseSection({ phase, onCardClick, defaultExpanded = false, onPhaseUpda
                       isDone && 'line-through text-muted-foreground',
                     )}
                   >
-                    {card.title}
+                    {task.title}
                   </span>
 
                   {/* Priority dot */}
                   <div
                     className={cn(
                       'w-2 h-2 rounded-full flex-shrink-0',
-                      PRIORITY_COLORS[card.priority] || 'bg-muted',
+                      PRIORITY_COLORS[task.priority] || 'bg-muted',
                     )}
-                    title={card.priority}
+                    title={task.priority}
                   />
                 </button>
               )
@@ -193,7 +193,7 @@ function PhaseSection({ phase, onCardClick, defaultExpanded = false, onPhaseUpda
               onClick={() => setShowAll(true)}
               className="mt-3 pl-4 text-xs text-primary hover:underline"
             >
-              Show all {phase.cards.length} tasks
+              Show all {phase.tasks.length} tasks
             </button>
           )}
         </div>
@@ -206,14 +206,14 @@ function PhaseSection({ phase, onCardClick, defaultExpanded = false, onPhaseUpda
 // MAIN COMPONENT
 // =============================================================================
 
-interface OutlinePhaseCardsProps {
+interface OutlinePhaseTasksProps {
   phases: OutlinePhase[]
-  onCardClick: (card: SharedCard) => void
+  onTaskClick: (task: SharedTask) => void
   animated?: boolean
   onPhaseUpdate?: (phaseId: string, data: { name?: string; color?: string; description?: string }) => void
 }
 
-export function OutlinePhaseCards({ phases, onCardClick, animated = true, onPhaseUpdate }: OutlinePhaseCardsProps) {
+export function OutlinePhaseTasks({ phases, onTaskClick, animated = true, onPhaseUpdate }: OutlinePhaseTasksProps) {
   const { ref, isVisible } = useScrollReveal(animated)
 
   if (phases.length === 0) return null
@@ -236,7 +236,7 @@ export function OutlinePhaseCards({ phases, onCardClick, animated = true, onPhas
             <PhaseSection
               key={phase.id}
               phase={phase}
-              onCardClick={onCardClick}
+              onTaskClick={onTaskClick}
               defaultExpanded
               onPhaseUpdate={onPhaseUpdate}
             />

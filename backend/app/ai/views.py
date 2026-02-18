@@ -164,8 +164,8 @@ def generate_views(
     spec = get_shape_spec(shape)
     scheduler_mode = spec.scheduler_mode
 
-    # Enable compact mode for large plans (30+ cards)
-    compact = classification.card_target >= 30
+    # Enable compact mode for large plans (30+ tasks)
+    compact = classification.task_target >= 30
 
     view_defs = _SHAPE_VIEWS.get(shape, _SHAPE_VIEWS["project"])
 

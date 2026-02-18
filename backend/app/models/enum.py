@@ -2,8 +2,8 @@
 import enum
 
 
-class CardStatus(str, enum.Enum):
-    """Status of a card/task."""
+class TaskStatus(str, enum.Enum):
+    """Status of a task."""
     TODO = "todo"
     IN_PROGRESS = "in_progress"
     DONE = "done"
@@ -11,8 +11,8 @@ class CardStatus(str, enum.Enum):
     CANCELLED = "cancelled"
 
 
-class CardPriority(str, enum.Enum):
-    """Priority levels for cards."""
+class TaskPriority(str, enum.Enum):
+    """Priority levels for tasks."""
     CRITICAL = "critical"
     HIGH = "high"
     MEDIUM = "medium"
@@ -20,7 +20,7 @@ class CardPriority(str, enum.Enum):
 
 
 class ActivityType(str, enum.Enum):
-    """Types of activities on a card."""
+    """Types of activities on a task."""
     CREATED = "created"
     UPDATED = "updated"
     STATUS_CHANGED = "status_changed"
@@ -31,7 +31,7 @@ class ActivityType(str, enum.Enum):
 
 
 class AttachmentType(str, enum.Enum):
-    """Types of attachments that can be attached to cards."""
+    """Types of attachments that can be attached to tasks."""
     SPREADSHEET = "spreadsheet"
     DOCUMENT = "document"
     CHECKLIST = "checklist"

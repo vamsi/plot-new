@@ -192,7 +192,7 @@ function AttachmentTile({ attachment, onClick }: { attachment: Attachment; onCli
 
 interface AttachmentGridProps {
   attachments: Attachment[]
-  cardId: string
+  taskId: string
 }
 
 export function AttachmentGrid({ attachments }: AttachmentGridProps) {

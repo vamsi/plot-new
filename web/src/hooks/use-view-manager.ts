@@ -9,18 +9,18 @@ import { useSearchParams } from 'react-router-dom'
 import {
   createDefaultViews,
   DEFAULT_VIEW_CONFIG,
-  filterCards,
-  sortCards,
+  filterTasks,
+  sortTasks,
   type View,
   type ViewConfig,
 } from '@/components/plan'
 import { usePreferencesStore } from '@/stores/preferences-store'
 import { api } from '@/lib/api'
-import type { Card, LayoutType, Phase } from '@/types'
+import type { Task, LayoutType, Phase } from '@/types'
 
 interface UseViewManagerOptions {
   planId?: string
-  cards: Card[]
+  tasks: Task[]
   phases: Phase[]
   serverViews?: unknown[]
   planLoaded?: boolean
@@ -34,7 +34,7 @@ function stripEphemeral(views: View[]): View[] {
   }))
 }
 
-export function useViewManager({ planId, cards, phases, serverViews, planLoaded }: UseViewManagerOptions) {
+export function useViewManager({ planId, tasks, phases, serverViews, planLoaded }: UseViewManagerOptions) {
   const [searchParams, setSearchParams] = useSearchParams()
   const { getPlanViews, setPlanViews } = usePreferencesStore()
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -168,22 +168,22 @@ export function useViewManager({ planId, cards, phases, serverViews, planLoaded 
     }
   }, [views, activeViewId, setSearchParams, saveToServer])
 
-  // Filter and sort cards using active view's config
-  const filteredCards = useMemo(
-    () => activeView ? filterCards(cards, activeView.config) : cards,
-    [cards, activeView]
+  // Filter and sort tasks using active view's config
+  const filteredTasks = useMemo(
+    () => activeView ? filterTasks(tasks, activeView.config) : tasks,
+    [tasks, activeView]
   )
 
-  const sortedCards = useMemo(
-    () => activeView ? sortCards(filteredCards, activeView.config.sort, phases) : filteredCards,
-    [filteredCards, activeView, phases]
+  const sortedTasks = useMemo(
+    () => activeView ? sortTasks(filteredTasks, activeView.config.sort, phases) : filteredTasks,
+    [filteredTasks, activeView, phases]
   )
 
   return {
     views,
     activeViewId,
     activeView,
-    sortedCards,
+    sortedTasks,
     handleViewSelect,
     handleViewUpdate,
     handleConfigChange,

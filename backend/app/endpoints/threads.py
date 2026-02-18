@@ -11,7 +11,7 @@ from sqlalchemy import select
 
 from app.core.auth_context import AuthContext, require_auth
 from app.models.thread import Thread, Message
-from app.endpoints.dependencies import PlanDep, PlanWriteDep, CardDep, CardWriteDep, ThreadDep, ThreadWriteDep
+from app.endpoints.dependencies import PlanDep, PlanWriteDep, TaskDep, TaskWriteDep, ThreadDep, ThreadWriteDep
 from app.schemas import (
     ThreadCreate,
     ThreadUpdate,
@@ -32,7 +32,7 @@ router = APIRouter()
 def thread_to_response(thread: Thread, message_count: int = 0) -> ThreadResponse:
     return ThreadResponse(
         id=thread.id,
-        card_id=thread.card_id,
+        task_id=thread.task_id,
         plan_id=thread.plan_id,
         title=thread.title,
         is_active=thread.is_active,
@@ -46,20 +46,20 @@ def thread_to_response(thread: Thread, message_count: int = 0) -> ThreadResponse
 
 
 # =============================================================================
-# LIST / CREATE (under card)
+# LIST / CREATE (under task)
 # =============================================================================
 
-@router.get("/cards/{card_id}/threads", response_model=List[ThreadResponse])
+@router.get("/tasks/{task_id}/threads", response_model=List[ThreadResponse])
 async def list_threads(
-    card: CardDep,
+    task: TaskDep,
     auth: AuthContext = Depends(require_auth),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ):
-    """List all threads for a card."""
+    """List all threads for a task."""
     result = await auth.db.execute(
         select(Thread)
-        .where(Thread.card_id == card.id)
+        .where(Thread.task_id == task.id)
         .order_by(Thread.created_at.desc())
         .offset(offset)
         .limit(limit)
@@ -69,15 +69,15 @@ async def list_threads(
     return [thread_to_response(t) for t in threads]
 
 
-@router.post("/cards/{card_id}/threads", response_model=ThreadResponse, status_code=201)
+@router.post("/tasks/{task_id}/threads", response_model=ThreadResponse, status_code=201)
 async def create_thread(
     data: ThreadCreate,
-    card: CardWriteDep,
+    task: TaskWriteDep,
     auth: AuthContext = Depends(require_auth),
 ):
-    """Create a new thread for the card."""
+    """Create a new thread for the task."""
     thread = Thread(
-        card_id=card.id,
+        task_id=task.id,
         title=data.title,
         system_prompt=data.system_prompt,
         context=data.context,

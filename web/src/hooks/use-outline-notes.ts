@@ -5,7 +5,7 @@
 
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { api } from '@/lib/api'
-import type { Attachment, Card } from '@/types'
+import type { Attachment, Task } from '@/types'
 
 export interface OverviewData {
   blob: Record<string, unknown>
@@ -15,17 +15,17 @@ export interface OverviewData {
 
 interface UseOutlineNotesOptions {
   planId: string
-  cards: Card[]
+  tasks: Task[]
   enabled: boolean
 }
 
 interface AttachmentGroup {
-  cardId: string
-  cardTitle: string
+  taskId: string
+  taskTitle: string
   attachments: Attachment[]
 }
 
-export function useOutlineNotes({ planId, cards, enabled }: UseOutlineNotesOptions) {
+export function useOutlineNotes({ planId, tasks, enabled }: UseOutlineNotesOptions) {
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [isLoadingAttachments, setIsLoadingAttachments] = useState(false)
 
@@ -44,23 +44,23 @@ export function useOutlineNotes({ planId, cards, enabled }: UseOutlineNotesOptio
       .finally(() => setIsLoadingAttachments(false))
   }, [planId, enabled])
 
-  // Group attachments by card
-  const attachmentsByCard = useMemo((): AttachmentGroup[] => {
-    const cardMap = new Map(cards.map(c => [c.id, c.title]))
+  // Group attachments by task
+  const attachmentsByTask = useMemo((): AttachmentGroup[] => {
+    const taskMap = new Map(tasks.map(c => [c.id, c.title]))
     const groups = new Map<string, Attachment[]>()
 
     for (const att of attachments) {
-      const list = groups.get(att.card_id) ?? []
+      const list = groups.get(att.task_id) ?? []
       list.push(att)
-      groups.set(att.card_id, list)
+      groups.set(att.task_id, list)
     }
 
-    return Array.from(groups.entries()).map(([cardId, atts]) => ({
-      cardId,
-      cardTitle: cardMap.get(cardId) ?? 'Untitled Card',
+    return Array.from(groups.entries()).map(([taskId, atts]) => ({
+      taskId,
+      taskTitle: taskMap.get(taskId) ?? 'Untitled Task',
       attachments: atts,
     }))
-  }, [attachments, cards])
+  }, [attachments, tasks])
 
   // Flush pending content to API
   const flushContent = useCallback(() => {
@@ -114,7 +114,7 @@ export function useOutlineNotes({ planId, cards, enabled }: UseOutlineNotesOptio
 
   return {
     attachments,
-    attachmentsByCard,
+    attachmentsByTask,
     isLoadingAttachments,
     saveContent,
     flushContent,

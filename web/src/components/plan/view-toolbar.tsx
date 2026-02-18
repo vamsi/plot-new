@@ -455,41 +455,41 @@ export function ViewToolbar({
 // FILTER & SORT UTILITIES
 // =============================================================================
 
-import type { Card } from '@/types'
+import type { Task } from '@/types'
 
 // eslint-disable-next-line react-refresh/only-export-components -- utility function for filtering
-export function filterCards(
-  cards: Card[],
+export function filterTasks(
+  tasks: Task[],
   config: ViewConfig
-): Card[] {
+): Task[] {
   const { searchQuery, filters, settings } = config
 
-  return cards.filter((card) => {
+  return tasks.filter((task) => {
     // Search filter
     if (searchQuery) {
       const query = searchQuery.toLowerCase()
-      const matchesTitle = card.title.toLowerCase().includes(query)
-      const matchesDescription = card.description?.toLowerCase().includes(query)
+      const matchesTitle = task.title.toLowerCase().includes(query)
+      const matchesDescription = task.description?.toLowerCase().includes(query)
       if (!matchesTitle && !matchesDescription) return false
     }
 
     // Status filter
-    if (filters.status.length > 0 && !filters.status.includes(card.status)) {
+    if (filters.status.length > 0 && !filters.status.includes(task.status)) {
       return false
     }
 
     // Priority filter
-    if (filters.priority.length > 0 && !filters.priority.includes(card.priority)) {
+    if (filters.priority.length > 0 && !filters.priority.includes(task.priority)) {
       return false
     }
 
     // Phase filter
-    if (filters.phase.length > 0 && card.phase_id && !filters.phase.includes(card.phase_id)) {
+    if (filters.phase.length > 0 && task.phase_id && !filters.phase.includes(task.phase_id)) {
       return false
     }
 
     // Show completed setting
-    if (!settings.showCompleted && card.is_done) {
+    if (!settings.showCompleted && task.is_done) {
       return false
     }
 
@@ -498,8 +498,8 @@ export function filterCards(
 }
 
 // eslint-disable-next-line react-refresh/only-export-components -- utility function for sorting
-export function sortCards(cards: Card[], sort: SortState, phases: Phase[]): Card[] {
-  const sorted = [...cards].sort((a, b) => {
+export function sortTasks(tasks: Task[], sort: SortState, phases: Phase[]): Task[] {
+  const sorted = [...tasks].sort((a, b) => {
     let comparison = 0
 
     switch (sort.field) {

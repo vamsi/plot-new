@@ -12,9 +12,9 @@ from sqlalchemy import select
 
 from app.core.auth_context import AuthContext, require_auth
 from app.models.attachment import Attachment
-from app.models.card import Card
+from app.models.task import Task
 from app.models.plan import Plan
-from app.endpoints.dependencies import CardDep, CardWriteDep, AttachmentDep, AttachmentWriteDep, PlanDep, _plan_write_filter
+from app.endpoints.dependencies import TaskDep, TaskWriteDep, AttachmentDep, AttachmentWriteDep, PlanDep, _plan_write_filter
 from app.schemas import (
     AttachmentCreate,
     AttachmentUpdate,
@@ -33,7 +33,7 @@ router = APIRouter()
 def attachment_to_response(attachment: Attachment) -> AttachmentResponse:
     return AttachmentResponse(
         id=attachment.id,
-        card_id=attachment.card_id,
+        task_id=attachment.task_id,
         title=attachment.title,
         description=attachment.description,
         attachment_type=attachment.attachment_type,
@@ -64,7 +64,7 @@ def attachment_to_list_response(attachment: Attachment) -> AttachmentListRespons
         icon=attachment.icon,
         is_generated=attachment.is_generated,
         is_suggested=attachment.is_suggested,
-        card_id=attachment.card_id,
+        task_id=attachment.task_id,
         created_at=attachment.created_at,
         updated_at=attachment.updated_at,
     )
@@ -79,31 +79,31 @@ async def list_plan_attachments(
     plan: PlanDep,
     auth: AuthContext = Depends(require_auth),
 ):
-    """List all attachments across all cards in a plan."""
+    """List all attachments across all tasks in a plan."""
     result = await auth.db.execute(
         select(Attachment)
-        .join(Card, Attachment.card_id == Card.id)
-        .where(Card.plan_id == plan.id)
+        .join(Task, Attachment.task_id == Task.id)
+        .where(Task.plan_id == plan.id)
         .order_by(Attachment.created_at.desc())
     )
     return [attachment_to_list_response(a) for a in result.scalars().all()]
 
 
 # =============================================================================
-# LIST / CREATE (under card)
+# LIST / CREATE (under task)
 # =============================================================================
 
-@router.get("/cards/{card_id}/attachments", response_model=List[AttachmentListResponse])
+@router.get("/tasks/{task_id}/attachments", response_model=List[AttachmentListResponse])
 async def list_attachments(
-    card: CardDep,
+    task: TaskDep,
     auth: AuthContext = Depends(require_auth),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ):
-    """List all attachments for a card."""
+    """List all attachments for a task."""
     result = await auth.db.execute(
         select(Attachment)
-        .where(Attachment.card_id == card.id)
+        .where(Attachment.task_id == task.id)
         .order_by(Attachment.created_at.desc())
         .offset(offset)
         .limit(limit)
@@ -113,15 +113,15 @@ async def list_attachments(
     return [attachment_to_list_response(a) for a in attachments]
 
 
-@router.post("/cards/{card_id}/attachments", response_model=AttachmentResponse, status_code=201)
+@router.post("/tasks/{task_id}/attachments", response_model=AttachmentResponse, status_code=201)
 async def create_attachment(
     data: AttachmentCreate,
-    card: CardWriteDep,
+    task: TaskWriteDep,
     auth: AuthContext = Depends(require_auth),
 ):
-    """Create a new attachment for the card."""
+    """Create a new attachment for the task."""
     attachment = Attachment(
-        card_id=card.id,
+        task_id=task.id,
         title=data.title,
         description=data.description,
         attachment_type=data.attachment_type,
@@ -142,10 +142,10 @@ async def create_attachment(
     return attachment_to_response(attachment)
 
 
-@router.post("/cards/{card_id}/attachments/generate", response_model=AttachmentResponse, status_code=201)
+@router.post("/tasks/{task_id}/attachments/generate", response_model=AttachmentResponse, status_code=201)
 async def generate_attachment(
     data: AttachmentGenerateRequest,
-    card: CardWriteDep,
+    task: TaskWriteDep,
 ):
     """Generate an attachment using AI."""
     raise HTTPException(
@@ -192,25 +192,25 @@ async def delete_attachment(
 
 @router.post("/attachments/{attachment_id}/copy", response_model=AttachmentResponse, status_code=201)
 async def copy_attachment(
-    target_card_id: UUID,
+    target_task_id: UUID,
     attachment: AttachmentWriteDep,
     auth: AuthContext = Depends(require_auth),
 ):
-    """Copy an attachment to another card the user has write access to."""
+    """Copy an attachment to another task the user has write access to."""
     result = await auth.db.execute(
-        select(Card)
-        .join(Plan, Card.plan_id == Plan.id)
+        select(Task)
+        .join(Plan, Task.plan_id == Plan.id)
         .where(
-            Card.id == target_card_id,
+            Task.id == target_task_id,
             *_plan_write_filter(auth.user_id),
         )
     )
-    target_card = result.scalar_one_or_none()
-    if not target_card:
-        raise HTTPException(status_code=404, detail="Target card not found")
+    target_task = result.scalar_one_or_none()
+    if not target_task:
+        raise HTTPException(status_code=404, detail="Target task not found")
 
     copy = Attachment(
-        card_id=target_card_id,
+        task_id=target_task_id,
         title=f"{attachment.title} (Copy)",
         description=attachment.description,
         attachment_type=attachment.attachment_type,

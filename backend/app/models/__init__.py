@@ -1,8 +1,8 @@
 """Models package - exports all models."""
 from app.models.base import Base, BaseModel
 from app.models.enum import (
-    CardStatus,
-    CardPriority,
+    TaskStatus,
+    TaskPriority,
     ActivityType,
     AttachmentType,
     MessageRole,
@@ -15,7 +15,7 @@ from app.models.plan import Plan
 from app.models.phase import Phase
 from app.models.plan_share import PlanShare
 from app.models.plan_collaborator import PlanCollaborator
-from app.models.card import Card, CardDependency, CardActivity
+from app.models.task import Task, TaskDependency, TaskActivity
 from app.models.thread import Thread, Message
 from app.models.attachment import Attachment, AttachmentVersion
 from app.models.asset import Asset
@@ -26,8 +26,8 @@ __all__ = [
     "Base",
     "BaseModel",
     # Enums
-    "CardStatus",
-    "CardPriority",
+    "TaskStatus",
+    "TaskPriority",
     "ActivityType",
     "AttachmentType",
     "MessageRole",
@@ -42,9 +42,9 @@ __all__ = [
     "Phase",
     "PlanShare",
     "PlanCollaborator",
-    "Card",
-    "CardDependency",
-    "CardActivity",
+    "Task",
+    "TaskDependency",
+    "TaskActivity",
     "Thread",
     "Message",
     "Attachment",

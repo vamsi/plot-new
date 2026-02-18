@@ -7,21 +7,21 @@ import { useOutlineData } from './use-outline-data'
 import { OutlineHero } from './outline-hero'
 import { OutlineMetrics } from './outline-metrics'
 import { OutlinePhaseTimeline } from './outline-phase-timeline'
-import { OutlinePhaseCards } from './outline-phase-cards'
+import { OutlinePhaseTasks } from './outline-phase-tasks'
 import { OutlineRisks } from './outline-risks'
 import { OutlineDeliverables } from './outline-deliverables'
 import { OutlineFooter } from './outline-footer'
-import type { SharedPlanWithCards, SharedAttachment, SharedCard } from '@/types'
+import type { SharedPlanWithTasks, SharedAttachment, SharedTask } from '@/types'
 
 // =============================================================================
 // PROPS
 // =============================================================================
 
 interface OutlineReadOnlyProps {
-  data: SharedPlanWithCards
+  data: SharedPlanWithTasks
   attachments: SharedAttachment[]
   overviewHtml?: string
-  onCardClick: (card: SharedCard) => void
+  onTaskClick: (task: SharedTask) => void
   onSwitchToViews: () => void
   onUseTemplate: () => void
   isForking: boolean
@@ -35,7 +35,7 @@ export function OutlineReadOnly({
   data,
   attachments,
   overviewHtml,
-  onCardClick,
+  onTaskClick,
   onSwitchToViews,
   onUseTemplate,
   isForking,
@@ -69,9 +69,9 @@ export function OutlineReadOnly({
 
       <OutlinePhaseTimeline phases={outline.phases} />
 
-      <OutlinePhaseCards
+      <OutlinePhaseTasks
         phases={outline.phases}
-        onCardClick={onCardClick}
+        onTaskClick={onTaskClick}
       />
 
       <OutlineRisks risks={outline.risks} />

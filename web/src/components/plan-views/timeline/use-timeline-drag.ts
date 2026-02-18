@@ -3,37 +3,37 @@
 // =============================================================================
 
 import { useState, useRef, useCallback, useEffect } from 'react'
-import type { Card } from '@/types'
+import type { Task } from '@/types'
 import type { DragState } from './timeline-types'
 import { TIMELINE_CONFIG } from './timeline-types'
-import { cardToDayRange } from './timeline-utils'
+import { taskToDayRange } from './timeline-utils'
 
 interface UseTimelineDragOptions {
   anchor: Date
   dayWidth: number
-  localCardsRef: React.RefObject<Card[]>
+  localTasksRef: React.RefObject<Task[]>
   containerRef: React.RefObject<HTMLDivElement | null>
-  onCardClick: (cardId: string) => void
-  onCommit: (cardId: string, updates: Partial<Card>) => void
+  onTaskClick: (taskId: string) => void
+  onCommit: (taskId: string, updates: Partial<Task>) => void
 }
 
 export function useTimelineDrag({
   anchor,
   dayWidth,
-  localCardsRef,
+  localTasksRef,
   containerRef,
-  onCardClick,
+  onTaskClick,
   onCommit,
 }: UseTimelineDragOptions) {
   const [dragState, _setDragState] = useState<DragState | null>(null)
   const dragRef = useRef<DragState | null>(null)
-  const pendingRef = useRef<{ cardId: string; startX: number; startY: number } | null>(null)
+  const pendingRef = useRef<{ taskId: string; startX: number; startY: number } | null>(null)
 
   // Keep refs in sync
   const anchorRef = useRef(anchor)
   anchorRef.current = anchor
-  const onCardClickRef = useRef(onCardClick)
-  onCardClickRef.current = onCardClick
+  const onTaskClickRef = useRef(onTaskClick)
+  onTaskClickRef.current = onTaskClick
   const onCommitRef = useRef(onCommit)
   onCommitRef.current = onCommit
 
@@ -43,10 +43,10 @@ export function useTimelineDrag({
   }, [])
 
   /** Called from bar onMouseDown — begins pending phase */
-  const handleBarMouseDown = useCallback((cardId: string, e: React.MouseEvent) => {
+  const handleBarMouseDown = useCallback((taskId: string, e: React.MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
-    pendingRef.current = { cardId, startX: e.clientX, startY: e.clientY }
+    pendingRef.current = { taskId, startX: e.clientX, startY: e.clientY }
   }, [])
 
   useEffect(() => {
@@ -60,13 +60,13 @@ export function useTimelineDrag({
 
         pendingRef.current = null
 
-        const card = localCardsRef.current?.find(c => c.id === p.cardId)
-        if (!card) return
-        const range = cardToDayRange(card, anchorRef.current)
+        const task = localTasksRef.current?.find(c => c.id === p.taskId)
+        if (!task) return
+        const range = taskToDayRange(task, anchorRef.current)
         if (!range) return
 
         // Detect drag type from click position
-        const el = containerRef.current?.querySelector(`[data-card-id="${p.cardId}"]`) as HTMLElement | null
+        const el = containerRef.current?.querySelector(`[data-task-id="${p.taskId}"]`) as HTMLElement | null
         let type: DragState['type'] = 'move'
         if (el) {
           const r = el.getBoundingClientRect()
@@ -77,7 +77,7 @@ export function useTimelineDrag({
 
         const deltaDays = Math.round(dx / dayWidth)
         setDragState({
-          cardId: p.cardId,
+          taskId: p.taskId,
           type,
           startX: p.startX,
           originalStartDay: range.startDay,
@@ -102,7 +102,7 @@ export function useTimelineDrag({
       const d = dragRef.current
       if (d) {
         if (d.deltaDays !== 0) {
-          const updates: Partial<Card> = {}
+          const updates: Partial<Task> = {}
           if (d.type === 'move') {
             updates.start_day = d.originalStartDay + d.deltaDays
             updates.end_day = d.originalEndDay + d.deltaDays
@@ -111,7 +111,7 @@ export function useTimelineDrag({
           } else {
             updates.end_day = Math.max(d.originalEndDay + d.deltaDays, d.originalStartDay + 1)
           }
-          onCommitRef.current(d.cardId, updates)
+          onCommitRef.current(d.taskId, updates)
         }
         setDragState(null)
         return
@@ -119,9 +119,9 @@ export function useTimelineDrag({
 
       // Pending click (mousedown without exceeding threshold → treat as click)
       if (pendingRef.current) {
-        const { cardId } = pendingRef.current
+        const { taskId } = pendingRef.current
         pendingRef.current = null
-        onCardClickRef.current(cardId)
+        onTaskClickRef.current(taskId)
       }
     }
 
@@ -131,7 +131,7 @@ export function useTimelineDrag({
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('mouseup', onUp)
     }
-  }, [dayWidth, setDragState, localCardsRef, containerRef])
+  }, [dayWidth, setDragState, localTasksRef, containerRef])
 
   return { dragState, handleBarMouseDown }
 }

@@ -1,5 +1,5 @@
 // =============================================================================
-// HOME PAGE — Prompt box + Recents as cards
+// HOME PAGE — Prompt box + Recents
 // =============================================================================
 
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
@@ -42,17 +42,17 @@ import {
   PlayCircle,
   Zap,
 } from 'lucide-react'
-import type { DashboardData, DashboardCard } from '@/types'
+import type { DashboardData, DashboardTask } from '@/types'
 
 // =============================================================================
 // CONFIGURATION
 // =============================================================================
 
 const COMPLEXITY_OPTIONS = [
-  { value: 'auto', label: 'Auto', cards: null },
-  { value: 'simple', label: 'Simple', cards: 8 },
-  { value: 'medium', label: 'Medium', cards: 20 },
-  { value: 'complex', label: 'Complex', cards: 45 },
+  { value: 'auto', label: 'Auto', tasks: null },
+  { value: 'simple', label: 'Simple', tasks: 8 },
+  { value: 'medium', label: 'Medium', tasks: 20 },
+  { value: 'complex', label: 'Complex', tasks: 45 },
 ] as const
 
 const INTENT_CATEGORIES = [
@@ -269,7 +269,7 @@ function formatRelativeTime(dateStr: string): string {
 }
 
 // =============================================================================
-// DASHBOARD CARD ROW
+// DASHBOARD TASK ROW
 // =============================================================================
 
 const PRIORITY_COLORS: Record<string, string> = {
@@ -279,22 +279,22 @@ const PRIORITY_COLORS: Record<string, string> = {
   low: 'text-muted-foreground bg-muted',
 }
 
-function DashboardCardRow({ card, onClick }: { card: DashboardCard; onClick: () => void }) {
+function DashboardTaskRow({ task, onClick }: { task: DashboardTask; onClick: () => void }) {
   return (
     <button
       onClick={onClick}
       className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-accent transition-colors text-left group"
     >
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium text-foreground truncate">{card.title}</p>
-        <p className="text-xs text-muted-foreground truncate">{card.plan_name}{card.phase_name ? ` · ${card.phase_name}` : ''}</p>
+        <p className="text-sm font-medium text-foreground truncate">{task.title}</p>
+        <p className="text-xs text-muted-foreground truncate">{task.plan_name}{task.phase_name ? ` · ${task.phase_name}` : ''}</p>
       </div>
       <div className="flex items-center gap-2 flex-shrink-0">
-        {card.due_date && (
-          <span className="text-[11px] text-muted-foreground">{new Date(card.due_date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
+        {task.due_date && (
+          <span className="text-[11px] text-muted-foreground">{new Date(task.due_date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
         )}
-        <Badge variant="outline" className={cn('text-[10px] px-1.5 py-0', PRIORITY_COLORS[card.priority] || '')}>
-          {card.priority}
+        <Badge variant="outline" className={cn('text-[10px] px-1.5 py-0', PRIORITY_COLORS[task.priority] || '')}>
+          {task.priority}
         </Badge>
       </div>
     </button>
@@ -310,7 +310,7 @@ function DashboardSection({ data, navigate }: { data: DashboardData; navigate: (
 
   if (!hasContent) return null
 
-  const goToCard = (card: DashboardCard) => navigate(`/plans/${card.plan_id}?card=${card.id}`)
+  const goToTask = (task: DashboardTask) => navigate(`/plans/${task.plan_id}?task=${task.id}`)
 
   return (
     <div className="mb-10">
@@ -325,7 +325,7 @@ function DashboardSection({ data, navigate }: { data: DashboardData; navigate: (
         {data.stats.completed_this_week > 0 && (
           <span>{data.stats.completed_this_week} this week</span>
         )}
-        <span>{data.stats.total_active_cards} active</span>
+        <span>{data.stats.total_active_tasks} active</span>
       </div>
 
       {/* Overdue */}
@@ -336,8 +336,8 @@ function DashboardSection({ data, navigate }: { data: DashboardData; navigate: (
             Overdue
           </h3>
           <div className="border border-red-500/20 rounded-lg bg-red-500/5 divide-y divide-border">
-            {data.overdue.slice(0, 5).map(card => (
-              <DashboardCardRow key={card.id} card={card} onClick={() => goToCard(card)} />
+            {data.overdue.slice(0, 5).map(task => (
+              <DashboardTaskRow key={task.id} task={task} onClick={() => goToTask(task)} />
             ))}
           </div>
         </div>
@@ -351,8 +351,8 @@ function DashboardSection({ data, navigate }: { data: DashboardData; navigate: (
             In Progress
           </h3>
           <div className="border border-border rounded-lg divide-y divide-border">
-            {data.in_progress.slice(0, 5).map(card => (
-              <DashboardCardRow key={card.id} card={card} onClick={() => goToCard(card)} />
+            {data.in_progress.slice(0, 5).map(task => (
+              <DashboardTaskRow key={task.id} task={task} onClick={() => goToTask(task)} />
             ))}
           </div>
         </div>
@@ -366,8 +366,8 @@ function DashboardSection({ data, navigate }: { data: DashboardData; navigate: (
             Due This Week
           </h3>
           <div className="border border-border rounded-lg divide-y divide-border">
-            {data.due_this_week.slice(0, 5).map(card => (
-              <DashboardCardRow key={card.id} card={card} onClick={() => goToCard(card)} />
+            {data.due_this_week.slice(0, 5).map(task => (
+              <DashboardTaskRow key={task.id} task={task} onClick={() => goToTask(task)} />
             ))}
           </div>
         </div>
@@ -381,8 +381,8 @@ function DashboardSection({ data, navigate }: { data: DashboardData; navigate: (
             Up Next
           </h3>
           <div className="border border-border rounded-lg divide-y divide-border">
-            {data.suggested_next.slice(0, 3).map(card => (
-              <DashboardCardRow key={card.id} card={card} onClick={() => goToCard(card)} />
+            {data.suggested_next.slice(0, 3).map(task => (
+              <DashboardTaskRow key={task.id} task={task} onClick={() => goToTask(task)} />
             ))}
           </div>
         </div>
@@ -441,13 +441,13 @@ export function HomePage() {
     if (value.trim() && !isSubmitting) {
       setIsSubmitting(true)
       const complexityOption = COMPLEXITY_OPTIONS.find(c => c.value === complexity)
-      const cardTarget = complexityOption?.cards || undefined
+      const taskTarget = complexityOption?.tasks || undefined
       navigate('/generating', {
         state: {
           prompt: value,
           complexity: complexity !== 'auto' ? complexity : undefined,
           intent,
-          cardTarget,
+          taskTarget,
         },
       })
     }
@@ -624,7 +624,7 @@ export function HomePage() {
           {/* Dashboard Section — shows overdue, in progress, due this week */}
           {dashboard && <DashboardSection data={dashboard} navigate={navigate} />}
 
-          {/* Recents Section — card grid, max 5 */}
+          {/* Recents Section — max 4 */}
           {recentPlans.length > 0 && (
             <div className="mt-12 mb-10">
               <div className="flex items-center justify-between mb-3 px-1">
@@ -641,7 +641,7 @@ export function HomePage() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 {recentPlans.slice(0, 4).map((plan) => {
-                  const pct = plan.total_cards > 0 ? Math.round((plan.completed_cards / plan.total_cards) * 100) : 0
+                  const pct = plan.total_tasks > 0 ? Math.round((plan.completed_tasks / plan.total_tasks) * 100) : 0
                   return (
                     <div
                       key={plan.id}
@@ -688,10 +688,10 @@ export function HomePage() {
                           <Calendar className="w-3 h-3" />
                           {formatRelativeTime(plan.updated_at)}
                         </span>
-                        <span>{plan.total_cards} cards</span>
+                        <span>{plan.total_tasks} tasks</span>
                         {pct > 0 && <span className="text-green-600">{pct}%</span>}
                       </div>
-                      {plan.total_cards > 0 && (
+                      {plan.total_tasks > 0 && (
                         <div className="h-1 bg-border rounded-full overflow-hidden mt-3">
                           <div
                             className={cn('h-full rounded-full transition-all', pct === 100 ? 'bg-green-500' : 'bg-primary')}

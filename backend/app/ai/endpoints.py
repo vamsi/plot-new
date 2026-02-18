@@ -20,12 +20,11 @@ from sqlalchemy import select
 
 from app.core.auth_context import AuthContext, require_auth
 from app.models.plan import Plan
-from app.models.card import Card
 from app.models.thread import Thread, Message
 from app.models.attachment import Attachment
 from app.models.enum import MessageRole
 from app.ai import engine
-from app.endpoints.dependencies import PlanDep, PlanWriteDep, CardWriteDep, ThreadWriteDep
+from app.endpoints.dependencies import PlanDep, PlanWriteDep, TaskWriteDep, ThreadWriteDep
 
 logger = logging.getLogger("app.ai.endpoints")
 
@@ -45,7 +44,7 @@ class GeneratePlanRequest(BaseModel):
     stream: bool = Field(default=True, description="If true, stream SSE events")
     complexity: Optional[str] = Field(None, description="Pre-selected complexity: simple, medium, complex, massive")
     intent: Optional[str] = Field(None, description="Pre-selected intent: build, launch, campaign, pipeline, roadmap, ops, event, create, learn, personal")
-    card_target: Optional[int] = Field(None, ge=5, le=100, description="Target number of cards to generate")
+    task_target: Optional[int] = Field(None, ge=5, le=100, description="Target number of tasks to generate")
 
 
 class UpdatePlanRequest(BaseModel):
@@ -64,7 +63,7 @@ class ChatRequest(BaseModel):
 class PlanGenerationResult(BaseModel):
     plan_id: str
     title: str
-    total_cards: int
+    total_tasks: int
     total_hours: float
     duration_days: int
     score: int
@@ -80,7 +79,7 @@ class PlanChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=5000)
 
 
-class CardChange(BaseModel):
+class TaskChange(BaseModel):
     id: str
     title: str
 
@@ -90,9 +89,9 @@ class UpdateResult(BaseModel):
     removed_count: int
     modified_count: int
     preserved_count: int
-    added_cards: list[CardChange] = []
-    modified_cards: list[CardChange] = []
-    removed_cards: list[CardChange] = []
+    added_tasks: list[TaskChange] = []
+    modified_tasks: list[TaskChange] = []
+    removed_tasks: list[TaskChange] = []
 
 
 # =============================================================================
@@ -116,7 +115,7 @@ async def generate_plan(
                 currency=data.currency,
                 complexity=data.complexity,
                 intent=data.intent,
-                card_target=data.card_target,
+                task_target=data.task_target,
             ),
             media_type="text/event-stream",
             headers={
@@ -137,7 +136,7 @@ async def generate_plan(
             currency=data.currency,
             complexity=data.complexity,
             intent=data.intent,
-            card_target=data.card_target,
+            task_target=data.task_target,
         )
         return {"plan_id": str(plan.id), "title": plan.name}
 
@@ -151,7 +150,7 @@ async def _stream_generation(
     currency: str,
     complexity: str | None = None,
     intent: str | None = None,
-    card_target: int | None = None,
+    task_target: int | None = None,
 ):
     """SSE generator for plan creation."""
     import uuid
@@ -169,8 +168,8 @@ async def _stream_generation(
             status="generating",
             is_public=False,
             is_template=False,
-            total_cards=0,
-            completed_cards=0,
+            total_tasks=0,
+            completed_tasks=0,
             workspace_id=None,
             created_by_id=auth.user_id,
         )
@@ -192,7 +191,7 @@ async def _stream_generation(
             currency=currency,
             complexity=complexity,
             intent=intent,
-            card_target=card_target,
+            task_target=task_target,
         )
 
         async for event_str in stream_events(plan_id):
@@ -305,11 +304,11 @@ async def plan_chat(
 
     parts = ["I've updated the plan:"]
     if diff["added_count"] > 0:
-        parts.append(f"- Added {diff['added_count']} card{'s' if diff['added_count'] > 1 else ''}")
+        parts.append(f"- Added {diff['added_count']} task{'s' if diff['added_count'] > 1 else ''}")
     if diff["modified_count"] > 0:
-        parts.append(f"- Modified {diff['modified_count']} card{'s' if diff['modified_count'] > 1 else ''}")
+        parts.append(f"- Modified {diff['modified_count']} task{'s' if diff['modified_count'] > 1 else ''}")
     if diff["removed_count"] > 0:
-        parts.append(f"- Removed {diff['removed_count']} card{'s' if diff['removed_count'] > 1 else ''}")
+        parts.append(f"- Removed {diff['removed_count']} task{'s' if diff['removed_count'] > 1 else ''}")
     response_text = "\n".join(parts)
 
     assistant_msg = Message(
@@ -317,10 +316,10 @@ async def plan_chat(
         role=MessageRole.ASSISTANT,
         content=response_text,
         extra_data={
-            "card_changes": {
-                "added": diff.get("added_cards", []),
-                "modified": diff.get("modified_cards", []),
-                "removed": diff.get("removed_cards", []),
+            "task_changes": {
+                "added": diff.get("added_tasks", []),
+                "modified": diff.get("modified_tasks", []),
+                "removed": diff.get("removed_tasks", []),
             },
             "change_type": diff.get("change_type"),
         },
@@ -352,9 +351,9 @@ async def plan_chat(
             "removed_count": diff["removed_count"],
             "modified_count": diff["modified_count"],
             "preserved_count": diff["preserved_count"],
-            "added_cards": diff.get("added_cards", []),
-            "modified_cards": diff.get("modified_cards", []),
-            "removed_cards": diff.get("removed_cards", []),
+            "added_tasks": diff.get("added_tasks", []),
+            "modified_tasks": diff.get("modified_tasks", []),
+            "removed_tasks": diff.get("removed_tasks", []),
         },
     }
 
@@ -422,16 +421,16 @@ async def stream_batch_attachments(
 # ATTACHMENT GENERATION
 # =============================================================================
 
-@router.post("/ai/cards/{card_id}/attachment", status_code=201)
+@router.post("/ai/tasks/{task_id}/attachment", status_code=201)
 async def generate_attachment(
-    card: CardWriteDep,
+    task: TaskWriteDep,
     data: GenerateAttachmentRequest,
     auth: AuthContext = Depends(require_auth),
 ):
-    """Generate an AI attachment for a card."""
+    """Generate an AI attachment for a task."""
     attachment = await engine.generate_attachment(
         db=auth.db,
-        card_id=card.id,
+        card_id=task.id,
         user_id=auth.user_id,
         attachment_type=data.attachment_type,
         attachment_title=data.title,
@@ -457,7 +456,7 @@ async def chat(
     data: ChatRequest,
     auth: AuthContext = Depends(require_auth),
 ):
-    """Send a message and get AI response in a card thread."""
+    """Send a message and get AI response in a task thread."""
     assistant_msg = await engine.chat(
         db=auth.db,
         thread_id=thread.id,

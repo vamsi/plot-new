@@ -6,7 +6,7 @@ from app.models.base import BaseModel, uuid_fk_type, json_type, array_type
 
 
 class Plan(BaseModel):
-    """Plan model - contains cards/tasks organized in phases."""
+    """Plan model - contains tasks organized in phases."""
 
     __tablename__ = "plans"
     __table_args__ = (
@@ -52,8 +52,8 @@ class Plan(BaseModel):
     overview_html = Column(Text, nullable=True)       # Pre-rendered HTML for display
 
     # Counters (denormalized for performance)
-    total_cards = Column(Integer, default=0)
-    completed_cards = Column(Integer, default=0)
+    total_tasks = Column(Integer, default=0)
+    completed_tasks = Column(Integer, default=0)
 
     # Foreign keys (indexed for query performance)
     workspace_id = Column(uuid_fk_type, ForeignKey("workspaces.id", ondelete="SET NULL"), nullable=True, index=True)
@@ -65,7 +65,7 @@ class Plan(BaseModel):
     created_by = relationship("User", foreign_keys=[created_by_id])
     forked_from = relationship("Plan", remote_side="Plan.id", foreign_keys=[forked_from_id])
     phases = relationship("Phase", back_populates="plan", lazy="selectin", cascade="all, delete-orphan", order_by="Phase.order")
-    cards = relationship("Card", back_populates="plan", lazy="dynamic", cascade="all, delete-orphan")
+    tasks = relationship("Task", back_populates="plan", lazy="dynamic", cascade="all, delete-orphan")
     threads = relationship("Thread", back_populates="plan", lazy="dynamic", cascade="all, delete-orphan")
     shares = relationship("PlanShare", back_populates="plan", lazy="dynamic", cascade="all, delete-orphan")
     collaborators = relationship("PlanCollaborator", back_populates="plan", lazy="dynamic", cascade="all, delete-orphan")

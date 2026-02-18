@@ -22,7 +22,7 @@ const SharedPlansPage = lazy(() => import('@/pages/shared-plans-page').then(m =>
 const TemplatesPage = lazy(() => import('@/pages/templates-page').then(m => ({ default: m.TemplatesPage })))
 const GeneratingPage = lazy(() => import('@/pages/generating-page').then(m => ({ default: m.GeneratingPage })))
 const PlanPage = lazy(() => import('@/pages/plan-page').then(m => ({ default: m.PlanPage })))
-const CardDetailRedirect = lazy(() => import('@/pages/card-detail-page').then(m => ({ default: m.CardDetailRedirect })))
+const TaskDetailRedirect = lazy(() => import('@/pages/task-detail-page').then(m => ({ default: m.TaskDetailRedirect })))
 const UsagePage = lazy(() => import('@/pages/usage-page').then(m => ({ default: m.UsagePage })))
 
 // Public pages (no auth required) - in pages/public/
@@ -105,7 +105,7 @@ function App() {
             <Route path="/plans/:planId/generating" element={<GeneratingPage />} />
             <Route path="/usage" element={<UsagePage />} />
             <Route path="/plans/:planId" element={<PlanPage />} />
-            <Route path="/plans/:planId/cards/:cardId" element={<CardDetailRedirect />} />
+            <Route path="/plans/:planId/tasks/:taskId" element={<TaskDetailRedirect />} />
           </Route>
 
           {/* Fallback - redirect to home */}

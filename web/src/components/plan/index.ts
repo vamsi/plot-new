@@ -10,8 +10,8 @@ export { ShareDialog } from './share-dialog'
 export { ViewTabs } from './view-tabs'
 export {
   ViewToolbar,
-  filterCards,
-  sortCards,
+  filterTasks,
+  sortTasks,
   createDefaultViews,
   DEFAULT_VIEW_CONFIG,
   type FilterState,

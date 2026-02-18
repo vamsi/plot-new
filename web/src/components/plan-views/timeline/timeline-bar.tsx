@@ -3,10 +3,10 @@
 // =============================================================================
 
 import { cn } from '@/lib/utils'
-import type { Card } from '@/types'
+import type { Task } from '@/types'
 
 interface TimelineBarProps {
-  card: Card
+  task: Task
   phaseColor: string
   left: number
   width: number
@@ -15,10 +15,10 @@ interface TimelineBarProps {
   dayWidth: number
 }
 
-export function TimelineBar({ card, phaseColor, left, width, isDragging, onMouseDown, dayWidth }: TimelineBarProps) {
-  const isDone = card.is_done
-  const isBlocked = card.status === 'blocked'
-  const isInProgress = card.status === 'in_progress'
+export function TimelineBar({ task, phaseColor, left, width, isDragging, onMouseDown, dayWidth }: TimelineBarProps) {
+  const isDone = task.is_done
+  const isBlocked = task.status === 'blocked'
+  const isInProgress = task.status === 'in_progress'
 
   const bgColor = isDone
     ? 'hsl(var(--muted-foreground))'
@@ -30,7 +30,7 @@ export function TimelineBar({ card, phaseColor, left, width, isDragging, onMouse
 
   return (
     <div
-      data-card-id={card.id}
+      data-task-id={task.id}
       className={cn(
         'absolute top-1/2 -translate-y-1/2 h-6 rounded-sm group/bar',
         'hover:brightness-110 hover:shadow-sm',
@@ -48,7 +48,7 @@ export function TimelineBar({ card, phaseColor, left, width, isDragging, onMouse
       <div className="absolute left-0 top-0 bottom-0 w-2 cursor-ew-resize opacity-0 group-hover/bar:opacity-100 bg-white/20 rounded-l-sm" />
       {/* Content */}
       <div className="h-full flex items-center px-2 overflow-hidden pointer-events-none">
-        <span className="text-[10px] text-white truncate font-medium">{card.title}</span>
+        <span className="text-[10px] text-white truncate font-medium">{task.title}</span>
       </div>
       {/* Right resize handle */}
       <div className="absolute right-0 top-0 bottom-0 w-2 cursor-ew-resize opacity-0 group-hover/bar:opacity-100 bg-white/20 rounded-r-sm" />

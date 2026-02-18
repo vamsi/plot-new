@@ -24,10 +24,10 @@ export const INSIGHTS_PANEL = {
 } as const
 
 // =============================================================================
-// CARD/TASK DIMENSIONS
+// TASK DIMENSIONS
 // =============================================================================
 
-export const CARD = {
+export const TASK = {
   ROW_HEIGHT: 48,
   HEADER_HEIGHT: 36,
   COLUMN_WIDTH: 300,

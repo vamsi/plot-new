@@ -1,17 +1,17 @@
-"""Card model - a task/item within a plan."""
+"""Task model - a task/item within a plan."""
 from sqlalchemy import Column, Date, String, Text, Integer, Boolean, ForeignKey, Enum, Numeric, Index, UniqueConstraint
 from sqlalchemy.orm import relationship
 
 from app.models.base import BaseModel, uuid_fk_type, json_type
-from app.models.enum import CardStatus, CardPriority, ActivityType
+from app.models.enum import TaskStatus, TaskPriority, ActivityType
 
 
-class Card(BaseModel):
-    """Card model - represents a task or item in a plan."""
+class Task(BaseModel):
+    """Task model - represents a task or item in a plan."""
 
-    __tablename__ = "cards"
+    __tablename__ = "tasks"
     __table_args__ = (
-        Index("ix_cards_plan_phase_order", "plan_id", "phase_id", "order"),
+        Index("ix_tasks_plan_phase_order", "plan_id", "phase_id", "order"),
     )
 
     # Basic info
@@ -19,8 +19,8 @@ class Card(BaseModel):
     description = Column(Text, nullable=True)
 
     # Status and priority
-    status = Column(Enum(CardStatus), default=CardStatus.TODO, nullable=False)
-    priority = Column(Enum(CardPriority), default=CardPriority.MEDIUM, nullable=False)
+    status = Column(Enum(TaskStatus), default=TaskStatus.TODO, nullable=False)
+    priority = Column(Enum(TaskPriority), default=TaskPriority.MEDIUM, nullable=False)
 
     # Phase and ordering
     phase_id = Column(uuid_fk_type, ForeignKey("phases.id", ondelete="SET NULL"), nullable=True, index=True)
@@ -53,47 +53,47 @@ class Card(BaseModel):
     plan_id = Column(uuid_fk_type, ForeignKey("plans.id", ondelete="CASCADE"), nullable=False, index=True)
     assigned_to_id = Column(uuid_fk_type, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     created_by_id = Column(uuid_fk_type, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
-    parent_card_id = Column(uuid_fk_type, ForeignKey("cards.id", ondelete="SET NULL"), nullable=True, index=True)
+    parent_task_id = Column(uuid_fk_type, ForeignKey("tasks.id", ondelete="SET NULL"), nullable=True, index=True)
 
     # Relationships
-    plan = relationship("Plan", back_populates="cards")
-    phase = relationship("Phase", back_populates="cards")
+    plan = relationship("Plan", back_populates="tasks")
+    phase = relationship("Phase", back_populates="tasks")
     assigned_to = relationship("User", foreign_keys=[assigned_to_id])
     created_by = relationship("User", foreign_keys=[created_by_id])
-    parent_card = relationship("Card", remote_side="Card.id", foreign_keys=[parent_card_id], backref="sub_cards")
+    parent_task = relationship("Task", remote_side="Task.id", foreign_keys=[parent_task_id], backref="sub_tasks")
 
-    activities = relationship("CardActivity", back_populates="card", lazy="dynamic", cascade="all, delete-orphan")
-    threads = relationship("Thread", back_populates="card", lazy="dynamic", cascade="all, delete-orphan")
-    attachments = relationship("Attachment", back_populates="card", lazy="dynamic", cascade="all, delete-orphan")
+    activities = relationship("TaskActivity", back_populates="task", lazy="dynamic", cascade="all, delete-orphan")
+    threads = relationship("Thread", back_populates="task", lazy="dynamic", cascade="all, delete-orphan")
+    attachments = relationship("Attachment", back_populates="task", lazy="dynamic", cascade="all, delete-orphan")
 
     # Dependencies (many-to-many)
     dependencies = relationship(
-        "Card",
-        secondary="card_dependencies",
-        primaryjoin="Card.id == CardDependency.card_id",
-        secondaryjoin="Card.id == CardDependency.depends_on_id",
+        "Task",
+        secondary="task_dependencies",
+        primaryjoin="Task.id == TaskDependency.task_id",
+        secondaryjoin="Task.id == TaskDependency.depends_on_id",
         backref="dependents"
     )
 
 
-class CardDependency(BaseModel):
-    """Association table for card dependencies."""
+class TaskDependency(BaseModel):
+    """Association table for task dependencies."""
 
-    __tablename__ = "card_dependencies"
+    __tablename__ = "task_dependencies"
     __table_args__ = (
-        UniqueConstraint('card_id', 'depends_on_id', name='uq_card_dependency'),
+        UniqueConstraint('task_id', 'depends_on_id', name='uq_task_dependency'),
     )
 
-    card_id = Column(uuid_fk_type, ForeignKey("cards.id", ondelete="CASCADE"), nullable=False, index=True)
-    depends_on_id = Column(uuid_fk_type, ForeignKey("cards.id", ondelete="CASCADE"), nullable=False, index=True)
+    task_id = Column(uuid_fk_type, ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False, index=True)
+    depends_on_id = Column(uuid_fk_type, ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False, index=True)
 
 
-class CardActivity(BaseModel):
-    """Activity log for a card."""
+class TaskActivity(BaseModel):
+    """Activity log for a task."""
 
-    __tablename__ = "card_activities"
+    __tablename__ = "task_activities"
 
-    card_id = Column(uuid_fk_type, ForeignKey("cards.id", ondelete="CASCADE"), nullable=False, index=True)
+    task_id = Column(uuid_fk_type, ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False, index=True)
     user_id = Column(uuid_fk_type, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
 
     activity_type = Column(Enum(ActivityType), nullable=False)
@@ -103,5 +103,5 @@ class CardActivity(BaseModel):
     extra_data = Column(json_type, default=dict)
 
     # Relationships
-    card = relationship("Card", back_populates="activities")
+    task = relationship("Task", back_populates="activities")
     user = relationship("User")

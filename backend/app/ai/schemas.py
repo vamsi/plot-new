@@ -31,8 +31,8 @@ class Classification(BaseModel):
     is_work: bool = Field(
         description="True for professional projects, False for personal"
     )
-    card_target: int = Field(
-        description="Target number of cards to generate"
+    task_target: int = Field(
+        description="Target number of tasks to generate"
     )
     group_target: int = Field(
         description="Target number of phase groups"
@@ -69,21 +69,21 @@ class PhaseDef(BaseModel):
     description: str = Field(description="1-sentence phase description")
 
 
-class CardSkeleton(BaseModel):
-    """A card skeleton — title + phase + order only."""
+class TaskSkeleton(BaseModel):
+    """A task skeleton — title + phase + order only."""
     title: str = Field(description="Action-oriented, 4-10 words, starts with a verb")
-    phase_slug: str = Field(description="Phase slug this card belongs to")
+    phase_slug: str = Field(description="Phase slug this task belongs to")
     order: int = Field(description="Sort position within the plan (1-based)")
 
 
 class ArchitectOutput(BaseModel):
     """Agent 1 output: plan structure."""
     phases: list[PhaseDef]
-    cards: list[CardSkeleton]
+    cards: list[TaskSkeleton]
 
 
 class PhaseProposalOutput(BaseModel):
-    """Lightweight output: just phases, no cards. Used for fast phase proposal."""
+    """Lightweight output: just phases, no tasks. Used for fast phase proposal."""
     phases: list[PhaseDef]
 
 
@@ -108,8 +108,8 @@ class ClassificationWithPhases(BaseModel):
     is_work: bool = Field(
         description="True for professional projects, False for personal"
     )
-    card_target: int = Field(
-        description="Target number of cards to generate"
+    task_target: int = Field(
+        description="Target number of tasks to generate"
     )
     group_target: int = Field(
         description="Target number of phase groups"
@@ -137,9 +137,9 @@ class ClassificationWithPhases(BaseModel):
     )
 
 
-class CardSkeletonOutput(BaseModel):
-    """Cards-only output for a single phase. Used in parallel per-phase generation."""
-    cards: list[CardSkeleton]
+class TaskSkeletonOutput(BaseModel):
+    """Tasks-only output for a single phase. Used in parallel per-phase generation."""
+    cards: list[TaskSkeleton]
 
 
 # =============================================================================
@@ -168,19 +168,19 @@ class AttachmentHint(BaseModel):
     title: str = Field(description="Descriptive title like 'Venue Comparison Matrix'")
 
 
-class EnrichedCard(BaseModel):
-    """Agent 2 output per card: full details."""
+class EnrichedTask(BaseModel):
+    """Agent 2 output per task: full details."""
     title: str
     description: str = Field(description="2-4 sentences, specific and actionable")
     phase_slug: str
-    order: int = Field(default=0, description="Card order within phase")
+    order: int = Field(default=0, description="Task order within phase")
     status: str = Field(description="One of: todo, in_progress, done, blocked, cancelled")
     priority: str = Field(description="One of: critical, high, medium, low")
     tags: list[str] = Field(default_factory=list)
     estimate_hours: float = Field(description="Realistic hours estimate, 0.5-80")
     blocked_by_titles: list[str] = Field(
         default_factory=list,
-        description="EXACT titles of cards that must complete before this one"
+        description="EXACT titles of tasks that must complete before this one"
     )
     checklist: list[ChecklistItemInput] = Field(default_factory=list)
     acceptance_criteria: list[str] = Field(default_factory=list)
@@ -192,14 +192,14 @@ class EnrichedCard(BaseModel):
 
 
 class EnricherOutput(BaseModel):
-    """Agent 2 output: all enriched cards."""
-    cards: list[EnrichedCard]
+    """Agent 2 output: all enriched tasks."""
+    cards: list[EnrichedTask]
 
 
 class PlannerOutput(BaseModel):
-    """Single-pass output: phases + fully-detailed cards."""
+    """Single-pass output: phases + fully-detailed tasks."""
     phases: list[PhaseDef]
-    cards: list[EnrichedCard]
+    cards: list[EnrichedTask]
 
 
 # =============================================================================
@@ -231,8 +231,8 @@ class ChangeClassification(BaseModel):
     description: str = ""
 
 
-class CardAssessment(BaseModel):
-    """Surgeon step 2: assessment per card."""
+class TaskAssessment(BaseModel):
+    """Surgeon step 2: assessment per task."""
     title: str
     affected: bool
     reason: str = ""
@@ -244,11 +244,11 @@ class CardAssessment(BaseModel):
 
 class SurgeonAssessmentOutput(BaseModel):
     """Surgeon step 2: all assessments."""
-    assessments: list[CardAssessment]
+    assessments: list[TaskAssessment]
 
 
-class ModifiedCard(BaseModel):
-    """Surgeon step 3: a modified card."""
+class ModifiedTask(BaseModel):
+    """Surgeon step 3: a modified task."""
     original_title: str
     title: str
     description: str
@@ -258,8 +258,8 @@ class ModifiedCard(BaseModel):
     acceptance_criteria: list[str] = Field(default_factory=list)
 
 
-class NewCard(BaseModel):
-    """Surgeon step 3: a new card to add."""
+class NewTask(BaseModel):
+    """Surgeon step 3: a new task to add."""
     title: str
     description: str
     phase_slug: str
@@ -276,9 +276,9 @@ class NewCard(BaseModel):
 
 
 class SurgeonUpdateOutput(BaseModel):
-    """Surgeon step 3: modifications + new cards."""
-    modified_cards: list[ModifiedCard] = Field(default_factory=list)
-    new_cards: list[NewCard] = Field(default_factory=list)
+    """Surgeon step 3: modifications + new tasks."""
+    modified_cards: list[ModifiedTask] = Field(default_factory=list)
+    new_cards: list[NewTask] = Field(default_factory=list)
 
 
 # =============================================================================
@@ -351,7 +351,7 @@ ATTACHMENT_TYPE_MODELS: dict[str, type[BaseModel]] = {
 
 
 class ChatAction(BaseModel):
-    """A single action the AI wants to perform on the card."""
+    """A single action the AI wants to perform on the task."""
     action: str = Field(
         description="One of: update_status, update_priority, toggle_checklist_item, "
                     "add_checklist_item, update_description, generate_attachment, update_due_date"
@@ -367,7 +367,7 @@ class ChatResponse(BaseModel):
     message: str = Field(description="Conversational markdown response to the user")
     actions: list[ChatAction] = Field(
         default_factory=list,
-        description="Actions to execute on the card. Empty when just advising."
+        description="Actions to execute on the task. Empty when just advising."
     )
 
 

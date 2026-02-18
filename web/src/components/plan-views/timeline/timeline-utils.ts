@@ -3,7 +3,7 @@
 // Pure functions, no React, easily testable.
 // =============================================================================
 
-import type { Card } from '@/types'
+import type { Task } from '@/types'
 import type { DayInfo, DayRange, HeaderSpan, MonthSpan } from './timeline-types'
 import { DAY_LETTERS, TIMELINE_CONFIG } from './timeline-types'
 
@@ -37,17 +37,17 @@ export function parseDateLocal(str: string): Date {
 
 /**
  * Determines the anchor date from which all day offsets are computed.
- * Priority: plan.start_date > earliest card due_date > today.
+ * Priority: plan.start_date > earliest task due_date > today.
  */
-export function resolveAnchor(planStartDate?: string, cards?: Card[]): Date {
+export function resolveAnchor(planStartDate?: string, tasks?: Task[]): Date {
   if (planStartDate) {
     return parseDateLocal(planStartDate)
   }
 
-  // Fall back to earliest due_date across cards
-  if (cards && cards.length > 0) {
+  // Fall back to earliest due_date across tasks
+  if (tasks && tasks.length > 0) {
     let earliest: Date | null = null
-    for (const c of cards) {
+    for (const c of tasks) {
       if (c.due_date) {
         const d = parseDateLocal(c.due_date)
         if (!earliest || d < earliest) earliest = d
@@ -63,17 +63,17 @@ export function resolveAnchor(planStartDate?: string, cards?: Card[]): Date {
 }
 
 /**
- * Converts a card to its day range (integer offsets from anchor).
- * Handles both start_day/end_day cards and due_date-only cards.
- * Returns null for cards with no date info (no bar rendered).
+ * Converts a task to its day range (integer offsets from anchor).
+ * Handles both start_day/end_day tasks and due_date-only tasks.
+ * Returns null for tasks with no date info (no bar rendered).
  */
-export function cardToDayRange(card: Card, anchor: Date): DayRange | null {
-  if (card.start_day != null && card.end_day != null) {
-    return { startDay: card.start_day, endDay: card.end_day }
+export function taskToDayRange(task: Task, anchor: Date): DayRange | null {
+  if (task.start_day != null && task.end_day != null) {
+    return { startDay: task.start_day, endDay: task.end_day }
   }
 
-  if (card.due_date) {
-    const due = parseDateLocal(card.due_date)
+  if (task.due_date) {
+    const due = parseDateLocal(task.due_date)
     const endDay = daysBetween(anchor, due)
     return {
       startDay: endDay - TIMELINE_CONFIG.defaultDueDateSpan,

@@ -1,6 +1,6 @@
 // =============================================================================
-// CARD DETAILS COMPONENT
-// Displays card info with fully editable properties
+// TASK DETAILS COMPONENT
+// Displays task info with fully editable properties
 // =============================================================================
 
 import { useState, useRef, useEffect } from 'react'
@@ -37,18 +37,18 @@ import {
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
-import { MarkdownMessage } from '@/components/card-detail/markdown-message'
+import { MarkdownMessage } from '@/components/task-detail/markdown-message'
 import { AttachmentGrid } from './attachment-grid'
-import type { CardDetail, ChecklistItem as ChecklistItemType, Attachment, PhaseConfig } from '@/types'
+import type { TaskDetail, ChecklistItem as ChecklistItemType, Attachment, PhaseConfig } from '@/types'
 
 // =============================================================================
 // PROPS
 // =============================================================================
 
-interface CardDetailsProps {
-  card: CardDetail
-  onUpdate?: (updates: Partial<CardDetail>) => void
-  cardId?: string
+interface TaskDetailsProps {
+  task: TaskDetail
+  onUpdate?: (updates: Partial<TaskDetail>) => void
+  taskId?: string
   attachments?: Attachment[]
   phases?: PhaseConfig[]
   onAttachmentGenerated?: () => void
@@ -614,16 +614,16 @@ function ChecklistSection({
 // MAIN COMPONENT
 // =============================================================================
 
-export function CardDetails({ card, onUpdate, cardId, attachments, phases = [], onAttachmentGenerated }: CardDetailsProps) {
-  const [localCard, setLocalCard] = useState(card)
+export function TaskDetails({ task, onUpdate, taskId, attachments, phases = [], onAttachmentGenerated }: TaskDetailsProps) {
+  const [localTask, setLocalTask] = useState(task)
   const [generatingHint, setGeneratingHint] = useState<string | null>(null)
 
-  const handleUpdate = (updates: Partial<CardDetail>) => {
-    setLocalCard((prev) => ({ ...prev, ...updates }))
+  const handleUpdate = (updates: Partial<TaskDetail>) => {
+    setLocalTask((prev) => ({ ...prev, ...updates }))
     onUpdate?.(updates)
   }
 
-  const hasLabels = localCard.labels.length > 0
+  const hasLabels = localTask.labels.length > 0
 
   return (
     <ScrollArea className="flex-1 min-h-0">
@@ -631,17 +631,17 @@ export function CardDetails({ card, onUpdate, cardId, attachments, phases = [], 
         {/* 1. TITLE */}
         <div className="flex items-start gap-4 mb-6">
           <button
-            onClick={() => handleUpdate({ status: localCard.status === 'done' ? 'todo' : 'done' })}
+            onClick={() => handleUpdate({ status: localTask.status === 'done' ? 'todo' : 'done' })}
             className={cn(
               'w-7 h-7 rounded-full border-2 flex items-center justify-center flex-shrink-0 mt-0.5 transition-colors',
-              localCard.status === 'done' ? 'bg-green-500 border-green-500' : 'border-muted-foreground/40 hover:border-primary'
+              localTask.status === 'done' ? 'bg-green-500 border-green-500' : 'border-muted-foreground/40 hover:border-primary'
             )}
           >
-            {localCard.status === 'done' && <CheckIcon size={14} className="text-white" />}
+            {localTask.status === 'done' && <CheckIcon size={14} className="text-white" />}
           </button>
           <div className="flex-1">
             <EditableTitle
-              value={localCard.title}
+              value={localTask.title}
               onChange={(title) => handleUpdate({ title })}
             />
           </div>
@@ -652,9 +652,9 @@ export function CardDetails({ card, onUpdate, cardId, attachments, phases = [], 
           {phases.length > 0 && (
             <PropertyRow label="Phase">
               <PhaseSelector
-                phaseId={localCard.phase_id}
-                phaseName={localCard.phaseName}
-                phaseColor={localCard.phaseColor}
+                phaseId={localTask.phase_id}
+                phaseName={localTask.phaseName}
+                phaseColor={localTask.phaseColor}
                 phases={phases}
                 onSelect={(phase_id) => {
                   const phase = phases.find(p => p.id === phase_id)
@@ -670,41 +670,41 @@ export function CardDetails({ card, onUpdate, cardId, attachments, phases = [], 
 
           <PropertyRow label="Status">
             <StatusSelector
-              status={localCard.status}
+              status={localTask.status}
               onSelect={(status) => handleUpdate({ status })}
             />
           </PropertyRow>
 
           <PropertyRow label="Priority">
             <PrioritySelector
-              priority={localCard.priority}
+              priority={localTask.priority}
               onSelect={(priority) => handleUpdate({ priority })}
             />
           </PropertyRow>
 
           <PropertyRow label="Due Date">
             <DateSelector
-              date={localCard.dueDate}
+              date={localTask.dueDate}
               onSelect={(dueDate) => handleUpdate({ dueDate })}
             />
           </PropertyRow>
 
-          {localCard.estimatedTime && (
+          {localTask.estimatedTime && (
             <PropertyRow label="Estimate">
-              <span className="text-sm text-foreground">{localCard.estimatedTime}</span>
+              <span className="text-sm text-foreground">{localTask.estimatedTime}</span>
             </PropertyRow>
           )}
 
-          {localCard.role && (
+          {localTask.role && (
             <PropertyRow label="Role">
-              <span className="text-sm text-foreground">{localCard.role}</span>
+              <span className="text-sm text-foreground">{localTask.role}</span>
             </PropertyRow>
           )}
 
           {hasLabels && (
             <PropertyRow label="Labels">
               <div className="flex items-center gap-2 flex-wrap">
-                {localCard.labels.map((label) => (
+                {localTask.labels.map((label) => (
                   <div
                     key={label.id}
                     className="h-6 px-3 rounded-md text-xs font-medium text-white flex items-center cursor-pointer hover:opacity-80 transition-opacity"
@@ -731,7 +731,7 @@ export function CardDetails({ card, onUpdate, cardId, attachments, phases = [], 
           </div>
           <div className="pl-6">
             <EditableDescription
-              value={localCard.description}
+              value={localTask.description}
               onChange={(description) => handleUpdate({ description })}
             />
           </div>
@@ -744,7 +744,7 @@ export function CardDetails({ card, onUpdate, cardId, attachments, phases = [], 
               <Logo size={16} />
               Attachments
             </div>
-            {cardId && (
+            {taskId && (
               <Popover>
                 <PopoverTrigger asChild>
                   <Button variant="ghost" size="xs" className="gap-1.5 text-muted-foreground hover:text-foreground">
@@ -759,14 +759,14 @@ export function CardDetails({ card, onUpdate, cardId, attachments, phases = [], 
                   <Separator />
                   <div className="p-1">
                     {/* Quick options from attachment hints */}
-                    {localCard.attachmentHints?.map((hint, i) => (
+                    {localTask.attachmentHints?.map((hint, i) => (
                       <button
                         key={i}
                         disabled={generatingHint === hint.title}
                         onClick={async () => {
                           setGeneratingHint(hint.title)
                           try {
-                            await api.generateAttachmentAI(cardId, { attachment_type: hint.type as 'document' | 'spreadsheet' | 'checklist' | 'email' | 'code', title: hint.title })
+                            await api.generateAttachmentAI(taskId, { attachment_type: hint.type as 'document' | 'spreadsheet' | 'checklist' | 'email' | 'code', title: hint.title })
                             toast.success(`Generated: ${hint.title}`)
                             onAttachmentGenerated?.()
                           } catch {
@@ -782,17 +782,17 @@ export function CardDetails({ card, onUpdate, cardId, attachments, phases = [], 
                         <Badge variant="secondary" className="text-[10px] ml-2">{hint.type}</Badge>
                       </button>
                     ))}
-                    {localCard.attachmentHints && localCard.attachmentHints.length > 0 && <Separator className="my-1" />}
+                    {localTask.attachmentHints && localTask.attachmentHints.length > 0 && <Separator className="my-1" />}
                     {/* Standard type options */}
                     {(['document', 'spreadsheet', 'checklist', 'email', 'code'] as const).map((type) => (
                       <button
                         key={type}
                         disabled={generatingHint !== null}
                         onClick={async () => {
-                          const title = `${localCard.title} - ${type.charAt(0).toUpperCase() + type.slice(1)}`
+                          const title = `${localTask.title} - ${type.charAt(0).toUpperCase() + type.slice(1)}`
                           setGeneratingHint(title)
                           try {
-                            await api.generateAttachmentAI(cardId, { attachment_type: type, title })
+                            await api.generateAttachmentAI(taskId, { attachment_type: type, title })
                             toast.success(`Generated: ${title}`)
                             onAttachmentGenerated?.()
                           } catch {
@@ -813,10 +813,10 @@ export function CardDetails({ card, onUpdate, cardId, attachments, phases = [], 
           </div>
           {attachments && attachments.length > 0 && (
             <div className="pl-6">
-              <AttachmentGrid attachments={attachments} cardId={cardId!} />
+              <AttachmentGrid attachments={attachments} taskId={taskId!} />
             </div>
           )}
-          {(!attachments || attachments.length === 0) && !localCard.attachmentHints?.length && (
+          {(!attachments || attachments.length === 0) && !localTask.attachmentHints?.length && (
             <p className="pl-6 text-sm text-muted-foreground/50 italic">No attachments yet</p>
           )}
         </div>
@@ -824,7 +824,7 @@ export function CardDetails({ card, onUpdate, cardId, attachments, phases = [], 
         {/* 5. SUB-TASKS */}
         <div className="mb-8">
           <ChecklistSection
-            items={localCard.checklist}
+            items={localTask.checklist}
             onUpdate={(checklist) => handleUpdate({ checklist })}
           />
         </div>

@@ -8,11 +8,11 @@ from datetime import date
 
 
 # =============================================================================
-# COMPLEXITY → CARD/GROUP TARGETS
+# COMPLEXITY → TASK/GROUP TARGETS
 # =============================================================================
 
 COMPLEXITY_TARGETS: dict[str, tuple[int, int]] = {
-    # complexity → (default_card_count, default_group_count)
+    # complexity → (default_task_count, default_group_count)
     "simple": (8, 3),
     "medium": (20, 4),
     "complex": (45, 6),
@@ -87,7 +87,7 @@ HOURS_PER_WORKDAY = 6.0
 TEMP_CLASSIFICATION = 0.3   # Router, Surgeon classify/identify, thread title
 TEMP_MODIFICATION = 0.4     # Surgeon update, combined router+phases
 TEMP_DETAILS = 0.5          # Enricher — balanced detail generation
-TEMP_STRUCTURE = 0.6        # Architect, Planner, Phase proposer, Card skeletons, Attachment
+TEMP_STRUCTURE = 0.6        # Architect, Planner, Phase proposer, Task skeletons, Attachment
 TEMP_CREATIVE = 0.7         # Chat, retries (bumped from base to encourage diversity)
 
 
@@ -99,13 +99,13 @@ TEMP_CREATIVE = 0.7         # Chat, retries (bumped from base to encourage diver
 ENRICHER_BATCH_SIZE = 3
 
 # Batch size for streaming pipeline (generation.py) — larger batches since
-# cards are generated per-phase and arrive in bigger groups
+# tasks are generated per-phase and arrive in bigger groups
 ENRICHER_BATCH_SIZE_STREAMING = 10
 
 # Max concurrent enrichment API calls (Anthropic rate limit friendly)
 ENRICHER_MAX_CONCURRENT = 5
 
-# Default estimate_hours for fallback cards (when enrichment fails)
+# Default estimate_hours for fallback tasks (when enrichment fails)
 FALLBACK_ESTIMATE_HOURS: dict[str, float] = {
     "simple": 2.0,
     "medium": 4.0,

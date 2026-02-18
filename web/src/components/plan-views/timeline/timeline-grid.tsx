@@ -3,22 +3,22 @@
 // =============================================================================
 
 import { cn } from '@/lib/utils'
-import type { Card, Phase } from '@/types'
+import type { Task, Phase } from '@/types'
 import type { DayInfo, DragState, ZoomLevel } from './timeline-types'
 import { TIMELINE_CONFIG } from './timeline-types'
-import { cardToDayRange, dayRangeToPixels } from './timeline-utils'
+import { taskToDayRange, dayRangeToPixels } from './timeline-utils'
 import type { MonthDivider } from './timeline-utils'
 import { TimelineBar } from './timeline-bar'
 
 interface TimelineGridProps {
   phases: Phase[]
-  localCards: Card[]
+  localTasks: Task[]
   days: DayInfo[]
   anchor: Date
   viewStartDay: number
   dragState: DragState | null
   todayPos: number | null
-  onBarMouseDown: (cardId: string, e: React.MouseEvent) => void
+  onBarMouseDown: (taskId: string, e: React.MouseEvent) => void
   zoom: ZoomLevel
   dayWidth: number
   monthDividers: MonthDivider[]
@@ -31,7 +31,7 @@ function useCellGrid(zoom: ZoomLevel): boolean {
 
 export function TimelineGrid({
   phases,
-  localCards,
+  localTasks,
   days,
   anchor,
   viewStartDay,
@@ -66,7 +66,7 @@ export function TimelineGrid({
       ))}
 
       {phases.map(phase => {
-        const phaseCards = localCards.filter(c => c.phase_id === phase.id)
+        const phaseTasks = localTasks.filter(c => c.phase_id === phase.id)
         return (
           <div key={phase.id}>
             {/* Phase header background */}
@@ -89,12 +89,12 @@ export function TimelineGrid({
             </div>
 
             {/* Task rows */}
-            {phaseCards.map(card => {
-              const range = cardToDayRange(card, anchor)
+            {phaseTasks.map(task => {
+              const range = taskToDayRange(task, anchor)
               if (!range) {
                 return (
                   <div
-                    key={card.id}
+                    key={task.id}
                     style={{ height: rowHeight, width: totalWidth }}
                     className="relative border-b border-border/30"
                   >
@@ -120,8 +120,8 @@ export function TimelineGrid({
               // Compute pixel position
               let { left, width } = dayRangeToPixels(range, viewStartDay, dayWidth)
 
-              // Apply drag offset if this card is being dragged
-              const isDragging = dragState?.cardId === card.id
+              // Apply drag offset if this task is being dragged
+              const isDragging = dragState?.taskId === task.id
               if (isDragging && dragState) {
                 const delta = dragState.deltaDays
                 if (dragState.type === 'move') {
@@ -139,7 +139,7 @@ export function TimelineGrid({
 
               return (
                 <div
-                  key={card.id}
+                  key={task.id}
                   style={{ height: rowHeight, width: totalWidth }}
                   className="relative border-b border-border/30"
                 >
@@ -160,12 +160,12 @@ export function TimelineGrid({
                   )}
 
                   <TimelineBar
-                    card={card}
+                    task={task}
                     phaseColor={phase.color}
                     left={left}
                     width={width}
                     isDragging={!!isDragging}
-                    onMouseDown={e => onBarMouseDown(card.id, e)}
+                    onMouseDown={e => onBarMouseDown(task.id, e)}
                     dayWidth={dayWidth}
                   />
                 </div>

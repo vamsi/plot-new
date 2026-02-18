@@ -29,8 +29,8 @@ interface PlanCardProps {
     description?: string
     lifecycle: PlanLifecycle
     updated_at: string
-    total_cards: number
-    completed_cards: number
+    total_tasks: number
+    completed_tasks: number
   }
   activeTab: PlanLifecycle
   onNavigate: (planId: string) => void
@@ -53,7 +53,7 @@ const PlanCard = memo(function PlanCard({
   onActivate,
   formatDate,
 }: PlanCardProps) {
-  const pct = plan.total_cards > 0 ? Math.round((plan.completed_cards / plan.total_cards) * 100) : 0
+  const pct = plan.total_tasks > 0 ? Math.round((plan.completed_tasks / plan.total_tasks) * 100) : 0
 
   return (
     <div
@@ -135,15 +135,15 @@ const PlanCard = memo(function PlanCard({
           <Calendar className="w-3.5 h-3.5" />
           {formatDate(plan.updated_at)}
         </span>
-        <span>{plan.total_cards} cards</span>
-        {plan.completed_cards > 0 && (
+        <span>{plan.total_tasks} tasks</span>
+        {plan.completed_tasks > 0 && (
           <span className="text-green-600">
             {pct}% done
           </span>
         )}
       </div>
       {/* Progress bar */}
-      {plan.total_cards > 0 && (
+      {plan.total_tasks > 0 && (
         <div className="h-1 bg-border rounded-full overflow-hidden mt-3">
           <div
             className={cn(

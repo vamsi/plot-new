@@ -1,13 +1,13 @@
 // =============================================================================
 // PLAN STORE
-// Manages plans
+// Manages plans and tasks
 // =============================================================================
 
 import { create } from 'zustand'
 import { api, ApiError } from '@/lib/api'
 import type {
   Plan,
-  Card,
+  Task,
   LayoutType,
   PlanCollaborator,
   AIProgress,
@@ -17,7 +17,7 @@ import type {
   AISSEEventType,
   AIClassification,
   AIPhase,
-  AICard,
+  AITask,
   AIDependency,
   AIGenerationComplete,
 } from '@/types'
@@ -51,7 +51,7 @@ interface PlanState {
 
   // Current plan being viewed
   currentPlan: Plan | null
-  cards: Card[]
+  tasks: Task[]
   isLoading: boolean
   error: string | null
 
@@ -107,13 +107,13 @@ interface PlanActions {
   setCurrentPlan: (plan: Plan | null) => void
   clearCurrentPlan: () => void
 
-  // Card operations
-  createCard: (planId: string, data: CreateCardInput) => Promise<Card | null>
-  deleteCard: (cardId: string) => Promise<boolean>
-  setCards: (cards: Card[]) => void
-  updateCard: (cardId: string, updates: Partial<Card>) => void
-  addCard: (card: Card) => void
-  removeCard: (cardId: string) => void
+  // Task operations
+  createTask: (planId: string, data: CreateTaskInput) => Promise<Task | null>
+  deleteTask: (taskId: string) => Promise<boolean>
+  setTasks: (tasks: Task[]) => void
+  updateTask: (taskId: string, updates: Partial<Task>) => void
+  addTask: (task: Task) => void
+  removeTask: (taskId: string) => void
 
   // View settings
   setCurrentView: (view: LayoutType) => void
@@ -139,12 +139,12 @@ interface PlanActions {
   clearAIState: () => void
 }
 
-interface CreateCardInput {
+interface CreateTaskInput {
   title: string
   description?: string
   phase_id?: string
-  priority?: Card['priority']
-  status?: Card['status']
+  priority?: Task['priority']
+  status?: Task['status']
   due_date?: string
   budget?: number
 }
@@ -174,7 +174,7 @@ const initialAIProgress: AIProgress = {
   status: '',
   classification: undefined,
   phases: [],
-  cards: [],
+  tasks: [],
   dependencies: [],
 }
 
@@ -198,7 +198,7 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
   collaboratorsLoading: false,
 
   currentPlan: null,
-  cards: [],
+  tasks: [],
   isLoading: false,
   error: null,
 
@@ -501,8 +501,8 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
   createPhase: async (planId, data) => {
     try {
       await api.createPhase(planId, data)
-      const [plan, cards] = await Promise.all([api.getPlan(planId), api.getCards(planId)])
-      set({ currentPlan: plan, cards })
+      const [plan, tasks] = await Promise.all([api.getPlan(planId), api.getTasks(planId)])
+      set({ currentPlan: plan, tasks })
       return true
     } catch {
       return false
@@ -514,8 +514,8 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
       await api.updatePhase(phaseId, data)
       const planId = get().currentPlan?.id
       if (planId) {
-        const [plan, cards] = await Promise.all([api.getPlan(planId), api.getCards(planId)])
-        set({ currentPlan: plan, cards })
+        const [plan, tasks] = await Promise.all([api.getPlan(planId), api.getTasks(planId)])
+        set({ currentPlan: plan, tasks })
       }
       return true
     } catch {
@@ -528,8 +528,8 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
       await api.deletePhase(phaseId)
       const planId = get().currentPlan?.id
       if (planId) {
-        const [plan, cards] = await Promise.all([api.getPlan(planId), api.getCards(planId)])
-        set({ currentPlan: plan, cards })
+        const [plan, tasks] = await Promise.all([api.getPlan(planId), api.getTasks(planId)])
+        set({ currentPlan: plan, tasks })
       }
       return true
     } catch {
@@ -540,8 +540,8 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
   reorderPhases: async (planId, items) => {
     try {
       await api.reorderPhases(planId, items)
-      const [plan, cards] = await Promise.all([api.getPlan(planId), api.getCards(planId)])
-      set({ currentPlan: plan, cards })
+      const [plan, tasks] = await Promise.all([api.getPlan(planId), api.getTasks(planId)])
+      set({ currentPlan: plan, tasks })
       return true
     } catch {
       return false
@@ -556,15 +556,15 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
     set({ isLoading: true, error: null })
 
     try {
-      // Fetch plan and cards in parallel
-      const [plan, cards] = await Promise.all([
+      // Fetch plan and tasks in parallel
+      const [plan, tasks] = await Promise.all([
         api.getPlan(planId),
-        api.getCards(planId),
+        api.getTasks(planId),
       ])
-      set({ currentPlan: plan, cards, isLoading: false })
+      set({ currentPlan: plan, tasks, isLoading: false })
     } catch (err) {
       const message = err instanceof ApiError ? err.message : 'Failed to load plan'
-      set({ error: message, isLoading: false, currentPlan: null, cards: [] })
+      set({ error: message, isLoading: false, currentPlan: null, tasks: [] })
     }
   },
 
@@ -588,37 +588,37 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
 
   setCurrentPlan: (plan) => set({ currentPlan: plan }),
 
-  clearCurrentPlan: () => set({ currentPlan: null, cards: [], error: null }),
+  clearCurrentPlan: () => set({ currentPlan: null, tasks: [], error: null }),
 
   // ---------------------------------------------------------------------------
-  // Card Operations
+  // Task Operations
   // ---------------------------------------------------------------------------
 
-  createCard: async (planId: string, data: CreateCardInput) => {
+  createTask: async (planId: string, data: CreateTaskInput) => {
     try {
-      const card = await api.createCard(planId, data)
-      set((state) => ({ cards: [...state.cards, card] }))
-      // Refresh plan to update total_cards counter
+      const task = await api.createTask(planId, data)
+      set((state) => ({ tasks: [...state.tasks, task] }))
+      // Refresh plan to update total_tasks counter
       const plan = await api.getPlan(planId)
       set({ currentPlan: plan })
-      return card
+      return task
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : 'Failed to create card'
+      const message = err instanceof ApiError ? err.message : 'Failed to create task'
       set({ error: message })
       return null
     }
   },
 
-  deleteCard: async (cardId: string) => {
-    const { cards, currentPlan } = get()
-    const removedCard = cards.find((c) => c.id === cardId)
+  deleteTask: async (taskId: string) => {
+    const { tasks, currentPlan } = get()
+    const removedTask = tasks.find((t) => t.id === taskId)
 
     // Optimistic removal
-    set({ cards: cards.filter((c) => c.id !== cardId) })
+    set({ tasks: tasks.filter((t) => t.id !== taskId) })
 
     try {
-      await api.deleteCard(cardId)
-      // Refresh plan to update total_cards counter
+      await api.deleteTask(taskId)
+      // Refresh plan to update total_tasks counter
       if (currentPlan) {
         const plan = await api.getPlan(currentPlan.id)
         set({ currentPlan: plan })
@@ -626,28 +626,28 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
       return true
     } catch {
       // Revert on failure — don't set store error (that would 404 the plan page)
-      if (removedCard) {
-        set((state) => ({ cards: [...state.cards, removedCard] }))
+      if (removedTask) {
+        set((state) => ({ tasks: [...state.tasks, removedTask] }))
       }
       return false
     }
   },
 
-  setCards: (cards) => set({ cards }),
+  setTasks: (tasks) => set({ tasks }),
 
-  updateCard: (cardId, updates) =>
+  updateTask: (taskId, updates) =>
     set((state) => ({
-      cards: state.cards.map((c) => (c.id === cardId ? { ...c, ...updates } : c)),
+      tasks: state.tasks.map((t) => (t.id === taskId ? { ...t, ...updates } : t)),
     })),
 
-  addCard: (card) =>
+  addTask: (task) =>
     set((state) => ({
-      cards: [...state.cards, card],
+      tasks: [...state.tasks, task],
     })),
 
-  removeCard: (cardId) =>
+  removeTask: (taskId) =>
     set((state) => ({
-      cards: state.cards.filter((c) => c.id !== cardId),
+      tasks: state.tasks.filter((t) => t.id !== taskId),
     })),
 
   // ---------------------------------------------------------------------------
@@ -718,14 +718,14 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
               }))
               break
 
-            case 'card':
+            case 'task':
               set((state) => ({
                 aiProgress: state.aiProgress
                   ? {
                       ...state.aiProgress,
-                      cards: [...state.aiProgress.cards, event.data as AICard],
+                      tasks: [...state.aiProgress.tasks, event.data as AITask],
                     }
-                  : { ...initialAIProgress, cards: [event.data as AICard] },
+                  : { ...initialAIProgress, tasks: [event.data as AITask] },
               }))
               break
 
@@ -783,14 +783,14 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
     try {
       const result = await api.updatePlanAI(planId, { instruction })
 
-      // Refresh the current plan and cards silently
+      // Refresh the current plan and tasks silently
       const { currentPlan } = get()
       if (currentPlan?.id === planId) {
-        const [plan, cards] = await Promise.all([
+        const [plan, tasks] = await Promise.all([
           api.getPlan(planId),
-          api.getCards(planId),
+          api.getTasks(planId),
         ])
-        set({ currentPlan: plan, cards })
+        set({ currentPlan: plan, tasks })
       }
 
       return result
@@ -807,14 +807,14 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
     try {
       const result = await api.planChatAI(planId, threadId, message)
 
-      // Refresh the current plan and cards silently
+      // Refresh the current plan and tasks silently
       const { currentPlan } = get()
       if (currentPlan?.id === planId) {
-        const [plan, cards] = await Promise.all([
+        const [plan, tasks] = await Promise.all([
           api.getPlan(planId),
-          api.getCards(planId),
+          api.getTasks(planId),
         ])
-        set({ currentPlan: plan, cards })
+        set({ currentPlan: plan, tasks })
       }
 
       return result

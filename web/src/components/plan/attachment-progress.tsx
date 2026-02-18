@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils'
 import type { BatchAttachmentEvent } from '@/types'
 
 interface CompletedItem {
-  cardTitle: string
+  taskTitle: string
   attachmentTitle: string
   type: string
   typeLabel?: string
@@ -30,7 +30,7 @@ export function AttachmentProgress({ planId, onClose, onComplete }: AttachmentPr
   const [status, setStatus] = useState<'starting' | 'generating' | 'complete' | 'error'>('starting')
   const [current, setCurrent] = useState(0)
   const [total, setTotal] = useState(0)
-  const [currentItem, setCurrentItem] = useState<{ cardTitle: string; attachmentTitle: string } | null>(null)
+  const [currentItem, setCurrentItem] = useState<{ taskTitle: string; attachmentTitle: string } | null>(null)
   const [completedItems, setCompletedItems] = useState<CompletedItem[]>([])
   const [totalGenerated, setTotalGenerated] = useState(0)
   const [totalFailed, setTotalFailed] = useState(0)
@@ -53,14 +53,14 @@ export function AttachmentProgress({ planId, onClose, onComplete }: AttachmentPr
         setCurrent(event.data?.current || 0)
         setTotal(event.data?.total || 0)
         setCurrentItem({
-          cardTitle: event.data?.card_title || '',
+          taskTitle: event.data?.task_title || '',
           attachmentTitle: event.data?.attachment_title || '',
         })
         break
 
       case 'attachment_complete':
         setCompletedItems(prev => [...prev, {
-          cardTitle: event.data?.card_title || '',
+          taskTitle: event.data?.task_title || '',
           attachmentTitle: event.data?.attachment_title || '',
           type: event.data?.attachment_type || '',
           typeLabel: event.data?.type_label,
@@ -70,7 +70,7 @@ export function AttachmentProgress({ planId, onClose, onComplete }: AttachmentPr
 
       case 'attachment_failed':
         setCompletedItems(prev => [...prev, {
-          cardTitle: event.data?.card_title || '',
+          taskTitle: event.data?.task_title || '',
           attachmentTitle: event.data?.attachment_title || '',
           type: event.data?.attachment_type || '',
           failed: true,
@@ -150,7 +150,7 @@ export function AttachmentProgress({ planId, onClose, onComplete }: AttachmentPr
             <div className="h-2.5 w-2.5 rounded-full border-[1.5px] border-primary border-t-transparent animate-spin flex-shrink-0" />
             <div className="min-w-0">
               <p className="text-[11px] font-medium text-foreground truncate">{currentItem.attachmentTitle}</p>
-              <p className="text-[10px] text-muted-foreground truncate">for {currentItem.cardTitle}</p>
+              <p className="text-[10px] text-muted-foreground truncate">for {currentItem.taskTitle}</p>
             </div>
           </div>
         </div>

@@ -1,20 +1,20 @@
-"""Card schemas."""
+"""Task schemas."""
 from datetime import date
 from typing import Optional, List
 from decimal import Decimal
 from uuid import UUID
 from pydantic import Field
 from app.schemas.base import BaseSchema, BaseResponseSchema
-from app.models.enum import CardStatus, CardPriority, ActivityType
+from app.models.enum import TaskStatus, TaskPriority, ActivityType
 
 
-class CardCreate(BaseSchema):
-    """Schema for creating a card."""
+class TaskCreate(BaseSchema):
+    """Schema for creating a task."""
 
     title: str = Field(..., min_length=1, max_length=500)
     description: Optional[str] = None
-    status: CardStatus = CardStatus.TODO
-    priority: CardPriority = CardPriority.MEDIUM
+    status: TaskStatus = TaskStatus.TODO
+    priority: TaskPriority = TaskPriority.MEDIUM
     phase_id: Optional[UUID] = None
     order: int = 0
     start_day: Optional[int] = None
@@ -23,17 +23,17 @@ class CardCreate(BaseSchema):
     budget: Optional[Decimal] = None
     tags: Optional[List[str]] = None
     assigned_to_id: Optional[UUID] = None
-    parent_card_id: Optional[UUID] = None
+    parent_task_id: Optional[UUID] = None
     dependency_ids: Optional[List[UUID]] = None
 
 
-class CardUpdate(BaseSchema):
-    """Schema for updating a card."""
+class TaskUpdate(BaseSchema):
+    """Schema for updating a task."""
 
     title: Optional[str] = Field(None, min_length=1, max_length=500)
     description: Optional[str] = None
-    status: Optional[CardStatus] = None
-    priority: Optional[CardPriority] = None
+    status: Optional[TaskStatus] = None
+    priority: Optional[TaskPriority] = None
     phase_id: Optional[UUID] = None
     order: Optional[int] = None
     start_day: Optional[int] = None
@@ -48,13 +48,13 @@ class CardUpdate(BaseSchema):
     is_done: Optional[bool] = None
 
 
-class CardResponse(BaseResponseSchema):
-    """Card response schema."""
+class TaskResponse(BaseResponseSchema):
+    """Task response schema."""
 
     title: str
     description: Optional[str]
-    status: CardStatus
-    priority: CardPriority
+    status: TaskStatus
+    priority: TaskPriority
     phase_id: Optional[UUID]
     order: int
     start_day: Optional[int]
@@ -69,16 +69,16 @@ class CardResponse(BaseResponseSchema):
     is_done: bool
     plan_id: UUID
     assigned_to_id: Optional[UUID]
-    parent_card_id: Optional[UUID]
+    parent_task_id: Optional[UUID]
     dependency_ids: List[UUID] = []
 
 
-class CardListResponse(BaseResponseSchema):
-    """Card list item response."""
+class TaskListResponse(BaseResponseSchema):
+    """Task list item response."""
 
     title: str
-    status: CardStatus
-    priority: CardPriority
+    status: TaskStatus
+    priority: TaskPriority
     phase_id: Optional[UUID]
     order: int
     budget: Optional[Decimal]
@@ -90,10 +90,10 @@ class CardListResponse(BaseResponseSchema):
     attachment_count: int = 0
 
 
-class CardActivityResponse(BaseResponseSchema):
-    """Card activity response schema."""
+class TaskActivityResponse(BaseResponseSchema):
+    """Task activity response schema."""
 
-    card_id: UUID
+    task_id: UUID
     user_id: Optional[UUID]
     activity_type: ActivityType
     description: Optional[str]
@@ -102,8 +102,8 @@ class CardActivityResponse(BaseResponseSchema):
     metadata: dict
 
 
-class CardDependencyUpdate(BaseSchema):
-    """Schema for updating card dependencies."""
+class TaskDependencyUpdate(BaseSchema):
+    """Schema for updating task dependencies."""
 
     add_dependency_ids: Optional[List[UUID]] = None
     remove_dependency_ids: Optional[List[UUID]] = None

@@ -56,12 +56,12 @@ export function formatDateKey(date: Date): string {
 }
 
 /**
- * Calculates progress percentage for a group of cards.
+ * Calculates progress percentage for a group of tasks.
  */
-export function calculateProgress(cards: { status: string; is_done?: boolean }[]): number {
-  if (cards.length === 0) return 0
-  const doneCount = cards.filter(c => c.is_done ?? c.status === 'done').length
-  return Math.round((doneCount / cards.length) * 100)
+export function calculateProgress(tasks: { status: string; is_done?: boolean }[]): number {
+  if (tasks.length === 0) return 0
+  const doneCount = tasks.filter(t => t.is_done ?? t.status === 'done').length
+  return Math.round((doneCount / tasks.length) * 100)
 }
 
 /**

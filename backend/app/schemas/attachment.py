@@ -47,7 +47,7 @@ class AttachmentResponse(BaseResponseSchema):
     is_generated: bool
     is_suggested: bool
     metadata: dict
-    card_id: UUID
+    task_id: UUID
     created_by_id: Optional[UUID]
     generated_by_message_id: Optional[UUID]
 
@@ -64,7 +64,7 @@ class AttachmentListResponse(BaseResponseSchema):
     icon: Optional[str]
     is_generated: bool
     is_suggested: bool
-    card_id: UUID
+    task_id: UUID
 
 
 class AttachmentGenerateRequest(BaseSchema):
