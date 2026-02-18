@@ -10,6 +10,8 @@ import type {
   Task,
   LayoutType,
   PlanCollaborator,
+  PropertyDefinition,
+  SelectOption,
   AIProgress,
   AIGeneratePlanRequest,
   AIUpdatePlanResponse,
@@ -100,6 +102,15 @@ interface PlanActions {
   updatePhase: (phaseId: string, data: { name?: string; color?: string; description?: string; order?: number }) => Promise<boolean>
   deletePhase: (phaseId: string) => Promise<boolean>
   reorderPhases: (planId: string, items: { id: string; order: number }[]) => Promise<boolean>
+
+  // Property operations
+  createProperty: (planId: string, data: { name: string; slug: string; property_type: string; options?: Array<{ value: string; label: string; color?: string; order?: number }> }) => Promise<PropertyDefinition | null>
+  updateProperty: (propertyId: string, data: { name?: string; icon?: string; color?: string }) => Promise<boolean>
+  deleteProperty: (propertyId: string) => Promise<boolean>
+  createOption: (propertyId: string, data: { value: string; label: string; color?: string; order?: number }) => Promise<SelectOption | null>
+  updateOption: (optionId: string, data: { label?: string; color?: string; value?: string }) => Promise<boolean>
+  deleteOption: (optionId: string) => Promise<boolean>
+  setPropertyValue: (taskId: string, propertyId: string, data: { value_option_id?: string; value_text?: string; value_number?: number; value_date?: string; value_bool?: boolean }) => Promise<boolean>
 
   // Current plan operations
   fetchPlan: (planId: string) => Promise<void>
@@ -542,6 +553,105 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
       await api.reorderPhases(planId, items)
       const [plan, tasks] = await Promise.all([api.getPlan(planId), api.getTasks(planId)])
       set({ currentPlan: plan, tasks })
+      return true
+    } catch {
+      return false
+    }
+  },
+
+  // ---------------------------------------------------------------------------
+  // Property Operations
+  // ---------------------------------------------------------------------------
+
+  createProperty: async (planId, data) => {
+    try {
+      const prop = await api.createProperty(planId, data)
+      const plan = await api.getPlan(planId)
+      set({ currentPlan: plan })
+      return prop
+    } catch {
+      return null
+    }
+  },
+
+  updateProperty: async (propertyId, data) => {
+    try {
+      await api.updateProperty(propertyId, data)
+      const planId = get().currentPlan?.id
+      if (planId) {
+        const plan = await api.getPlan(planId)
+        set({ currentPlan: plan })
+      }
+      return true
+    } catch {
+      return false
+    }
+  },
+
+  deleteProperty: async (propertyId) => {
+    try {
+      await api.deleteProperty(propertyId)
+      const planId = get().currentPlan?.id
+      if (planId) {
+        const plan = await api.getPlan(planId)
+        set({ currentPlan: plan })
+      }
+      return true
+    } catch {
+      return false
+    }
+  },
+
+  createOption: async (propertyId, data) => {
+    try {
+      const option = await api.createOption(propertyId, data)
+      const planId = get().currentPlan?.id
+      if (planId) {
+        const plan = await api.getPlan(planId)
+        set({ currentPlan: plan })
+      }
+      return option
+    } catch {
+      return null
+    }
+  },
+
+  updateOption: async (optionId, data) => {
+    try {
+      await api.updateOption(optionId, data)
+      const planId = get().currentPlan?.id
+      if (planId) {
+        const plan = await api.getPlan(planId)
+        set({ currentPlan: plan })
+      }
+      return true
+    } catch {
+      return false
+    }
+  },
+
+  deleteOption: async (optionId) => {
+    try {
+      await api.deleteOption(optionId)
+      const planId = get().currentPlan?.id
+      if (planId) {
+        const plan = await api.getPlan(planId)
+        set({ currentPlan: plan })
+      }
+      return true
+    } catch {
+      return false
+    }
+  },
+
+  setPropertyValue: async (taskId, propertyId, data) => {
+    try {
+      await api.setPropertyValue(taskId, propertyId, data)
+      const planId = get().currentPlan?.id
+      if (planId) {
+        const tasks = await api.getTasks(planId)
+        set({ tasks })
+      }
       return true
     } catch {
       return false

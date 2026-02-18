@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic import Field
 from app.schemas.base import BaseSchema, BaseResponseSchema
 from app.schemas.phase import PhaseResponse
+from app.schemas.property import PropertyDefinitionResponse
 
 
 class PhaseConfig(BaseSchema):
@@ -97,6 +98,7 @@ class PlanResponse(BaseResponseSchema):
     ai_insights: dict
     risks: List[RiskItem]
     phases: List[PhaseResponse]
+    property_definitions: List[PropertyDefinitionResponse] = []
     is_public: bool
     is_template: bool
     is_favorite: bool

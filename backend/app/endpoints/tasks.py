@@ -14,7 +14,10 @@ from app.core.auth_context import AuthContext, require_auth
 from app.models.task import Task, TaskActivity
 from app.models.attachment import Attachment
 from app.models.plan import Plan
-from app.models.enum import TaskStatus
+from app.models.property_value import PropertyValue
+from app.models.property_definition import PropertyDefinition
+from app.models.select_option import SelectOption
+from app.models.enum import TaskStatus, PropertyType
 from app.endpoints.dependencies import PlanDep, PlanWriteDep, TaskDep, TaskWriteDep
 from app.schemas import (
     TaskCreate,
@@ -30,6 +33,42 @@ router = APIRouter()
 # =============================================================================
 # RESPONSE CONVERTERS
 # =============================================================================
+
+def _build_properties_dict(task: Task) -> dict:
+    """Build properties dict keyed by property_definition ID for API response."""
+    props = {}
+    for pv in (task.property_values or []):
+        entry: dict = {}
+        if pv.value_option_id is not None:
+            entry["value"] = str(pv.value_option_id)
+            if pv.option:
+                entry["option"] = {
+                    "id": str(pv.option.id),
+                    "value": pv.option.value,
+                    "label": pv.option.label,
+                    "color": pv.option.color,
+                    "icon": pv.option.icon,
+                }
+        elif pv.value_text is not None:
+            entry["value"] = pv.value_text
+            entry["text"] = pv.value_text
+        elif pv.value_number is not None:
+            entry["value"] = float(pv.value_number)
+            entry["number"] = float(pv.value_number)
+        elif pv.value_date is not None:
+            entry["value"] = str(pv.value_date)
+            entry["date"] = str(pv.value_date)
+        elif pv.value_bool is not None:
+            entry["value"] = pv.value_bool
+            entry["bool"] = pv.value_bool
+        elif pv.value_user_id is not None:
+            entry["value"] = str(pv.value_user_id)
+            entry["user_id"] = str(pv.value_user_id)
+
+        if entry:
+            props[str(pv.property_id)] = entry
+    return props
+
 
 def task_to_response(task: Task) -> TaskResponse:
     return TaskResponse(
@@ -54,6 +93,7 @@ def task_to_response(task: Task) -> TaskResponse:
         assigned_to_id=task.assigned_to_id,
         parent_task_id=task.parent_task_id,
         dependency_ids=[dep.id for dep in task.dependencies] if task.dependencies else [],
+        properties=_build_properties_dict(task),
         created_at=task.created_at,
         updated_at=task.updated_at,
     )
@@ -74,6 +114,7 @@ def task_to_list_response(task: Task, attachment_count: int = 0) -> TaskListResp
         assigned_to_id=task.assigned_to_id,
         dependency_count=len(task.dependencies) if task.dependencies else 0,
         attachment_count=attachment_count,
+        properties=_build_properties_dict(task),
         created_at=task.created_at,
         updated_at=task.updated_at,
     )
@@ -103,7 +144,10 @@ async def list_tasks(
 
     query = (
         select(Task, attachment_count_subq)
-        .options(selectinload(Task.dependencies))
+        .options(
+            selectinload(Task.dependencies),
+            selectinload(Task.property_values).selectinload(PropertyValue.option),
+        )
         .where(Task.plan_id == plan.id)
     )
     if status_filter:
@@ -147,14 +191,36 @@ async def create_task(
     auth.db.add(task)
     await auth.db.flush()
 
+    # Dual-write: if phase_id is set, also create a PropertyValue
+    if data.phase_id:
+        result = await auth.db.execute(
+            select(PropertyDefinition).where(
+                PropertyDefinition.plan_id == plan.id,
+                PropertyDefinition.system_key == "phase",
+            )
+        )
+        phase_prop = result.scalar_one_or_none()
+        if phase_prop:
+            pv = PropertyValue(
+                task_id=task.id,
+                property_id=phase_prop.id,
+                value_option_id=data.phase_id,
+            )
+            auth.db.add(pv)
+
     # Increment plan.total_tasks
     plan.total_tasks = (plan.total_tasks or 0) + 1
 
     await auth.db.commit()
 
-    # Re-fetch with dependencies eagerly loaded
+    # Re-fetch with dependencies and property values eagerly loaded
     result = await auth.db.execute(
-        select(Task).options(selectinload(Task.dependencies)).where(Task.id == task.id)
+        select(Task)
+        .options(
+            selectinload(Task.dependencies),
+            selectinload(Task.property_values).selectinload(PropertyValue.option),
+        )
+        .where(Task.id == task.id)
     )
     task = result.scalar_one()
 
@@ -190,6 +256,10 @@ async def update_task(
     elif "status" in update_data:
         update_data["is_done"] = (update_data["status"] == TaskStatus.DONE)
 
+    # Track phase_id change for dual-write
+    phase_id_changed = "phase_id" in update_data
+    new_phase_id = update_data.get("phase_id")
+
     for field, value in update_data.items():
         setattr(task, field, value)
 
@@ -198,6 +268,37 @@ async def update_task(
         plan = await auth.db.get(Plan, task.plan_id)
         if plan:
             plan.completed_tasks = max(0, (plan.completed_tasks or 0) + (1 if task.is_done else -1))
+
+    # Dual-write: sync phase_id change to PropertyValue
+    if phase_id_changed:
+        result = await auth.db.execute(
+            select(PropertyDefinition).where(
+                PropertyDefinition.plan_id == task.plan_id,
+                PropertyDefinition.system_key == "phase",
+            )
+        )
+        phase_prop = result.scalar_one_or_none()
+        if phase_prop:
+            result = await auth.db.execute(
+                select(PropertyValue).where(
+                    PropertyValue.task_id == task.id,
+                    PropertyValue.property_id == phase_prop.id,
+                )
+            )
+            pv = result.scalar_one_or_none()
+            if new_phase_id:
+                if pv:
+                    pv.value_option_id = new_phase_id
+                else:
+                    pv = PropertyValue(
+                        task_id=task.id,
+                        property_id=phase_prop.id,
+                        value_option_id=new_phase_id,
+                    )
+                    auth.db.add(pv)
+            else:
+                if pv:
+                    await auth.db.delete(pv)
 
     await auth.db.commit()
     await auth.db.refresh(task)

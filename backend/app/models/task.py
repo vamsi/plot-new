@@ -65,6 +65,8 @@ class Task(BaseModel):
     activities = relationship("TaskActivity", back_populates="task", lazy="dynamic", cascade="all, delete-orphan")
     threads = relationship("Thread", back_populates="task", lazy="dynamic", cascade="all, delete-orphan")
     attachments = relationship("Attachment", back_populates="task", lazy="dynamic", cascade="all, delete-orphan")
+    property_values = relationship("PropertyValue", back_populates="task", cascade="all, delete-orphan", lazy="selectin")
+    multi_select_values = relationship("MultiSelectValue", back_populates="task", cascade="all, delete-orphan", lazy="selectin")
 
     # Dependencies (many-to-many)
     dependencies = relationship(

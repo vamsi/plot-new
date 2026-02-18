@@ -70,6 +70,17 @@ from app.schemas.plan_collaborator import (
     CollaboratorResponse,
     CollaboratorUserInfo,
 )
+from app.schemas.property import (
+    PropertyDefinitionResponse,
+    PropertyDefinitionCreate,
+    PropertyDefinitionUpdate,
+    SelectOptionResponse,
+    SelectOptionCreate,
+    SelectOptionUpdate,
+    PropertyValueSet,
+    PropertyValueResponse,
+    PropertyReorderItem,
+)
 
 __all__ = [
     # Base
@@ -134,4 +145,14 @@ __all__ = [
     "CollaboratorUpdate",
     "CollaboratorResponse",
     "CollaboratorUserInfo",
+    # Property
+    "PropertyDefinitionResponse",
+    "PropertyDefinitionCreate",
+    "PropertyDefinitionUpdate",
+    "SelectOptionResponse",
+    "SelectOptionCreate",
+    "SelectOptionUpdate",
+    "PropertyValueSet",
+    "PropertyValueResponse",
+    "PropertyReorderItem",
 ]

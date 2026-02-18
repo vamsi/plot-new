@@ -2,7 +2,7 @@
 // SHARED TYPES FOR LAYOUT COMPONENTS
 // =============================================================================
 
-import type { Task, Phase, PlanCollaborator } from '@/types'
+import type { Task, Phase, PlanCollaborator, PropertyDefinition } from '@/types'
 import type { PropertiesVisibility } from '@/components/plan'
 import type { CreateTaskFormData } from '../create-task-dialog'
 
@@ -35,6 +35,8 @@ export interface LayoutProps {
   properties?: PropertiesVisibility
   /** Optional: Plan start date (ISO string) — used by timeline for anchor */
   planStartDate?: string
+  /** Optional: Property definitions for dynamic grouping/filtering */
+  propertyDefinitions?: PropertyDefinition[]
 }
 
 /**

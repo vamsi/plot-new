@@ -8,6 +8,7 @@ from app.models.enum import (
     MessageRole,
     WorkspaceRole,
     CollaboratorRole,
+    PropertyType,
 )
 from app.models.user import User, UserWorkspace
 from app.models.workspace import Workspace
@@ -15,6 +16,10 @@ from app.models.plan import Plan
 from app.models.phase import Phase
 from app.models.plan_share import PlanShare
 from app.models.plan_collaborator import PlanCollaborator
+from app.models.property_definition import PropertyDefinition
+from app.models.select_option import SelectOption
+from app.models.property_value import PropertyValue
+from app.models.multi_select_value import MultiSelectValue
 from app.models.task import Task, TaskDependency, TaskActivity
 from app.models.thread import Thread, Message
 from app.models.attachment import Attachment, AttachmentVersion
@@ -33,6 +38,7 @@ __all__ = [
     "MessageRole",
     "WorkspaceRole",
     "CollaboratorRole",
+    "PropertyType",
     # User
     "User",
     "UserWorkspace",
@@ -42,6 +48,10 @@ __all__ = [
     "Phase",
     "PlanShare",
     "PlanCollaborator",
+    "PropertyDefinition",
+    "SelectOption",
+    "PropertyValue",
+    "MultiSelectValue",
     "Task",
     "TaskDependency",
     "TaskActivity",

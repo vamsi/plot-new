@@ -65,6 +65,7 @@ class Plan(BaseModel):
     created_by = relationship("User", foreign_keys=[created_by_id])
     forked_from = relationship("Plan", remote_side="Plan.id", foreign_keys=[forked_from_id])
     phases = relationship("Phase", back_populates="plan", lazy="selectin", cascade="all, delete-orphan", order_by="Phase.order")
+    property_definitions = relationship("PropertyDefinition", back_populates="plan", lazy="selectin", cascade="all, delete-orphan", order_by="PropertyDefinition.order")
     tasks = relationship("Task", back_populates="plan", lazy="dynamic", cascade="all, delete-orphan")
     threads = relationship("Thread", back_populates="plan", lazy="dynamic", cascade="all, delete-orphan")
     shares = relationship("PlanShare", back_populates="plan", lazy="dynamic", cascade="all, delete-orphan")

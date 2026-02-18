@@ -81,3 +81,15 @@ class CollaboratorRole(str, enum.Enum):
     """Roles for plan collaborators."""
     EDITOR = "editor"
     VIEWER = "viewer"
+
+
+class PropertyType(str, enum.Enum):
+    """Types of property definitions."""
+    SELECT = "select"
+    MULTI_SELECT = "multi_select"
+    TEXT = "text"
+    NUMBER = "number"
+    DATE = "date"
+    CHECKBOX = "checkbox"
+    URL = "url"
+    PERSON = "person"

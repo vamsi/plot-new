@@ -31,6 +31,8 @@ from app.models.task import Task
 from app.models.thread import Thread
 from app.models.attachment import Attachment
 from app.models.plan_collaborator import PlanCollaborator
+from app.models.property_definition import PropertyDefinition
+from app.models.select_option import SelectOption
 from app.models.user import UserWorkspace
 from app.models.enum import CollaboratorRole, WorkspaceRole
 
@@ -94,6 +96,9 @@ async def _get_plan(
         select(Plan).where(
             Plan.id == plan_id,
             *_plan_access_filter(auth.user_id),
+        ).options(
+            selectinload(Plan.phases),
+            selectinload(Plan.property_definitions).selectinload(PropertyDefinition.options),
         )
     )
     plan = result.scalar_one_or_none()
@@ -111,6 +116,9 @@ async def _get_plan_write(
         select(Plan).where(
             Plan.id == plan_id,
             *_plan_write_filter(auth.user_id),
+        ).options(
+            selectinload(Plan.phases),
+            selectinload(Plan.property_definitions).selectinload(PropertyDefinition.options),
         )
     )
     plan = result.scalar_one_or_none()
@@ -178,10 +186,14 @@ async def _get_task(
     auth: AuthContext = Depends(require_auth),
 ) -> Task:
     """Validate task belongs to an accessible plan."""
+    from app.models.property_value import PropertyValue
     result = await auth.db.execute(
         select(Task)
         .join(Plan, Task.plan_id == Plan.id)
-        .options(selectinload(Task.dependencies))
+        .options(
+            selectinload(Task.dependencies),
+            selectinload(Task.property_values).selectinload(PropertyValue.option),
+        )
         .where(
             Task.id == task_id,
             *_plan_access_filter(auth.user_id),
@@ -198,10 +210,14 @@ async def _get_task_write(
     auth: AuthContext = Depends(require_auth),
 ) -> Task:
     """Validate task belongs to writable plan."""
+    from app.models.property_value import PropertyValue
     result = await auth.db.execute(
         select(Task)
         .join(Plan, Task.plan_id == Plan.id)
-        .options(selectinload(Task.dependencies))
+        .options(
+            selectinload(Task.dependencies),
+            selectinload(Task.property_values).selectinload(PropertyValue.option),
+        )
         .where(
             Task.id == task_id,
             *_plan_write_filter(auth.user_id),
@@ -369,3 +385,97 @@ async def _get_plan_collaborator_write(
 
 PlanCollaboratorDep = Annotated[PlanCollaborator, Depends(_get_plan_collaborator)]
 PlanCollaboratorWriteDep = Annotated[PlanCollaborator, Depends(_get_plan_collaborator_write)]
+
+
+# =============================================================================
+# PROPERTY DEFINITION DEPENDENCIES
+# =============================================================================
+
+async def _get_property_def(
+    property_id: UUID = Path(...),
+    auth: AuthContext = Depends(require_auth),
+) -> PropertyDefinition:
+    """Validate property definition belongs to an accessible plan."""
+    result = await auth.db.execute(
+        select(PropertyDefinition)
+        .join(Plan, PropertyDefinition.plan_id == Plan.id)
+        .where(
+            PropertyDefinition.id == property_id,
+            *_plan_access_filter(auth.user_id),
+        )
+    )
+    prop_def = result.scalar_one_or_none()
+    if not prop_def:
+        raise HTTPException(status_code=404, detail="Property not found")
+    return prop_def
+
+
+async def _get_property_def_write(
+    property_id: UUID = Path(...),
+    auth: AuthContext = Depends(require_auth),
+) -> PropertyDefinition:
+    """Validate property definition belongs to writable plan."""
+    result = await auth.db.execute(
+        select(PropertyDefinition)
+        .join(Plan, PropertyDefinition.plan_id == Plan.id)
+        .where(
+            PropertyDefinition.id == property_id,
+            *_plan_write_filter(auth.user_id),
+        )
+    )
+    prop_def = result.scalar_one_or_none()
+    if not prop_def:
+        raise HTTPException(status_code=404, detail="Property not found")
+    return prop_def
+
+
+PropertyDefDep = Annotated[PropertyDefinition, Depends(_get_property_def)]
+PropertyDefWriteDep = Annotated[PropertyDefinition, Depends(_get_property_def_write)]
+
+
+# =============================================================================
+# SELECT OPTION DEPENDENCIES
+# =============================================================================
+
+async def _get_select_option(
+    option_id: UUID = Path(...),
+    auth: AuthContext = Depends(require_auth),
+) -> SelectOption:
+    """Validate select option belongs to an accessible plan."""
+    result = await auth.db.execute(
+        select(SelectOption)
+        .join(PropertyDefinition, SelectOption.property_id == PropertyDefinition.id)
+        .join(Plan, PropertyDefinition.plan_id == Plan.id)
+        .where(
+            SelectOption.id == option_id,
+            *_plan_access_filter(auth.user_id),
+        )
+    )
+    option = result.scalar_one_or_none()
+    if not option:
+        raise HTTPException(status_code=404, detail="Option not found")
+    return option
+
+
+async def _get_select_option_write(
+    option_id: UUID = Path(...),
+    auth: AuthContext = Depends(require_auth),
+) -> SelectOption:
+    """Validate select option belongs to writable plan."""
+    result = await auth.db.execute(
+        select(SelectOption)
+        .join(PropertyDefinition, SelectOption.property_id == PropertyDefinition.id)
+        .join(Plan, PropertyDefinition.plan_id == Plan.id)
+        .where(
+            SelectOption.id == option_id,
+            *_plan_write_filter(auth.user_id),
+        )
+    )
+    option = result.scalar_one_or_none()
+    if not option:
+        raise HTTPException(status_code=404, detail="Option not found")
+    return option
+
+
+SelectOptionDep = Annotated[SelectOption, Depends(_get_select_option)]
+SelectOptionWriteDep = Annotated[SelectOption, Depends(_get_select_option_write)]

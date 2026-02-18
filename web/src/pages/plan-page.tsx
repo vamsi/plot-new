@@ -362,6 +362,7 @@ export function PlanPage() {
     onTaskDelete: handleTaskDelete,
     collaborators,
     properties: activeView?.config.settings.properties,
+    propertyDefinitions: currentPlan?.property_definitions,
     planStartDate: currentPlan?.start_date,
   }
 

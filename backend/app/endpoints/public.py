@@ -23,6 +23,7 @@ from app.core.database import get_db
 from app.models.plan import Plan
 from app.models.phase import Phase
 from app.endpoints.phases import phase_to_response as _phase_response
+from app.endpoints.properties import propdef_to_response as _propdef_response
 from app.models.plan_share import PlanShare
 from app.models.task import Task
 from app.models.attachment import Attachment
@@ -80,6 +81,7 @@ def _shared_plan_response(plan: Plan, include_overview: bool = True) -> SharedPl
         end_date=plan.end_date,
         duration_days=plan.duration_days,
         phases=[_phase_response(p) for p in (plan.phases or [])],
+        property_definitions=[_propdef_response(pd) for pd in (plan.property_definitions or [])],
         is_public=plan.is_public or False,
         total_tasks=plan.total_tasks or 0,
         completed_tasks=plan.completed_tasks or 0,

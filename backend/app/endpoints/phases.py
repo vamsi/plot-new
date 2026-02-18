@@ -11,6 +11,8 @@ from sqlalchemy import select
 
 from app.core.auth_context import AuthContext, require_auth
 from app.models.phase import Phase
+from app.models.property_definition import PropertyDefinition
+from app.models.select_option import SelectOption
 from app.endpoints.dependencies import PlanDep, PlanWriteDep, PhaseDep, PhaseWriteDep
 from app.schemas.phase import PhaseCreate, PhaseUpdate, PhaseResponse, PhaseReorderItem
 
@@ -102,6 +104,28 @@ async def create_phase(
     )
     auth.db.add(phase)
     await auth.db.flush()
+
+    # Dual-write: also create SelectOption under Phase PropertyDefinition
+    result = await auth.db.execute(
+        select(PropertyDefinition).where(
+            PropertyDefinition.plan_id == plan.id,
+            PropertyDefinition.system_key == "phase",
+        )
+    )
+    phase_prop = result.scalar_one_or_none()
+    if phase_prop:
+        opt = SelectOption(
+            id=phase.id,  # Reuse phase UUID as option UUID
+            property_id=phase_prop.id,
+            value=phase.slug,
+            label=phase.name,
+            color=phase.color,
+            icon=phase.icon,
+            description=phase.description,
+            order=phase.order or 0,
+        )
+        auth.db.add(opt)
+
     await auth.db.commit()
     return phase_to_response(phase)
 
@@ -126,6 +150,26 @@ async def update_phase(
     update_data = data.model_dump(exclude_unset=True)
     for field, value in update_data.items():
         setattr(phase, field, value)
+
+    # Dual-write: sync SelectOption
+    result = await auth.db.execute(
+        select(SelectOption).where(SelectOption.id == phase.id)
+    )
+    opt = result.scalar_one_or_none()
+    if opt:
+        if "name" in update_data:
+            opt.label = phase.name
+        if "slug" in update_data:
+            opt.value = phase.slug
+        if "color" in update_data:
+            opt.color = phase.color
+        if "icon" in update_data:
+            opt.icon = phase.icon
+        if "description" in update_data:
+            opt.description = phase.description
+        if "order" in update_data:
+            opt.order = phase.order or 0
+
     await auth.db.commit()
     return phase_to_response(phase)
 
@@ -136,6 +180,14 @@ async def delete_phase(
     auth: AuthContext = Depends(require_auth),
 ):
     """Delete a phase. Cards in this phase become unphased (phase_id = NULL)."""
+    # Dual-write: also delete corresponding SelectOption
+    result = await auth.db.execute(
+        select(SelectOption).where(SelectOption.id == phase.id)
+    )
+    opt = result.scalar_one_or_none()
+    if opt:
+        await auth.db.delete(opt)
+
     await auth.db.delete(phase)
     await auth.db.commit()
 

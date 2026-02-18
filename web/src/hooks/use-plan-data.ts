@@ -48,9 +48,25 @@ export function usePlanData({ planId }: UsePlanDataOptions) {
   // Build plan object with frontend shape
   const plan = useMemo(() => {
     if (!currentPlan) return null
+
+    // Derive phases from property_definitions (Phase system property) if available,
+    // falling back to legacy phases array for backward compatibility
+    const phasePropDef = (currentPlan.property_definitions || []).find(
+      (pd: { system_key?: string }) => pd.system_key === 'phase'
+    )
+    const phaseSource = phasePropDef?.options?.length
+      ? phasePropDef.options.map((opt: { id: string; label: string; value: string; color?: string; order: number }) => ({
+          id: opt.id,
+          name: opt.label,
+          slug: opt.value,
+          color: opt.color,
+          order: opt.order,
+        }))
+      : (currentPlan.phases || [])
+
     return {
       ...currentPlan,
-      phases: (currentPlan.phases || []).map((p: { id: string; slug: string; name: string; color?: string; order?: number }) => {
+      phases: phaseSource.map((p: { id: string; slug?: string; name: string; color?: string; order?: number }) => {
         const phaseTasks = tasks.filter(c => c.phase_id === p.id)
         const done = phaseTasks.filter(c => c.is_done).length
         const progress = phaseTasks.length > 0 ? Math.round((done / phaseTasks.length) * 100) : 0

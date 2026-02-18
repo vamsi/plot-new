@@ -11,6 +11,8 @@ import type {
   Message,
   Attachment,
   PhaseConfig,
+  PropertyDefinition,
+  SelectOption,
   AIGeneratePlanRequest,
   AIUpdatePlanRequest,
   AIUpdatePlanResponse,
@@ -776,6 +778,122 @@ class ApiClient {
     return this.request<PhaseConfig[]>(`/plans/${planId}/phases/reorder`, {
       method: 'PUT',
       body: JSON.stringify(items),
+    })
+  }
+
+  // ---------------------------------------------------------------------------
+  // Properties
+  // ---------------------------------------------------------------------------
+
+  async getProperties(planId: string): Promise<PropertyDefinition[]> {
+    return this.request<PropertyDefinition[]>(`/plans/${planId}/properties`)
+  }
+
+  async createProperty(planId: string, data: {
+    name: string
+    slug: string
+    property_type: string
+    icon?: string
+    color?: string
+    is_required?: boolean
+    order?: number
+    config?: Record<string, unknown>
+    options?: Array<{ value: string; label: string; color?: string; order?: number }>
+  }): Promise<PropertyDefinition> {
+    return this.request<PropertyDefinition>(`/plans/${planId}/properties`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  }
+
+  async updateProperty(propertyId: string, data: {
+    name?: string
+    slug?: string
+    icon?: string
+    color?: string
+    is_required?: boolean
+    order?: number
+    config?: Record<string, unknown>
+  }): Promise<PropertyDefinition> {
+    return this.request<PropertyDefinition>(`/properties/${propertyId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    })
+  }
+
+  async deleteProperty(propertyId: string): Promise<void> {
+    return this.request<void>(`/properties/${propertyId}`, {
+      method: 'DELETE',
+    })
+  }
+
+  async reorderProperties(planId: string, items: { id: string; order: number }[]): Promise<void> {
+    return this.request<void>(`/plans/${planId}/properties/reorder`, {
+      method: 'PUT',
+      body: JSON.stringify(items),
+    })
+  }
+
+  async createOption(propertyId: string, data: {
+    value: string
+    label: string
+    color?: string
+    icon?: string
+    description?: string
+    order?: number
+    is_default?: boolean
+  }): Promise<SelectOption> {
+    return this.request<SelectOption>(`/properties/${propertyId}/options`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  }
+
+  async updateOption(optionId: string, data: {
+    value?: string
+    label?: string
+    color?: string
+    icon?: string
+    description?: string
+    order?: number
+    is_default?: boolean
+  }): Promise<SelectOption> {
+    return this.request<SelectOption>(`/options/${optionId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    })
+  }
+
+  async deleteOption(optionId: string): Promise<void> {
+    return this.request<void>(`/options/${optionId}`, {
+      method: 'DELETE',
+    })
+  }
+
+  async reorderOptions(propertyId: string, items: { id: string; order: number }[]): Promise<void> {
+    return this.request<void>(`/properties/${propertyId}/options/reorder`, {
+      method: 'PUT',
+      body: JSON.stringify(items),
+    })
+  }
+
+  async setPropertyValue(taskId: string, propertyId: string, data: {
+    value_text?: string
+    value_number?: number
+    value_date?: string
+    value_bool?: boolean
+    value_option_id?: string
+    value_user_id?: string
+  }): Promise<unknown> {
+    return this.request(`/tasks/${taskId}/properties/${propertyId}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    })
+  }
+
+  async clearPropertyValue(taskId: string, propertyId: string): Promise<void> {
+    return this.request<void>(`/tasks/${taskId}/properties/${propertyId}`, {
+      method: 'DELETE',
     })
   }
 

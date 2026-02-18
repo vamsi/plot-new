@@ -35,6 +35,61 @@ export interface PhaseConfig {
   weeks_label?: string
 }
 
+// =============================================================================
+// PROPERTY SYSTEM TYPES
+// =============================================================================
+
+export type PropertyType = 'select' | 'multi_select' | 'text' | 'number' | 'date' | 'checkbox' | 'url' | 'person'
+
+export interface SelectOption {
+  id: string
+  property_id: string
+  value: string
+  label: string
+  color?: string
+  icon?: string
+  description?: string
+  order: number
+  is_default: boolean
+  meta: Record<string, unknown>
+  created_at: string
+  updated_at: string
+}
+
+export interface PropertyDefinition {
+  id: string
+  plan_id: string
+  name: string
+  slug: string
+  property_type: PropertyType
+  icon?: string
+  color?: string
+  is_required: boolean
+  is_system: boolean
+  system_key?: string
+  order: number
+  config: Record<string, unknown>
+  options: SelectOption[]
+  created_at: string
+  updated_at: string
+}
+
+export interface PropertyValueData {
+  value: string | number | boolean
+  text?: string
+  number?: number
+  date?: string
+  bool?: boolean
+  user_id?: string
+  option?: {
+    id: string
+    value: string
+    label: string
+    color?: string
+    icon?: string
+  }
+}
+
 export interface Risk {
   level: 'high' | 'medium' | 'low'
   text: string
@@ -64,6 +119,7 @@ export interface Plan {
   ai_insights: Record<string, unknown>
   risks: Risk[]
   phases: PhaseConfig[]
+  property_definitions: PropertyDefinition[]
   is_public: boolean
   is_template: boolean
   is_favorite: boolean
@@ -108,6 +164,7 @@ export interface Task {
   is_done: boolean
   dependency_ids: string[]
   attachment_count?: number
+  properties: Record<string, PropertyValueData>
   created_at: string
   updated_at: string
 }
@@ -469,6 +526,7 @@ export interface SharedPlan {
   end_date?: string
   duration_days?: number
   phases: PhaseConfig[]
+  property_definitions: PropertyDefinition[]
   is_public: boolean
   total_tasks: number
   completed_tasks: number

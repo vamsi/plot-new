@@ -693,6 +693,7 @@ export function GeneratingPage() {
                   ai_suggestions: {},
                   is_done: false,
                   dependency_ids: [],
+                  properties: {},
                   created_at: new Date().toISOString(),
                   updated_at: new Date().toISOString(),
                 }],

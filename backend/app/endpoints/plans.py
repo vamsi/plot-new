@@ -19,6 +19,10 @@ from app.models.phase import Phase
 from app.models.plan_share import PlanShare
 from app.models.plan_collaborator import PlanCollaborator
 from app.models.task import Task
+from app.models.property_definition import PropertyDefinition
+from app.models.select_option import SelectOption
+from app.models.property_value import PropertyValue
+from app.models.enum import PropertyType
 from app.endpoints.dependencies import PlanDep, PlanWriteDep, _plan_access_filter
 from app.services.sample_tasks import generate_sample_tasks
 from app.services.title_generator import generate_plan_title, generate_plan_description
@@ -32,6 +36,7 @@ from app.schemas import (
 from app.schemas.phase import PhaseResponse
 from app.schemas.public import PlanShareCreate, PlanShareResponse, PlanShareUpdate
 from app.endpoints.phases import phase_to_response
+from app.endpoints.properties import propdef_to_response
 
 router = APIRouter()
 
@@ -175,7 +180,21 @@ async def create_plan(
     )
     auth.db.add(plan)
     await auth.db.flush()
+
+    # Auto-create Phase system property definition
+    phase_prop = PropertyDefinition(
+        plan_id=plan.id,
+        name="Phase",
+        slug="phase",
+        property_type=PropertyType.SELECT,
+        is_system=True,
+        system_key="phase",
+        order=0,
+    )
+    auth.db.add(phase_prop)
+
     await auth.db.commit()
+    plan = await _reload_plan(auth.db, plan.id)
     return _plan_response(plan)
 
 
@@ -223,6 +242,32 @@ async def generate_plan(
     await auth.db.flush()
     slug_to_phase_id = {p.slug: p.id for p in phases_to_add}
 
+    # Dual-write: create Phase PropertyDefinition + SelectOptions
+    phase_prop = PropertyDefinition(
+        plan_id=plan.id,
+        name="Phase",
+        slug="phase",
+        property_type=PropertyType.SELECT,
+        is_system=True,
+        system_key="phase",
+        order=0,
+    )
+    auth.db.add(phase_prop)
+    await auth.db.flush()
+
+    for pname, pslug, pcolor, porder in phase_defs:
+        opt = SelectOption(
+            id=slug_to_phase_id[pslug],  # Reuse phase UUID
+            property_id=phase_prop.id,
+            value=pslug,
+            label=pname,
+            color=pcolor,
+            order=porder,
+        )
+        auth.db.add(opt)
+
+    await auth.db.flush()
+
     # Generate sample tasks based on the goal
     sample_tasks = generate_sample_tasks(data.goal, plan.id, auth.user_id, slug_to_phase_id)
     for task_data in sample_tasks:
@@ -234,7 +279,7 @@ async def generate_plan(
     plan.completed_tasks = 0
 
     await auth.db.commit()
-    await auth.db.refresh(plan)
+    plan = await _reload_plan(auth.db, plan.id)
     return _plan_response(plan)
 
 
@@ -259,7 +304,7 @@ async def update_plan(
     """Update a plan."""
     update_data = data.model_dump(exclude_unset=True)
 
-    # Handle phases separately — sync Phase rows
+    # Handle phases separately — sync Phase rows AND property system (dual-write)
     if "phases" in update_data:
         phases_input = update_data.pop("phases")
         if phases_input is not None:
@@ -293,11 +338,51 @@ async def update_plan(
                 if slug not in incoming_slugs:
                     await auth.db.delete(p)
 
+            # Dual-write: sync SelectOptions under Phase PropertyDefinition
+            await auth.db.flush()
+            result = await auth.db.execute(
+                sa_select(PropertyDefinition).where(
+                    PropertyDefinition.plan_id == plan.id,
+                    PropertyDefinition.system_key == "phase",
+                )
+            )
+            phase_prop = result.scalar_one_or_none()
+            if phase_prop:
+                result = await auth.db.execute(
+                    sa_select(SelectOption).where(SelectOption.property_id == phase_prop.id)
+                )
+                existing_options = {o.value: o for o in result.scalars().all()}
+
+                incoming_values = set()
+                for i, pc in enumerate(phases_input):
+                    slug = pc["slug"]
+                    incoming_values.add(slug)
+                    if slug in existing_options:
+                        o = existing_options[slug]
+                        o.label = pc.get("name", o.label)
+                        o.color = pc.get("color", o.color)
+                        o.order = i
+                        o.description = pc.get("description", o.description)
+                    else:
+                        new_opt = SelectOption(
+                            property_id=phase_prop.id,
+                            value=slug,
+                            label=pc["name"],
+                            color=pc.get("color"),
+                            order=i,
+                            description=pc.get("description"),
+                        )
+                        auth.db.add(new_opt)
+
+                for val, o in existing_options.items():
+                    if val not in incoming_values:
+                        await auth.db.delete(o)
+
     for field, value in update_data.items():
         setattr(plan, field, value)
 
     await auth.db.commit()
-    await auth.db.refresh(plan)
+    plan = await _reload_plan(auth.db, plan.id)
     return _plan_response(plan)
 
 
@@ -367,9 +452,47 @@ async def duplicate_plan(
         await auth.db.flush()
         phase_id_map[orig_phase.id] = new_phase.id
 
+    # Duplicate PropertyDefinitions + SelectOptions, mapping old_id → new_id
+    propdef_id_map: dict = {}
+    option_id_map: dict = {}
+    for orig_pd in (original.property_definitions or []):
+        new_pd = PropertyDefinition(
+            plan_id=duplicate.id,
+            name=orig_pd.name,
+            slug=orig_pd.slug,
+            property_type=orig_pd.property_type,
+            icon=orig_pd.icon,
+            color=orig_pd.color,
+            is_required=orig_pd.is_required,
+            is_system=orig_pd.is_system,
+            system_key=orig_pd.system_key,
+            order=orig_pd.order,
+            config=orig_pd.config,
+        )
+        auth.db.add(new_pd)
+        await auth.db.flush()
+        propdef_id_map[orig_pd.id] = new_pd.id
+
+        for orig_opt in (orig_pd.options or []):
+            new_opt = SelectOption(
+                property_id=new_pd.id,
+                value=orig_opt.value,
+                label=orig_opt.label,
+                color=orig_opt.color,
+                icon=orig_opt.icon,
+                description=orig_opt.description,
+                order=orig_opt.order,
+                is_default=orig_opt.is_default,
+                meta=orig_opt.meta,
+            )
+            auth.db.add(new_opt)
+            await auth.db.flush()
+            option_id_map[orig_opt.id] = new_opt.id
+
     # Duplicate Task rows with status reset
     result = await auth.db.execute(
         select(Task)
+        .options(selectinload(Task.property_values))
         .where(Task.plan_id == original.id)
         .order_by(Task.phase_id, Task.order)
     )
@@ -394,9 +517,28 @@ async def duplicate_plan(
             created_by_id=auth.user_id,
         )
         auth.db.add(new_task)
+        await auth.db.flush()
+
+        # Duplicate property values
+        for pv in (task.property_values or []):
+            new_prop_id = propdef_id_map.get(pv.property_id)
+            if not new_prop_id:
+                continue
+            new_option_id = option_id_map.get(pv.value_option_id) if pv.value_option_id else None
+            new_pv = PropertyValue(
+                task_id=new_task.id,
+                property_id=new_prop_id,
+                value_text=pv.value_text,
+                value_number=pv.value_number,
+                value_date=pv.value_date,
+                value_bool=pv.value_bool,
+                value_option_id=new_option_id,
+                value_user_id=pv.value_user_id,
+            )
+            auth.db.add(new_pv)
 
     await auth.db.commit()
-    await auth.db.refresh(duplicate)
+    duplicate = await _reload_plan(auth.db, duplicate.id)
     return _plan_response(duplicate)
 
 
@@ -412,6 +554,7 @@ async def complete_plan(
     """Mark a plan as completed."""
     plan.lifecycle = "completed"
     await auth.db.commit()
+    plan = await _reload_plan(auth.db, plan.id)
     return _plan_response(plan)
 
 
@@ -423,6 +566,7 @@ async def archive_plan(
     """Archive a plan."""
     plan.lifecycle = "archived"
     await auth.db.commit()
+    plan = await _reload_plan(auth.db, plan.id)
     return _plan_response(plan)
 
 
@@ -434,6 +578,7 @@ async def activate_plan(
     """Reactivate a plan (move back to active)."""
     plan.lifecycle = "active"
     await auth.db.commit()
+    plan = await _reload_plan(auth.db, plan.id)
     return _plan_response(plan)
 
 
@@ -449,6 +594,7 @@ async def toggle_favorite(
     """Toggle the is_favorite flag on a plan."""
     plan.is_favorite = not plan.is_favorite
     await auth.db.commit()
+    plan = await _reload_plan(auth.db, plan.id)
     return _plan_response(plan)
 
 
@@ -609,6 +755,20 @@ def _plan_list_response(plan: Plan) -> PlanListResponse:
     )
 
 
+async def _reload_plan(db, plan_id: UUID) -> Plan:
+    """Re-query a plan with all eagerly loaded relationships (phases, property_definitions, options)."""
+    from app.models.property_value import PropertyValue
+    result = await db.execute(
+        select(Plan)
+        .where(Plan.id == plan_id)
+        .options(
+            selectinload(Plan.phases),
+            selectinload(Plan.property_definitions).selectinload(PropertyDefinition.options),
+        )
+    )
+    return result.scalar_one()
+
+
 def _plan_response(plan: Plan) -> PlanResponse:
     return PlanResponse(
         id=plan.id,
@@ -632,6 +792,7 @@ def _plan_response(plan: Plan) -> PlanResponse:
             for r in (plan.risks or [])
         ],
         phases=[phase_to_response(p) for p in (plan.phases or [])],
+        property_definitions=[propdef_to_response(pd) for pd in (plan.property_definitions or [])],
         lifecycle=plan.lifecycle or "active",
         is_public=plan.is_public or False,
         is_template=plan.is_template or False,

@@ -18,7 +18,10 @@ from app.models.phase import Phase
 from app.models.task import Task, TaskDependency
 from app.models.attachment import Attachment
 from app.models.thread import Thread, Message
-from app.models.enum import TaskStatus, TaskPriority, AttachmentType, MessageRole
+from app.models.property_definition import PropertyDefinition
+from app.models.select_option import SelectOption
+from app.models.property_value import PropertyValue
+from app.models.enum import TaskStatus, TaskPriority, AttachmentType, MessageRole, PropertyType
 
 from app.ai.client import LLMClient, track_usage
 from app.models.llm import LLMUsage
@@ -990,6 +993,35 @@ class DecompositionEngine:
             await db.flush()  # Single round-trip for all phases
             slug_to_phase_id = {p.slug: p.id for p in phase_objects}
 
+        # Dual-write: create Phase PropertyDefinition + SelectOptions
+        phase_prop = PropertyDefinition(
+            plan_id=plan.id,
+            name="Phase",
+            slug="phase",
+            property_type=PropertyType.SELECT,
+            is_system=True,
+            system_key="phase",
+            order=0,
+        )
+        db.add(phase_prop)
+        await db.flush()
+
+        for i, phase_def in enumerate(phases):
+            opt_id = slug_to_phase_id.get(phase_def.slug)
+            opt = SelectOption(
+                property_id=phase_prop.id,
+                value=phase_def.slug,
+                label=phase_def.name,
+                color=phase_def.color,
+                description=phase_def.description,
+                order=i,
+            )
+            if opt_id:
+                opt.id = opt_id
+            db.add(opt)
+
+        await db.flush()
+
         # Create Tasks (batch — single flush for all tasks)
         first_phase_id = slug_to_phase_id[next(iter(slug_to_phase_id))] if slug_to_phase_id else None
         temp_to_task: list[tuple[str, Task]] = []
@@ -1026,6 +1058,16 @@ class DecompositionEngine:
 
         await db.flush()  # Single round-trip for all tasks
         id_map: dict[str, object] = {tid: t.id for tid, t in temp_to_task}
+
+        # Dual-write: create PropertyValue per task for phase assignment
+        for td_id, task_obj in temp_to_task:
+            if task_obj.phase_id:
+                pv = PropertyValue(
+                    task_id=task_obj.id,
+                    property_id=phase_prop.id,
+                    value_option_id=task_obj.phase_id,
+                )
+                db.add(pv)
 
         # Create TaskDependency records
         for task_temp_id, depends_on_temp_id in dependencies:

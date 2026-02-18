@@ -71,6 +71,7 @@ class TaskResponse(BaseResponseSchema):
     assigned_to_id: Optional[UUID]
     parent_task_id: Optional[UUID]
     dependency_ids: List[UUID] = []
+    properties: dict = {}
 
 
 class TaskListResponse(BaseResponseSchema):
@@ -88,6 +89,7 @@ class TaskListResponse(BaseResponseSchema):
     assigned_to_id: Optional[UUID]
     dependency_count: int = 0
     attachment_count: int = 0
+    properties: dict = {}
 
 
 class TaskActivityResponse(BaseResponseSchema):

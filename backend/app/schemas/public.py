@@ -6,6 +6,7 @@ from datetime import date, datetime
 from pydantic import Field
 from app.schemas.base import BaseSchema
 from app.schemas.phase import PhaseResponse
+from app.schemas.property import PropertyDefinitionResponse
 from app.models.enum import TaskStatus, TaskPriority, AttachmentType
 
 
@@ -24,6 +25,7 @@ class SharedPlanResponse(BaseSchema):
     end_date: Optional[date]
     duration_days: Optional[int]
     phases: List[PhaseResponse]
+    property_definitions: List[PropertyDefinitionResponse] = []
     is_public: bool
     total_tasks: int
     completed_tasks: int
