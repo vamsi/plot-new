@@ -12,7 +12,6 @@ from app.endpoints import (
     collaborators,
     properties,
     public,
-    dashboard,
     usage,
     integrations,
 )
@@ -38,7 +37,6 @@ router.include_router(tasks.router, tags=["tasks"])
 router.include_router(threads.router, tags=["threads"])
 router.include_router(attachments.router, tags=["attachments"])
 router.include_router(collaborators.router, tags=["collaborators"])
-router.include_router(dashboard.router, tags=["dashboard"])
 router.include_router(usage.router, tags=["usage"])
 router.include_router(integrations.router, tags=["integrations"])
 router.include_router(ai.router, tags=["ai"])

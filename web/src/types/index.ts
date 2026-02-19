@@ -623,34 +623,6 @@ export interface SharedPlotWithTasks {
 }
 
 // =============================================================================
-// DASHBOARD TYPES
-// =============================================================================
-
-export interface DashboardTask {
-  id: string
-  title: string
-  plot_id: string
-  plot_name: string
-  due_date?: string
-  status: TaskStatus
-  priority: TaskPriority
-  phase_name?: string
-}
-
-export interface DashboardData {
-  overdue: DashboardTask[]
-  due_this_week: DashboardTask[]
-  in_progress: DashboardTask[]
-  recently_completed: DashboardTask[]
-  suggested_next: DashboardTask[]
-  stats: {
-    total_active_tasks: number
-    completed_today: number
-    completed_this_week: number
-  }
-}
-
-// =============================================================================
 // BATCH ATTACHMENT GENERATION
 // =============================================================================
 

@@ -5,9 +5,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { usePlotLibraryStore } from '@/stores/plot-library-store'
-import { api } from '@/lib/api'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,12 +35,7 @@ import {
   GraduationCap,
   Heart,
   X,
-  AlertCircle,
-  Clock,
-  PlayCircle,
-  Zap,
 } from 'lucide-react'
-import type { DashboardData, DashboardTask } from '@/types'
 
 // =============================================================================
 // CONFIGURATION
@@ -269,129 +262,6 @@ function formatRelativeTime(dateStr: string): string {
 }
 
 // =============================================================================
-// DASHBOARD TASK ROW
-// =============================================================================
-
-const PRIORITY_COLORS: Record<string, string> = {
-  critical: 'text-red-600 bg-red-500/10',
-  high: 'text-orange-600 bg-orange-500/10',
-  medium: 'text-blue-600 bg-blue-500/10',
-  low: 'text-muted-foreground bg-muted',
-}
-
-function DashboardTaskRow({ task, onClick }: { task: DashboardTask; onClick: () => void }) {
-  return (
-    <button
-      onClick={onClick}
-      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-accent transition-colors text-left group"
-    >
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium text-foreground truncate">{task.title}</p>
-        <p className="text-xs text-muted-foreground truncate">{task.plot_name}{task.phase_name ? ` · ${task.phase_name}` : ''}</p>
-      </div>
-      <div className="flex items-center gap-2 flex-shrink-0">
-        {task.due_date && (
-          <span className="text-[11px] text-muted-foreground">{new Date(task.due_date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
-        )}
-        <Badge variant="outline" className={cn('text-[10px] px-1.5 py-0', PRIORITY_COLORS[task.priority] || '')}>
-          {task.priority}
-        </Badge>
-      </div>
-    </button>
-  )
-}
-
-// =============================================================================
-// DASHBOARD SECTION
-// =============================================================================
-
-function DashboardSection({ data, navigate }: { data: DashboardData; navigate: (path: string) => void }) {
-  const hasContent = data.overdue.length > 0 || data.in_progress.length > 0 || data.suggested_next.length > 0
-
-  if (!hasContent) return null
-
-  const goToTask = (task: DashboardTask) => navigate(`/plots/${task.plot_id}?task=${task.id}`)
-
-  return (
-    <div className="mb-10">
-      {/* Stats bar */}
-      <div className="flex items-center gap-4 text-xs text-muted-foreground mb-4 px-1">
-        {data.stats.completed_today > 0 && (
-          <span className="flex items-center gap-1">
-            <CheckCircle2 className="w-3 h-3 text-green-600" />
-            {data.stats.completed_today} done today
-          </span>
-        )}
-        {data.stats.completed_this_week > 0 && (
-          <span>{data.stats.completed_this_week} this week</span>
-        )}
-        <span>{data.stats.total_active_tasks} active</span>
-      </div>
-
-      {/* Overdue */}
-      {data.overdue.length > 0 && (
-        <div className="mb-4">
-          <h3 className="flex items-center gap-1.5 text-xs font-medium text-red-600 uppercase tracking-wider mb-1.5 px-1">
-            <AlertCircle className="w-3 h-3" />
-            Overdue
-          </h3>
-          <div className="border border-red-500/20 rounded-lg bg-red-500/5 divide-y divide-border">
-            {data.overdue.slice(0, 5).map(task => (
-              <DashboardTaskRow key={task.id} task={task} onClick={() => goToTask(task)} />
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* In Progress */}
-      {data.in_progress.length > 0 && (
-        <div className="mb-4">
-          <h3 className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1.5 px-1">
-            <PlayCircle className="w-3 h-3" />
-            In Progress
-          </h3>
-          <div className="border border-border rounded-lg divide-y divide-border">
-            {data.in_progress.slice(0, 5).map(task => (
-              <DashboardTaskRow key={task.id} task={task} onClick={() => goToTask(task)} />
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Due This Week */}
-      {data.due_this_week.length > 0 && (
-        <div className="mb-4">
-          <h3 className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1.5 px-1">
-            <Clock className="w-3 h-3" />
-            Due This Week
-          </h3>
-          <div className="border border-border rounded-lg divide-y divide-border">
-            {data.due_this_week.slice(0, 5).map(task => (
-              <DashboardTaskRow key={task.id} task={task} onClick={() => goToTask(task)} />
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Suggested Next */}
-      {data.suggested_next.length > 0 && data.in_progress.length === 0 && (
-        <div className="mb-4">
-          <h3 className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1.5 px-1">
-            <Zap className="w-3 h-3" />
-            Up Next
-          </h3>
-          <div className="border border-border rounded-lg divide-y divide-border">
-            {data.suggested_next.slice(0, 3).map(task => (
-              <DashboardTaskRow key={task.id} task={task} onClick={() => goToTask(task)} />
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  )
-}
-
-// =============================================================================
 // HOME PAGE
 // =============================================================================
 
@@ -418,14 +288,12 @@ export function HomePage() {
   const [isFocused, setIsFocused] = useState(false)
   const [isVisible, setIsVisible] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [dashboard, setDashboard] = useState<DashboardData | null>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
   const tagline = useMemo(() => TAGLINES[Math.floor(Math.random() * TAGLINES.length)], [])
 
   useEffect(() => {
     fetchRecentPlots()
-    api.getDashboard().then(setDashboard).catch(err => console.error('Failed to load dashboard:', err))
   }, [fetchRecentPlots])
 
   useEffect(() => {
@@ -620,9 +488,6 @@ export function HomePage() {
               )
             })()}
           </div>
-
-          {/* Dashboard Section — shows overdue, in progress, due this week */}
-          {dashboard && <DashboardSection data={dashboard} navigate={navigate} />}
 
           {/* Recents Section — max 4 */}
           {recentPlots.length > 0 && (

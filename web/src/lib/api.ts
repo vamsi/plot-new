@@ -24,7 +24,6 @@ import type {
   PlotCollaborator,
   SharedPlotWithTasks,
   SharedAttachment,
-  DashboardData,
   BatchAttachmentStartResponse,
   BatchAttachmentEvent,
   UsageSummary,
@@ -1145,14 +1144,6 @@ class ApiClient {
     if (params?.offset) query.set('offset', params.offset.toString())
     const qs = query.toString()
     return this.request<ExplorePlot[]>(`/public/explore${qs ? `?${qs}` : ''}`)
-  }
-
-  // ===========================================================================
-  // DASHBOARD
-  // ===========================================================================
-
-  async getDashboard(): Promise<DashboardData> {
-    return this.request<DashboardData>('/dashboard')
   }
 
   // ===========================================================================
