@@ -1,4 +1,5 @@
 """Security utilities - password hashing, JWT tokens, validation."""
+import logging
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -8,6 +9,8 @@ import jwt
 from jwt.exceptions import PyJWTError as JWTError
 
 from app.core.config import settings
+
+logger = logging.getLogger(__name__)
 
 # =============================================================================
 # COMMON PASSWORDS (subset - in production, use a larger list)
@@ -99,7 +102,8 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
             plain_password.encode('utf-8'),
             hashed_password.encode('utf-8')
         )
-    except Exception:
+    except (TypeError, ValueError) as e:
+        logger.warning("Password verification failed: %s", e)
         return False
 
 

@@ -5,7 +5,7 @@
 export { AttachmentProgress } from './attachment-progress'
 export { InsightsPanel } from './insights-panel'
 export { PlotHeader } from './plot-header'
-export { PlotSettingsDialog } from './plot-settings-dialog'
+export { PlotSettingsDialog } from '@/components/plot-settings'
 export { ShareDialog } from './share-dialog'
 export { ViewTabs } from './view-tabs'
 export {
@@ -21,4 +21,4 @@ export {
   type ViewConfig,
   type View,
   type SavedView, // Legacy alias
-} from './view-toolbar'
+} from '@/components/view-toolbar'

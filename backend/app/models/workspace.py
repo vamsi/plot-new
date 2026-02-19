@@ -15,7 +15,7 @@ class Workspace(BaseModel):
     description = Column(Text, nullable=True)
     logo_url = Column(String(500), nullable=True)
     is_public = Column(Boolean, default=False)
-    settings = Column(json_type, default=dict)
+    settings = Column(json_type, default=lambda: {})
 
     # Owner
     owner_id = Column(uuid_fk_type, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)

@@ -1,0 +1,157 @@
+import { useState } from 'react'
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { cn } from '@/lib/utils'
+import { Logo, ExternalIcon } from '@/components/icons'
+import { MarkdownMessage } from '@/components/task-detail/markdown-message'
+import { ATTACHMENT_ICONS } from '@/constants'
+import type { AttachmentIconType } from '@/constants'
+import type { Attachment } from '@/types'
+import { MessageActions } from './message-actions'
+import { TaskChangeChip } from './task-change-chip'
+import { ActionChips } from './action-chips'
+import { formatTime, capitalize } from './types'
+import type { SidecarMessage } from './types'
+
+interface MessageBubbleProps {
+  message: SidecarMessage
+  isTaskContext: boolean
+  taskId?: string | null
+  attachments?: Attachment[]
+  onHighlightTask?: (taskId: string | null) => void
+  onTaskClick?: (taskId: string) => void
+  onAttachmentClick?: (id: string) => void
+  onTaskUpdated?: () => void
+  onAttachmentCreated?: () => void
+}
+
+export function MessageBubble({
+  message,
+  isTaskContext,
+  taskId,
+  attachments,
+  onHighlightTask,
+  onTaskClick,
+  onAttachmentClick,
+  onTaskUpdated,
+  onAttachmentCreated,
+}: MessageBubbleProps) {
+  const isUser = message.role === 'user'
+  const [expanded, setExpanded] = useState(false)
+  const hasChanges = message.taskChanges && (
+    message.taskChanges.added.length > 0 ||
+    message.taskChanges.modified.length > 0 ||
+    message.taskChanges.removed.length > 0
+  )
+
+  return (
+    <>
+      <div className={cn('flex gap-2.5 group', isUser ? 'flex-row-reverse' : 'flex-row')}>
+        {!isUser && (
+          <div className="w-6 h-6 rounded-md bg-primary/10 flex items-center justify-center flex-shrink-0 mt-0.5">
+            <Logo size={14} className="text-primary" />
+          </div>
+        )}
+        <div className={cn('min-w-0 max-w-[85%]', isUser && 'text-right')}>
+          <div
+            className={cn(
+              'inline-block rounded-xl px-3.5 py-2.5 text-sm leading-relaxed max-w-full wrap-break-word',
+              isUser
+                ? 'bg-primary text-primary-foreground rounded-br-sm'
+                : 'bg-card border border-border rounded-bl-sm'
+            )}
+          >
+            {!isUser ? (
+              <MarkdownMessage content={message.content} />
+            ) : (
+              <p className="whitespace-pre-wrap">{message.content}</p>
+            )}
+          </div>
+
+          {/* Task change chips */}
+          {hasChanges && message.taskChanges && (
+            <div className="mt-2 space-y-0.5 min-w-0">
+              {message.taskChanges.added.map(task => (
+                <TaskChangeChip key={task.id} task={task} type="added" onHover={onHighlightTask || (() => {})} onClick={onTaskClick || (() => {})} />
+              ))}
+              {message.taskChanges.modified.map(task => (
+                <TaskChangeChip key={task.id} task={task} type="modified" onHover={onHighlightTask || (() => {})} onClick={onTaskClick || (() => {})} />
+              ))}
+              {message.taskChanges.removed.map(task => (
+                <TaskChangeChip key={task.id} task={task} type="removed" onHover={onHighlightTask || (() => {})} onClick={onTaskClick || (() => {})} />
+              ))}
+            </div>
+          )}
+
+          {/* Action chips (from task-level chat actions) */}
+          {message.actions && message.actions.length > 0 && (
+            <ActionChips actions={message.actions} />
+          )}
+
+          {/* Attachment chips */}
+          {message.attachment_ids && message.attachment_ids.length > 0 && attachments && (
+            <div className={cn('flex gap-1.5 mt-2 flex-wrap', isUser && 'justify-end')}>
+              {message.attachment_ids.map((aid) => {
+                const attachment = attachments.find((x) => x.id === aid)
+                if (!attachment) return null
+                const iconKey = capitalize(attachment.attachment_type) as AttachmentIconType
+                const Icon = ATTACHMENT_ICONS[iconKey] || ATTACHMENT_ICONS.Document
+                return (
+                  <button
+                    key={aid}
+                    onClick={() => onAttachmentClick?.(aid)}
+                    className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-card border border-border hover:border-border-hover text-xs transition-colors"
+                  >
+                    <Icon size={11} style={{ color: attachment.type_color || '#6B7280' }} />
+                    <span className="font-medium">{attachment.title}</span>
+                    <ExternalIcon size={9} className="text-muted-foreground" />
+                  </button>
+                )
+              })}
+            </div>
+          )}
+
+          {/* Timestamp + token count + actions */}
+          <div className={cn('flex items-center gap-1.5 mt-1', isUser && 'justify-end')}>
+            {message.created_at && (
+              <span className="text-[10px] text-muted-foreground/60">{formatTime(message.created_at)}</span>
+            )}
+            {!isUser && message.tokens_used && (message.tokens_used.total || message.tokens_used.input + message.tokens_used.output) > 0 && (
+              <span className="text-[10px] text-muted-foreground/40" title={`In: ${message.tokens_used.input} / Out: ${message.tokens_used.output}`}>
+                {message.tokens_used.total || (message.tokens_used.input + message.tokens_used.output)} tokens
+              </span>
+            )}
+            {!isUser && isTaskContext && taskId && (
+              <MessageActions
+                content={message.content}
+                taskId={taskId}
+                onExpand={() => setExpanded(true)}
+                onTaskUpdated={onTaskUpdated}
+                onAttachmentCreated={onAttachmentCreated}
+              />
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Expanded message modal */}
+      {expanded && (
+        <Dialog open={expanded} onOpenChange={setExpanded}>
+          <DialogContent className="sm:max-w-4xl h-[85vh] flex flex-col gap-0 p-0">
+            <div className="px-5 pt-5 pb-3 pr-10">
+              <DialogTitle className="text-base font-semibold">Message</DialogTitle>
+            </div>
+            <div className="flex-1 overflow-y-auto px-6 py-4 border-t border-border">
+              <div className="text-sm leading-relaxed prose prose-sm dark:prose-invert max-w-none">
+                <MarkdownMessage content={message.content} />
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+    </>
+  )
+}

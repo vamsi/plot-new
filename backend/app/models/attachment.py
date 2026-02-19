@@ -30,7 +30,7 @@ class Attachment(BaseModel):
     is_suggested = Column(Boolean, default=False)  # Suggested but not yet generated
 
     # Metadata
-    extra_data = Column(json_type, default=dict)
+    extra_data = Column(json_type, default=lambda: {})
 
     # Foreign keys (indexed for query performance)
     task_id = Column(uuid_fk_type, ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False, index=True)

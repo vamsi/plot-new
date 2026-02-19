@@ -121,7 +121,7 @@ def _build_preview(attachment_type: str, content: dict) -> dict | None:
                 "element_count": len(content.get("elements", [])),
             }
     except Exception:
-        pass
+        logger.debug("Failed to build attachment preview for type=%s", attachment_type)
     return None
 
 

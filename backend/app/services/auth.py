@@ -34,9 +34,9 @@ def _get_redis():
         _redis_client.ping()
         logger.info("Redis connected for auth stores")
         return _redis_client
-    except Exception:
+    except (ImportError, ConnectionError, OSError) as e:
         _redis_client = False  # Mark as unavailable so we don't retry
-        logger.info("Redis unavailable, using in-memory auth stores")
+        logger.info("Redis unavailable (%s), using in-memory auth stores", e)
         return None
 
 

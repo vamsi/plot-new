@@ -40,14 +40,14 @@ class Task(BaseModel):
 
     # AI-generated content
     ai_generated = Column(Boolean, default=False)
-    ai_suggestions = Column(json_type, default=dict)
+    ai_suggestions = Column(json_type, default=lambda: {})
 
     # Slate (quick notes scratchpad)
     slate = Column(Text, nullable=True)
 
     # Settings
-    settings = Column(json_type, default=dict)
-    tags = Column(json_type, default=list)
+    settings = Column(json_type, default=lambda: {})
+    tags = Column(json_type, default=lambda: [])
 
     # Foreign keys (all indexed for query performance)
     plot_id = Column(uuid_fk_type, ForeignKey("plots.id", ondelete="CASCADE"), nullable=False, index=True)
@@ -102,7 +102,7 @@ class TaskActivity(BaseModel):
     description = Column(Text, nullable=True)
     old_value = Column(json_type, nullable=True)
     new_value = Column(json_type, nullable=True)
-    extra_data = Column(json_type, default=dict)
+    extra_data = Column(json_type, default=lambda: {})
 
     # Relationships
     task = relationship("Task", back_populates="activities")

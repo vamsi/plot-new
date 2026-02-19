@@ -10,9 +10,8 @@ logger = logging.getLogger(__name__)
 def send_verification_code(email: str, code: str) -> bool:
     """Send a verification code email. Returns True on success, False on failure."""
     if not settings.RESEND_API_KEY:
-        logger.warning("RESEND_API_KEY not set — printing code to console")
         print(f"\n{'='*50}")
-        print(f"VERIFICATION CODE for {email}: {code}")
+        print(f"  VERIFICATION CODE for {email}: {code}")
         print(f"{'='*50}\n")
         return True
 
@@ -43,13 +42,8 @@ def send_verification_code(email: str, code: str) -> bool:
 def send_collaborator_invite(to_email: str, inviter_name: str, plot_name: str, plot_url: str) -> bool:
     """Send a collaborator invite email. Returns True on success, False on failure."""
     if not settings.RESEND_API_KEY:
-        logger.warning("RESEND_API_KEY not set — printing invite to console")
-        print(f"\n{'='*50}")
-        print(f"COLLABORATOR INVITE for {to_email}")
-        print(f"  From: {inviter_name}")
-        print(f"  Plot: {plot_name}")
-        print(f"  URL:  {plot_url}")
-        print(f"{'='*50}\n")
+        logger.warning("RESEND_API_KEY not set — logging invite to console")
+        logger.info("COLLABORATOR INVITE for %s — Plot: %s, From: %s", to_email, plot_name, inviter_name)
         return True
 
     resend.api_key = settings.RESEND_API_KEY

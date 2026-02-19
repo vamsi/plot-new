@@ -19,7 +19,7 @@ class IntegrationInstance(BaseModel):
     user_id = Column(uuid_fk_type, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     plot_id = Column(uuid_fk_type, ForeignKey("plots.id", ondelete="CASCADE"), nullable=True, index=True)  # NULL = user-level default
 
-    config = Column(json_type, nullable=False, default=dict)  # User-provided config values
+    config = Column(json_type, nullable=False, default=lambda: {})  # User-provided config values
     is_active = Column(Boolean, default=True, nullable=False)
     last_triggered_at = Column(DateTime, nullable=True)
     error_count = Column(Integer, default=0, nullable=False)

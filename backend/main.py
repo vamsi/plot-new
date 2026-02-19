@@ -1,4 +1,5 @@
 """FastAPI application entry point."""
+import logging
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,11 +12,14 @@ from app.middlewares.rate_limit import resource_rate_limiter
 
 
 class ResourceRateLimitMiddleware(BaseHTTPMiddleware):
-    """Rate-limit workspace-scoped API requests per user."""
+    """Rate-limit API requests per user."""
+
+    # Paths exempt from resource rate limiting (auth and user management)
+    _EXEMPT_PREFIXES = ("/api/auth/", "/api/users/", "/health")
 
     async def dispatch(self, request: Request, call_next):
-        # Only apply to workspace-scoped API routes
-        if "/api/workspaces/" in request.url.path:
+        path = request.url.path
+        if path.startswith("/api/") and not any(path.startswith(p) for p in self._EXEMPT_PREFIXES):
             if request.method in ("POST", "PATCH", "PUT", "DELETE"):
                 await resource_rate_limiter.check_write(request)
             else:
@@ -59,6 +63,11 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application lifespan manager."""
+    # Configure structured logging
+    logging.basicConfig(
+        level=logging.INFO if settings.DEBUG else logging.WARNING,
+        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+    )
     # Startup
     await init_db()
     # Seed integration providers
@@ -86,7 +95,7 @@ def create_app() -> FastAPI:
     # Middleware order matters! Added in reverse order of execution.
     # CORS must be added LAST so it runs FIRST (handles preflight OPTIONS requests)
 
-    # Resource rate limiting (per-user, workspace routes only)
+    # Resource rate limiting (per-user, all API routes except auth/users)
     app.add_middleware(ResourceRateLimitMiddleware)
 
     # Security headers middleware

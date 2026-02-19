@@ -25,7 +25,7 @@ class SelectOption(BaseModel):
     description = Column(Text, nullable=True)
     order = Column(Integer, default=0)
     is_default = Column(Boolean, default=False)
-    meta = Column(json_type, default=dict)
+    meta = Column(json_type, default=lambda: {})
 
     # Relationships
     property_definition = relationship("PropertyDefinition", back_populates="options")

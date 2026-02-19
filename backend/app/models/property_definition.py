@@ -29,7 +29,7 @@ class PropertyDefinition(BaseModel):
     is_system = Column(Boolean, default=False)
     system_key = Column(String(30), nullable=True)
     order = Column(Integer, default=0)
-    config = Column(json_type, default=dict)
+    config = Column(json_type, default=lambda: {})
 
     # Relationships
     plot = relationship("Plot", back_populates="property_definitions")

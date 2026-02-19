@@ -126,7 +126,7 @@ login_rate_limiter = LoginRateLimiter()
 
 # =============================================================================
 # RESOURCE RATE LIMITER
-# Per-user rate limiting for workspace-scoped resource endpoints
+# Per-user rate limiting for API resource endpoints
 # =============================================================================
 
 class ResourceRateLimiter:

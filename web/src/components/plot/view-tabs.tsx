@@ -31,7 +31,7 @@ import {
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { useOverflowTabs } from '@/hooks/use-overflow-tabs'
 import type { LayoutType } from '@/types'
-import type { View } from './view-toolbar'
+import type { View } from '@/components/view-toolbar'
 
 // =============================================================================
 // CONSTANTS
@@ -305,7 +305,7 @@ export function ViewTabs({
             <DropdownMenuTrigger asChild>
               <button
                 className="flex items-center gap-1 px-2 py-1.5 rounded-lg text-sm text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                title={`${overflowViews.length} more view${overflowViews.length > 1 ? 's' : ''}`}
+                aria-label={`${overflowViews.length} more view${overflowViews.length > 1 ? 's' : ''}`}
               >
                 <Ellipsis size={15} />
                 <span className="text-xs">+{overflowViews.length}</span>
@@ -334,7 +334,7 @@ export function ViewTabs({
           <PopoverTrigger asChild>
             <button
               className="flex items-center gap-1 px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors flex-shrink-0"
-              title="Add view"
+              aria-label="Add view"
             >
               <PlusIcon size={14} />
             </button>

@@ -25,7 +25,7 @@ import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { usePlotStore } from '@/stores/plot-store'
 import type { PlotShare } from '@/types'
-import type { View } from './view-toolbar'
+import type { View } from '@/components/view-toolbar'
 
 // =============================================================================
 

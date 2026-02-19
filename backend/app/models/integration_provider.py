@@ -15,7 +15,7 @@ class IntegrationProvider(BaseModel):
     description = Column(Text, nullable=True)
     icon_url = Column(String(500), nullable=True)
     category = Column(String(50), nullable=False, default="general")  # messaging, dev_tools, general
-    manifest = Column(json_type, nullable=False, default=dict)
+    manifest = Column(json_type, nullable=False, default=lambda: {})
     is_active = Column(Boolean, default=True, nullable=False)
     is_built_in = Column(Boolean, default=True, nullable=False)
 

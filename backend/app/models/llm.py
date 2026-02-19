@@ -25,7 +25,7 @@ class LLMUsage(BaseModel):
     # Request metadata
     request_type = Column(String(50), nullable=True)  # plan_generation, chat, attachment, etc.
     latency_ms = Column(Integer, nullable=True)
-    extra_data = Column(json_type, default=dict)
+    extra_data = Column(json_type, default=lambda: {})
 
     # Foreign keys
     workspace_id = Column(uuid_fk_type, ForeignKey("workspaces.id", ondelete="SET NULL"), nullable=True)
@@ -60,5 +60,5 @@ class LLMPromptTemplate(BaseModel):
 
     # Metadata
     category = Column(String(50), nullable=True)  # plan, attachment, chat, etc.
-    variables = Column(json_type, default=list)  # List of required variables
-    extra_data = Column(json_type, default=dict)
+    variables = Column(json_type, default=lambda: [])  # List of required variables
+    extra_data = Column(json_type, default=lambda: {})

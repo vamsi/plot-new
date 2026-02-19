@@ -4,6 +4,7 @@ Collaborator Endpoints
 Manage plot collaborators. Plot-first architecture — no workspace scope.
 """
 
+import logging
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -22,6 +23,8 @@ from app.schemas.plot_collaborator import (
     CollaboratorResponse,
     CollaboratorUserInfo,
 )
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -43,7 +46,7 @@ async def list_collaborators(
         .order_by(PlotCollaborator.created_at)
     )
     collaborators = result.scalars().all()
-    return [_collaborator_response(c) for c in collaborators]
+    return [collaborator_to_response(c) for c in collaborators]
 
 
 @router.post("/plots/{plot_id}/collaborators", response_model=CollaboratorResponse, status_code=201)
@@ -120,7 +123,7 @@ async def add_collaborator(
             plot_url=plot_url,
         )
     except Exception:
-        pass
+        logger.exception("Failed to send invite email to %s", email)
 
     # Eagerly load user for response
     result = await auth.db.execute(
@@ -129,7 +132,7 @@ async def add_collaborator(
         .where(PlotCollaborator.id == collaborator.id)
     )
     collaborator = result.scalar_one()
-    return _collaborator_response(collaborator)
+    return collaborator_to_response(collaborator)
 
 
 @router.patch("/plots/{plot_id}/collaborators/{collaborator_id}", response_model=CollaboratorResponse)
@@ -148,7 +151,7 @@ async def update_collaborator(
         .where(PlotCollaborator.id == collaborator.id)
     )
     collaborator = result.scalar_one()
-    return _collaborator_response(collaborator)
+    return collaborator_to_response(collaborator)
 
 
 @router.delete("/plots/{plot_id}/collaborators/{collaborator_id}", status_code=204)
@@ -165,7 +168,7 @@ async def remove_collaborator(
 # RESPONSE HELPERS
 # =============================================================================
 
-def _collaborator_response(collab: PlotCollaborator) -> CollaboratorResponse:
+def collaborator_to_response(collab: PlotCollaborator) -> CollaboratorResponse:
     user_info = None
     if collab.user is not None:
         user_info = CollaboratorUserInfo(

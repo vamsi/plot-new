@@ -99,7 +99,7 @@ async def list_plots(
     plots = result.scalars().all()
 
     return {
-        "items": [_plot_list_response(p) for p in plots],
+        "items": [plot_to_list_response(p) for p in plots],
         "total": total,
         "limit": limit,
         "offset": offset,
@@ -143,7 +143,7 @@ async def list_shared_plots(
 
     items = []
     for plot, collab_role in rows:
-        resp = _plot_list_response(plot)
+        resp = plot_to_list_response(plot)
         if plot.created_by:
             resp.created_by_name = plot.created_by.full_name or plot.created_by.username or plot.created_by.email
             resp.created_by_avatar_url = plot.created_by.avatar_url
@@ -196,7 +196,7 @@ async def create_plot(
 
     await auth.db.commit()
     plot = await _reload_plot(auth.db, plot.id)
-    return _plot_response(plot)
+    return plot_to_response(plot)
 
 
 @router.post("/plots/generate", response_model=PlotResponse, status_code=201)
@@ -281,13 +281,13 @@ async def generate_plot(
 
     await auth.db.commit()
     plot = await _reload_plot(auth.db, plot.id)
-    return _plot_response(plot)
+    return plot_to_response(plot)
 
 
 @router.get("/plots/{plot_id}", response_model=PlotResponse)
 async def get_plot(plot: PlotDep):
     """Get a plot by ID."""
-    return _plot_response(plot)
+    return plot_to_response(plot)
 
 
 @router.get("/plots/{plot_id}/status")
@@ -393,7 +393,7 @@ async def update_plot(
                  "changed_fields": list(data.model_dump(exclude_unset=True).keys())},
     )
 
-    return _plot_response(plot)
+    return plot_to_response(plot)
 
 
 @router.delete("/plots/{plot_id}", status_code=204)
@@ -549,7 +549,7 @@ async def duplicate_plot(
 
     await auth.db.commit()
     duplicate = await _reload_plot(auth.db, duplicate.id)
-    return _plot_response(duplicate)
+    return plot_to_response(duplicate)
 
 
 # =============================================================================
@@ -565,7 +565,7 @@ async def complete_plot(
     plot.lifecycle = "completed"
     await auth.db.commit()
     plot = await _reload_plot(auth.db, plot.id)
-    return _plot_response(plot)
+    return plot_to_response(plot)
 
 
 @router.post("/plots/{plot_id}/archive", response_model=PlotResponse)
@@ -577,7 +577,7 @@ async def archive_plot(
     plot.lifecycle = "archived"
     await auth.db.commit()
     plot = await _reload_plot(auth.db, plot.id)
-    return _plot_response(plot)
+    return plot_to_response(plot)
 
 
 @router.post("/plots/{plot_id}/activate", response_model=PlotResponse)
@@ -589,7 +589,7 @@ async def activate_plot(
     plot.lifecycle = "active"
     await auth.db.commit()
     plot = await _reload_plot(auth.db, plot.id)
-    return _plot_response(plot)
+    return plot_to_response(plot)
 
 
 # =============================================================================
@@ -605,7 +605,7 @@ async def toggle_favorite(
     plot.is_favorite = not plot.is_favorite
     await auth.db.commit()
     plot = await _reload_plot(auth.db, plot.id)
-    return _plot_response(plot)
+    return plot_to_response(plot)
 
 
 # =============================================================================
@@ -742,7 +742,7 @@ async def revoke_share(
 # RESPONSE HELPERS
 # =============================================================================
 
-def _plot_list_response(plot: Plot) -> PlotListResponse:
+def plot_to_list_response(plot: Plot) -> PlotListResponse:
     return PlotListResponse(
         id=plot.id,
         name=plot.name,
@@ -779,7 +779,7 @@ async def _reload_plot(db, plot_id: UUID) -> Plot:
     return result.scalar_one()
 
 
-def _plot_response(plot: Plot) -> PlotResponse:
+def plot_to_response(plot: Plot) -> PlotResponse:
     return PlotResponse(
         id=plot.id,
         name=plot.name,

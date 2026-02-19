@@ -18,7 +18,7 @@ class DomainEvent(BaseModel):
     plot_id = Column(uuid_fk_type, ForeignKey("plots.id", ondelete="CASCADE"), nullable=False, index=True)
     task_id = Column(uuid_fk_type, ForeignKey("tasks.id", ondelete="SET NULL"), nullable=True, index=True)
     user_id = Column(uuid_fk_type, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
-    payload = Column(json_type, nullable=False, default=dict)
+    payload = Column(json_type, nullable=False, default=lambda: {})
     is_dispatched = Column(Boolean, default=False, nullable=False)
     dispatch_count = Column(Integer, default=0, nullable=False)
 

@@ -9,12 +9,21 @@ from app.models.base import Base
 
 logger = logging.getLogger(__name__)
 
+_pool_kwargs = (
+    {"poolclass": NullPool}
+    if settings.ENVIRONMENT == "testing"
+    else {
+        "pool_size": settings.DATABASE_POOL_SIZE,
+        "max_overflow": settings.DATABASE_MAX_OVERFLOW,
+        "pool_recycle": 3600,
+        "pool_pre_ping": True,
+    }
+)
+
 engine = create_async_engine(
     settings.DATABASE_URL,
     echo=settings.DEBUG,
-    poolclass=NullPool if settings.ENVIRONMENT == "testing" else None,
-    pool_size=settings.DATABASE_POOL_SIZE if settings.ENVIRONMENT != "testing" else None,
-    max_overflow=settings.DATABASE_MAX_OVERFLOW if settings.ENVIRONMENT != "testing" else None,
+    **_pool_kwargs,
 )
 
 # Create async session factory

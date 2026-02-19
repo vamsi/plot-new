@@ -1,4 +1,11 @@
-"""Workspace routes."""
+"""
+Workspace routes (legacy).
+
+These endpoints predate the plot-first migration. They still work but
+are not used by the current frontend. When the Spaces feature is built,
+create a new `Space` model with a `space_plot` join table instead of
+reusing this code.
+"""
 import re
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status

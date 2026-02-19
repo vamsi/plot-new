@@ -1,0 +1,482 @@
+import { useState, useRef, useEffect, useCallback } from 'react'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
+import { toast } from 'sonner'
+import { api } from '@/lib/api'
+import { usePlotStore } from '@/stores/plot-store'
+import {
+  Logo,
+  SendIcon,
+  ChevronLeftIcon,
+  PlusIcon,
+  XIcon,
+  CheckIcon,
+  BoardIcon,
+} from '@/components/icons'
+import { AttachmentProgress } from '@/components/plot'
+import type { Thread, Message as APIMessage, TaskChange, Attachment } from '@/types'
+import { MessageBubble } from './message-bubble'
+import { TypingIndicator } from './typing-indicator'
+import { TaskPanel } from './task-panel'
+import { ThreadSelector } from './thread-selector'
+import type { AgentContext, ChatActionResult, SidecarMessage, AgentTask } from './types'
+
+interface AgentSidecarProps {
+  onClose: () => void
+  agentContext: AgentContext
+  onContextChange: (context: AgentContext) => void
+  onHighlightTask?: (taskId: string | null) => void
+  onTaskClick?: (taskId: string) => void
+  onTaskUpdated?: () => void
+  onAttachmentCreated?: () => void
+  attachments?: Attachment[]
+  onAttachmentClick?: (id: string) => void
+  // Batch attachment progress
+  showBatchProgress?: boolean
+  onBatchClose?: () => void
+  onBatchComplete?: () => void
+}
+
+export function AgentSidecar({
+  onClose,
+  agentContext,
+  onContextChange,
+  onHighlightTask,
+  onTaskClick,
+  onTaskUpdated,
+  onAttachmentCreated,
+  attachments,
+  onAttachmentClick,
+  showBatchProgress,
+  onBatchClose,
+  onBatchComplete,
+}: AgentSidecarProps) {
+  const plotChatAI = usePlotStore((state) => state.plotChatAI)
+  const isTaskContext = !!agentContext.taskId
+
+  // Messages
+  const [messages, setMessages] = useState<SidecarMessage[]>([])
+  const [input, setInput] = useState('')
+  const [isTyping, setIsTyping] = useState(false)
+  const [tasks, setTasks] = useState<AgentTask[]>([])
+
+  // Threads
+  const [threads, setThreads] = useState<Thread[]>([])
+  const [activeThread, setActiveThread] = useState<Thread | null>(null)
+  const [isLoadingThread, setIsLoadingThread] = useState(false)
+
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+  const prevTaskIdRef = useRef<string | null>(null)
+  const initialPlotLoadRef = useRef(false)
+  const skipNextLoadRef = useRef(false)
+
+  // Focus input on mount
+  useEffect(() => {
+    const timer = setTimeout(() => inputRef.current?.focus(), 100)
+    return () => clearTimeout(timer)
+  }, [])
+
+  // Scroll to bottom on new messages
+  useEffect(() => {
+    scrollRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages, isTyping])
+
+  // Load plot threads on initial mount
+  useEffect(() => {
+    if (!agentContext.taskId && !initialPlotLoadRef.current) {
+      initialPlotLoadRef.current = true
+      loadPlotThreads(agentContext.plotId)
+    }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Handle context changes between plot and task mode
+  useEffect(() => {
+    const prevTaskId = prevTaskIdRef.current
+    const currentTaskId = agentContext.taskId
+
+    if (prevTaskId === currentTaskId) return
+
+    if (currentTaskId && !prevTaskId) {
+      setMessages([])
+      loadTaskThreads(currentTaskId)
+    } else if (!currentTaskId && prevTaskId) {
+      setMessages([])
+      loadPlotThreads(agentContext.plotId)
+    } else if (currentTaskId && prevTaskId && currentTaskId !== prevTaskId) {
+      setMessages([])
+      loadTaskThreads(currentTaskId)
+    }
+
+    prevTaskIdRef.current = currentTaskId
+  }, [agentContext.taskId]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const loadTaskThreads = async (taskId: string) => {
+    setIsLoadingThread(true)
+    try {
+      const threadsData = await api.getThreads(taskId)
+      setThreads(threadsData)
+      setActiveThread(threadsData.length > 0
+        ? (threadsData.find(t => t.is_primary) || threadsData[0])
+        : null)
+    } catch {
+      toast.error('Failed to load threads')
+      setMessages([{ id: 'error', role: 'assistant', content: 'Failed to connect. Please try again.' }])
+    } finally {
+      setIsLoadingThread(false)
+    }
+  }
+
+  const loadPlotThreads = async (plotId: string) => {
+    setIsLoadingThread(true)
+    try {
+      const threadsData = await api.getPlotThreads(plotId)
+      setThreads(threadsData)
+      setActiveThread(threadsData.length > 0
+        ? (threadsData.find(t => t.is_primary) || threadsData[0])
+        : null)
+    } catch {
+      toast.error('Failed to load threads')
+      setMessages([{ id: 'error', role: 'assistant', content: 'Failed to connect. Please try again.' }])
+    } finally {
+      setIsLoadingThread(false)
+    }
+  }
+
+  // Load messages when active thread changes
+  useEffect(() => {
+    if (!activeThread) {
+      if (!skipNextLoadRef.current) setMessages([])
+      return
+    }
+
+    if (skipNextLoadRef.current) {
+      skipNextLoadRef.current = false
+      return
+    }
+
+    const loadMessages = async () => {
+      setIsLoadingThread(true)
+      try {
+        const msgs = await api.getMessages(activeThread.id)
+        setMessages(msgs.map((m: APIMessage) => {
+          const meta = m.metadata || {}
+          const taskChanges = meta.task_changes as { added?: TaskChange[]; modified?: TaskChange[]; removed?: TaskChange[] } | undefined
+          return {
+            id: m.id,
+            role: m.role as 'user' | 'assistant',
+            content: m.content,
+            created_at: m.created_at,
+            attachment_ids: m.attachment_ids,
+            tokens_used: m.tokens_used || undefined,
+            taskChanges: taskChanges ? {
+              added: taskChanges.added || [],
+              modified: taskChanges.modified || [],
+              removed: taskChanges.removed || [],
+            } : undefined,
+          }
+        }))
+      } catch {
+        toast.error('Failed to load messages')
+      } finally {
+        setIsLoadingThread(false)
+      }
+    }
+
+    loadMessages()
+  }, [activeThread?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const updateThreadTitle = (threadId: string, title: string) => {
+    setActiveThread(prev => prev && prev.id === threadId ? { ...prev, title } : prev)
+    setThreads(prev => prev.map(t => t.id === threadId ? { ...t, title } : t))
+  }
+
+  const sendMessage = useCallback(async (text?: string) => {
+    const content = (text || input).trim()
+    if (!content || isTyping) return
+
+    const userMessage: SidecarMessage = {
+      id: `user-${Date.now()}`,
+      role: 'user',
+      content,
+      created_at: new Date().toISOString(),
+    }
+    setMessages(prev => [...prev, userMessage])
+    setInput('')
+    setIsTyping(true)
+
+    try {
+      let thread = activeThread
+      if (!thread) {
+        if (agentContext.taskId) {
+          thread = await api.createThread(agentContext.taskId)
+        } else {
+          thread = await api.createPlotThread(agentContext.plotId)
+        }
+        setThreads(prev => [thread!, ...prev])
+        skipNextLoadRef.current = true
+        setActiveThread(thread)
+      }
+
+      if (isTaskContext) {
+        const response = await api.chatAI(thread.id, { message: content })
+        const responseActions = (response as { actions?: ChatActionResult[] }).actions || []
+        setMessages(prev => [...prev, {
+          id: response.id,
+          role: 'assistant',
+          content: response.content,
+          created_at: response.created_at || new Date().toISOString(),
+          actions: responseActions.length > 0 ? responseActions : undefined,
+        }])
+        if (response.thread_title) {
+          updateThreadTitle(thread.id, response.thread_title)
+        }
+        // Refresh task detail and attachments if actions were executed
+        if (responseActions.length > 0) {
+          onTaskUpdated?.()
+          if (responseActions.some(a => a.action === 'generate_attachment')) {
+            onAttachmentCreated?.()
+          }
+        }
+      } else {
+        const result = await plotChatAI(agentContext.plotId, thread.id, content)
+        if (result) {
+          const msg = result.message
+          const changes = msg.extra_data?.task_changes
+          setMessages(prev => [...prev, {
+            id: msg.id,
+            role: 'assistant',
+            content: msg.content,
+            created_at: msg.created_at || new Date().toISOString(),
+            taskChanges: changes ? {
+              added: changes.added || [],
+              modified: changes.modified || [],
+              removed: changes.removed || [],
+            } : undefined,
+          }])
+          if (msg.thread_title) {
+            updateThreadTitle(thread.id, msg.thread_title)
+          }
+        } else {
+          setMessages(prev => [...prev, {
+            id: `error-${Date.now()}`,
+            role: 'assistant',
+            content: 'Failed to update the plot. Please try again.',
+            created_at: new Date().toISOString(),
+          }])
+        }
+      }
+    } catch (err) {
+      console.error('Chat error:', err)
+      setMessages(prev => [...prev, {
+        id: `error-${Date.now()}`,
+        role: 'assistant',
+        content: 'Sorry, I encountered an error. Please try again.',
+        created_at: new Date().toISOString(),
+      }])
+    } finally {
+      setIsTyping(false)
+    }
+  }, [input, isTyping, isTaskContext, activeThread, agentContext.plotId, agentContext.taskId, plotChatAI])
+
+  const handleToggleTask = (taskId: string) => {
+    setTasks(prev => prev.map(t => t.id === taskId ? { ...t, completed: !t.completed } : t))
+  }
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault()
+      sendMessage()
+    }
+  }
+
+  const handleRemoveTask = () => {
+    onContextChange({ ...agentContext, taskId: null, taskTitle: null })
+  }
+
+  const handleRenameThread = async (threadId: string, title: string) => {
+    try {
+      await api.updateThread(threadId, { title })
+      updateThreadTitle(threadId, title)
+    } catch {
+      toast.error('Failed to rename thread')
+    }
+  }
+
+  const deleteThread = async (threadId: string) => {
+    try {
+      await api.deleteThread(threadId)
+      const remaining = threads.filter(t => t.id !== threadId)
+      setThreads(remaining)
+      if (activeThread?.id === threadId) {
+        setActiveThread(remaining.length > 0 ? remaining[0] : null)
+        if (remaining.length === 0) setMessages([])
+      }
+    } catch {
+      toast.error('Failed to delete thread')
+    }
+  }
+
+  const createNewThread = () => {
+    setActiveThread(null)
+    setMessages([])
+  }
+
+  const placeholderText = isTaskContext
+    ? 'Ask about this task...'
+    : 'Tell me how to modify the plot...'
+
+  return (
+    <div className="h-full flex flex-col bg-background border-r border-border overflow-hidden">
+      {/* Header — compact single row */}
+      <header className="flex items-center gap-2 px-3 h-12 border-b border-border flex-shrink-0">
+        <Logo size={16} className="text-primary flex-shrink-0" />
+        <span className="text-xs font-medium text-foreground">Agent</span>
+        <div className="w-px h-4 bg-border flex-shrink-0" />
+
+        {/* Thread selector */}
+        <ThreadSelector
+          threads={threads}
+          activeThread={activeThread}
+          messages={messages}
+          onSwitch={(t) => setActiveThread(t)}
+          onNew={createNewThread}
+          onDelete={deleteThread}
+          onRename={handleRenameThread}
+        />
+
+        <div className="flex-1" />
+
+        {/* New thread shortcut */}
+        <button
+          onClick={createNewThread}
+          className="p-1 rounded-md hover:bg-muted/50 text-muted-foreground hover:text-foreground transition-colors"
+          aria-label="New thread"
+        >
+          <PlusIcon size={14} />
+        </button>
+
+        <button
+          onClick={onClose}
+          className="p-1 rounded-md hover:bg-muted/50 text-muted-foreground hover:text-foreground transition-colors"
+          aria-label="Close agent panel"
+        >
+          <ChevronLeftIcon size={14} />
+        </button>
+      </header>
+
+      {/* Batch Attachment Progress Banner */}
+      {showBatchProgress && agentContext.plotId && (
+        <AttachmentProgress
+          plotId={agentContext.plotId}
+          onClose={() => onBatchClose?.()}
+          onComplete={() => onBatchComplete?.()}
+        />
+      )}
+
+      {/* Messages */}
+      <div className="flex-1 overflow-y-auto min-h-0">
+        <div className="p-4 space-y-4">
+          {isLoadingThread ? (
+            <div className="flex items-center justify-center py-12">
+              <div className="w-4 h-4 border-2 border-muted-foreground/30 border-t-muted-foreground rounded-full animate-spin" />
+            </div>
+          ) : messages.length === 0 && !isTyping ? (
+            /* Empty state — minimal and inviting */
+            <div className="flex flex-col items-center justify-center pt-24 pb-12">
+              <Logo size={28} className="text-primary mb-4" />
+              <p className="text-sm text-muted-foreground mb-1">
+                {isTaskContext ? 'Ask about this task' : 'Ask about this plot'}
+              </p>
+              <p className="text-xs text-muted-foreground/60">
+                {isTaskContext
+                  ? 'Get help with details, descriptions, or strategy'
+                  : 'Modify tasks, add phases, or refine scope'}
+              </p>
+            </div>
+          ) : (
+            <>
+              {messages.map(message => (
+                <MessageBubble
+                  key={message.id}
+                  message={message}
+                  isTaskContext={isTaskContext}
+                  taskId={agentContext.taskId}
+                  attachments={attachments}
+                  onHighlightTask={onHighlightTask}
+                  onTaskClick={onTaskClick}
+                  onAttachmentClick={onAttachmentClick}
+                  onTaskUpdated={onTaskUpdated}
+                  onAttachmentCreated={onAttachmentCreated}
+                />
+              ))}
+              {isTyping && <TypingIndicator />}
+            </>
+          )}
+          <div ref={scrollRef} />
+        </div>
+      </div>
+
+      {/* Task Panel */}
+      <TaskPanel tasks={tasks} onToggleTask={handleToggleTask} />
+
+      {/* Input area */}
+      <div className="px-3 pb-3 pt-2 flex-shrink-0 border-t border-border">
+        {/* Context chips — above the input so it's clearly visible */}
+        <div className="flex items-center gap-1.5 mb-2 flex-wrap">
+          <span className="text-[10px] text-muted-foreground/60 uppercase tracking-wider mr-0.5">Context</span>
+          <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-primary/8 text-primary text-[11px] font-medium">
+            <BoardIcon size={11} />
+            <span className="truncate max-w-[120px]">{agentContext.plotName}</span>
+          </span>
+          {agentContext.taskId && agentContext.taskTitle && (
+            <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-muted text-foreground text-[11px] font-medium">
+              <CheckIcon size={10} className="text-muted-foreground" />
+              <span className="truncate max-w-[120px]">{agentContext.taskTitle}</span>
+              <button
+                onClick={handleRemoveTask}
+                className="p-0.5 rounded hover:bg-muted-foreground/20 text-muted-foreground hover:text-foreground transition-colors"
+              >
+                <XIcon size={9} />
+              </button>
+            </span>
+          )}
+        </div>
+
+        {/* Textarea */}
+        <div className="flex items-end gap-2 bg-secondary rounded-xl border border-transparent focus-within:border-border-hover transition-colors">
+          <textarea
+            ref={inputRef}
+            value={input}
+            onChange={e => setInput(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder={placeholderText}
+            disabled={isTyping || isLoadingThread}
+            rows={2}
+            className={cn(
+              'flex-1 py-2.5 pl-3.5 pr-1 bg-transparent text-sm text-foreground leading-relaxed',
+              'placeholder:text-muted-foreground/60',
+              'outline-hidden resize-none',
+              'disabled:opacity-50',
+              'min-h-[56px] max-h-[120px]'
+            )}
+            onInput={(e) => {
+              const target = e.target as HTMLTextAreaElement
+              target.style.height = 'auto'
+              target.style.height = Math.min(target.scrollHeight, 120) + 'px'
+            }}
+          />
+          <Button
+            size="icon"
+            variant={input.trim() ? 'default' : 'ghost'}
+            disabled={!input.trim() || isTyping || isLoadingThread}
+            onClick={() => sendMessage()}
+            className="h-8 w-8 mr-1.5 mb-1.5 flex-shrink-0"
+          >
+            <SendIcon size={14} />
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}
