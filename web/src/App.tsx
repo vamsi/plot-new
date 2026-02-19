@@ -94,6 +94,9 @@ function App() {
           {/* Onboarding (auth required but not onboarded) */}
           <Route path="/onboarding" element={<OnboardingPage />} />
 
+          {/* Public generating route (supports anonymous preview) */}
+          <Route path="/generating" element={<GeneratingPage />} />
+
           {/* Authenticated routes - wrapped in AuthGuard */}
           <Route element={<AuthGuard />}>
             <Route path="/shared" element={<SharedPlotsPage />} />
@@ -101,7 +104,6 @@ function App() {
             <Route path="/library" element={<Navigate to="/plots" replace />} />
             <Route path="/my-templates" element={<TemplatesPage />} />
             <Route path="/new" element={<Navigate to="/" replace />} />
-            <Route path="/generating" element={<GeneratingPage />} />
             <Route path="/plots/:plotId/generating" element={<GeneratingPage />} />
             <Route path="/usage" element={<UsagePage />} />
             <Route path="/plots/:plotId" element={<PlotPage />} />

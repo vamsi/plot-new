@@ -16,8 +16,10 @@
 // =============================================================================
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
-import { useNavigate, useLocation, useParams } from 'react-router-dom'
+import { useNavigate, useLocation, useParams, Link } from 'react-router-dom'
 import { api, ApiError } from '@/lib/api'
+import { savePreview } from '@/lib/preview-storage'
+import { Button } from '@/components/ui/button'
 import { Logo, CheckIcon } from '@/components/icons'
 import { GenerationSidecar } from '@/components/generation-sidecar'
 import type { GenSidecarMessage, CompletionData, GenStage } from '@/components/generation-sidecar'
@@ -396,6 +398,10 @@ export function GeneratingPage() {
   const taskCountRef = useRef(0)
   const enrichedCountRef = useRef(0)
 
+  // Preview mode (anonymous try-before-signup)
+  const isPreview = location.state?.isPreview === true
+  const [previewToken, setPreviewToken] = useState<string | null>(null)
+
   // Elapsed time counter (frontend-side, ticks every second)
   const [elapsed, setElapsed] = useState(0)
   const elapsedRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -559,16 +565,26 @@ export function GeneratingPage() {
     }
 
     try {
-      await api.generatePlotAI(request, (event) => {
+      const handleEvent = (event: { type: string; message?: string; data?: unknown }) => {
         if (!mountedRef.current) return // Guard against state updates after unmount
         const { type, data, message } = event as { type: string; data?: Record<string, unknown>; message?: string }
 
         switch (type) {
           case 'plot_created': {
             const newPlotId = data?.plot_id as string | undefined
+            // Capture preview_token for anonymous generation
+            const token = data?.preview_token as string | undefined
+            if (token) {
+              setPreviewToken(token)
+              if (newPlotId) {
+                savePreview({ token, plotId: newPlotId, prompt: params.prompt, createdAt: Date.now() })
+              }
+            }
             if (newPlotId) {
               setState(prev => ({ ...prev, plotId: newPlotId }))
-              updateUrlWithPlotId(newPlotId)
+              if (!isPreview) {
+                updateUrlWithPlotId(newPlotId)
+              }
               const sessionParams = loadFromSession()
               if (sessionParams) {
                 saveToSession({ ...sessionParams, plotId: newPlotId })
@@ -763,7 +779,17 @@ export function GeneratingPage() {
             clearSession()
             break
         }
-      })
+      }
+
+      // Branch API call: preview (anonymous) vs authenticated
+      if (isPreview) {
+        await api.generatePreviewPlotAI(
+          { prompt: params.prompt, intent: params.intent },
+          handleEvent,
+        )
+      } else {
+        await api.generatePlotAI(request, handleEvent)
+      }
 
       // Stream ended — check if we got a complete event
       setState(prev => {
@@ -786,7 +812,7 @@ export function GeneratingPage() {
       setState(prev => ({ ...prev, status: 'error', error: friendly }))
       clearSession()
     }
-  }, [updateUrlWithPlotId])
+  }, [updateUrlWithPlotId, isPreview])
 
   // Initialize on mount
   useEffect(() => {
@@ -822,15 +848,15 @@ export function GeneratingPage() {
     navigate('/', { replace: true })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Navigate to plot when complete
+  // Navigate to plot when complete (skip for preview — show CTA instead)
   useEffect(() => {
-    if (state.status === 'complete' && state.plotId) {
+    if (state.status === 'complete' && state.plotId && !isPreview) {
       const timer = setTimeout(() => {
         navigate(`/plots/${state.plotId}?view=outline`, { replace: true })
       }, 2000)
       return () => clearTimeout(timer)
     }
-  }, [state.status, state.plotId, navigate])
+  }, [state.status, state.plotId, navigate, isPreview])
 
   // Sidecar callbacks
   const handleConfirm = useCallback(async () => {
@@ -842,7 +868,11 @@ export function GeneratingPage() {
     ])
     setIsConfirmWaiting(true)
     try {
-      await api.confirmGenerationPhases(state.plotId)
+      if (isPreview && previewToken) {
+        await api.confirmPreviewPhases(previewToken)
+      } else {
+        await api.confirmGenerationPhases(state.plotId)
+      }
     } catch (err) {
       console.error('[GeneratingPage] Confirm failed:', err)
       setSidecarMessages(prev => replaceLoadingMessage(prev, {
@@ -852,7 +882,7 @@ export function GeneratingPage() {
       }))
       setIsConfirmWaiting(false)
     }
-  }, [state.plotId])
+  }, [state.plotId, isPreview, previewToken])
 
   const handleCorrection = useCallback(async (correction: string) => {
     if (!state.plotId) return
@@ -862,15 +892,19 @@ export function GeneratingPage() {
       { id: `loading-correction-${Date.now()}`, role: 'loading', content: 'Adjusting phases...' },
     ])
     setIsConfirmWaiting(true)
+    const confirmFn = (c?: string) =>
+      isPreview && previewToken
+        ? api.confirmPreviewPhases(previewToken, c)
+        : api.confirmGenerationPhases(state.plotId!, c)
     try {
-      await api.confirmGenerationPhases(state.plotId, correction)
+      await confirmFn(correction)
     } catch (err) {
       console.error('[GeneratingPage] Correction failed:', err)
       const isClientError = err instanceof ApiError && err.status >= 400 && err.status < 500
       if (!isClientError) {
         try {
           await new Promise(r => setTimeout(r, 1000))
-          await api.confirmGenerationPhases(state.plotId, correction)
+          await confirmFn(correction)
           return
         } catch (retryErr) {
           console.error('[GeneratingPage] Retry also failed:', retryErr)
@@ -883,7 +917,7 @@ export function GeneratingPage() {
       }))
       setIsConfirmWaiting(false)
     }
-  }, [state.plotId])
+  }, [state.plotId, isPreview, previewToken])
 
   // Get current params for display
   const params = getParams()
@@ -1081,6 +1115,27 @@ export function GeneratingPage() {
             style={{ left: `${progressPercent ?? 0}%`, transform: 'scaleX(-1)' }}
           >
             🦖
+          </div>
+        </div>
+      )}
+
+      {/* Signup CTA overlay — shown when preview generation completes */}
+      {isPreview && isComplete && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center animate-in fade-in duration-300">
+          <div className="bg-card border rounded-2xl p-8 max-w-md text-center shadow-xl">
+            <h2 className="text-2xl font-semibold mb-2">Your plot is ready!</h2>
+            <p className="text-muted-foreground mb-6">
+              Sign up to save it, edit tasks, and generate detailed content.
+            </p>
+            <Button size="lg" className="w-full" onClick={() => navigate('/signup')}>
+              Create free account
+            </Button>
+            <p className="mt-3 text-xs text-muted-foreground">
+              Already have an account?{' '}
+              <Link to="/login" className="font-medium text-primary hover:underline">
+                Log in
+              </Link>
+            </p>
           </div>
         </div>
       )}

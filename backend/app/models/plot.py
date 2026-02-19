@@ -1,5 +1,5 @@
 """Plot model - a user's project."""
-from sqlalchemy import Column, Date, String, Text, Integer, Boolean, ForeignKey, Index, Numeric
+from sqlalchemy import Column, Date, DateTime, String, Text, Integer, Boolean, ForeignKey, Index, Numeric
 from sqlalchemy.orm import relationship
 
 from app.models.base import BaseModel, uuid_fk_type, json_type, array_type
@@ -53,6 +53,10 @@ class Plot(BaseModel):
     # Foreign keys (indexed for query performance)
     created_by_id = Column(uuid_fk_type, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     forked_from_id = Column(uuid_fk_type, ForeignKey("plots.id", ondelete="SET NULL"), nullable=True, index=True)
+
+    # Preview (try-before-signup) — anonymous generation
+    preview_token = Column(String(64), nullable=True, unique=True, index=True)
+    preview_expires_at = Column(DateTime, nullable=True)
 
     # Relationships
     created_by = relationship("User", foreign_keys=[created_by_id])

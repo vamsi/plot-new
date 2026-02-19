@@ -1,6 +1,8 @@
 """FastAPI application entry point."""
+import asyncio
 import logging
 from contextlib import asynccontextmanager
+from datetime import datetime
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -15,7 +17,7 @@ class ResourceRateLimitMiddleware(BaseHTTPMiddleware):
     """Rate-limit API requests per user."""
 
     # Paths exempt from resource rate limiting (auth and user management)
-    _EXEMPT_PREFIXES = ("/api/auth/", "/api/users/", "/health")
+    _EXEMPT_PREFIXES = ("/api/auth/", "/api/users/", "/api/ai/preview/", "/health")
 
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
@@ -75,9 +77,44 @@ async def lifespan(app: FastAPI):
     from app.fixtures.integration_providers import seed_providers
     async with async_session_maker() as db:
         await seed_providers(db)
+
+    # Start background cleanup task for expired preview plots
+    cleanup_task = asyncio.create_task(_cleanup_expired_previews())
+
     yield
+
     # Shutdown
+    cleanup_task.cancel()
+    try:
+        await cleanup_task
+    except asyncio.CancelledError:
+        pass
     await close_db()
+
+
+async def _cleanup_expired_previews():
+    """Periodically delete unclaimed preview plots that have expired."""
+    from sqlalchemy import delete
+    from app.core.database import async_session_maker
+    from app.models.plot import Plot
+
+    logger = logging.getLogger("app.preview_cleanup")
+
+    while True:
+        await asyncio.sleep(600)  # every 10 minutes
+        try:
+            async with async_session_maker() as db:
+                result = await db.execute(
+                    delete(Plot).where(
+                        Plot.preview_token.isnot(None),
+                        Plot.preview_expires_at < datetime.utcnow(),
+                    )
+                )
+                if result.rowcount > 0:
+                    await db.commit()
+                    logger.info(f"Cleaned up {result.rowcount} expired preview plots")
+        except Exception as e:
+            logger.warning(f"Preview cleanup error: {e}")
 
 
 def create_app() -> FastAPI:

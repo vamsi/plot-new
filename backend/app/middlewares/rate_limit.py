@@ -191,3 +191,105 @@ class ResourceRateLimiter:
 
 
 resource_rate_limiter = ResourceRateLimiter()
+
+
+# =============================================================================
+# PREVIEW RATE LIMITER
+# Rate limiting for anonymous try-before-signup generation
+# =============================================================================
+
+def _get_client_ip(request: Request) -> str:
+    """Extract the real client IP, respecting X-Forwarded-For behind a reverse proxy.
+
+    Takes only the *leftmost* (client-originated) address from X-Forwarded-For.
+    Falls back to request.client.host for direct connections.
+    """
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        # First IP in the chain is the original client
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+class PreviewRateLimiter:
+    """
+    Three-layer rate limiter for anonymous preview generation.
+
+    - Per-device: 1 generation per device cookie (httponly, 24h)
+    - Per-IP: 2 per IP per 24h
+    - Global: 500 per hour safety valve
+
+    Defence-in-depth notes:
+    - Device cookie is httponly+samesite=lax (set by the endpoint).
+    - IP extracted via X-Forwarded-For for proxy-aware deployments.
+    - In-memory storage is acceptable for single-worker; swap to Redis
+      for multi-worker production deployments.
+    """
+
+    def __init__(
+        self,
+        per_device: int = 1,
+        per_ip: int = 2,
+        global_per_hour: int = 500,
+    ):
+        self.per_device = per_device
+        self.per_ip = per_ip
+        self.global_per_hour = global_per_hour
+
+        # {device_id: timestamp} — one entry per device
+        self._device_timestamps: Dict[str, float] = {}
+        # {ip: [timestamps]}
+        self._ip_timestamps: Dict[str, list] = defaultdict(list)
+        # [timestamps] — global
+        self._global_timestamps: list = []
+
+    def _clean_window(self, timestamps: list, window: int) -> list:
+        cutoff = time.time() - window
+        return [ts for ts in timestamps if ts > cutoff]
+
+    def check(self, request: Request, device_id: str | None = None) -> None:
+        """Check all three rate limit layers. Raises HTTPException(429) if exceeded."""
+        now = time.time()
+        client_ip = _get_client_ip(request)
+
+        # Layer 1: Per-device (24h window)
+        if device_id and device_id in self._device_timestamps:
+            if now - self._device_timestamps[device_id] < 86400:
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail="You've already generated a preview. Sign up to create more!",
+                    headers={"Retry-After": "86400"},
+                )
+
+        # Layer 2: Per-IP (24h window)
+        self._ip_timestamps[client_ip] = self._clean_window(
+            self._ip_timestamps[client_ip], 86400
+        )
+        if len(self._ip_timestamps[client_ip]) >= self.per_ip:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many preview generations. Sign up for unlimited access!",
+                headers={"Retry-After": "3600"},
+            )
+
+        # Layer 3: Global (1h window)
+        self._global_timestamps = self._clean_window(self._global_timestamps, 3600)
+        if len(self._global_timestamps) >= self.global_per_hour:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Our servers are busy. Please try again shortly.",
+                headers={"Retry-After": "300"},
+            )
+
+    def record(self, request: Request, device_id: str | None = None) -> None:
+        """Record a successful generation."""
+        now = time.time()
+        client_ip = _get_client_ip(request)
+
+        if device_id:
+            self._device_timestamps[device_id] = now
+        self._ip_timestamps[client_ip].append(now)
+        self._global_timestamps.append(now)
+
+
+preview_rate_limiter = PreviewRateLimiter()

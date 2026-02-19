@@ -16,6 +16,7 @@ from app.endpoints import (
     integrations,
 )
 from app.ai import endpoints as ai
+from app.ai import preview as ai_preview
 
 router = APIRouter()
 
@@ -40,3 +41,4 @@ router.include_router(collaborators.router, tags=["collaborators"])
 router.include_router(usage.router, tags=["usage"])
 router.include_router(integrations.router, tags=["integrations"])
 router.include_router(ai.router, tags=["ai"])
+router.include_router(ai_preview.router, tags=["ai-preview"])

@@ -985,6 +985,96 @@ class ApiClient {
     })
   }
 
+  // ---------------------------------------------------------------------------
+  // AI Preview (anonymous try-before-signup)
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Generate a preview plot without authentication (anonymous).
+   * Uses fast model + simple complexity. Streams SSE events.
+   */
+  async generatePreviewPlotAI(
+    data: { prompt: string; intent?: string },
+    onEvent: (event: { type: string; message?: string; data?: unknown }) => void
+  ): Promise<void> {
+    const url = `${this.baseUrl}/ai/preview/generate`
+
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include', // send device cookie
+      body: JSON.stringify(data),
+    })
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: 'Preview generation failed' }))
+      if (response.status === 429) {
+        throw new RateLimitError(error.detail, parseInt(response.headers.get('Retry-After') || '60', 10))
+      }
+      throw new ApiError(error.detail, response.status)
+    }
+
+    if (!response.body) {
+      throw new ApiError('No response body for streaming', 500)
+    }
+
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+
+      buffer += decoder.decode(value, { stream: true })
+      const lines = buffer.split('\n')
+      buffer = lines.pop() || ''
+
+      for (const line of lines) {
+        if (line.startsWith('data: ')) {
+          try {
+            const event = JSON.parse(line.slice(6))
+            onEvent(event)
+          } catch {
+            // Ignore parse errors for partial data
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * Confirm or correct phases during preview generation (no auth).
+   */
+  async confirmPreviewPhases(
+    previewToken: string,
+    correction?: string
+  ): Promise<{ status: string; corrected: boolean }> {
+    const url = `${this.baseUrl}/ai/preview/${previewToken}/confirm-phases`
+
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ correction: correction || null }),
+    })
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: 'Confirm failed' }))
+      throw new ApiError(error.detail, response.status)
+    }
+
+    return response.json()
+  }
+
+  /**
+   * Claim a preview plot after signup (requires auth).
+   */
+  async claimPreviewPlot(previewToken: string): Promise<{ plot_id: string; title: string }> {
+    return this.request<{ plot_id: string; title: string }>(`/ai/preview/${previewToken}/claim`, {
+      method: 'POST',
+    })
+  }
+
   async updatePlotAI(
     plotId: string,
     data: AIUpdatePlotRequest

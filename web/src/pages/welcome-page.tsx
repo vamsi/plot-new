@@ -182,8 +182,10 @@ export function WelcomePage() {
   const handleSubmit = () => {
     if (value.trim() && !isSubmitting) {
       setIsSubmitting(true)
-      // For unauthenticated users, redirect to login with the prompt
-      navigate('/login', { state: { prompt: value } })
+      // Navigate to generating page in preview mode (anonymous try-before-signup)
+      navigate('/generating', {
+        state: { prompt: value, isPreview: true },
+      })
     }
   }
 

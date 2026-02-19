@@ -6,6 +6,7 @@ import { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom'
 import { useAuthStore } from '@/stores/auth-store'
 import { api } from '@/lib/api'
+import { getPreview, clearPreview } from '@/lib/preview-storage'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { AlertCircle, Loader2, ArrowLeft, Mail } from 'lucide-react'
@@ -91,6 +92,21 @@ export function AuthPage() {
       if (user && !user.isOnboarded) {
         navigate('/onboarding')
         return
+      }
+
+      // Check for pending preview plot to claim
+      const preview = getPreview()
+      if (preview) {
+        try {
+          const result = await api.claimPreviewPlot(preview.token)
+          clearPreview()
+          toast.success('Your plot has been saved!')
+          navigate(`/plots/${result.plot_id}?view=outline`, { replace: true })
+          return
+        } catch {
+          clearPreview()
+          // Preview expired — continue with default redirect
+        }
       }
 
       // Handle fork action redirect
