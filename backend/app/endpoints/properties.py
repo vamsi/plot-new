@@ -4,16 +4,18 @@ Property Endpoints
 CRUD for property definitions, select options, and property values.
 """
 
+from datetime import date as date_type
 from typing import List
 from uuid import UUID
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Path, status
-from sqlalchemy import select, func
+from sqlalchemy import select, func, delete as sql_delete
 
 from app.core.auth_context import AuthContext, require_auth
 from app.models.property_definition import PropertyDefinition
 from app.models.select_option import SelectOption
 from app.models.property_value import PropertyValue
+from app.models.multi_select_value import MultiSelectValue
 from app.models.task import Task
 from app.models.plan import Plan
 from app.endpoints.dependencies import (
@@ -21,6 +23,7 @@ from app.endpoints.dependencies import (
     PlanWriteDep,
     PropertyDefDep,
     PropertyDefWriteDep,
+    PropertyDefForTaskDep,
     SelectOptionDep,
     SelectOptionWriteDep,
     TaskWriteDep,
@@ -34,6 +37,8 @@ from app.schemas.property import (
     SelectOptionUpdate,
     PropertyValueSet,
     PropertyValueResponse,
+    MultiSelectValueSet,
+    MultiSelectValueResponse,
     PropertyReorderItem,
 )
 
@@ -58,6 +63,22 @@ def option_to_response(opt: SelectOption) -> SelectOptionResponse:
         meta=opt.meta or {},
         created_at=opt.created_at,
         updated_at=opt.updated_at,
+    )
+
+
+def propval_to_response(pv: PropertyValue, option: SelectOption | None = None) -> PropertyValueResponse:
+    return PropertyValueResponse(
+        id=pv.id,
+        property_id=pv.property_id,
+        value_text=pv.value_text,
+        value_number=float(pv.value_number) if pv.value_number is not None else None,
+        value_date=str(pv.value_date) if pv.value_date else None,
+        value_bool=pv.value_bool,
+        value_option_id=pv.value_option_id,
+        value_user_id=pv.value_user_id,
+        option=option_to_response(option) if option else None,
+        created_at=pv.created_at,
+        updated_at=pv.updated_at,
     )
 
 
@@ -133,8 +154,13 @@ async def create_property(
     auth.db.add(prop_def)
     await auth.db.flush()
 
-    # Create initial options if provided (for select/multi_select types)
+    # Create initial options if provided (only valid for select/multi_select types)
     if data.options:
+        if data.property_type not in ('select', 'multi_select'):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Options can only be provided for select or multi_select properties",
+            )
         for i, opt_data in enumerate(data.options):
             opt = SelectOption(
                 property_id=prop_def.id,
@@ -172,6 +198,9 @@ async def update_property(
     # System properties cannot change slug or type
     if prop_def.is_system:
         update_data.pop("slug", None)
+
+    # property_type should never be changed (not in schema, but guard for defense in depth)
+    update_data.pop("property_type", None)
 
     for field, value in update_data.items():
         setattr(prop_def, field, value)
@@ -239,9 +268,25 @@ async def create_option(
     else:
         order = data.order
 
+    # Ensure slug uniqueness within the property — auto-suffix on collision
+    base_value = data.value
+    candidate = base_value
+    suffix = 2
+    while True:
+        result = await auth.db.execute(
+            select(SelectOption.id).where(
+                SelectOption.property_id == prop_def.id,
+                SelectOption.value == candidate,
+            ).limit(1)
+        )
+        if result.scalar_one_or_none() is None:
+            break
+        candidate = f"{base_value}-{suffix}"
+        suffix += 1
+
     opt = SelectOption(
         property_id=prop_def.id,
-        value=data.value,
+        value=candidate,
         label=data.label,
         color=data.color,
         icon=data.icon,
@@ -310,39 +355,34 @@ async def reorder_options(
 @router.put("/tasks/{task_id}/properties/{property_id}", response_model=PropertyValueResponse)
 async def set_property_value(
     data: PropertyValueSet,
-    task: TaskWriteDep,
-    property_id: UUID = Path(...),
+    task_and_prop: PropertyDefForTaskDep,
     auth: AuthContext = Depends(require_auth),
 ):
     """Set or update a property value for a task."""
-    # Verify property belongs to the same plan
-    result = await auth.db.execute(
-        select(PropertyDefinition).where(
-            PropertyDefinition.id == property_id,
-            PropertyDefinition.plan_id == task.plan_id,
-        )
-    )
-    prop_def = result.scalar_one_or_none()
-    if not prop_def:
-        raise HTTPException(status_code=404, detail="Property not found for this plan")
+    task, prop_def = task_and_prop
+
+    # Parse value_date string → datetime.date for asyncpg
+    fields = data.model_dump(exclude_unset=True)
+    if "value_date" in fields and isinstance(fields["value_date"], str):
+        fields["value_date"] = date_type.fromisoformat(fields["value_date"])
 
     # Upsert: find existing or create new
     result = await auth.db.execute(
         select(PropertyValue).where(
             PropertyValue.task_id == task.id,
-            PropertyValue.property_id == property_id,
+            PropertyValue.property_id == prop_def.id,
         )
     )
     pv = result.scalar_one_or_none()
 
     if pv:
-        for field, value in data.model_dump(exclude_unset=True).items():
+        for field, value in fields.items():
             setattr(pv, field, value)
     else:
         pv = PropertyValue(
             task_id=task.id,
-            property_id=property_id,
-            **data.model_dump(exclude_unset=True),
+            property_id=prop_def.id,
+            **fields,
         )
         auth.db.add(pv)
 
@@ -363,47 +403,89 @@ async def set_property_value(
         )
         option = result.scalar_one_or_none()
 
-    return PropertyValueResponse(
-        id=pv.id,
-        property_id=pv.property_id,
-        value_text=pv.value_text,
-        value_number=float(pv.value_number) if pv.value_number is not None else None,
-        value_date=str(pv.value_date) if pv.value_date else None,
-        value_bool=pv.value_bool,
-        value_option_id=pv.value_option_id,
-        value_user_id=pv.value_user_id,
-        option=option_to_response(option) if option else None,
-        created_at=pv.created_at,
-        updated_at=pv.updated_at,
-    )
+    return propval_to_response(pv, option)
 
 
 @router.delete("/tasks/{task_id}/properties/{property_id}", status_code=204)
 async def clear_property_value(
-    task: TaskWriteDep,
-    property_id: UUID = Path(...),
+    task_and_prop: PropertyDefForTaskDep,
     auth: AuthContext = Depends(require_auth),
 ):
     """Clear a property value for a task."""
+    task, prop_def = task_and_prop
+
     result = await auth.db.execute(
         select(PropertyValue).where(
             PropertyValue.task_id == task.id,
-            PropertyValue.property_id == property_id,
+            PropertyValue.property_id == prop_def.id,
         )
     )
     pv = result.scalar_one_or_none()
     if pv:
         await auth.db.delete(pv)
 
-    # Dual-write: check if this is the phase system property
-    result = await auth.db.execute(
-        select(PropertyDefinition).where(
-            PropertyDefinition.id == property_id,
-            PropertyDefinition.plan_id == task.plan_id,
-        )
-    )
-    prop_def = result.scalar_one_or_none()
-    if prop_def and prop_def.system_key == "phase":
+    # Dual-write: if this is the phase system property, clear task.phase_id
+    if prop_def.system_key == "phase":
         task.phase_id = None
 
+    # Also clear any multi-select values for this property
+    await auth.db.execute(
+        sql_delete(MultiSelectValue).where(
+            MultiSelectValue.task_id == task.id,
+            MultiSelectValue.property_id == prop_def.id,
+        )
+    )
+
     await auth.db.commit()
+
+
+@router.put(
+    "/tasks/{task_id}/properties/{property_id}/multi",
+    response_model=MultiSelectValueResponse,
+)
+async def set_multi_select_values(
+    data: MultiSelectValueSet,
+    task_and_prop: PropertyDefForTaskDep,
+    auth: AuthContext = Depends(require_auth),
+):
+    """Set multi-select values for a task property using the junction table."""
+    task, prop_def = task_and_prop
+
+    if prop_def.property_type != "multi_select":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This endpoint is only for multi_select properties",
+        )
+
+    # Delete existing multi-select values for this task+property
+    await auth.db.execute(
+        sql_delete(MultiSelectValue).where(
+            MultiSelectValue.task_id == task.id,
+            MultiSelectValue.property_id == prop_def.id,
+        )
+    )
+
+    # Insert new rows
+    for opt_id in data.option_ids:
+        msv = MultiSelectValue(
+            task_id=task.id,
+            property_id=prop_def.id,
+            option_id=opt_id,
+        )
+        auth.db.add(msv)
+
+    await auth.db.commit()
+
+    # Load the options for response
+    result = await auth.db.execute(
+        select(SelectOption).where(
+            SelectOption.id.in_(data.option_ids)
+        )
+    )
+    options = result.scalars().all()
+
+    return MultiSelectValueResponse(
+        property_id=prop_def.id,
+        option_ids=data.option_ids,
+        options=[option_to_response(o) for o in options],
+    )

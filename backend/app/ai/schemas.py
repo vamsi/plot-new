@@ -277,8 +277,8 @@ class NewTask(BaseModel):
 
 class SurgeonUpdateOutput(BaseModel):
     """Surgeon step 3: modifications + new tasks."""
-    modified_cards: list[ModifiedTask] = Field(default_factory=list)
-    new_cards: list[NewTask] = Field(default_factory=list)
+    modified_tasks: list[ModifiedTask] = Field(default_factory=list)
+    new_tasks: list[NewTask] = Field(default_factory=list)
 
 
 # =============================================================================

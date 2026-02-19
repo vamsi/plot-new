@@ -75,12 +75,14 @@ export interface PropertyDefinition {
 }
 
 export interface PropertyValueData {
+  /** Canonical display value — use typed fields for logic */
   value: string | number | boolean
   text?: string
   number?: number
   date?: string
   bool?: boolean
   user_id?: string
+  /** Single select option */
   option?: {
     id: string
     value: string
@@ -88,6 +90,14 @@ export interface PropertyValueData {
     color?: string
     icon?: string
   }
+  /** Multi-select options (from junction table) */
+  options?: {
+    id: string
+    value: string
+    label: string
+    color?: string
+    icon?: string
+  }[]
 }
 
 export interface Risk {

@@ -17,6 +17,7 @@ from app.models.plan import Plan
 from app.models.property_value import PropertyValue
 from app.models.property_definition import PropertyDefinition
 from app.models.select_option import SelectOption
+from app.models.multi_select_value import MultiSelectValue
 from app.models.enum import TaskStatus, PropertyType
 from app.endpoints.dependencies import PlanDep, PlanWriteDep, TaskDep, TaskWriteDep
 from app.schemas import (
@@ -36,7 +37,9 @@ router = APIRouter()
 
 def _build_properties_dict(task: Task) -> dict:
     """Build properties dict keyed by property_definition ID for API response."""
-    props = {}
+    props: dict = {}
+
+    # Single-value properties from property_values
     for pv in (task.property_values or []):
         entry: dict = {}
         if pv.value_option_id is not None:
@@ -67,6 +70,28 @@ def _build_properties_dict(task: Task) -> dict:
 
         if entry:
             props[str(pv.property_id)] = entry
+
+    # Multi-select values from junction table
+    multi_groups: dict[str, list] = {}
+    for msv in (task.multi_select_values or []):
+        pid = str(msv.property_id)
+        if pid not in multi_groups:
+            multi_groups[pid] = []
+        if msv.option:
+            multi_groups[pid].append({
+                "id": str(msv.option.id),
+                "value": msv.option.value,
+                "label": msv.option.label,
+                "color": msv.option.color,
+                "icon": msv.option.icon,
+            })
+
+    for pid, opts in multi_groups.items():
+        props[pid] = {
+            "value": "multi",
+            "options": opts,
+        }
+
     return props
 
 
@@ -130,7 +155,7 @@ async def list_tasks(
     auth: AuthContext = Depends(require_auth),
     status_filter: Optional[TaskStatus] = Query(None, alias="status"),
     phase_id: Optional[str] = Query(None),
-    limit: int = Query(100, ge=1, le=500),
+    limit: Optional[int] = Query(None, ge=1),
     offset: int = Query(0, ge=0),
 ):
     """List all tasks in a plan."""
@@ -147,6 +172,7 @@ async def list_tasks(
         .options(
             selectinload(Task.dependencies),
             selectinload(Task.property_values).selectinload(PropertyValue.option),
+            selectinload(Task.multi_select_values).selectinload(MultiSelectValue.option),
         )
         .where(Task.plan_id == plan.id)
     )
@@ -155,7 +181,9 @@ async def list_tasks(
     if phase_id:
         query = query.where(Task.phase_id == phase_id)
 
-    query = query.order_by(Task.phase_id, Task.order).offset(offset).limit(limit)
+    query = query.order_by(Task.phase_id, Task.order).offset(offset)
+    if limit is not None:
+        query = query.limit(limit)
     result = await auth.db.execute(query)
     rows = result.all()
 
@@ -219,6 +247,7 @@ async def create_task(
         .options(
             selectinload(Task.dependencies),
             selectinload(Task.property_values).selectinload(PropertyValue.option),
+            selectinload(Task.multi_select_values).selectinload(MultiSelectValue.option),
         )
         .where(Task.id == task.id)
     )

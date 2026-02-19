@@ -1,15 +1,15 @@
 // =============================================================================
-// TIMELINE LEFT PANEL — Phase groups, task rows, resize divider
+// TIMELINE LEFT PANEL — Group headers, task rows, resize divider
 // =============================================================================
 
 import { cn } from '@/lib/utils'
 import { FlagIcon } from '@/components/icons'
-import type { Task, Phase, PlanCollaborator } from '@/types'
+import type { Task, PlanCollaborator } from '@/types'
 import type { PropertiesVisibility } from '@/components/plan'
 import type { DragState } from './timeline-types'
 import { TIMELINE_CONFIG } from './timeline-types'
+import type { TaskGroup } from '../shared'
 import {
-  calculateProgress,
   getProgressColorClass,
   getStatusConfig,
   getPriorityConfig,
@@ -87,8 +87,7 @@ function LeftTaskRow({ task, onClick, onUpdate, isActive, properties, collaborat
 // =============================================================================
 
 interface TimelineLeftPanelProps {
-  phases: Phase[]
-  localTasks: Task[]
+  groups: TaskGroup[]
   leftWidth: number
   isResizing: boolean
   dragState: DragState | null
@@ -100,8 +99,7 @@ interface TimelineLeftPanelProps {
 }
 
 export function TimelineLeftPanel({
-  phases,
-  localTasks,
+  groups,
   leftWidth,
   isResizing,
   dragState,
@@ -111,6 +109,8 @@ export function TimelineLeftPanel({
   onTaskUpdate,
   onDividerMouseDown,
 }: TimelineLeftPanelProps) {
+  const isNoneGrouping = groups.length === 1 && groups[0].id === '__all__'
+
   return (
     <div
       className="flex-shrink-0 bg-background sticky left-0 z-20 relative"
@@ -124,38 +124,54 @@ export function TimelineLeftPanel({
         <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">Tasks</span>
       </div>
 
-      {/* Phase groups */}
+      {/* Groups */}
       <div className="border-r border-border">
-        {phases.map(phase => {
-          const phaseTasks = localTasks.filter(c => c.phase_id === phase.id)
-          const progress = calculateProgress(phaseTasks)
-          const colorClass = getProgressColorClass(progress)
+        {isNoneGrouping ? (
+          // Flat — no group headers, just task rows
+          groups[0].tasks.map(task => (
+            <LeftTaskRow
+              key={task.id}
+              task={task}
+              onClick={() => !dragState && onTaskClick(task.id)}
+              onUpdate={updates => onTaskUpdate(task.id, updates)}
+              isActive={dragState?.taskId === task.id}
+              properties={properties}
+              collaborators={collaborators}
+            />
+          ))
+        ) : (
+          groups.map(group => {
+            const colorClass = getProgressColorClass(group.progress)
+            return (
+              <div key={group.id}>
+                {/* Group header */}
+                <div
+                  style={{ height: TIMELINE_CONFIG.rowHeight }}
+                  className="flex items-center gap-2 px-4 border-b border-border bg-card"
+                >
+                  {group.color && (
+                    <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: group.color }} />
+                  )}
+                  <span className={cn('text-xs font-medium truncate', !group.color && colorClass)}>{group.label}</span>
+                  <span className="text-[10px] text-muted-foreground ml-auto flex-shrink-0">{group.tasks.length}</span>
+                </div>
 
-          return (
-            <div key={phase.id}>
-              <div
-                style={{ height: TIMELINE_CONFIG.rowHeight }}
-                className="flex items-center gap-2 px-4 border-b border-border bg-card"
-              >
-                <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: phase.color }} />
-                <span className={cn('text-xs font-medium truncate', colorClass)}>{phase.name}</span>
-                <span className="text-[10px] text-muted-foreground ml-auto flex-shrink-0">{phaseTasks.length}</span>
+                {/* Task rows */}
+                {group.tasks.map(task => (
+                  <LeftTaskRow
+                    key={task.id}
+                    task={task}
+                    onClick={() => !dragState && onTaskClick(task.id)}
+                    onUpdate={updates => onTaskUpdate(task.id, updates)}
+                    isActive={dragState?.taskId === task.id}
+                    properties={properties}
+                    collaborators={collaborators}
+                  />
+                ))}
               </div>
-
-              {phaseTasks.map(task => (
-                <LeftTaskRow
-                  key={task.id}
-                  task={task}
-                  onClick={() => !dragState && onTaskClick(task.id)}
-                  onUpdate={updates => onTaskUpdate(task.id, updates)}
-                  isActive={dragState?.taskId === task.id}
-                  properties={properties}
-                  collaborators={collaborators}
-                />
-              ))}
-            </div>
-          )
-        })}
+            )
+          })
+        )}
       </div>
 
       {/* Resize divider */}

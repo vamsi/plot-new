@@ -2,8 +2,18 @@
 // SHARED TYPES FOR LAYOUT COMPONENTS
 // =============================================================================
 
-import type { Task, Phase, PlanCollaborator, PropertyDefinition } from '@/types'
-import type { PropertiesVisibility } from '@/components/plan'
+import type { Task, Phase, PlanCollaborator, PropertyDefinition, PropertyValueData } from '@/types'
+
+/** Variant for custom property editors: full (detail panel), compact (card), cell (grid) */
+export type EditorVariant = 'full' | 'compact' | 'cell'
+
+/** Shared props for all custom property sub-editors */
+export interface BaseEditorProps {
+  value?: PropertyValueData
+  onValueChange: (data: Record<string, unknown> | null) => void
+  variant: EditorVariant
+}
+import type { PropertiesVisibility, ViewSettings } from '@/components/plan'
 import type { CreateTaskFormData } from '../create-task-dialog'
 
 /**
@@ -11,6 +21,8 @@ import type { CreateTaskFormData } from '../create-task-dialog'
  * Every layout receives the same data and callbacks.
  */
 export interface LayoutProps {
+  /** Plan ID — needed for property CRUD */
+  planId?: string
   /** Project phases for grouping/organizing tasks */
   phases: Phase[]
   /** Tasks to display (already filtered/sorted by parent) */
@@ -37,6 +49,33 @@ export interface LayoutProps {
   planStartDate?: string
   /** Optional: Property definitions for dynamic grouping/filtering */
   propertyDefinitions?: PropertyDefinition[]
+  /** Optional: Current view settings (groupBy, etc.) */
+  viewSettings?: ViewSettings
+  /** Optional: Callback to update a custom property value on a task */
+  onPropertyValueChange?: (taskId: string, propertyId: string, data: Record<string, unknown> | null) => void
+}
+
+/**
+ * A group of tasks, produced by groupTasks().
+ * Used by Board (columns), List (collapsible sections), and Grid (group header rows).
+ */
+export interface TaskGroup {
+  /** Unique group identifier (phase id, status value, priority value, option id, or '__ungrouped__') */
+  id: string
+  /** Display label */
+  label: string
+  /** Optional color indicator (hex) */
+  color?: string
+  /** Tasks belonging to this group */
+  tasks: Task[]
+  /** Which task field this group corresponds to */
+  fieldKey: 'phase_id' | 'status' | 'priority' | string  // string for `prop:{id}`
+  /** Value to assign when a task is dragged into this group */
+  fieldValue: string | undefined
+  /** Completion percentage */
+  progress: number
+  /** Extra data (e.g., phase.weeks for phase groups) */
+  meta?: Record<string, unknown>
 }
 
 /**

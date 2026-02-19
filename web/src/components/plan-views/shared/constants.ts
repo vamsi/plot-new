@@ -2,6 +2,38 @@
 // SHARED CONSTANTS FOR LAYOUT COMPONENTS
 // =============================================================================
 
+import {
+  Type,
+  Hash,
+  ChevronDown,
+  Tags,
+  Calendar,
+  CheckSquare,
+  Link2,
+  User,
+  type LucideIcon,
+} from 'lucide-react'
+
+/**
+ * Configuration map for custom property types.
+ * Maps each property type to its display metadata.
+ */
+export const PROPERTY_TYPE_CONFIG: Record<string, {
+  label: string
+  icon: LucideIcon
+  description: string
+  width: string
+}> = {
+  text:         { label: 'Text',         icon: Type,        description: 'Plain text',       width: 'w-40' },
+  number:       { label: 'Number',       icon: Hash,        description: 'Numeric value',    width: 'w-24' },
+  select:       { label: 'Select',       icon: ChevronDown, description: 'Single option',    width: 'w-36' },
+  multi_select: { label: 'Multi Select', icon: Tags,        description: 'Multiple options', width: 'w-36' },
+  date:         { label: 'Date',         icon: Calendar,    description: 'Date value',       width: 'w-28' },
+  checkbox:     { label: 'Checkbox',     icon: CheckSquare, description: 'True or false',    width: 'w-16' },
+  url:          { label: 'URL',          icon: Link2,       description: 'Web address',      width: 'w-40' },
+  person:       { label: 'Person',       icon: User,        description: 'Team member',      width: 'w-28' },
+}
+
 /**
  * Status options for tasks.
  * Used in dropdowns and badges across all layouts.

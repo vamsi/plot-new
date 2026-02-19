@@ -16,6 +16,7 @@ import { ChevronLeftIcon, ChevronRightIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import type { Task } from '@/types'
 import type { LayoutProps } from '../shared'
+import { groupTasks } from '../shared'
 import { ZOOM_CONFIGS } from './timeline-types'
 import type { ZoomLevel } from './timeline-types'
 import { resolveAnchor, addDays, daysBetween, buildDays, buildHeaderSpans, buildMonthDividers } from './timeline-utils'
@@ -50,6 +51,8 @@ export function TimelineView({
   properties,
   collaborators,
   planStartDate,
+  viewSettings,
+  propertyDefinitions,
 }: LayoutProps) {
   // ── Zoom state ──
   const [zoom, setZoom] = useState<ZoomLevel>('week')
@@ -64,6 +67,15 @@ export function TimelineView({
 
   // Sync tasks from parent
   useEffect(() => { setLocalTasks(tasks) }, [tasks])
+
+  // ── Groups ──
+  const currentGroupBy = viewSettings?.groupBy ?? 'phase'
+  const groups = useMemo(() => groupTasks({
+    tasks: localTasks,
+    groupBy: currentGroupBy,
+    phases,
+    propertyDefinitions,
+  }), [localTasks, currentGroupBy, phases, propertyDefinitions])
 
   // Keep localTasks accessible from drag hook via ref
   const localTasksRef = useRef(localTasks)
@@ -243,8 +255,7 @@ export function TimelineView({
         <div className="flex">
           {/* Left Panel */}
           <TimelineLeftPanel
-            phases={phases}
-            localTasks={localTasks}
+            groups={groups}
             leftWidth={leftWidth}
             isResizing={isResizing}
             dragState={dragState}
@@ -269,8 +280,7 @@ export function TimelineView({
               bottomSpans={bottomSpans}
             />
             <TimelineGrid
-              phases={phases}
-              localTasks={localTasks}
+              groups={groups}
               days={days}
               anchor={anchor}
               viewStartDay={viewStartDay}

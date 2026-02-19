@@ -1083,7 +1083,22 @@ class DecompositionEngine:
         # Generate context-aware views from classification
         plan.views = generate_views(classification, phases)
 
-        await db.commit()
+        logger.info(
+            f"[Engine] Pre-commit: plan={plan.id}, phases={len(phase_objects)}, "
+            f"tasks={len(temp_to_task)}, deps={len(dependencies)}"
+        )
+        try:
+            await db.commit()
+        except Exception as e:
+            logger.error(
+                f"[Engine] DB commit failed for plan {plan.id}: {type(e).__name__}: {e}",
+                exc_info=True,
+            )
+            await db.rollback()
+            raise ValueError(
+                f"Failed to save plan: {type(e).__name__}. "
+                f"{len(task_data_list)} tasks, {len(phases)} phases."
+            ) from e
         await db.refresh(plan)
         return plan
 

@@ -80,6 +80,7 @@ export function PlanPage() {
     phases: plan?.phases ?? [],
     serverViews: currentPlan?.views as unknown[] | undefined,
     planLoaded: currentPlan !== null,
+    propertyDefinitions: currentPlan?.property_definitions,
   })
 
   // UI State
@@ -292,6 +293,25 @@ export function PlanPage() {
     await usePlanStore.getState().deleteTask(taskId)
   }, [])
 
+  // Handle custom property value change
+  const handlePropertyValueChange = useCallback(async (taskId: string, propertyId: string, data: Record<string, unknown> | null) => {
+    if (!data) {
+      // Clear
+      try {
+        await api.clearPropertyValue(taskId, propertyId)
+        if (planId) {
+          const tasks = await api.getTasks(planId)
+          usePlanStore.getState().setTasks(tasks)
+        }
+      } catch { /* ignore */ }
+    } else if (Array.isArray(data.option_ids)) {
+      // Multi-select: use junction table endpoint
+      await usePlanStore.getState().setMultiSelectValues(taskId, propertyId, data.option_ids as string[])
+    } else {
+      await usePlanStore.getState().setPropertyValue(taskId, propertyId, data as { value_option_id?: string; value_text?: string; value_number?: number; value_date?: string; value_bool?: boolean })
+    }
+  }, [planId])
+
   // Handle task update - persist to API
   const handleTaskUpdate = useCallback(async (taskId: string, updates: Partial<Task>) => {
     // Optimistic local update
@@ -351,6 +371,7 @@ export function PlanPage() {
   // Layout component based on active view's layout
   const LayoutComponent = activeView ? LAYOUT_COMPONENTS[activeView.layout] : LAYOUT_COMPONENTS.board
   const layoutProps = {
+    planId,
     phases: plan.phases,
     tasks: sortedTasks,
     onTaskClick: handleTaskClick,
@@ -363,6 +384,8 @@ export function PlanPage() {
     collaborators,
     properties: activeView?.config.settings.properties,
     propertyDefinitions: currentPlan?.property_definitions,
+    viewSettings: activeView?.config.settings,
+    onPropertyValueChange: handlePropertyValueChange,
     planStartDate: currentPlan?.start_date,
   }
 
@@ -490,6 +513,10 @@ export function PlanPage() {
                     .catch(() => {})
                 }
               }}
+              propertyDefinitions={currentPlan?.property_definitions}
+              onPropertyValueChange={handlePropertyValueChange}
+              planId={planId}
+              collaborators={collaborators}
             />
           ) : (
             <>
@@ -522,6 +549,7 @@ export function PlanPage() {
                       onConfigChange={handleConfigChange}
                       resultCount={sortedTasks.length}
                       totalCount={plan.tasks.length}
+                      propertyDefinitions={currentPlan?.property_definitions}
                     />
                   </div>
                 )}

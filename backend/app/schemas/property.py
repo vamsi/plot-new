@@ -1,5 +1,5 @@
 """Property system schemas."""
-from typing import Optional, List, Any
+from typing import Optional, List
 from uuid import UUID
 from pydantic import Field
 from app.schemas.base import BaseSchema, BaseResponseSchema
@@ -111,6 +111,20 @@ class PropertyValueResponse(BaseResponseSchema):
     value_option_id: Optional[UUID] = None
     value_user_id: Optional[UUID] = None
     option: Optional[SelectOptionResponse] = None
+
+
+class MultiSelectValueSet(BaseSchema):
+    """Schema for setting multi-select values on a task property."""
+
+    option_ids: List[UUID]
+
+
+class MultiSelectValueResponse(BaseSchema):
+    """Response for multi-select value sync."""
+
+    property_id: UUID
+    option_ids: List[UUID]
+    options: List[SelectOptionResponse] = []
 
 
 class PropertyReorderItem(BaseSchema):

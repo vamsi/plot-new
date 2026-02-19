@@ -1,9 +1,10 @@
 // =============================================================================
 // GRID VIEW
-// Spreadsheet-style table with sortable columns and inline editing.
+// Spreadsheet-style table with sortable columns, inline editing, and
+// collapsible group headers (phase, status, priority, or custom property).
 // =============================================================================
 
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect, useCallback } from 'react'
 import {
   DndContext,
   DragOverlay,
@@ -24,39 +25,54 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area'
-import { ChevronDownIcon, ChevronUpIcon, GripIcon, DollarIcon } from '@/components/icons'
+import { ChevronDownIcon, ChevronUpIcon, GripIcon, DollarIcon, ChevronRightIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { PRIORITY_ORDER, STATUS_ORDER } from '@/constants'
-import type { Task, Phase, PlanCollaborator } from '@/types'
+import { usePlanStore } from '@/stores/plan-store'
+import type { Task, Phase, PlanCollaborator, PropertyDefinition } from '@/types'
 
 import {
   type LayoutProps,
+  type TaskGroup,
+  groupTasks,
+  getProgressColorClass,
   formatBudget,
   getStatusConfig,
   getPriorityConfig,
+  PROPERTY_TYPE_CONFIG,
   AssigneeEditor,
   DueDateEditor,
   PriorityEditor,
   StatusEditor,
   DoneCheckbox,
+  CustomPropertyEditor,
+  PropertyColumnHeader,
+  AddPropertyPopover,
 } from './shared'
 
 // =============================================================================
 // TYPES & CONSTANTS
 // =============================================================================
 
-type SortField = 'title' | 'phase' | 'status' | 'priority' | 'budget' | 'due_date'
 type SortDir = 'asc' | 'desc'
 
 const CHECKBOX_W = 'w-7 flex-shrink-0'
 
-const COLUMNS = [
-  { id: 'title' as const, label: 'Task', width: 'min-w-[200px] flex-1', align: 'left' as const },
-  { id: 'phase' as const, label: 'Phase', width: 'w-44 flex-shrink-0', align: 'left' as const },
-  { id: 'status' as const, label: 'Status', width: 'w-28 flex-shrink-0', align: 'center' as const },
-  { id: 'priority' as const, label: 'Priority', width: 'w-24 flex-shrink-0', align: 'center' as const },
-  { id: 'due_date' as const, label: 'Due', width: 'w-28 flex-shrink-0', align: 'center' as const },
-  { id: 'budget' as const, label: 'Budget', width: 'w-20 flex-shrink-0', align: 'right' as const },
+interface ColumnDef {
+  id: string
+  label: string
+  width: string
+  align: 'left' | 'center' | 'right'
+  propertyDef?: PropertyDefinition
+}
+
+const SYSTEM_COLUMNS: ColumnDef[] = [
+  { id: 'title', label: 'Task', width: 'min-w-[200px] flex-1', align: 'left' },
+  { id: 'phase', label: 'Phase', width: 'w-44 flex-shrink-0', align: 'left' },
+  { id: 'status', label: 'Status', width: 'w-28 flex-shrink-0', align: 'center' },
+  { id: 'priority', label: 'Priority', width: 'w-24 flex-shrink-0', align: 'center' },
+  { id: 'due_date', label: 'Due', width: 'w-28 flex-shrink-0', align: 'center' },
+  { id: 'budget', label: 'Budget', width: 'w-20 flex-shrink-0', align: 'right' },
 ]
 
 // =============================================================================
@@ -88,9 +104,11 @@ interface RowProps {
   onUpdate: (updates: Partial<Task>) => void
   isEven: boolean
   collaborators?: PlanCollaborator[]
+  customColumns: ColumnDef[]
+  onPropertyValueChange?: (taskId: string, propertyId: string, data: Record<string, unknown> | null) => void
 }
 
-function SortableRow({ task, phase, onClick, onUpdate, isEven, collaborators }: RowProps) {
+function SortableRow({ task, phase, onClick, onUpdate, isEven, collaborators, customColumns, onPropertyValueChange }: RowProps) {
   const {
     attributes,
     listeners,
@@ -146,7 +164,7 @@ function SortableRow({ task, phase, onClick, onUpdate, isEven, collaborators }: 
 
       {/* Title + Assignee */}
       <div
-        className={cn('px-3 flex items-center gap-2 h-full cursor-pointer', COLUMNS[0].width)}
+        className={cn('px-3 flex items-center gap-2 h-full cursor-pointer', SYSTEM_COLUMNS[0].width)}
         onClick={onClick}
       >
         <AssigneeEditor
@@ -164,7 +182,7 @@ function SortableRow({ task, phase, onClick, onUpdate, isEven, collaborators }: 
       </div>
 
       {/* Phase */}
-      <div className={cn('px-3 h-full flex items-center cursor-pointer', COLUMNS[1].width)} onClick={onClick}>
+      <div className={cn('px-3 h-full flex items-center cursor-pointer', SYSTEM_COLUMNS[1].width)} onClick={onClick}>
         {phase ? (
           <div className="flex items-center gap-1.5">
             <div className="w-2 h-2 rounded-full" style={{ backgroundColor: phase.color }} />
@@ -176,7 +194,7 @@ function SortableRow({ task, phase, onClick, onUpdate, isEven, collaborators }: 
       </div>
 
       {/* Status */}
-      <div className={cn('px-3 h-full flex items-center justify-center', COLUMNS[2].width)}>
+      <div className={cn('px-3 h-full flex items-center justify-center', SYSTEM_COLUMNS[2].width)}>
         <StatusEditor
           status={task.status}
           onSelect={(status) => onUpdate({ status: status as Task['status'] })}
@@ -184,7 +202,7 @@ function SortableRow({ task, phase, onClick, onUpdate, isEven, collaborators }: 
       </div>
 
       {/* Priority */}
-      <div className={cn('px-3 h-full flex items-center justify-center', COLUMNS[3].width)}>
+      <div className={cn('px-3 h-full flex items-center justify-center', SYSTEM_COLUMNS[3].width)}>
         <PriorityEditor
           variant="compact"
           priority={task.priority}
@@ -193,7 +211,7 @@ function SortableRow({ task, phase, onClick, onUpdate, isEven, collaborators }: 
       </div>
 
       {/* Due Date */}
-      <div className={cn('px-3 h-full flex items-center justify-center', COLUMNS[4].width)}>
+      <div className={cn('px-3 h-full flex items-center justify-center', SYSTEM_COLUMNS[4].width)}>
         <DueDateEditor
           variant="compact"
           dueDate={task.due_date}
@@ -203,7 +221,7 @@ function SortableRow({ task, phase, onClick, onUpdate, isEven, collaborators }: 
       </div>
 
       {/* Budget */}
-      <div className={cn('px-3 h-full flex items-center justify-end cursor-pointer', COLUMNS[5].width)} onClick={onClick}>
+      <div className={cn('px-3 h-full flex items-center justify-end cursor-pointer', SYSTEM_COLUMNS[5].width)} onClick={onClick}>
         {task.budget ? (
           <span className="text-xs font-mono text-muted-foreground flex items-center gap-1">
             <DollarIcon size={10} className="opacity-50" />
@@ -213,6 +231,21 @@ function SortableRow({ task, phase, onClick, onUpdate, isEven, collaborators }: 
           <span className="text-xs text-muted-foreground/50">—</span>
         )}
       </div>
+
+      {/* Custom property cells */}
+      {customColumns.map(col => (
+        <div key={col.id} className={cn('px-3 h-full flex items-center', col.width, col.align === 'center' && 'justify-center')}>
+          {col.propertyDef && (
+            <CustomPropertyEditor
+              variant="cell"
+              definition={col.propertyDef}
+              value={task.properties?.[col.propertyDef.id]}
+              onValueChange={data => onPropertyValueChange?.(task.id, col.propertyDef!.id, data)}
+              collaborators={collaborators}
+            />
+          )}
+        </div>
+      ))}
     </div>
   )
 }
@@ -233,10 +266,10 @@ function RowOverlay({ task, phase }: { task: Task; phase?: Phase }) {
       <div className={CHECKBOX_W}>
         <DoneCheckbox size="compact" isDone={task.is_done} onToggle={() => {}} />
       </div>
-      <div className={cn('px-3 flex items-center gap-2', COLUMNS[0].width)}>
+      <div className={cn('px-3 flex items-center gap-2', SYSTEM_COLUMNS[0].width)}>
         <span className="text-sm text-foreground truncate">{task.title}</span>
       </div>
-      <div className={cn('px-3', COLUMNS[1].width)}>
+      <div className={cn('px-3', SYSTEM_COLUMNS[1].width)}>
         {phase && (
           <div className="flex items-center gap-1.5">
             <div className="w-2 h-2 rounded-full" style={{ backgroundColor: phase.color }} />
@@ -244,20 +277,20 @@ function RowOverlay({ task, phase }: { task: Task; phase?: Phase }) {
           </div>
         )}
       </div>
-      <div className={cn('px-3 flex justify-center', COLUMNS[2].width)}>
+      <div className={cn('px-3 flex justify-center', SYSTEM_COLUMNS[2].width)}>
         <span className={cn('px-2 py-0.5 rounded text-[10px] font-medium', status.badgeClass)}>{status.label}</span>
       </div>
-      <div className={cn('px-3 flex justify-center', COLUMNS[3].width)}>
+      <div className={cn('px-3 flex justify-center', SYSTEM_COLUMNS[3].width)}>
         <span className={cn('text-xs', priority.className)}>{priority.label}</span>
       </div>
-      <div className={cn('px-3 flex justify-center', COLUMNS[4].width)}>
+      <div className={cn('px-3 flex justify-center', SYSTEM_COLUMNS[4].width)}>
         {task.due_date && (
           <span className="text-xs text-muted-foreground">
             {new Date(task.due_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
           </span>
         )}
       </div>
-      <div className={cn('px-3 text-right', COLUMNS[5].width)}>
+      <div className={cn('px-3 text-right', SYSTEM_COLUMNS[5].width)}>
         {task.budget && <span className="text-xs font-mono text-muted-foreground">{formatBudget(task.budget)}</span>}
       </div>
     </div>
@@ -265,27 +298,111 @@ function RowOverlay({ task, phase }: { task: Task; phase?: Phase }) {
 }
 
 // =============================================================================
+// GROUP HEADER ROW (for collapsible groups in Grid)
+// =============================================================================
+
+interface GroupHeaderProps {
+  group: TaskGroup
+  isExpanded: boolean
+  onToggle: () => void
+  colSpan: number  // total columns for spanning
+}
+
+function GroupHeader({ group, isExpanded, onToggle }: GroupHeaderProps) {
+  const colorClass = getProgressColorClass(group.progress)
+
+  return (
+    <button
+      onClick={onToggle}
+      className="w-full flex items-center gap-3 h-9 px-3 bg-card/50 border-b border-border hover:bg-card-hover transition-colors"
+    >
+      <ChevronRightIcon
+        size={14}
+        className={cn('text-muted-foreground transition-transform duration-200', isExpanded && 'rotate-90')}
+      />
+      {group.color && (
+        <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: group.color }} />
+      )}
+      <span className={cn('text-xs font-medium', !group.color && colorClass)}>{group.label}</span>
+      <span className="text-xs text-muted-foreground">{group.tasks.length} tasks</span>
+      <div className="flex-1 flex items-center gap-2 ml-2">
+        <div className="flex-1 h-1 bg-border rounded-full overflow-hidden max-w-32">
+          <div
+            className="h-full rounded-full transition-all duration-300"
+            style={{ width: `${group.progress}%`, backgroundColor: group.color || undefined }}
+          />
+        </div>
+        <span className="text-[10px] text-muted-foreground">{group.progress}%</span>
+      </div>
+    </button>
+  )
+}
+
+// =============================================================================
 // GRID VIEW
 // =============================================================================
 
-export function GridView({ phases, tasks, onTaskClick, onTaskUpdate: onTaskUpdateProp, collaborators }: LayoutProps) {
-  const [sortField, setSortField] = useState<SortField>('phase')
+export function GridView({ planId, phases, tasks, onTaskClick, onTaskUpdate: onTaskUpdateProp, collaborators, properties, propertyDefinitions, viewSettings, onPropertyValueChange }: LayoutProps) {
+  const [sortField, setSortField] = useState<string>('phase')
   const [sortDir, setSortDir] = useState<SortDir>('asc')
   const [localTasks, setLocalTasks] = useState(tasks)
   const [activeId, setActiveId] = useState<string | null>(null)
+  const { updateProperty, deleteProperty } = usePlanStore()
+
+  const currentGroupBy = viewSettings?.groupBy ?? 'phase'
 
   useEffect(() => {
     setLocalTasks(tasks)
   }, [tasks])
+
+  // Build dynamic columns from property definitions
+  const customColumns = useMemo<ColumnDef[]>(() => {
+    if (!propertyDefinitions) return []
+    return propertyDefinitions
+      .filter(pd => !pd.is_system && properties?.[pd.id] !== false)
+      .sort((a, b) => a.order - b.order)
+      .map(pd => ({
+        id: `prop:${pd.id}`,
+        label: pd.name,
+        width: (PROPERTY_TYPE_CONFIG[pd.property_type]?.width || 'w-32') + ' flex-shrink-0',
+        align: 'left' as const,
+        propertyDef: pd,
+      }))
+  }, [propertyDefinitions, properties])
+
+  // Compute groups
+  const groups = useMemo(() => groupTasks({
+    tasks: localTasks,
+    groupBy: currentGroupBy,
+    phases,
+    propertyDefinitions,
+  }), [localTasks, currentGroupBy, phases, propertyDefinitions])
+
+  const isNoneGrouping = currentGroupBy === 'none' || (groups.length === 1 && groups[0].id === '__all__')
+
+  // Expanded groups state
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set(groups.map(g => g.id)))
+  useEffect(() => {
+    setExpandedGroups(new Set(groups.map(g => g.id)))
+  }, [currentGroupBy]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const toggleGroup = (groupId: string) => {
+    setExpandedGroups(prev => {
+      const next = new Set(prev)
+      if (next.has(groupId)) next.delete(groupId)
+      else next.add(groupId)
+      return next
+    })
+  }
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   )
 
-  // Sort tasks
-  const sortedTasks = useMemo(() => {
-    return [...localTasks].sort((a, b) => {
+  // Sort tasks within each group
+  const sortTaskList = useCallback((taskList: Task[]) => {
+    return [...taskList].sort((a, b) => {
       let cmp = 0
       switch (sortField) {
         case 'title':
@@ -307,10 +424,12 @@ export function GridView({ phases, tasks, onTaskClick, onTaskUpdate: onTaskUpdat
           cmp = (a.due_date ? new Date(a.due_date).getTime() : Infinity) -
                 (b.due_date ? new Date(b.due_date).getTime() : Infinity)
           break
+        default:
+          break
       }
       return sortDir === 'asc' ? cmp : -cmp
     })
-  }, [localTasks, phases, sortField, sortDir])
+  }, [phases, sortField, sortDir])
 
   const getPhase = (id?: string) => id ? phases.find(p => p.id === id) : undefined
   const activeTask = activeId ? localTasks.find(c => c.id === activeId) : null
@@ -320,7 +439,7 @@ export function GridView({ phases, tasks, onTaskClick, onTaskUpdate: onTaskUpdat
     done: tasks.filter(c => c.is_done).length,
   }), [tasks])
 
-  const handleSort = (field: SortField) => {
+  const handleSort = (field: string) => {
     if (sortField === field) {
       setSortDir(d => d === 'asc' ? 'desc' : 'asc')
     } else {
@@ -328,6 +447,11 @@ export function GridView({ phases, tasks, onTaskClick, onTaskUpdate: onTaskUpdat
       setSortDir('asc')
     }
   }
+
+  const handleCustomSort = useCallback((field: string, direction: 'asc' | 'desc') => {
+    setSortField(field)
+    setSortDir(direction)
+  }, [])
 
   const handleUpdate = (taskId: string, updates: Partial<Task>) => {
     setLocalTasks(prev => prev.map(c => c.id === taskId ? { ...c, ...updates } : c))
@@ -343,13 +467,27 @@ export function GridView({ phases, tasks, onTaskClick, onTaskUpdate: onTaskUpdat
     setActiveId(null)
 
     if (over && active.id !== over.id) {
-      const oldIndex = sortedTasks.findIndex(c => c.id === active.id)
-      const newIndex = sortedTasks.findIndex(c => c.id === over.id)
-      if (oldIndex !== -1 && newIndex !== -1) {
-        setLocalTasks(arrayMove(sortedTasks, oldIndex, newIndex))
+      // Find which group's sorted tasks contain these items
+      for (const group of groups) {
+        const sorted = sortTaskList(group.tasks)
+        const oldIndex = sorted.findIndex(c => c.id === active.id)
+        const newIndex = sorted.findIndex(c => c.id === over.id)
+        if (oldIndex !== -1 && newIndex !== -1) {
+          const reordered = arrayMove(sorted, oldIndex, newIndex)
+          // Rebuild full task list preserving other groups
+          setLocalTasks(prev => {
+            const groupTaskIds = new Set(group.tasks.map(t => t.id))
+            const others = prev.filter(t => !groupTaskIds.has(t.id))
+            return [...others, ...reordered]
+          })
+          break
+        }
       }
     }
   }
+
+  // Total column count for group header span
+  const totalColumns = SYSTEM_COLUMNS.length + customColumns.length + 2 // +2 for drag handle and checkbox
 
   return (
     <DndContext
@@ -374,7 +512,8 @@ export function GridView({ phases, tasks, onTaskClick, onTaskUpdate: onTaskUpdat
             <div className="flex items-center h-9 bg-card border-b border-border sticky top-0 z-10">
               <div className="w-8 flex-shrink-0" />
               <div className={CHECKBOX_W} />
-              {COLUMNS.map(col => (
+              {/* System columns */}
+              {SYSTEM_COLUMNS.map(col => (
                 <button
                   key={col.id}
                   onClick={() => handleSort(col.id)}
@@ -391,37 +530,105 @@ export function GridView({ phases, tasks, onTaskClick, onTaskUpdate: onTaskUpdat
                   <SortIcon active={sortField === col.id} dir={sortDir} />
                 </button>
               ))}
+              {/* Custom property columns */}
+              {customColumns.map(col => (
+                <div key={col.id} className={cn('h-full', col.width)}>
+                  <PropertyColumnHeader
+                    definition={col.propertyDef!}
+                    sortField={sortField}
+                    onSort={handleCustomSort}
+                    onRename={name => updateProperty(col.propertyDef!.id, { name })}
+                    onHide={() => {
+                      // Hiding is handled by view toolbar PropertiesVisibility; no-op here
+                    }}
+                    onDelete={() => deleteProperty(col.propertyDef!.id)}
+                  />
+                </div>
+              ))}
+              {/* Add property "+" button */}
+              {planId && (
+                <div className="w-10 flex-shrink-0 h-full flex items-center justify-center">
+                  <AddPropertyPopover
+                    planId={planId}
+                    existingProperties={propertyDefinitions ?? []}
+                    align="end"
+                  />
+                </div>
+              )}
             </div>
 
-            {/* Rows */}
-            <SortableContext items={sortedTasks.map(c => c.id)} strategy={verticalListSortingStrategy}>
-              {sortedTasks.map((task, i) => (
-                <SortableRow
-                  key={task.id}
-                  task={task}
-                  phase={getPhase(task.phase_id)}
-                  onClick={() => onTaskClick(task.id)}
-                  onUpdate={updates => handleUpdate(task.id, updates)}
-                  isEven={i % 2 === 0}
-                  collaborators={collaborators}
-                />
-              ))}
-            </SortableContext>
+            {/* Rows — grouped or flat */}
+            {isNoneGrouping ? (
+              // Flat: single SortableContext for all tasks
+              <SortableContext items={sortTaskList(localTasks).map(c => c.id)} strategy={verticalListSortingStrategy}>
+                {sortTaskList(localTasks).map((task, i) => (
+                  <SortableRow
+                    key={task.id}
+                    task={task}
+                    phase={getPhase(task.phase_id)}
+                    onClick={() => onTaskClick(task.id)}
+                    onUpdate={updates => handleUpdate(task.id, updates)}
+                    isEven={i % 2 === 0}
+                    collaborators={collaborators}
+                    customColumns={customColumns}
+                    onPropertyValueChange={onPropertyValueChange}
+                  />
+                ))}
+              </SortableContext>
+            ) : (
+              // Grouped: group headers + per-group SortableContexts
+              groups.map(group => {
+                const sorted = sortTaskList(group.tasks)
+                const isExpanded = expandedGroups.has(group.id)
+                return (
+                  <div key={group.id}>
+                    <GroupHeader
+                      group={group}
+                      isExpanded={isExpanded}
+                      onToggle={() => toggleGroup(group.id)}
+                      colSpan={totalColumns}
+                    />
+                    {isExpanded && (
+                      <SortableContext items={sorted.map(c => c.id)} strategy={verticalListSortingStrategy}>
+                        {sorted.map((task, i) => (
+                          <SortableRow
+                            key={task.id}
+                            task={task}
+                            phase={getPhase(task.phase_id)}
+                            onClick={() => onTaskClick(task.id)}
+                            onUpdate={updates => handleUpdate(task.id, updates)}
+                            isEven={i % 2 === 0}
+                            collaborators={collaborators}
+                            customColumns={customColumns}
+                            onPropertyValueChange={onPropertyValueChange}
+                          />
+                        ))}
+                      </SortableContext>
+                    )}
+                  </div>
+                )
+              })
+            )}
 
             {/* Footer */}
             <div className="flex items-center h-9 bg-card border-t border-border sticky bottom-0">
               <div className="w-8 flex-shrink-0" />
               <div className={CHECKBOX_W} />
-              <div className={cn('px-3 text-xs font-medium text-foreground', COLUMNS[0].width)}>{tasks.length} tasks</div>
-              <div className={cn('px-3 text-xs text-muted-foreground', COLUMNS[1].width)}>{phases.length} phases</div>
-              <div className={cn('px-3 flex justify-center text-xs text-muted-foreground', COLUMNS[2].width)}>
+              <div className={cn('px-3 text-xs font-medium text-foreground', SYSTEM_COLUMNS[0].width)}>{tasks.length} tasks</div>
+              <div className={cn('px-3 text-xs text-muted-foreground', SYSTEM_COLUMNS[1].width)}>{phases.length} phases</div>
+              <div className={cn('px-3 flex justify-center text-xs text-muted-foreground', SYSTEM_COLUMNS[2].width)}>
                 {stats.done}/{tasks.length}
               </div>
-              <div className={cn('px-3', COLUMNS[3].width)} />
-              <div className={cn('px-3', COLUMNS[4].width)} />
-              <div className={cn('px-3 text-right text-xs font-mono text-muted-foreground', COLUMNS[5].width)}>
+              <div className={cn('px-3', SYSTEM_COLUMNS[3].width)} />
+              <div className={cn('px-3', SYSTEM_COLUMNS[4].width)} />
+              <div className={cn('px-3 text-right text-xs font-mono text-muted-foreground', SYSTEM_COLUMNS[5].width)}>
                 {formatBudget(stats.total)}
               </div>
+              {/* Span custom columns in footer */}
+              {customColumns.map(col => (
+                <div key={col.id} className={cn('px-3', col.width)} />
+              ))}
+              {planId && <div className="w-10 flex-shrink-0" />}
             </div>
           </div>
           <ScrollBar orientation="horizontal" />

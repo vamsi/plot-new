@@ -4,6 +4,7 @@
 // =============================================================================
 
 import { create } from 'zustand'
+import { toast } from 'sonner'
 import { api, ApiError } from '@/lib/api'
 import type {
   Plan,
@@ -111,6 +112,7 @@ interface PlanActions {
   updateOption: (optionId: string, data: { label?: string; color?: string; value?: string }) => Promise<boolean>
   deleteOption: (optionId: string) => Promise<boolean>
   setPropertyValue: (taskId: string, propertyId: string, data: { value_option_id?: string; value_text?: string; value_number?: number; value_date?: string; value_bool?: boolean }) => Promise<boolean>
+  setMultiSelectValues: (taskId: string, propertyId: string, optionIds: string[]) => Promise<boolean>
 
   // Current plan operations
   fetchPlan: (planId: string) => Promise<void>
@@ -566,38 +568,71 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
   createProperty: async (planId, data) => {
     try {
       const prop = await api.createProperty(planId, data)
-      const plan = await api.getPlan(planId)
-      set({ currentPlan: plan })
+      // Optimistic: add to currentPlan.property_definitions
+      const { currentPlan } = get()
+      if (currentPlan) {
+        set({
+          currentPlan: {
+            ...currentPlan,
+            property_definitions: [...(currentPlan.property_definitions || []), prop],
+          },
+        })
+      }
       return prop
-    } catch {
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Failed to create property')
       return null
     }
   },
 
   updateProperty: async (propertyId, data) => {
+    const { currentPlan } = get()
+    const prevDefs = currentPlan?.property_definitions || []
+
+    // Optimistic: patch the definition in place
+    if (currentPlan) {
+      set({
+        currentPlan: {
+          ...currentPlan,
+          property_definitions: prevDefs.map(pd =>
+            pd.id === propertyId ? { ...pd, ...data } : pd
+          ),
+        },
+      })
+    }
+
     try {
       await api.updateProperty(propertyId, data)
-      const planId = get().currentPlan?.id
-      if (planId) {
-        const plan = await api.getPlan(planId)
-        set({ currentPlan: plan })
-      }
       return true
-    } catch {
+    } catch (err) {
+      // Revert
+      if (currentPlan) set({ currentPlan: { ...currentPlan, property_definitions: prevDefs } })
+      toast.error(err instanceof ApiError ? err.message : 'Failed to update property')
       return false
     }
   },
 
   deleteProperty: async (propertyId) => {
+    const { currentPlan } = get()
+    const prevDefs = currentPlan?.property_definitions || []
+
+    // Optimistic: remove from array
+    if (currentPlan) {
+      set({
+        currentPlan: {
+          ...currentPlan,
+          property_definitions: prevDefs.filter(pd => pd.id !== propertyId),
+        },
+      })
+    }
+
     try {
       await api.deleteProperty(propertyId)
-      const planId = get().currentPlan?.id
-      if (planId) {
-        const plan = await api.getPlan(planId)
-        set({ currentPlan: plan })
-      }
       return true
-    } catch {
+    } catch (err) {
+      // Revert
+      if (currentPlan) set({ currentPlan: { ...currentPlan, property_definitions: prevDefs } })
+      toast.error(err instanceof ApiError ? err.message : 'Failed to delete property')
       return false
     }
   },
@@ -605,55 +640,161 @@ export const usePlanStore = create<PlanState & PlanActions>()((set, get) => ({
   createOption: async (propertyId, data) => {
     try {
       const option = await api.createOption(propertyId, data)
-      const planId = get().currentPlan?.id
-      if (planId) {
-        const plan = await api.getPlan(planId)
-        set({ currentPlan: plan })
+      // Optimistic: add option to the matching property definition
+      const { currentPlan } = get()
+      if (currentPlan) {
+        set({
+          currentPlan: {
+            ...currentPlan,
+            property_definitions: (currentPlan.property_definitions || []).map(pd =>
+              pd.id === propertyId
+                ? { ...pd, options: [...(pd.options || []), option] }
+                : pd
+            ),
+          },
+        })
       }
       return option
-    } catch {
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Failed to create option')
       return null
     }
   },
 
   updateOption: async (optionId, data) => {
+    const { currentPlan } = get()
+    const prevDefs = currentPlan?.property_definitions || []
+
+    // Optimistic: patch the option in place
+    if (currentPlan) {
+      set({
+        currentPlan: {
+          ...currentPlan,
+          property_definitions: prevDefs.map(pd => ({
+            ...pd,
+            options: (pd.options || []).map(o =>
+              o.id === optionId ? { ...o, ...data } : o
+            ),
+          })),
+        },
+      })
+    }
+
     try {
       await api.updateOption(optionId, data)
-      const planId = get().currentPlan?.id
-      if (planId) {
-        const plan = await api.getPlan(planId)
-        set({ currentPlan: plan })
-      }
       return true
-    } catch {
+    } catch (err) {
+      // Revert
+      if (currentPlan) set({ currentPlan: { ...currentPlan, property_definitions: prevDefs } })
+      toast.error(err instanceof ApiError ? err.message : 'Failed to update option')
       return false
     }
   },
 
   deleteOption: async (optionId) => {
+    const { currentPlan } = get()
+    const prevDefs = currentPlan?.property_definitions || []
+
+    // Optimistic: remove option from all property definitions
+    if (currentPlan) {
+      set({
+        currentPlan: {
+          ...currentPlan,
+          property_definitions: prevDefs.map(pd => ({
+            ...pd,
+            options: (pd.options || []).filter(o => o.id !== optionId),
+          })),
+        },
+      })
+    }
+
     try {
       await api.deleteOption(optionId)
-      const planId = get().currentPlan?.id
-      if (planId) {
-        const plan = await api.getPlan(planId)
-        set({ currentPlan: plan })
-      }
       return true
-    } catch {
+    } catch (err) {
+      // Revert
+      if (currentPlan) set({ currentPlan: { ...currentPlan, property_definitions: prevDefs } })
+      toast.error(err instanceof ApiError ? err.message : 'Failed to delete option')
       return false
     }
   },
 
   setPropertyValue: async (taskId, propertyId, data) => {
+    // Save previous state for rollback
+    const prevTasks = get().tasks
+
+    // Optimistic update: apply value locally
+    const optimisticValue: Record<string, unknown> = { value: true }
+    if (data.value_text !== undefined) { optimisticValue.text = data.value_text; optimisticValue.value = data.value_text }
+    if (data.value_number !== undefined) { optimisticValue.number = data.value_number; optimisticValue.value = data.value_number }
+    if (data.value_date !== undefined) { optimisticValue.date = data.value_date; optimisticValue.value = data.value_date }
+    if (data.value_bool !== undefined) { optimisticValue.bool = data.value_bool; optimisticValue.value = data.value_bool }
+    if (data.value_option_id !== undefined) {
+      // Find the option from property definitions for display
+      const propDef = get().currentPlan?.property_definitions?.find(pd => pd.id === propertyId)
+      const opt = propDef?.options?.find(o => o.id === data.value_option_id)
+      if (opt) {
+        optimisticValue.option = { id: opt.id, value: opt.value, label: opt.label, color: opt.color }
+        optimisticValue.value = opt.value
+      }
+    }
+
+    set({
+      tasks: prevTasks.map(t =>
+        t.id === taskId
+          ? { ...t, properties: { ...t.properties, [propertyId]: optimisticValue as never } }
+          : t
+      ),
+    })
+
     try {
       await api.setPropertyValue(taskId, propertyId, data)
-      const planId = get().currentPlan?.id
-      if (planId) {
-        const tasks = await api.getTasks(planId)
-        set({ tasks })
+      return true
+    } catch (err) {
+      // Revert on failure
+      set({ tasks: prevTasks })
+      toast.error(err instanceof ApiError ? err.message : 'Failed to update property value')
+      return false
+    }
+  },
+
+  setMultiSelectValues: async (taskId, propertyId, optionIds) => {
+    const prevTasks = get().tasks
+
+    // Optimistic update: build options array from property definitions
+    const propDef = get().currentPlan?.property_definitions?.find(pd => pd.id === propertyId)
+    const selectedOptions = optionIds
+      .map(id => propDef?.options?.find(o => o.id === id))
+      .filter(Boolean)
+      .map(o => ({ id: o!.id, value: o!.value, label: o!.label, color: o!.color }))
+
+    const optimisticValue = optionIds.length > 0
+      ? { value: 'multi' as const, options: selectedOptions }
+      : undefined
+
+    set({
+      tasks: prevTasks.map(t =>
+        t.id === taskId
+          ? {
+              ...t,
+              properties: optimisticValue
+                ? { ...t.properties, [propertyId]: optimisticValue as never }
+                : Object.fromEntries(Object.entries(t.properties).filter(([k]) => k !== propertyId)),
+            }
+          : t
+      ),
+    })
+
+    try {
+      if (optionIds.length === 0) {
+        await api.clearPropertyValue(taskId, propertyId)
+      } else {
+        await api.setMultiSelectValues(taskId, propertyId, optionIds)
       }
       return true
-    } catch {
+    } catch (err) {
+      set({ tasks: prevTasks })
+      toast.error(err instanceof ApiError ? err.message : 'Failed to update multi-select values')
       return false
     }
   },

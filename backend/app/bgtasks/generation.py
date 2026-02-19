@@ -666,7 +666,8 @@ async def _run_generation(
                         return batch_tasks
                     except Exception as e:
                         logger.warning(
-                            f"[BG]   Batch {idx + 1}/{len(batches)} failed: {type(e).__name__}: {e}",
+                            f"[BG]   Batch {idx + 1}/{len(batches)} failed: {type(e).__name__}: {e} "
+                            f"(tasks: {batch_titles})",
                             exc_info=True,
                         )
                         return []
@@ -708,11 +709,17 @@ async def _run_generation(
             title_to_skeleton_slug = {
                 s.title.lower().strip(): s.phase_slug for s in skeleton.cards
             }
+            order_to_skeleton_slug = {
+                s.order: s.phase_slug for s in skeleton.cards
+            }
             valid_slugs = set(slug_to_phase_id.keys())
 
             for et in enriched_tasks:
                 if et.phase_slug not in valid_slugs:
+                    # Try title match first, then fall back to order match
                     correct_slug = title_to_skeleton_slug.get(et.title.lower().strip())
+                    if not correct_slug:
+                        correct_slug = order_to_skeleton_slug.get(et.order)
                     if correct_slug:
                         logger.warning(f"[BG] Coerced phase_slug '{et.phase_slug}' → '{correct_slug}' for task '{et.title}'")
                         et.phase_slug = correct_slug
@@ -727,9 +734,10 @@ async def _run_generation(
                 fallback_count = len(skeleton.cards) - len(enriched_tasks)
                 logger.warning(f"[BG]   {fallback_count} tasks missing enrichment — filling from skeletons (estimate={fallback_hours}h)")
                 enriched_titles = {t.title.lower().strip() for t in enriched_tasks}
+                enriched_orders = {t.order for t in enriched_tasks}
                 for skel in skeleton.cards:
-                    if skel.title.lower().strip() not in enriched_titles:
-                        logger.warning(f"[BG] Enrichment missing task '{skel.title}', using skeleton fallback")
+                    if skel.title.lower().strip() not in enriched_titles and skel.order not in enriched_orders:
+                        logger.warning(f"[BG] Enrichment missing task '{skel.title}' (order={skel.order}), using skeleton fallback")
                         enriched_tasks.append(EnrichedTask(
                             title=skel.title,
                             description=f"Complete the task: {skel.title}.",

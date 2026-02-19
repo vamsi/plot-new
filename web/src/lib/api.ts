@@ -897,6 +897,13 @@ class ApiClient {
     })
   }
 
+  async setMultiSelectValues(taskId: string, propertyId: string, optionIds: string[]): Promise<unknown> {
+    return this.request(`/tasks/${taskId}/properties/${propertyId}/multi`, {
+      method: 'PUT',
+      body: JSON.stringify({ option_ids: optionIds }),
+    })
+  }
+
   // ---------------------------------------------------------------------------
   // AI
   // ---------------------------------------------------------------------------

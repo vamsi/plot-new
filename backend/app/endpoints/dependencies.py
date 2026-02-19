@@ -32,6 +32,8 @@ from app.models.thread import Thread
 from app.models.attachment import Attachment
 from app.models.plan_collaborator import PlanCollaborator
 from app.models.property_definition import PropertyDefinition
+from app.models.property_value import PropertyValue
+from app.models.multi_select_value import MultiSelectValue
 from app.models.select_option import SelectOption
 from app.models.user import UserWorkspace
 from app.models.enum import CollaboratorRole, WorkspaceRole
@@ -186,13 +188,13 @@ async def _get_task(
     auth: AuthContext = Depends(require_auth),
 ) -> Task:
     """Validate task belongs to an accessible plan."""
-    from app.models.property_value import PropertyValue
     result = await auth.db.execute(
         select(Task)
         .join(Plan, Task.plan_id == Plan.id)
         .options(
             selectinload(Task.dependencies),
             selectinload(Task.property_values).selectinload(PropertyValue.option),
+            selectinload(Task.multi_select_values).selectinload(MultiSelectValue.option),
         )
         .where(
             Task.id == task_id,
@@ -210,13 +212,13 @@ async def _get_task_write(
     auth: AuthContext = Depends(require_auth),
 ) -> Task:
     """Validate task belongs to writable plan."""
-    from app.models.property_value import PropertyValue
     result = await auth.db.execute(
         select(Task)
         .join(Plan, Task.plan_id == Plan.id)
         .options(
             selectinload(Task.dependencies),
             selectinload(Task.property_values).selectinload(PropertyValue.option),
+            selectinload(Task.multi_select_values).selectinload(MultiSelectValue.option),
         )
         .where(
             Task.id == task_id,
@@ -431,6 +433,31 @@ async def _get_property_def_write(
 
 PropertyDefDep = Annotated[PropertyDefinition, Depends(_get_property_def)]
 PropertyDefWriteDep = Annotated[PropertyDefinition, Depends(_get_property_def_write)]
+
+
+# =============================================================================
+# COMPOUND: PROPERTY DEFINITION FOR A TASK (validates same plan)
+# =============================================================================
+
+async def _get_property_for_task(
+    task: Task = Depends(_get_task_write),
+    property_id: UUID = Path(...),
+    auth: AuthContext = Depends(require_auth),
+) -> tuple[Task, PropertyDefinition]:
+    """Validate property belongs to the same plan as the task. Returns (task, prop_def)."""
+    result = await auth.db.execute(
+        select(PropertyDefinition).where(
+            PropertyDefinition.id == property_id,
+            PropertyDefinition.plan_id == task.plan_id,
+        )
+    )
+    prop_def = result.scalar_one_or_none()
+    if not prop_def:
+        raise HTTPException(status_code=404, detail="Property not found for this plan")
+    return task, prop_def
+
+
+PropertyDefForTaskDep = Annotated[tuple[Task, PropertyDefinition], Depends(_get_property_for_task)]
 
 
 # =============================================================================

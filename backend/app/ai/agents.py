@@ -750,7 +750,7 @@ class SurgeonAgent:
                 "change_type": str,
                 "removed_titles": [str],
                 "modified": [ModifiedCard],
-                "new_cards": [NewCard],
+                "new_tasks": [NewTask],
                 "preserved_titles": [str],
             }
         """
@@ -779,8 +779,8 @@ class SurgeonAgent:
         return {
             "change_type": change.change_type,
             "removed_titles": removed_titles,
-            "modified": updates.modified_cards,
-            "new_cards": updates.new_cards,
+            "modified": updates.modified_tasks,
+            "new_tasks": updates.new_tasks,
             "preserved_titles": preserved_titles,
         }
 

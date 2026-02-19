@@ -39,7 +39,8 @@ import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { MarkdownMessage } from '@/components/task-detail/markdown-message'
 import { AttachmentGrid } from './attachment-grid'
-import type { TaskDetail, ChecklistItem as ChecklistItemType, Attachment, PhaseConfig } from '@/types'
+import type { TaskDetail, ChecklistItem as ChecklistItemType, Attachment, PhaseConfig, PropertyDefinition, PlanCollaborator, Task } from '@/types'
+import { CustomPropertyEditor, AddPropertyPopover } from '@/components/plan-views/shared'
 
 // =============================================================================
 // PROPS
@@ -52,6 +53,11 @@ interface TaskDetailsProps {
   attachments?: Attachment[]
   phases?: PhaseConfig[]
   onAttachmentGenerated?: () => void
+  propertyDefinitions?: PropertyDefinition[]
+  onPropertyValueChange?: (taskId: string, propertyId: string, data: Record<string, unknown> | null) => void
+  planId?: string
+  collaborators?: PlanCollaborator[]
+  rawTask?: Task
 }
 
 // =============================================================================
@@ -614,7 +620,7 @@ function ChecklistSection({
 // MAIN COMPONENT
 // =============================================================================
 
-export function TaskDetails({ task, onUpdate, taskId, attachments, phases = [], onAttachmentGenerated }: TaskDetailsProps) {
+export function TaskDetails({ task, onUpdate, taskId, attachments, phases = [], onAttachmentGenerated, propertyDefinitions = [], onPropertyValueChange, planId, collaborators, rawTask }: TaskDetailsProps) {
   const [localTask, setLocalTask] = useState(task)
   const [generatingHint, setGeneratingHint] = useState<string | null>(null)
 
@@ -718,6 +724,44 @@ export function TaskDetails({ task, onUpdate, taskId, attachments, phases = [], 
                 </button>
               </div>
             </PropertyRow>
+          )}
+
+          {/* Custom Properties */}
+          {propertyDefinitions
+            .filter(pd => !pd.is_system)
+            .sort((a, b) => a.order - b.order)
+            .map(pd => {
+              return (
+                <PropertyRow key={pd.id} label={pd.name}>
+                  <CustomPropertyEditor
+                    definition={pd}
+                    value={rawTask?.properties?.[pd.id]}
+                    onValueChange={(data) => {
+                      if (taskId && onPropertyValueChange) {
+                        onPropertyValueChange(taskId, pd.id, data)
+                      }
+                    }}
+                    variant="full"
+                    collaborators={collaborators}
+                  />
+                </PropertyRow>
+              )
+            })
+          }
+
+          {/* Add a property */}
+          {planId && (
+            <div className="px-3 py-2">
+              <AddPropertyPopover
+                planId={planId}
+                existingProperties={propertyDefinitions}
+                trigger={
+                  <button className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors">
+                    <PlusIcon size={12} /> Add a property
+                  </button>
+                }
+              />
+            </div>
           )}
         </div>
 

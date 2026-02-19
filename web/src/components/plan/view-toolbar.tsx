@@ -21,7 +21,8 @@ import {
 } from '@/components/icons'
 import { SlidersHorizontal } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import type { Phase, LayoutType } from '@/types'
+import type { Phase, LayoutType, PropertyDefinition } from '@/types'
+import { comparePropertyValues } from '@/components/plan-views/shared/utils'
 
 // =============================================================================
 // TYPES
@@ -31,10 +32,11 @@ export interface FilterState {
   status: string[]
   priority: string[]
   phase: string[]
+  customProperties: Record<string, string[]>
 }
 
 export interface SortState {
-  field: 'title' | 'status' | 'priority' | 'due_date' | 'budget' | 'phase'
+  field: string  // 'title' | 'status' | ... | `prop:${propDefId}`
   direction: 'asc' | 'desc'
 }
 
@@ -44,12 +46,13 @@ export interface PropertiesVisibility {
   due_date: boolean
   attachments: boolean
   assignee: boolean
+  [propertyId: string]: boolean
 }
 
 export interface ViewSettings {
   showCompleted: boolean
   compactMode: boolean
-  groupBy: 'phase'
+  groupBy: string  // 'phase' | 'status' | 'priority' | 'none' | `prop:${propDefId}`
   properties: PropertiesVisibility
 }
 
@@ -80,6 +83,7 @@ interface ViewToolbarProps {
   onConfigChange: (config: ViewConfig) => void
   resultCount: number
   totalCount: number
+  propertyDefinitions?: PropertyDefinition[]
 }
 
 // =============================================================================
@@ -109,7 +113,7 @@ const SORT_OPTIONS = [
   { value: 'phase', label: 'Phase' },
 ] as const
 
-const PROPERTY_LABELS: Record<keyof PropertiesVisibility, string> = {
+const PROPERTY_LABELS: Record<string, string> = {
   phase: 'Phase',
   priority: 'Priority',
   due_date: 'Due date',
@@ -188,14 +192,17 @@ function FilterDropdown({
   phases,
   filters,
   onChange,
+  propertyDefinitions = [],
 }: {
   phases: Phase[]
   filters: FilterState
   onChange: (filters: FilterState) => void
+  propertyDefinitions?: PropertyDefinition[]
 }) {
-  const activeCount = filters.status.length + filters.priority.length + filters.phase.length
+  const customCounts = Object.values(filters.customProperties || {}).reduce((sum, arr) => sum + arr.length, 0)
+  const activeCount = filters.status.length + filters.priority.length + filters.phase.length + customCounts
 
-  const toggleFilter = (type: keyof FilterState, value: string) => {
+  const toggleFilter = (type: 'status' | 'priority' | 'phase', value: string) => {
     const current = filters[type]
     const updated = current.includes(value)
       ? current.filter((v) => v !== value)
@@ -203,9 +210,24 @@ function FilterDropdown({
     onChange({ ...filters, [type]: updated })
   }
 
-  const clearAll = () => {
-    onChange({ status: [], priority: [], phase: [] })
+  const toggleCustomFilter = (propId: string, optionId: string) => {
+    const custom = { ...(filters.customProperties || {}) }
+    const current = custom[propId] || []
+    custom[propId] = current.includes(optionId)
+      ? current.filter(v => v !== optionId)
+      : [...current, optionId]
+    if (custom[propId].length === 0) delete custom[propId]
+    onChange({ ...filters, customProperties: custom })
   }
+
+  const clearAll = () => {
+    onChange({ status: [], priority: [], phase: [], customProperties: {} })
+  }
+
+  // Only select/multi_select properties with options can be filtered
+  const filterableDefs = propertyDefinitions.filter(
+    pd => !pd.is_system && (pd.property_type === 'select' || pd.property_type === 'multi_select') && pd.options.length > 0
+  )
 
   return (
     <DropdownMenu>
@@ -219,7 +241,7 @@ function FilterDropdown({
           )}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-64">
+      <DropdownMenuContent align="start" className="w-64 max-h-[70vh] overflow-y-auto">
         <div className="flex items-center justify-between px-2 py-1.5">
           <DropdownMenuLabel className="p-0 text-xs">Filters</DropdownMenuLabel>
           {activeCount > 0 && (
@@ -278,6 +300,31 @@ function FilterDropdown({
             </div>
           </DropdownMenuCheckboxItem>
         ))}
+
+        {/* Custom select properties */}
+        {filterableDefs.map(pd => {
+          const selectedIds = filters.customProperties?.[pd.id] || []
+          const sortedOptions = [...pd.options].sort((a, b) => a.order - b.order)
+          return (
+            <div key={pd.id}>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="text-xs text-muted-foreground">{pd.name}</DropdownMenuLabel>
+              {sortedOptions.map(opt => (
+                <DropdownMenuCheckboxItem
+                  key={opt.id}
+                  className="pl-6"
+                  checked={selectedIds.includes(opt.id)}
+                  onCheckedChange={() => toggleCustomFilter(pd.id, opt.id)}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: opt.color || '#6b7280' }} />
+                    <span className="truncate">{opt.label}</span>
+                  </div>
+                </DropdownMenuCheckboxItem>
+              ))}
+            </div>
+          )
+        })}
       </DropdownMenuContent>
     </DropdownMenu>
   )
@@ -292,20 +339,44 @@ function DisplayPopover({
   settings,
   onSortChange,
   onSettingsChange,
+  propertyDefinitions = [],
 }: {
   sort: SortState
   settings: ViewSettings
   onSortChange: (sort: SortState) => void
   onSettingsChange: (settings: ViewSettings) => void
+  propertyDefinitions?: PropertyDefinition[]
 }) {
   const properties = settings.properties ?? DEFAULT_PROPERTIES
+  const customDefs = propertyDefinitions.filter(pd => !pd.is_system)
 
-  const toggleProperty = (key: keyof PropertiesVisibility) => {
+  const toggleProperty = (key: string) => {
     onSettingsChange({
       ...settings,
       properties: { ...properties, [key]: !properties[key] },
     })
   }
+
+  // Build dynamic sort options (built-in + custom sortable types)
+  const sortableTypes = ['text', 'number', 'date', 'select']
+  const dynamicSortOptions: { value: string; label: string }[] = [
+    ...SORT_OPTIONS.map(o => ({ value: o.value, label: o.label })),
+    ...customDefs
+      .filter(pd => sortableTypes.includes(pd.property_type))
+      .map(pd => ({ value: `prop:${pd.id}`, label: pd.name })),
+  ]
+
+  // Build dynamic groupBy options
+  const groupableTypes = ['select']
+  const groupByOptions: { value: string; label: string }[] = [
+    { value: 'phase', label: 'Phase' },
+    { value: 'status', label: 'Status' },
+    { value: 'priority', label: 'Priority' },
+    ...customDefs
+      .filter(pd => groupableTypes.includes(pd.property_type) && pd.options.length > 0)
+      .map(pd => ({ value: `prop:${pd.id}`, label: pd.name })),
+    { value: 'none', label: 'None' },
+  ]
 
   return (
     <Popover>
@@ -319,7 +390,7 @@ function DisplayPopover({
         <div className="px-3 pt-3 pb-2">
           <label className="text-xs font-medium text-muted-foreground">Properties</label>
           <div className="flex flex-wrap gap-1.5 mt-2">
-            {(Object.keys(PROPERTY_LABELS) as (keyof PropertiesVisibility)[]).map((key) => {
+            {(Object.keys(PROPERTY_LABELS) as string[]).map((key) => {
               const active = properties[key] !== false
               return (
                 <button
@@ -336,6 +407,24 @@ function DisplayPopover({
                 </button>
               )
             })}
+            {/* Custom property pills */}
+            {customDefs.map(pd => {
+              const active = properties[pd.id] !== false
+              return (
+                <button
+                  key={pd.id}
+                  onClick={() => toggleProperty(pd.id)}
+                  className={cn(
+                    'px-2.5 py-1 text-xs font-medium rounded-md transition-colors',
+                    active
+                      ? 'bg-primary text-primary-foreground'
+                      : 'bg-secondary text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  {pd.name}
+                </button>
+              )
+            })}
           </div>
         </div>
 
@@ -345,10 +434,10 @@ function DisplayPopover({
           <div className="flex items-center gap-2">
             <select
               value={sort.field}
-              onChange={(e) => onSortChange({ ...sort, field: e.target.value as SortState['field'] })}
+              onChange={(e) => onSortChange({ ...sort, field: e.target.value })}
               className="flex-1 h-8 px-2 text-sm bg-secondary rounded-md border-none outline-hidden focus:ring-2 focus:ring-primary/50 text-foreground"
             >
-              {SORT_OPTIONS.map((opt) => (
+              {dynamicSortOptions.map((opt) => (
                 <option key={opt.value} value={opt.value}>{opt.label}</option>
               ))}
             </select>
@@ -368,10 +457,12 @@ function DisplayPopover({
           <label className="text-xs font-medium text-muted-foreground">Group by</label>
           <select
             value={settings.groupBy ?? 'phase'}
-            onChange={() => {/* only phase for now */}}
+            onChange={(e) => onSettingsChange({ ...settings, groupBy: e.target.value })}
             className="w-full h-8 px-2 text-sm bg-secondary rounded-md border-none outline-hidden focus:ring-2 focus:ring-primary/50 text-foreground"
           >
-            <option value="phase">Phase</option>
+            {groupByOptions.map(opt => (
+              <option key={opt.value} value={opt.value}>{opt.label}</option>
+            ))}
           </select>
         </div>
 
@@ -415,6 +506,7 @@ export function ViewToolbar({
   onConfigChange,
   resultCount,
   totalCount,
+  propertyDefinitions,
 }: ViewToolbarProps) {
   const { searchQuery, filters, sort, settings } = config
 
@@ -422,7 +514,8 @@ export function ViewToolbar({
     onConfigChange({ ...config, ...updates })
   }
 
-  const hasActiveFilters = filters.status.length > 0 || filters.priority.length > 0 || filters.phase.length > 0
+  const customFilterCount = Object.values(filters.customProperties || {}).reduce((sum, arr) => sum + arr.length, 0)
+  const hasActiveFilters = filters.status.length > 0 || filters.priority.length > 0 || filters.phase.length > 0 || customFilterCount > 0
   const isFiltered = searchQuery || hasActiveFilters
 
   return (
@@ -435,12 +528,14 @@ export function ViewToolbar({
         phases={phases}
         filters={filters}
         onChange={(value) => updateConfig({ filters: value })}
+        propertyDefinitions={propertyDefinitions}
       />
       <DisplayPopover
         sort={sort}
         settings={settings}
         onSortChange={(value) => updateConfig({ sort: value })}
         onSettingsChange={(value) => updateConfig({ settings: value })}
+        propertyDefinitions={propertyDefinitions}
       />
       {isFiltered && (
         <span className="text-[11px] text-muted-foreground ml-1 tabular-nums">
@@ -488,6 +583,18 @@ export function filterTasks(
       return false
     }
 
+    // Custom property filters
+    const customFilters = filters.customProperties || {}
+    for (const [propId, selectedOptionIds] of Object.entries(customFilters)) {
+      if (selectedOptionIds.length === 0) continue
+      const propValue = task.properties?.[propId]
+      // For select: check option.id
+      const optionId = propValue?.option?.id
+      if (!optionId || !selectedOptionIds.includes(optionId)) {
+        return false
+      }
+    }
+
     // Show completed setting
     if (!settings.showCompleted && task.is_done) {
       return false
@@ -498,38 +605,47 @@ export function filterTasks(
 }
 
 // eslint-disable-next-line react-refresh/only-export-components -- utility function for sorting
-export function sortTasks(tasks: Task[], sort: SortState, phases: Phase[]): Task[] {
+export function sortTasks(tasks: Task[], sort: SortState, phases: Phase[], propertyDefinitions?: PropertyDefinition[]): Task[] {
   const sorted = [...tasks].sort((a, b) => {
     let comparison = 0
 
-    switch (sort.field) {
-      case 'title':
-        comparison = a.title.localeCompare(b.title)
-        break
-      case 'status': {
-        const statusOrder: Record<string, number> = { todo: 0, in_progress: 1, blocked: 2, done: 3 }
-        comparison = (statusOrder[a.status] ?? 99) - (statusOrder[b.status] ?? 99)
-        break
+    // Custom property sort
+    if (sort.field.startsWith('prop:') && propertyDefinitions) {
+      const propId = sort.field.slice(5)
+      const propDef = propertyDefinitions.find(pd => pd.id === propId)
+      if (propDef) {
+        comparison = comparePropertyValues(a.properties?.[propId], b.properties?.[propId], propDef)
       }
-      case 'priority': {
-        const priorityOrder: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 }
-        comparison = (priorityOrder[a.priority] ?? 99) - (priorityOrder[b.priority] ?? 99)
-        break
-      }
-      case 'due_date': {
-        const aDate = a.due_date ? new Date(a.due_date).getTime() : Infinity
-        const bDate = b.due_date ? new Date(b.due_date).getTime() : Infinity
-        comparison = aDate - bDate
-        break
-      }
-      case 'budget':
-        comparison = (a.budget || 0) - (b.budget || 0)
-        break
-      case 'phase': {
-        const aIdx = phases.findIndex((p) => p.id === a.phase_id)
-        const bIdx = phases.findIndex((p) => p.id === b.phase_id)
-        comparison = aIdx - bIdx
-        break
+    } else {
+      switch (sort.field) {
+        case 'title':
+          comparison = a.title.localeCompare(b.title)
+          break
+        case 'status': {
+          const statusOrder: Record<string, number> = { todo: 0, in_progress: 1, blocked: 2, done: 3 }
+          comparison = (statusOrder[a.status] ?? 99) - (statusOrder[b.status] ?? 99)
+          break
+        }
+        case 'priority': {
+          const priorityOrder: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 }
+          comparison = (priorityOrder[a.priority] ?? 99) - (priorityOrder[b.priority] ?? 99)
+          break
+        }
+        case 'due_date': {
+          const aDate = a.due_date ? new Date(a.due_date).getTime() : Infinity
+          const bDate = b.due_date ? new Date(b.due_date).getTime() : Infinity
+          comparison = aDate - bDate
+          break
+        }
+        case 'budget':
+          comparison = (a.budget || 0) - (b.budget || 0)
+          break
+        case 'phase': {
+          const aIdx = phases.findIndex((p) => p.id === a.phase_id)
+          const bIdx = phases.findIndex((p) => p.id === b.phase_id)
+          comparison = aIdx - bIdx
+          break
+        }
       }
     }
 
@@ -559,6 +675,7 @@ export const DEFAULT_VIEW_CONFIG: ViewConfig = {
     status: [],
     priority: [],
     phase: [],
+    customProperties: {},
   },
   sort: {
     field: 'phase',

@@ -3,16 +3,15 @@
 // =============================================================================
 
 import { cn } from '@/lib/utils'
-import type { Task, Phase } from '@/types'
 import type { DayInfo, DragState, ZoomLevel } from './timeline-types'
 import { TIMELINE_CONFIG } from './timeline-types'
 import { taskToDayRange, dayRangeToPixels } from './timeline-utils'
 import type { MonthDivider } from './timeline-utils'
+import type { TaskGroup } from '../shared'
 import { TimelineBar } from './timeline-bar'
 
 interface TimelineGridProps {
-  phases: Phase[]
-  localTasks: Task[]
+  groups: TaskGroup[]
   days: DayInfo[]
   anchor: Date
   viewStartDay: number
@@ -30,8 +29,7 @@ function useCellGrid(zoom: ZoomLevel): boolean {
 }
 
 export function TimelineGrid({
-  phases,
-  localTasks,
+  groups,
   days,
   anchor,
   viewStartDay,
@@ -45,6 +43,85 @@ export function TimelineGrid({
   const { rowHeight } = TIMELINE_CONFIG
   const cellGrid = useCellGrid(zoom)
   const totalWidth = days.length * dayWidth
+  const isNoneGrouping = groups.length === 1 && groups[0].id === '__all__'
+
+  /** Render cell background for a row */
+  const renderCells = (isHeader: boolean) => {
+    if (!cellGrid) return null
+    return (
+      <div className="flex h-full">
+        {days.map((day, i) => (
+          <div
+            key={i}
+            style={{ width: dayWidth }}
+            className={cn(
+              isHeader ? 'border-r border-border/10' : 'border-r border-border/5',
+              day.isWeekend && (isHeader ? 'bg-muted/20' : 'bg-muted/10'),
+              day.isFirstOfMonth && (isHeader ? 'border-l border-l-border/30' : 'border-l border-l-border/20'),
+            )}
+          />
+        ))}
+      </div>
+    )
+  }
+
+  /** Render task rows for a group */
+  const renderTaskRows = (groupTasks: TaskGroup['tasks'], groupColor?: string) => {
+    return groupTasks.map(task => {
+      const range = taskToDayRange(task, anchor)
+      if (!range) {
+        return (
+          <div
+            key={task.id}
+            style={{ height: rowHeight, width: totalWidth }}
+            className="relative border-b border-border/30"
+          >
+            {renderCells(false)}
+          </div>
+        )
+      }
+
+      // Compute pixel position
+      let { left, width } = dayRangeToPixels(range, viewStartDay, dayWidth)
+
+      // Apply drag offset if this task is being dragged
+      const isDragging = dragState?.taskId === task.id
+      if (isDragging && dragState) {
+        const delta = dragState.deltaDays
+        if (dragState.type === 'move') {
+          left += delta * dayWidth
+        } else if (dragState.type === 'resize-left') {
+          const shift = Math.min(delta, range.endDay - range.startDay - 1)
+          left += shift * dayWidth
+          width = Math.max(dayWidth, width - shift * dayWidth)
+        } else {
+          // resize-right
+          const extra = Math.max(delta, -(range.endDay - range.startDay - 1))
+          width = Math.max(dayWidth, width + extra * dayWidth)
+        }
+      }
+
+      return (
+        <div
+          key={task.id}
+          style={{ height: rowHeight, width: totalWidth }}
+          className="relative border-b border-border/30"
+        >
+          {renderCells(false)}
+
+          <TimelineBar
+            task={task}
+            phaseColor={groupColor || '#6b7280'}
+            left={left}
+            width={width}
+            isDragging={!!isDragging}
+            onMouseDown={e => onBarMouseDown(task.id, e)}
+            dayWidth={dayWidth}
+          />
+        </div>
+      )
+    })
+  }
 
   return (
     <div className="relative">
@@ -65,115 +142,22 @@ export function TimelineGrid({
         />
       ))}
 
-      {phases.map(phase => {
-        const phaseTasks = localTasks.filter(c => c.phase_id === phase.id)
-        return (
-          <div key={phase.id}>
-            {/* Phase header background */}
+      {isNoneGrouping ? (
+        // Flat — no group headers, just task rows
+        renderTaskRows(groups[0].tasks, groups[0].color)
+      ) : (
+        groups.map(group => (
+          <div key={group.id}>
+            {/* Group header background */}
             <div style={{ height: rowHeight, width: totalWidth }} className="border-b border-border">
-              {cellGrid ? (
-                <div className="flex h-full">
-                  {days.map((day, i) => (
-                    <div
-                      key={i}
-                      style={{ width: dayWidth }}
-                      className={cn(
-                        'border-r border-border/10',
-                        day.isWeekend && 'bg-muted/20',
-                        day.isFirstOfMonth && 'border-l border-l-border/30',
-                      )}
-                    />
-                  ))}
-                </div>
-              ) : null}
+              {renderCells(true)}
             </div>
 
             {/* Task rows */}
-            {phaseTasks.map(task => {
-              const range = taskToDayRange(task, anchor)
-              if (!range) {
-                return (
-                  <div
-                    key={task.id}
-                    style={{ height: rowHeight, width: totalWidth }}
-                    className="relative border-b border-border/30"
-                  >
-                    {cellGrid && (
-                      <div className="flex h-full">
-                        {days.map((day, i) => (
-                          <div
-                            key={i}
-                            style={{ width: dayWidth }}
-                            className={cn(
-                              'border-r border-border/5',
-                              day.isWeekend && 'bg-muted/10',
-                              day.isFirstOfMonth && 'border-l border-l-border/20',
-                            )}
-                          />
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )
-              }
-
-              // Compute pixel position
-              let { left, width } = dayRangeToPixels(range, viewStartDay, dayWidth)
-
-              // Apply drag offset if this task is being dragged
-              const isDragging = dragState?.taskId === task.id
-              if (isDragging && dragState) {
-                const delta = dragState.deltaDays
-                if (dragState.type === 'move') {
-                  left += delta * dayWidth
-                } else if (dragState.type === 'resize-left') {
-                  const shift = Math.min(delta, range.endDay - range.startDay - 1)
-                  left += shift * dayWidth
-                  width = Math.max(dayWidth, width - shift * dayWidth)
-                } else {
-                  // resize-right
-                  const extra = Math.max(delta, -(range.endDay - range.startDay - 1))
-                  width = Math.max(dayWidth, width + extra * dayWidth)
-                }
-              }
-
-              return (
-                <div
-                  key={task.id}
-                  style={{ height: rowHeight, width: totalWidth }}
-                  className="relative border-b border-border/30"
-                >
-                  {cellGrid && (
-                    <div className="flex h-full">
-                      {days.map((day, i) => (
-                        <div
-                          key={i}
-                          style={{ width: dayWidth }}
-                          className={cn(
-                            'border-r border-border/5',
-                            day.isWeekend && 'bg-muted/10',
-                            day.isFirstOfMonth && 'border-l border-l-border/20',
-                          )}
-                        />
-                      ))}
-                    </div>
-                  )}
-
-                  <TimelineBar
-                    task={task}
-                    phaseColor={phase.color}
-                    left={left}
-                    width={width}
-                    isDragging={!!isDragging}
-                    onMouseDown={e => onBarMouseDown(task.id, e)}
-                    dayWidth={dayWidth}
-                  />
-                </div>
-              )
-            })}
+            {renderTaskRows(group.tasks, group.color)}
           </div>
-        )
-      })}
+        ))
+      )}
     </div>
   )
 }

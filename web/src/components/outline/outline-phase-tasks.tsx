@@ -46,9 +46,12 @@ function PhaseSection({ phase, onTaskClick, defaultExpanded = false, onPhaseUpda
   return (
     <div className="border border-border rounded-xl overflow-hidden bg-card">
       {/* Phase header */}
-      <button
+      <div
+        role="button"
+        tabIndex={0}
         onClick={() => setIsExpanded(!isExpanded)}
-        className="w-full flex items-center gap-3 p-4 hover:bg-muted/50 transition-colors text-left"
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setIsExpanded(!isExpanded) } }}
+        className="w-full flex items-center gap-3 p-4 hover:bg-muted/50 transition-colors text-left cursor-pointer"
       >
         {/* Color indicator — clickable if editable */}
         {onPhaseUpdate ? (
@@ -113,7 +116,7 @@ function PhaseSection({ phase, onTaskClick, defaultExpanded = false, onPhaseUpda
             isExpanded && 'rotate-180',
           )}
         />
-      </button>
+      </div>
 
       {/* Expandable content */}
       {isExpanded && (

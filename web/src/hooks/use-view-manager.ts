@@ -16,7 +16,7 @@ import {
 } from '@/components/plan'
 import { usePreferencesStore } from '@/stores/preferences-store'
 import { api } from '@/lib/api'
-import type { Task, LayoutType, Phase } from '@/types'
+import type { Task, LayoutType, Phase, PropertyDefinition } from '@/types'
 
 interface UseViewManagerOptions {
   planId?: string
@@ -24,6 +24,7 @@ interface UseViewManagerOptions {
   phases: Phase[]
   serverViews?: unknown[]
   planLoaded?: boolean
+  propertyDefinitions?: PropertyDefinition[]
 }
 
 /** Strip ephemeral searchQuery before persisting to server */
@@ -34,7 +35,7 @@ function stripEphemeral(views: View[]): View[] {
   }))
 }
 
-export function useViewManager({ planId, tasks, phases, serverViews, planLoaded }: UseViewManagerOptions) {
+export function useViewManager({ planId, tasks, phases, serverViews, planLoaded, propertyDefinitions }: UseViewManagerOptions) {
   const [searchParams, setSearchParams] = useSearchParams()
   const { getPlanViews, setPlanViews } = usePreferencesStore()
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -175,8 +176,8 @@ export function useViewManager({ planId, tasks, phases, serverViews, planLoaded 
   )
 
   const sortedTasks = useMemo(
-    () => activeView ? sortTasks(filteredTasks, activeView.config.sort, phases) : filteredTasks,
-    [filteredTasks, activeView, phases]
+    () => activeView ? sortTasks(filteredTasks, activeView.config.sort, phases, propertyDefinitions) : filteredTasks,
+    [filteredTasks, activeView, phases, propertyDefinitions]
   )
 
   return {

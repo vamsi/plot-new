@@ -57,6 +57,10 @@ interface InlineTaskDetailProps {
   onBack: () => void
   onTaskUpdated?: () => void
   onAttachmentCreated?: () => void
+  propertyDefinitions?: import('@/types').PropertyDefinition[]
+  onPropertyValueChange?: (taskId: string, propertyId: string, data: Record<string, unknown> | null) => void
+  planId?: string
+  collaborators?: import('@/types').PlanCollaborator[]
 }
 
 // =============================================================================
@@ -67,6 +71,10 @@ export function InlineTaskDetail({
   taskId,
   refreshKey,
   onBack,
+  propertyDefinitions,
+  onPropertyValueChange,
+  planId,
+  collaborators,
 }: InlineTaskDetailProps) {
   const [task, setTask] = useState<Task | null>(null)
   const [attachments, setAttachments] = useState<Attachment[]>([])
@@ -74,6 +82,9 @@ export function InlineTaskDetail({
   const [error, setError] = useState<string | null>(null)
   const currentPlan = usePlanStore((s) => s.currentPlan)
   const phases: PhaseConfig[] = currentPlan?.phases ?? []
+
+  // Subscribe to store task so optimistic property updates flow through
+  const storeTask = usePlanStore((s) => s.tasks.find(t => t.id === taskId))
 
   // Fetch task data
   useEffect(() => {
@@ -203,6 +214,11 @@ export function InlineTaskDetail({
             const updated = await api.getAttachments(taskId)
             setAttachments(updated)
           }}
+          propertyDefinitions={propertyDefinitions}
+          onPropertyValueChange={onPropertyValueChange}
+          planId={planId}
+          collaborators={collaborators}
+          rawTask={storeTask ?? task}
         />
       </div>
     </div>

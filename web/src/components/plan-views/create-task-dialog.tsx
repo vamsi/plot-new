@@ -12,7 +12,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import type { Phase, TaskPriority, TaskStatus } from '@/types'
+import type { Phase, TaskPriority, TaskStatus, PropertyDefinition, PlanCollaborator } from '@/types'
+import { CustomPropertyEditor } from './shared/custom-property-editor'
+import { PROPERTY_TYPE_CONFIG } from './shared/constants'
 
 // =============================================================================
 // PROPS
@@ -24,7 +26,13 @@ interface CreateTaskDialogProps {
   phases: Phase[]
   /** Pre-selected phase (from the column/group the user clicked "Add new" in) */
   defaultPhase?: string
+  /** Pre-fill defaults for any form field (overrides defaultPhase when set) */
+  defaults?: Partial<CreateTaskFormData>
   onSubmit: (data: CreateTaskFormData) => Promise<void>
+  propertyDefinitions?: PropertyDefinition[]
+  collaborators?: PlanCollaborator[]
+  /** Called after task is created for each custom property value */
+  onPropertyValues?: (taskId: string, values: Record<string, Record<string, unknown>>) => void
 }
 
 export interface CreateTaskFormData {
@@ -35,6 +43,7 @@ export interface CreateTaskFormData {
   status?: TaskStatus
   due_date?: string
   budget?: number
+  customPropertyValues?: Record<string, Record<string, unknown>>
 }
 
 // =============================================================================
@@ -64,26 +73,34 @@ export function CreateTaskDialog({
   onOpenChange,
   phases,
   defaultPhase,
+  defaults,
   onSubmit,
+  propertyDefinitions,
+  collaborators,
 }: CreateTaskDialogProps) {
+  const effectivePhase = defaults?.phase_id ?? defaultPhase ?? phases[0]?.id ?? ''
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
-  const [phase, setPhase] = useState(defaultPhase ?? phases[0]?.id ?? '')
-  const [priority, setPriority] = useState('medium')
-  const [status, setStatus] = useState('todo')
+  const [phase, setPhase] = useState(effectivePhase)
+  const [priority, setPriority] = useState<string>(defaults?.priority ?? 'medium')
+  const [status, setStatus] = useState<string>(defaults?.status ?? 'todo')
   const [dueDate, setDueDate] = useState('')
   const [budget, setBudget] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [customValues, setCustomValues] = useState<Record<string, Record<string, unknown>>>({})
 
-  // Reset form when dialog opens with a new defaultPhase
+  const customProps = (propertyDefinitions ?? []).filter(pd => !pd.is_system).sort((a, b) => a.order - b.order)
+
+  // Reset form when dialog opens with new defaults
   const resetForm = () => {
     setTitle('')
     setDescription('')
-    setPhase(defaultPhase ?? phases[0]?.id ?? '')
-    setPriority('medium')
-    setStatus('todo')
+    setPhase(defaults?.phase_id ?? defaultPhase ?? phases[0]?.id ?? '')
+    setPriority(defaults?.priority ?? 'medium')
+    setStatus(defaults?.status ?? 'todo')
     setDueDate('')
     setBudget('')
+    setCustomValues(defaults?.customPropertyValues ?? {})
   }
 
   const handleOpenChange = (nextOpen: boolean) => {
@@ -105,6 +122,7 @@ export function CreateTaskDialog({
         status: status as TaskStatus,
         due_date: dueDate || undefined,
         budget: budget ? parseFloat(budget) : undefined,
+        customPropertyValues: Object.keys(customValues).length > 0 ? customValues : undefined,
       })
       onOpenChange(false)
     } finally {
@@ -217,6 +235,41 @@ export function CreateTaskDialog({
               className="w-full px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/50 focus:border-primary"
             />
           </div>
+
+          {/* Custom Properties */}
+          {customProps.length > 0 && (
+            <div className="space-y-3 pt-2 border-t border-border">
+              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Custom Properties</p>
+              {customProps.map(pd => {
+                const typeConfig = PROPERTY_TYPE_CONFIG[pd.property_type]
+                return (
+                  <div key={pd.id}>
+                    <label className="text-sm font-medium text-foreground mb-1.5 flex items-center gap-1.5">
+                      {typeConfig?.icon && <typeConfig.icon size={12} className="text-muted-foreground" />}
+                      {pd.name}
+                    </label>
+                    <CustomPropertyEditor
+                      definition={pd}
+                      value={customValues[pd.id] ? { value: customValues[pd.id] } as never : undefined}
+                      onValueChange={data => {
+                        if (data) {
+                          setCustomValues(prev => ({ ...prev, [pd.id]: data }))
+                        } else {
+                          setCustomValues(prev => {
+                            const next = { ...prev }
+                            delete next[pd.id]
+                            return next
+                          })
+                        }
+                      }}
+                      variant="full"
+                      collaborators={collaborators}
+                    />
+                  </div>
+                )
+              })}
+            </div>
+          )}
         </div>
 
         {/* Footer */}
