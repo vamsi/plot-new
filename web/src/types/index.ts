@@ -4,7 +4,7 @@ export type TaskStatus = 'todo' | 'in_progress' | 'done' | 'blocked' | 'cancelle
 export type TaskPriority = 'critical' | 'high' | 'medium' | 'low'
 export type AttachmentType = 'spreadsheet' | 'document' | 'checklist' | 'email' | 'visual' | 'code' | 'custom'
 export type MessageRole = 'user' | 'assistant' | 'system'
-export type PlanIntent = 'build' | 'launch' | 'campaign' | 'pipeline' | 'roadmap' | 'ops' | 'event' | 'create' | 'learn' | 'personal'
+export type PlotIntent = 'build' | 'launch' | 'campaign' | 'pipeline' | 'roadmap' | 'ops' | 'event' | 'create' | 'learn' | 'personal'
 
 export interface User {
   id: string
@@ -58,7 +58,7 @@ export interface SelectOption {
 
 export interface PropertyDefinition {
   id: string
-  plan_id: string
+  plot_id: string
   name: string
   slug: string
   property_type: PropertyType
@@ -106,18 +106,18 @@ export interface Risk {
   phase?: string
 }
 
-export type PlanStatus = 'generating' | 'active' | 'failed'
-export type PlanLifecycle = 'active' | 'completed' | 'archived'
+export type PlotStatus = 'generating' | 'active' | 'failed'
+export type PlotLifecycle = 'active' | 'completed' | 'archived'
 
-export interface Plan {
+export interface Plot {
   id: string
   name: string
   slug: string
   description?: string
   goal?: string
-  intent?: PlanIntent
-  status?: PlanStatus
-  lifecycle: PlanLifecycle
+  intent?: PlotIntent
+  status?: PlotStatus
+  lifecycle: PlotLifecycle
   cover_image_url?: string
   icon?: string
   total_budget?: number
@@ -125,7 +125,7 @@ export interface Plan {
   start_date?: string
   end_date?: string
   duration_days?: number
-  plan_score?: number
+  plot_score?: number
   ai_insights: Record<string, unknown>
   risks: Risk[]
   phases: PhaseConfig[]
@@ -168,7 +168,7 @@ export interface Task {
   ai_generated: boolean
   ai_suggestions: Record<string, unknown>
   tags: string[]
-  plan_id: string
+  plot_id: string
   assigned_to_id?: string
   parent_task_id?: string
   is_done: boolean
@@ -186,7 +186,7 @@ export interface Thread {
   is_primary: boolean
   model: string
   task_id?: string
-  plan_id?: string
+  plot_id?: string
   created_by_id?: string
   message_count: number
   created_at: string
@@ -231,7 +231,7 @@ export interface Attachment {
 // Derived from API types, used by UI components
 // =============================================================================
 
-/** Frontend phase shape (transformed from PhaseConfig by PlanPage) */
+/** Frontend phase shape (transformed from PhaseConfig by PlotPage) */
 export interface Phase {
   id: string
   name: string
@@ -285,17 +285,17 @@ export interface TaskDetail {
   role?: string
 }
 
-// Layout types for the plan workspace (how data is displayed)
+// Layout types for the plot workspace (how data is displayed)
 export type LayoutType = 'board' | 'list' | 'calendar' | 'timeline' | 'grid'
 
 // Alias for backward compatibility
-export type PlanView = LayoutType
+export type PlotView = LayoutType
 
 // =============================================================================
 // AI TYPES
 // =============================================================================
 
-export interface AIGeneratePlanRequest {
+export interface AIGeneratePlotRequest {
   prompt: string
   team_size?: number
   target_date?: string
@@ -304,7 +304,7 @@ export interface AIGeneratePlanRequest {
   stream?: boolean
   // Optional pre-selected values to skip Router agent
   complexity?: 'simple' | 'medium' | 'complex' | 'massive'
-  intent?: PlanIntent
+  intent?: PlotIntent
   task_target?: number
 }
 
@@ -339,12 +339,12 @@ export interface AIDependency {
   to_id: string
 }
 
-export interface AIPlanCreated {
-  plan_id: string
+export interface AIPlotCreated {
+  plot_id: string
 }
 
 export interface AIGenerationComplete {
-  plan_id: string
+  plot_id: string
   title: string
   description?: string
   total_tasks: number
@@ -377,7 +377,7 @@ export interface AIPhasesProposedData {
 
 export type AISSEEventType =
   | 'status'
-  | 'plan_created'
+  | 'plot_created'
   | 'classification'
   | 'heartbeat'
   | 'phases_proposed'
@@ -392,10 +392,10 @@ export type AISSEEventType =
 export interface AISSEEvent {
   type: AISSEEventType
   message?: string
-  data?: AIPlanCreated | AIClassification | AIPhase | AITask | AIDependency | AIGenerationComplete | AIPhasesProposedData
+  data?: AIPlotCreated | AIClassification | AIPhase | AITask | AIDependency | AIGenerationComplete | AIPhasesProposedData
 }
 
-export interface AIUpdatePlanRequest {
+export interface AIUpdatePlotRequest {
   instruction: string
 }
 
@@ -404,7 +404,7 @@ export interface TaskChange {
   title: string
 }
 
-export interface AIUpdatePlanResponse {
+export interface AIUpdatePlotResponse {
   change_type: string
   added_count: number
   removed_count: number
@@ -434,7 +434,7 @@ export interface AIChatResponse {
   actions?: Array<{ action: string; [key: string]: unknown }>
 }
 
-export interface AIPlanChatResponse {
+export interface AIPlotChatResponse {
   message: {
     id: string
     role: 'assistant'
@@ -451,7 +451,7 @@ export interface AIPlanChatResponse {
     created_at?: string
     thread_title?: string
   }
-  update_result: AIUpdatePlanResponse
+  update_result: AIUpdatePlotResponse
 }
 
 export interface AIProgress {
@@ -475,9 +475,9 @@ export interface CollaboratorUser {
   avatar_url?: string
 }
 
-export interface PlanCollaborator {
+export interface PlotCollaborator {
   id: string
-  plan_id: string
+  plot_id: string
   user_id: string | null
   email: string
   role: CollaboratorRole
@@ -492,7 +492,7 @@ export interface PlanCollaborator {
 // SHARE TYPES
 // =============================================================================
 
-export interface PlanShare {
+export interface PlotShare {
   id: string
   token: string
   is_active: boolean
@@ -503,13 +503,13 @@ export interface PlanShare {
   updated_at: string
 }
 
-/** Lightweight plan data for the public explore gallery */
-export interface ExplorePlan {
+/** Lightweight plot data for the public explore gallery */
+export interface ExplorePlot {
   id: string
   name: string
   description?: string
   intent?: string
-  plan_score?: number
+  plot_score?: number
   total_tasks: number
   completed_tasks: number
   duration_days?: number
@@ -522,8 +522,8 @@ export interface ExplorePlan {
   created_at: string
 }
 
-/** Public plan response with outline data for shared pages */
-export interface SharedPlan {
+/** Public plot response with outline data for shared pages */
+export interface SharedPlot {
   id: string
   name: string
   slug: string
@@ -546,7 +546,7 @@ export interface SharedPlan {
   updated_at: string
 
   // Outline fields
-  plan_score?: number
+  plot_score?: number
   intent?: string
   tags: string[]
   risks: Risk[]
@@ -583,7 +583,7 @@ export interface SharedTask {
   budget?: number
   is_done: boolean
   tags: string[]
-  plan_id: string
+  plot_id: string
   parent_task_id?: string
   created_at: string
   updated_at: string
@@ -623,8 +623,8 @@ export interface SharedView {
   isDefault?: boolean
 }
 
-export interface SharedPlanWithTasks {
-  plan: SharedPlan
+export interface SharedPlotWithTasks {
+  plot: SharedPlot
   tasks: SharedTask[]
   views: SharedView[]
   phase_stats: SharedPhaseStats[]
@@ -637,8 +637,8 @@ export interface SharedPlanWithTasks {
 export interface DashboardTask {
   id: string
   title: string
-  plan_id: string
-  plan_name: string
+  plot_id: string
+  plot_name: string
   due_date?: string
   status: TaskStatus
   priority: TaskPriority
@@ -700,9 +700,9 @@ export interface UsageSummary {
   by_type: Record<string, { tokens: number; count: number }>
 }
 
-export interface UsageByPlan {
-  plan_id: string
-  plan_name: string
+export interface UsageByPlot {
+  plot_id: string
+  plot_name: string
   total_tokens: number
   request_count: number
   last_used: string | null
@@ -724,7 +724,7 @@ export interface UsageRecentActivity {
 }
 
 export interface DetailedUsageData extends UsageSummary {
-  by_plan: UsageByPlan[]
+  by_plot: UsageByPlot[]
   daily: UsageDaily[]
   recent: UsageRecentActivity[]
 }
@@ -801,7 +801,7 @@ export interface IntegrationInstance {
   provider_slug?: string
   provider_name?: string
   user_id: string
-  plan_id?: string
+  plot_id?: string
   config: Record<string, unknown>
   is_active: boolean
   last_triggered_at?: string
@@ -833,7 +833,7 @@ export interface WebhookDelivery {
 
 export interface IntegrationInstanceCreate {
   provider_slug: string
-  plan_id?: string
+  plot_id?: string
   config?: Record<string, unknown>
   is_active?: boolean
 }

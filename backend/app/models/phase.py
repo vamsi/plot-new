@@ -1,4 +1,4 @@
-"""Phase model - a phase/stage within a plan."""
+"""Phase model - a phase/stage within a plot."""
 from sqlalchemy import (
     Column, Date, String, Text, Integer, Boolean, Float, ForeignKey,
     Index, Numeric, UniqueConstraint,
@@ -9,12 +9,12 @@ from app.models.base import BaseModel, uuid_fk_type, json_type
 
 
 class Phase(BaseModel):
-    """Phase model - represents a stage/phase in a plan."""
+    """Phase model - represents a stage/phase in a plot."""
 
     __tablename__ = "phases"
     __table_args__ = (
-        UniqueConstraint("plan_id", "slug", name="uq_phase_plan_slug"),
-        Index("ix_phases_plan_order", "plan_id", "order"),
+        UniqueConstraint("plot_id", "slug", name="uq_phase_plot_slug"),
+        Index("ix_phases_plot_order", "plot_id", "order"),
     )
 
     # Identity
@@ -61,11 +61,11 @@ class Phase(BaseModel):
     meta = Column(json_type, nullable=True)
 
     # Foreign keys
-    plan_id = Column(uuid_fk_type, ForeignKey("plans.id", ondelete="CASCADE"), nullable=False, index=True)
+    plot_id = Column(uuid_fk_type, ForeignKey("plots.id", ondelete="CASCADE"), nullable=False, index=True)
     created_by_id = Column(uuid_fk_type, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
 
     # Relationships
-    plan = relationship("Plan", back_populates="phases")
+    plot = relationship("Plot", back_populates="phases")
     tasks = relationship("Task", back_populates="phase", lazy="dynamic")
     created_by = relationship("User", foreign_keys=[created_by_id])
 

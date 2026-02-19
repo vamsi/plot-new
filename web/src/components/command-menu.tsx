@@ -8,7 +8,7 @@ import { useNavigate } from 'react-router-dom'
 import { Command } from 'cmdk'
 import { useAuthStore } from '@/stores/auth-store'
 import { api } from '@/lib/api'
-import type { Plan } from '@/types'
+import type { Plot } from '@/types'
 import { useSettingsModal } from '@/components/settings-modal'
 import {
   Plus,
@@ -39,7 +39,7 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
   const { logout } = useAuthStore()
   const { setOpen: openSettings } = useSettingsModal()
   const [search, setSearch] = useState('')
-  const [searchResults, setSearchResults] = useState<Plan[]>([])
+  const [searchResults, setSearchResults] = useState<Plot[]>([])
   const [isSearching, setIsSearching] = useState(false)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -52,8 +52,8 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
     }
   }, [open])
 
-  // Debounced plan search
-  const searchPlans = useCallback(async (query: string) => {
+  // Debounced plot search
+  const searchPlots = useCallback(async (query: string) => {
     if (query.length < 2) {
       setSearchResults([])
       setIsSearching(false)
@@ -62,7 +62,7 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
 
     setIsSearching(true)
     try {
-      const result = await api.getPlans({ search: query, limit: 8 })
+      const result = await api.getPlots({ search: query, limit: 8 })
       setSearchResults(result.items)
     } catch {
       setSearchResults([])
@@ -76,7 +76,7 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
 
     if (search.length >= 2) {
       debounceRef.current = setTimeout(() => {
-        searchPlans(search)
+        searchPlots(search)
       }, 300)
     } else {
       setSearchResults([])
@@ -85,7 +85,7 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current)
     }
-  }, [search, searchPlans])
+  }, [search, searchPlots])
 
   const runCommand = (command: () => void) => {
     onOpenChange(false)
@@ -115,7 +115,7 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
             <Command.Input
               value={search}
               onValueChange={setSearch}
-              placeholder="Search plans, actions..."
+              placeholder="Search plots, actions..."
               className="flex-1 h-12 bg-transparent text-sm outline-hidden placeholder:text-muted-foreground"
             />
             <kbd className="hidden sm:inline-flex h-5 items-center gap-1 rounded border border-border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">
@@ -131,14 +131,14 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
 
             {/* Plan Search Results */}
             {searchResults.length > 0 && (
-              <Command.Group heading="Plans" className="mb-2">
-                {searchResults.map((plan) => (
+              <Command.Group heading="Plots" className="mb-2">
+                {searchResults.map((plot) => (
                   <CommandItem
-                    key={plan.id}
-                    onSelect={() => runCommand(() => navigate(`/plans/${plan.id}`))}
+                    key={plot.id}
+                    onSelect={() => runCommand(() => navigate(`/plots/${plot.id}`))}
                   >
                     <FileText className="w-4 h-4" />
-                    <span className="truncate">{plan.name}</span>
+                    <span className="truncate">{plot.name}</span>
                   </CommandItem>
                 ))}
               </Command.Group>
@@ -150,7 +150,7 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
                 onSelect={() => runCommand(() => navigate('/'))}
               >
                 <Plus className="w-4 h-4" />
-                <span>New Plan</span>
+                <span>New Plot</span>
               </CommandItem>
             </Command.Group>
 
@@ -169,10 +169,10 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
                 <span>Shared with me</span>
               </CommandItem>
               <CommandItem
-                onSelect={() => runCommand(() => navigate('/plans'))}
+                onSelect={() => runCommand(() => navigate('/plots'))}
               >
                 <Library className="w-4 h-4" />
-                <span>All Plans</span>
+                <span>All Plots</span>
               </CommandItem>
             </Command.Group>
 

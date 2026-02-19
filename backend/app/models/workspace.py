@@ -23,4 +23,4 @@ class Workspace(BaseModel):
     # Relationships
     owner = relationship("User", back_populates="owned_workspaces")
     members = relationship("UserWorkspace", back_populates="workspace", lazy="dynamic")
-    plans = relationship("Plan", back_populates="workspace", lazy="dynamic", cascade="all, delete-orphan")
+    plots = relationship("Plot", back_populates="workspace", lazy="dynamic", cascade="all, delete-orphan")

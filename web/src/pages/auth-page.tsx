@@ -101,12 +101,12 @@ export function AuthPage() {
         const match = redirectTo.match(/\/share\/([^/]+)/)
         if (match) {
           try {
-            const result = await api.forkSharedPlan(match[1])
-            toast.success('Plan forked to your library')
-            navigate(`/plans/${result.plan_id}`)
+            const result = await api.forkSharedPlot(match[1])
+            toast.success('Plot forked to your library')
+            navigate(`/plots/${result.plot_id}`)
             return
           } catch {
-            toast.error('Failed to fork plan')
+            toast.error('Failed to fork plot')
           }
         }
       }

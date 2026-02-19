@@ -17,10 +17,10 @@ from app.models.select_option import SelectOption
 from app.models.property_value import PropertyValue
 from app.models.multi_select_value import MultiSelectValue
 from app.models.task import Task
-from app.models.plan import Plan
+from app.models.plot import Plot
 from app.endpoints.dependencies import (
-    PlanDep,
-    PlanWriteDep,
+    PlotDep,
+    PlotWriteDep,
     PropertyDefDep,
     PropertyDefWriteDep,
     PropertyDefForTaskDep,
@@ -85,7 +85,7 @@ def propval_to_response(pv: PropertyValue, option: SelectOption | None = None) -
 def propdef_to_response(pd: PropertyDefinition) -> PropertyDefinitionResponse:
     return PropertyDefinitionResponse(
         id=pd.id,
-        plan_id=pd.plan_id,
+        plot_id=pd.plot_id,
         name=pd.name,
         slug=pd.slug,
         property_type=pd.property_type,
@@ -106,33 +106,33 @@ def propdef_to_response(pd: PropertyDefinition) -> PropertyDefinitionResponse:
 # PROPERTY DEFINITIONS
 # =============================================================================
 
-@router.get("/plans/{plan_id}/properties", response_model=List[PropertyDefinitionResponse])
+@router.get("/plots/{plot_id}/properties", response_model=List[PropertyDefinitionResponse])
 async def list_properties(
-    plan: PlanDep,
+    plot: PlotDep,
     auth: AuthContext = Depends(require_auth),
 ):
-    """List all property definitions for a plan."""
+    """List all property definitions for a plot."""
     result = await auth.db.execute(
         select(PropertyDefinition)
-        .where(PropertyDefinition.plan_id == plan.id)
+        .where(PropertyDefinition.plot_id == plot.id)
         .order_by(PropertyDefinition.order)
     )
     props = result.scalars().all()
     return [propdef_to_response(p) for p in props]
 
 
-@router.post("/plans/{plan_id}/properties", response_model=PropertyDefinitionResponse, status_code=201)
+@router.post("/plots/{plot_id}/properties", response_model=PropertyDefinitionResponse, status_code=201)
 async def create_property(
     data: PropertyDefinitionCreate,
-    plan: PlanWriteDep,
+    plot: PlotWriteDep,
     auth: AuthContext = Depends(require_auth),
 ):
-    """Create a new property definition for a plan."""
+    """Create a new property definition for a plot."""
     # Auto-assign order if not provided
     if data.order is None:
         result = await auth.db.execute(
             select(func.coalesce(func.max(PropertyDefinition.order), -1))
-            .where(PropertyDefinition.plan_id == plan.id)
+            .where(PropertyDefinition.plot_id == plot.id)
         )
         max_order = result.scalar_one()
         order = max_order + 1
@@ -140,7 +140,7 @@ async def create_property(
         order = data.order
 
     prop_def = PropertyDefinition(
-        plan_id=plan.id,
+        plot_id=plot.id,
         name=data.name,
         slug=data.slug,
         property_type=data.property_type,
@@ -225,15 +225,15 @@ async def delete_property(
     await auth.db.commit()
 
 
-@router.put("/plans/{plan_id}/properties/reorder")
+@router.put("/plots/{plot_id}/properties/reorder")
 async def reorder_properties(
-    plan: PlanWriteDep,
+    plot: PlotWriteDep,
     auth: AuthContext = Depends(require_auth),
     items: List[PropertyReorderItem] = Body(...),
 ):
     """Bulk reorder property definitions."""
     result = await auth.db.execute(
-        select(PropertyDefinition).where(PropertyDefinition.plan_id == plan.id)
+        select(PropertyDefinition).where(PropertyDefinition.plot_id == plot.id)
     )
     props = {p.id: p for p in result.scalars().all()}
 

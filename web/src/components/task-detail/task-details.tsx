@@ -39,8 +39,8 @@ import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { MarkdownMessage } from '@/components/task-detail/markdown-message'
 import { AttachmentGrid } from './attachment-grid'
-import type { TaskDetail, ChecklistItem as ChecklistItemType, Attachment, PhaseConfig, PropertyDefinition, PlanCollaborator, Task } from '@/types'
-import { CustomPropertyEditor, AddPropertyPopover } from '@/components/plan-views/shared'
+import type { TaskDetail, ChecklistItem as ChecklistItemType, Attachment, PhaseConfig, PropertyDefinition, PlotCollaborator, Task } from '@/types'
+import { CustomPropertyEditor, AddPropertyPopover } from '@/components/plot-views/shared'
 
 // =============================================================================
 // PROPS
@@ -55,8 +55,8 @@ interface TaskDetailsProps {
   onAttachmentGenerated?: () => void
   propertyDefinitions?: PropertyDefinition[]
   onPropertyValueChange?: (taskId: string, propertyId: string, data: Record<string, unknown> | null) => void
-  planId?: string
-  collaborators?: PlanCollaborator[]
+  plotId?: string
+  collaborators?: PlotCollaborator[]
   rawTask?: Task
 }
 
@@ -620,7 +620,7 @@ function ChecklistSection({
 // MAIN COMPONENT
 // =============================================================================
 
-export function TaskDetails({ task, onUpdate, taskId, attachments, phases = [], onAttachmentGenerated, propertyDefinitions = [], onPropertyValueChange, planId, collaborators, rawTask }: TaskDetailsProps) {
+export function TaskDetails({ task, onUpdate, taskId, attachments, phases = [], onAttachmentGenerated, propertyDefinitions = [], onPropertyValueChange, plotId, collaborators, rawTask }: TaskDetailsProps) {
   const [localTask, setLocalTask] = useState(task)
   const [generatingHint, setGeneratingHint] = useState<string | null>(null)
 
@@ -750,10 +750,10 @@ export function TaskDetails({ task, onUpdate, taskId, attachments, phases = [], 
           }
 
           {/* Add a property */}
-          {planId && (
+          {plotId && (
             <div className="px-3 py-2">
               <AddPropertyPopover
-                planId={planId}
+                plotId={plotId}
                 existingProperties={propertyDefinitions}
                 trigger={
                   <button className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors">

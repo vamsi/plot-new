@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/popover'
 import { useAuthStore } from '@/stores/auth-store'
 import { useThemeStore } from '@/stores/theme-store'
-import { usePlanStore } from '@/stores/plan-store'
+import { usePlotStore } from '@/stores/plot-store'
 import { useCommandMenu } from '@/components/command-menu'
 import { useSettingsModal } from '@/components/settings-modal'
 import { Logo } from '@/components/icons'
@@ -47,7 +47,7 @@ export function AppSidebar() {
   const navigate = useNavigate()
   const location = useLocation()
   const { sidebarCollapsed, toggleSidebar } = useAuthStore()
-  const { favorites, fetchFavorites, recentPlans, fetchRecentPlans } = usePlanStore()
+  const { favorites, fetchFavorites, recentPlots, fetchRecentPlots } = usePlotStore()
   const { setOpen: openCommandMenu } = useCommandMenu()
   const sidebarRef = useRef<HTMLElement>(null)
 
@@ -59,14 +59,14 @@ export function AppSidebar() {
   const [isResizing, setIsResizing] = useState(false)
 
   const isHome = location.pathname === '/'
-  const isPlans = location.pathname === '/plans'
+  const isPlots = location.pathname === '/plots'
   const isShared = location.pathname === '/shared'
   const collapsed = sidebarCollapsed
 
   useEffect(() => {
     fetchFavorites()
-    fetchRecentPlans()
-  }, [fetchFavorites, fetchRecentPlans])
+    fetchRecentPlots()
+  }, [fetchFavorites, fetchRecentPlots])
 
   useEffect(() => {
     if (!collapsed) {
@@ -185,17 +185,17 @@ export function AppSidebar() {
           <nav className={cn('px-2 space-y-1', collapsed && 'px-1.5')}>
             <NavItem
               icon={Pencil}
-              label="New plan"
+              label="New plot"
               collapsed={collapsed}
               active={isHome}
               onClick={() => goTo('/')}
             />
             <NavItem
               icon={Library}
-              label="Plans"
+              label="Plots"
               collapsed={collapsed}
-              active={isPlans}
-              onClick={() => goTo('/plans')}
+              active={isPlots}
+              onClick={() => goTo('/plots')}
             />
             <NavItem
               icon={Users}
@@ -208,14 +208,14 @@ export function AppSidebar() {
             {/* Favourites */}
             {favorites.length > 0 && (
               <Section title="Favourites" collapsed={collapsed}>
-                {favorites.map((plan) => (
+                {favorites.map((plot) => (
                   <NavItem
-                    key={plan.id}
+                    key={plot.id}
                     icon={Star}
-                    emoji={plan.icon || undefined}
-                    label={plan.name}
+                    emoji={plot.icon || undefined}
+                    label={plot.name}
                     collapsed={collapsed}
-                    onClick={() => goTo(`/plans/${plan.id}`)}
+                    onClick={() => goTo(`/plots/${plot.id}`)}
                   />
                 ))}
               </Section>
@@ -224,18 +224,18 @@ export function AppSidebar() {
             {/* Recents (exclude favourites) */}
             {(() => {
               const favIds = new Set(favorites.map(f => f.id))
-              const filtered = recentPlans.filter(p => !favIds.has(p.id))
+              const filtered = recentPlots.filter(p => !favIds.has(p.id))
               if (filtered.length === 0) return null
               return (
                 <Section title="Recents" collapsed={collapsed}>
-                  {filtered.map((plan) => (
+                  {filtered.map((plot) => (
                     <NavItem
-                      key={plan.id}
+                      key={plot.id}
                       icon={FileText}
-                      emoji={plan.icon || undefined}
-                      label={plan.name}
+                      emoji={plot.icon || undefined}
+                      label={plot.name}
                       collapsed={collapsed}
-                      onClick={() => goTo(`/plans/${plan.id}`)}
+                      onClick={() => goTo(`/plots/${plot.id}`)}
                     />
                   ))}
                 </Section>

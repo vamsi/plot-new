@@ -6,11 +6,11 @@ Single module handling all AI decomposition, planning, and generation.
 Usage:
     from app.ai import engine
 
-    # Generate a plan
-    plan = await engine.generate_plan(db, workspace_id, user_id, prompt="Plan a wedding in Napa")
+    # Generate a plot
+    plot = await engine.generate_plot(db, workspace_id, user_id, prompt="Plan a wedding in Napa")
 
-    # Update a plan
-    diff = await engine.update_plan(db, plan_id, instruction="Change to Lake Tahoe")
+    # Update a plot
+    diff = await engine.update_plot(db, plot_id, instruction="Change to Lake Tahoe")
 
     # Generate an attachment
     attachment = await engine.generate_attachment(db, task_id, user_id, attachment_type="spreadsheet", title="Venue Comparison")

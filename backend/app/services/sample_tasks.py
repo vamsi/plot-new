@@ -1,7 +1,7 @@
 """
-Sample task generator for plan creation.
+Sample task generator for plot creation.
 
-This module generates randomized placeholder tasks when a plan is created.
+This module generates randomized placeholder tasks when a plot is created.
 It will be replaced with actual AI generation later.
 """
 import random
@@ -40,7 +40,7 @@ def _random_status() -> str:
     return STATUS_IN_PROGRESS if random.random() < 0.15 else STATUS_TODO
 
 
-def generate_sample_tasks(goal: str, plan_id: UUID, user_id: UUID, slug_to_phase_id: dict | None = None) -> List[dict]:
+def generate_sample_tasks(goal: str, plot_id: UUID, user_id: UUID, slug_to_phase_id: dict | None = None) -> List[dict]:
     """
     Generate randomized sample tasks based on the goal.
 
@@ -51,36 +51,36 @@ def generate_sample_tasks(goal: str, plan_id: UUID, user_id: UUID, slug_to_phase
     tasks = []
 
     # Planning phase tasks - pick 2-4 randomly
-    planning_tasks = _get_planning_tasks(goal, plan_id, user_id)
+    planning_tasks = _get_planning_tasks(goal, plot_id, user_id)
     tasks.extend(random.sample(planning_tasks, min(len(planning_tasks), random.randint(2, 4))))
 
     # Preparation phase tasks - pick 2-3 randomly
-    prep_tasks = _get_preparation_tasks(goal, plan_id, user_id)
+    prep_tasks = _get_preparation_tasks(goal, plot_id, user_id)
     tasks.extend(random.sample(prep_tasks, min(len(prep_tasks), random.randint(2, 3))))
 
     # Execution phase tasks - pick 2-4 randomly
-    exec_tasks = _get_execution_tasks(goal, plan_id, user_id)
+    exec_tasks = _get_execution_tasks(goal, plot_id, user_id)
     tasks.extend(random.sample(exec_tasks, min(len(exec_tasks), random.randint(2, 4))))
 
     # Review phase tasks - pick 1-2 randomly
-    review_tasks = _get_review_tasks(goal, plan_id, user_id)
+    review_tasks = _get_review_tasks(goal, plot_id, user_id)
     tasks.extend(random.sample(review_tasks, min(len(review_tasks), random.randint(1, 2))))
 
     # Add context-specific tasks based on goal keywords
     if "wedding" in goal_lower:
-        wedding_tasks = _wedding_tasks(plan_id, user_id)
+        wedding_tasks = _wedding_tasks(plot_id, user_id)
         tasks.extend(random.sample(wedding_tasks, min(len(wedding_tasks), random.randint(2, 4))))
 
     if "app" in goal_lower or "software" in goal_lower or "website" in goal_lower:
-        software_tasks = _software_tasks(plan_id, user_id)
+        software_tasks = _software_tasks(plot_id, user_id)
         tasks.extend(random.sample(software_tasks, min(len(software_tasks), random.randint(2, 4))))
 
     if "event" in goal_lower or "party" in goal_lower or "conference" in goal_lower:
-        event_tasks = _event_tasks(plan_id, user_id)
+        event_tasks = _event_tasks(plot_id, user_id)
         tasks.extend(random.sample(event_tasks, min(len(event_tasks), random.randint(2, 3))))
 
     if "move" in goal_lower or "relocat" in goal_lower or "house" in goal_lower:
-        moving_tasks = _moving_tasks(plan_id, user_id)
+        moving_tasks = _moving_tasks(plot_id, user_id)
         tasks.extend(random.sample(moving_tasks, min(len(moving_tasks), random.randint(2, 3))))
 
     # Assign order numbers within each phase
@@ -106,7 +106,7 @@ def generate_sample_tasks(goal: str, plan_id: UUID, user_id: UUID, slug_to_phase
     return tasks
 
 
-def _get_planning_tasks(goal: str, plan_id: UUID, user_id: UUID) -> List[dict]:
+def _get_planning_tasks(goal: str, plot_id: UUID, user_id: UUID) -> List[dict]:
     """Get pool of planning phase tasks."""
     templates = [
         ("Define project scope and objectives", f"Clearly outline what needs to be achieved: {goal}"),
@@ -131,7 +131,7 @@ def _get_planning_tasks(goal: str, plan_id: UUID, user_id: UUID) -> List[dict]:
             "start_day": 0,
             "end_day": 3,
             "budget": _random_budget(),
-            "plan_id": plan_id,
+            "plot_id": plot_id,
             "created_by_id": user_id,
             "ai_generated": True,
         }
@@ -139,7 +139,7 @@ def _get_planning_tasks(goal: str, plan_id: UUID, user_id: UUID) -> List[dict]:
     ]
 
 
-def _get_preparation_tasks(goal: str, plan_id: UUID, user_id: UUID) -> List[dict]:
+def _get_preparation_tasks(goal: str, plot_id: UUID, user_id: UUID) -> List[dict]:
     """Get pool of preparation phase tasks."""
     templates = [
         ("Set up project infrastructure", "Prepare all necessary tools and systems"),
@@ -163,7 +163,7 @@ def _get_preparation_tasks(goal: str, plan_id: UUID, user_id: UUID) -> List[dict
             "start_day": 10,
             "end_day": 15,
             "budget": _random_budget(),
-            "plan_id": plan_id,
+            "plot_id": plot_id,
             "created_by_id": user_id,
             "ai_generated": True,
         }
@@ -171,7 +171,7 @@ def _get_preparation_tasks(goal: str, plan_id: UUID, user_id: UUID) -> List[dict
     ]
 
 
-def _get_execution_tasks(goal: str, plan_id: UUID, user_id: UUID) -> List[dict]:
+def _get_execution_tasks(goal: str, plot_id: UUID, user_id: UUID) -> List[dict]:
     """Get pool of execution phase tasks."""
     templates = [
         ("Begin main execution phase", "Start working on the core deliverables"),
@@ -195,7 +195,7 @@ def _get_execution_tasks(goal: str, plan_id: UUID, user_id: UUID) -> List[dict]:
             "start_day": 20,
             "end_day": 40,
             "budget": _random_budget(),
-            "plan_id": plan_id,
+            "plot_id": plot_id,
             "created_by_id": user_id,
             "ai_generated": True,
         }
@@ -203,7 +203,7 @@ def _get_execution_tasks(goal: str, plan_id: UUID, user_id: UUID) -> List[dict]:
     ]
 
 
-def _get_review_tasks(goal: str, plan_id: UUID, user_id: UUID) -> List[dict]:
+def _get_review_tasks(goal: str, plot_id: UUID, user_id: UUID) -> List[dict]:
     """Get pool of review phase tasks."""
     templates = [
         ("Quality check and testing", "Review deliverables and test for quality"),
@@ -225,7 +225,7 @@ def _get_review_tasks(goal: str, plan_id: UUID, user_id: UUID) -> List[dict]:
             "start_day": 45,
             "end_day": 50,
             "budget": _random_budget(),
-            "plan_id": plan_id,
+            "plot_id": plot_id,
             "created_by_id": user_id,
             "ai_generated": True,
         }
@@ -233,7 +233,7 @@ def _get_review_tasks(goal: str, plan_id: UUID, user_id: UUID) -> List[dict]:
     ]
 
 
-def _wedding_tasks(plan_id: UUID, user_id: UUID) -> List[dict]:
+def _wedding_tasks(plot_id: UUID, user_id: UUID) -> List[dict]:
     """Wedding-specific sample tasks."""
     templates = [
         ("Book venue", "Research and book the perfect wedding venue", "planning", PRIORITY_CRITICAL),
@@ -259,7 +259,7 @@ def _wedding_tasks(plan_id: UUID, user_id: UUID) -> List[dict]:
             "start_day": random.randint(5, 20),
             "end_day": random.randint(25, 45),
             "budget": _random_budget(),
-            "plan_id": plan_id,
+            "plot_id": plot_id,
             "created_by_id": user_id,
             "ai_generated": True,
         }
@@ -267,7 +267,7 @@ def _wedding_tasks(plan_id: UUID, user_id: UUID) -> List[dict]:
     ]
 
 
-def _software_tasks(plan_id: UUID, user_id: UUID) -> List[dict]:
+def _software_tasks(plot_id: UUID, user_id: UUID) -> List[dict]:
     """Software/app/website-specific sample tasks."""
     templates = [
         ("Design UI/UX mockups", "Create wireframes and design mockups", "planning", PRIORITY_HIGH),
@@ -293,7 +293,7 @@ def _software_tasks(plan_id: UUID, user_id: UUID) -> List[dict]:
             "start_day": random.randint(5, 15),
             "end_day": random.randint(20, 40),
             "budget": _random_budget(),
-            "plan_id": plan_id,
+            "plot_id": plot_id,
             "created_by_id": user_id,
             "ai_generated": True,
         }
@@ -301,7 +301,7 @@ def _software_tasks(plan_id: UUID, user_id: UUID) -> List[dict]:
     ]
 
 
-def _event_tasks(plan_id: UUID, user_id: UUID) -> List[dict]:
+def _event_tasks(plot_id: UUID, user_id: UUID) -> List[dict]:
     """Event/party/conference-specific sample tasks."""
     templates = [
         ("Book venue", "Reserve location for the event", "planning", PRIORITY_CRITICAL),
@@ -325,7 +325,7 @@ def _event_tasks(plan_id: UUID, user_id: UUID) -> List[dict]:
             "start_day": random.randint(3, 15),
             "end_day": random.randint(20, 35),
             "budget": _random_budget(),
-            "plan_id": plan_id,
+            "plot_id": plot_id,
             "created_by_id": user_id,
             "ai_generated": True,
         }
@@ -333,7 +333,7 @@ def _event_tasks(plan_id: UUID, user_id: UUID) -> List[dict]:
     ]
 
 
-def _moving_tasks(plan_id: UUID, user_id: UUID) -> List[dict]:
+def _moving_tasks(plot_id: UUID, user_id: UUID) -> List[dict]:
     """Moving/relocation-specific sample tasks."""
     templates = [
         ("Research new location", "Explore neighborhoods and amenities", "planning", PRIORITY_HIGH),
@@ -358,7 +358,7 @@ def _moving_tasks(plan_id: UUID, user_id: UUID) -> List[dict]:
             "start_day": random.randint(2, 12),
             "end_day": random.randint(15, 30),
             "budget": _random_budget(),
-            "plan_id": plan_id,
+            "plot_id": plot_id,
             "created_by_id": user_id,
             "ai_generated": True,
         }

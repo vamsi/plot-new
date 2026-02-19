@@ -4,7 +4,7 @@
 
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { usePlanStore } from '@/stores/plan-store'
+import { usePlotStore } from '@/stores/plot-store'
 import { api } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -182,16 +182,16 @@ type Complexity = typeof COMPLEXITY_OPTIONS[number]['value']
 type Intent = 'auto' | typeof INTENT_CATEGORIES[number]['value']
 
 const TAGLINES = [
-  "Describe any goal. Get a real plan with tasks, phases, and deadlines.",
-  "Not a to-do list. Not a doc. A plan you can actually execute.",
+  "Describe any goal. Get a real plot with tasks, phases, and deadlines.",
+  "Not a to-do list. Not a doc. A plot you can actually execute.",
   "Tell us what you're planning. We'll break it into steps you can start today.",
-  "One goal in, a full plan out \u2014 tasks, timelines, and priorities.",
-  "You bring the goal. We turn it into a plan you can run with.",
+  "One goal in, a full plot out \u2014 tasks, timelines, and priorities.",
+  "You bring the goal. We turn it into a plot you can run with.",
   "Skip the blank page. Describe what you want to do and get straight to it.",
-  "Plans that move. Tasks, phases, priorities \u2014 ready to go.",
-  "From \u201CI want to...\u201D to a structured plan in seconds.",
-  "Describe it. We'll plan it. You'll make it happen.",
-  "The fastest way from idea to actionable plan.",
+  "Plots that move. Tasks, phases, priorities \u2014 ready to go.",
+  "From \u201CI want to...\u201D to a structured plot in seconds.",
+  "Describe it. We'll plot it. You'll make it happen.",
+  "The fastest way from idea to actionable plot.",
 ] as const
 
 // =============================================================================
@@ -287,7 +287,7 @@ function DashboardTaskRow({ task, onClick }: { task: DashboardTask; onClick: () 
     >
       <div className="flex-1 min-w-0">
         <p className="text-sm font-medium text-foreground truncate">{task.title}</p>
-        <p className="text-xs text-muted-foreground truncate">{task.plan_name}{task.phase_name ? ` · ${task.phase_name}` : ''}</p>
+        <p className="text-xs text-muted-foreground truncate">{task.plot_name}{task.phase_name ? ` · ${task.phase_name}` : ''}</p>
       </div>
       <div className="flex items-center gap-2 flex-shrink-0">
         {task.due_date && (
@@ -310,7 +310,7 @@ function DashboardSection({ data, navigate }: { data: DashboardData; navigate: (
 
   if (!hasContent) return null
 
-  const goToTask = (task: DashboardTask) => navigate(`/plans/${task.plan_id}?task=${task.id}`)
+  const goToTask = (task: DashboardTask) => navigate(`/plots/${task.plot_id}?task=${task.id}`)
 
   return (
     <div className="mb-10">
@@ -400,13 +400,13 @@ export function HomePage() {
   const location = useLocation()
 
   const {
-    recentPlans,
-    fetchRecentPlans,
-    deletePlan,
-    duplicatePlan,
-    completePlan,
-    archivePlan,
-  } = usePlanStore()
+    recentPlots,
+    fetchRecentPlots,
+    deletePlot,
+    duplicatePlot,
+    completePlot,
+    archivePlot,
+  } = usePlotStore()
 
   // Check if coming from templates
   const templateName = location.state?.templateName as string | undefined
@@ -424,9 +424,9 @@ export function HomePage() {
   const tagline = useMemo(() => TAGLINES[Math.floor(Math.random() * TAGLINES.length)], [])
 
   useEffect(() => {
-    fetchRecentPlans()
+    fetchRecentPlots()
     api.getDashboard().then(setDashboard).catch(err => console.error('Failed to load dashboard:', err))
-  }, [fetchRecentPlans])
+  }, [fetchRecentPlots])
 
   useEffect(() => {
     const timer = setTimeout(() => setIsVisible(true), 50)
@@ -460,17 +460,17 @@ export function HomePage() {
     }
   }
 
-  const handleDelete = useCallback(async (planId: string) => {
-    if (confirm('Are you sure you want to delete this plan?')) {
-      await deletePlan(planId)
-      fetchRecentPlans()
+  const handleDelete = useCallback(async (plotId: string) => {
+    if (confirm('Are you sure you want to delete this plot?')) {
+      await deletePlot(plotId)
+      fetchRecentPlots()
     }
-  }, [deletePlan, fetchRecentPlans])
+  }, [deletePlot, fetchRecentPlots])
 
-  const handleDuplicate = useCallback(async (planId: string) => {
-    const plan = await duplicatePlan(planId)
-    if (plan) navigate(`/plans/${plan.id}`)
-  }, [duplicatePlan, navigate])
+  const handleDuplicate = useCallback(async (plotId: string) => {
+    const plot = await duplicatePlot(plotId)
+    if (plot) navigate(`/plots/${plot.id}`)
+  }, [duplicatePlot, navigate])
 
   return (
     <div className="flex-1 flex flex-col h-[calc(100vh-56px)] overflow-auto">
@@ -479,14 +479,14 @@ export function HomePage() {
         <div
           className={cn(
             'w-full max-w-[640px] transition-all duration-500 ease-out',
-            recentPlans.length > 0 ? 'mt-8' : 'mt-16',
+            recentPlots.length > 0 ? 'mt-8' : 'mt-16',
             isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
           )}
         >
           {/* Prompt Section */}
           <div className="text-center">
             <h1 className="text-4xl sm:text-5xl font-serif text-foreground tracking-tight mb-3">
-              What's the plan?
+              What's the plot?
             </h1>
             <p className="text-sm text-muted-foreground mb-8 max-w-[440px] mx-auto">
               {tagline}
@@ -506,7 +506,7 @@ export function HomePage() {
                 onFocus={() => setIsFocused(true)}
                 onBlur={() => setIsFocused(false)}
                 onKeyDown={handleKeyDown}
-                placeholder="Describe what you want to plan..."
+                placeholder="Describe what you want to plot..."
                 rows={2}
                 className="w-full bg-transparent border-none outline-hidden text-foreground text-sm leading-relaxed px-4 py-3 resize-none placeholder:text-muted-foreground"
               />
@@ -625,14 +625,14 @@ export function HomePage() {
           {dashboard && <DashboardSection data={dashboard} navigate={navigate} />}
 
           {/* Recents Section — max 4 */}
-          {recentPlans.length > 0 && (
+          {recentPlots.length > 0 && (
             <div className="mt-12 mb-10">
               <div className="flex items-center justify-between mb-3 px-1">
                 <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
                   Recents
                 </h2>
                 <button
-                  onClick={() => navigate('/plans')}
+                  onClick={() => navigate('/plots')}
                   className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
                 >
                   View all
@@ -640,18 +640,18 @@ export function HomePage() {
                 </button>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                {recentPlans.slice(0, 4).map((plan) => {
-                  const pct = plan.total_tasks > 0 ? Math.round((plan.completed_tasks / plan.total_tasks) * 100) : 0
+                {recentPlots.slice(0, 4).map((plot) => {
+                  const pct = plot.total_tasks > 0 ? Math.round((plot.completed_tasks / plot.total_tasks) * 100) : 0
                   return (
                     <div
-                      key={plan.id}
-                      onClick={() => navigate(`/plans/${plan.id}`)}
+                      key={plot.id}
+                      onClick={() => navigate(`/plots/${plot.id}`)}
                       className="group p-4 rounded-lg border border-border bg-card hover:bg-card-hover hover:border-border-hover cursor-pointer transition-all"
                     >
                       <div className="flex items-start justify-between mb-2">
                         <div className="flex items-center gap-2 min-w-0">
                           <FileText className="w-4 h-4 text-muted-foreground shrink-0" />
-                          <h3 className="text-sm font-medium truncate">{plan.name}</h3>
+                          <h3 className="text-sm font-medium truncate">{plot.name}</h3>
                         </div>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
@@ -663,20 +663,20 @@ export function HomePage() {
                             </button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
-                            <DropdownMenuItem onSelect={() => handleDuplicate(plan.id)}>
+                            <DropdownMenuItem onSelect={() => handleDuplicate(plot.id)}>
                               <Copy className="w-4 h-4 mr-2" />
                               Duplicate
                             </DropdownMenuItem>
-                            <DropdownMenuItem onSelect={() => completePlan(plan.id)}>
+                            <DropdownMenuItem onSelect={() => completePlot(plot.id)}>
                               <CheckCircle2 className="w-4 h-4 mr-2" />
                               Complete
                             </DropdownMenuItem>
-                            <DropdownMenuItem onSelect={() => archivePlan(plan.id)}>
+                            <DropdownMenuItem onSelect={() => archivePlot(plot.id)}>
                               <Archive className="w-4 h-4 mr-2" />
                               Archive
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
-                            <DropdownMenuItem onSelect={() => handleDelete(plan.id)} className="text-destructive">
+                            <DropdownMenuItem onSelect={() => handleDelete(plot.id)} className="text-destructive">
                               <Trash2 className="w-4 h-4 mr-2" />
                               Delete
                             </DropdownMenuItem>
@@ -686,12 +686,12 @@ export function HomePage() {
                       <div className="flex items-center gap-3 text-xs text-muted-foreground">
                         <span className="flex items-center gap-1">
                           <Calendar className="w-3 h-3" />
-                          {formatRelativeTime(plan.updated_at)}
+                          {formatRelativeTime(plot.updated_at)}
                         </span>
-                        <span>{plan.total_tasks} tasks</span>
+                        <span>{plot.total_tasks} tasks</span>
                         {pct > 0 && <span className="text-green-600">{pct}%</span>}
                       </div>
-                      {plan.total_tasks > 0 && (
+                      {plot.total_tasks > 0 && (
                         <div className="h-1 bg-border rounded-full overflow-hidden mt-3">
                           <div
                             className={cn('h-full rounded-full transition-all', pct === 100 ? 'bg-green-500' : 'bg-primary')}

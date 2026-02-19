@@ -9,7 +9,7 @@ from app.core.database import get_db
 from app.core.deps import get_current_active_user
 from app.models.user import User, UserWorkspace
 from app.models.workspace import Workspace
-from app.models.plan import Plan
+from app.models.plot import Plot
 from app.models.enum import WorkspaceRole
 from app.schemas import (
     WorkspaceCreate,
@@ -38,9 +38,9 @@ async def list_workspaces(
     """List all workspaces for the current user."""
     # Get workspaces where user is a member
     result = await db.execute(
-        select(Workspace, func.count(Plan.id).label('plan_count'))
+        select(Workspace, func.count(Plot.id).label('plot_count'))
         .join(UserWorkspace, Workspace.id == UserWorkspace.workspace_id)
-        .outerjoin(Plan, Workspace.id == Plan.workspace_id)
+        .outerjoin(Plot, Workspace.id == Plot.workspace_id)
         .where(UserWorkspace.user_id == current_user.id)
         .group_by(Workspace.id)
         .order_by(Workspace.created_at.desc())
@@ -49,7 +49,7 @@ async def list_workspaces(
     workspaces = []
     for row in result.all():
         workspace = row[0]
-        plan_count = row[1]
+        plot_count = row[1]
         workspaces.append(WorkspaceListResponse(
             id=workspace.id,
             name=workspace.name,
@@ -57,7 +57,7 @@ async def list_workspaces(
             description=workspace.description,
             logo_url=workspace.logo_url,
             is_public=workspace.is_public,
-            plan_count=plan_count,
+            plot_count=plot_count,
             created_at=workspace.created_at,
             updated_at=workspace.updated_at,
         ))

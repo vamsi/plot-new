@@ -21,7 +21,7 @@ import { api } from '@/lib/api'
 import { formatTokens } from '@/lib/utils'
 import type {
   DetailedUsageData,
-  UsageByPlan,
+  UsageByPlot,
   UsageDaily,
   UsageRecentActivity,
 } from '@/types'
@@ -64,8 +64,8 @@ function requestTypeLabel(type: string): string {
   const labels: Record<string, string> = {
     chat: 'Chat',
     attachment: 'Attachment',
-    plan_generation: 'Plan Generation',
-    plan_update: 'Plan Update',
+    plan_generation: 'Plot Generation',
+    plan_update: 'Plot Update',
     unknown: 'Other',
   }
   return labels[type] || type.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
@@ -178,16 +178,16 @@ const DailyChart = memo(function DailyChart({ daily }: { daily: UsageDaily[] }) 
 })
 
 // =============================================================================
-// USAGE BY PLAN
+// USAGE BY PLOT
 // =============================================================================
 
-const PlanUsageTable = memo(function PlanUsageTable({ plans }: { plans: UsageByPlan[] }) {
+const PlotUsageTable = memo(function PlotUsageTable({ plots }: { plots: UsageByPlot[] }) {
   const navigate = useNavigate()
 
-  if (plans.length === 0) {
+  if (plots.length === 0) {
     return (
       <div className="border border-border rounded-lg p-6 text-center">
-        <p className="text-sm text-muted-foreground">No plan-level usage data yet</p>
+        <p className="text-sm text-muted-foreground">No plot-level usage data yet</p>
       </div>
     )
   }
@@ -195,24 +195,24 @@ const PlanUsageTable = memo(function PlanUsageTable({ plans }: { plans: UsageByP
   return (
     <div className="border border-border rounded-lg overflow-hidden">
       <div className="px-4 py-3 border-b border-border bg-muted/30">
-        <h3 className="text-sm font-medium">Usage by Plan</h3>
+        <h3 className="text-sm font-medium">Usage by Plot</h3>
       </div>
       <div className="divide-y divide-border">
-        {plans.map((plan) => (
+        {plots.map((plot) => (
           <button
-            key={plan.plan_id}
-            onClick={() => navigate(`/plans/${plan.plan_id}`)}
+            key={plot.plot_id}
+            onClick={() => navigate(`/plots/${plot.plot_id}`)}
             className="w-full flex items-center justify-between px-4 py-3 hover:bg-accent transition-colors text-left"
           >
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium truncate">{plan.plan_name}</p>
+              <p className="text-sm font-medium truncate">{plot.plot_name}</p>
               <p className="text-xs text-muted-foreground">
-                {plan.request_count} request{plan.request_count !== 1 ? 's' : ''}
+                {plot.request_count} request{plot.request_count !== 1 ? 's' : ''}
               </p>
             </div>
             <div className="text-right ml-4 shrink-0">
-              <p className="text-sm font-medium tabular-nums">{formatTokens(plan.total_tokens)}</p>
-              <p className="text-xs text-muted-foreground">{formatRelativeTime(plan.last_used)}</p>
+              <p className="text-sm font-medium tabular-nums">{formatTokens(plot.total_tokens)}</p>
+              <p className="text-xs text-muted-foreground">{formatRelativeTime(plot.last_used)}</p>
             </div>
           </button>
         ))}
@@ -342,9 +342,9 @@ function EmptyState() {
       </div>
       <h3 className="text-lg font-medium mb-1">No usage yet</h3>
       <p className="text-sm text-muted-foreground max-w-sm mb-4">
-        Start creating plans and chatting with AI to see your token usage breakdown here.
+        Start creating plots and chatting with AI to see your token usage breakdown here.
       </p>
-      <Button onClick={() => navigate('/')}>Create a Plan</Button>
+      <Button onClick={() => navigate('/')}>Create a Plot</Button>
     </div>
   )
 }
@@ -393,7 +393,7 @@ export function UsagePage() {
           <div>
             <h1 className="text-xl font-semibold tracking-tight">AI Usage</h1>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Track your AI token consumption across plans and conversations
+              Track your AI token consumption across plots and conversations
             </p>
           </div>
           {!loading && data && (
@@ -461,10 +461,10 @@ export function UsagePage() {
             {/* Daily Chart */}
             <DailyChart daily={data.daily} />
 
-            {/* Two-column layout for plan + type breakdowns */}
+            {/* Two-column layout for plot + type breakdowns */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Left: Plan usage */}
-              <PlanUsageTable plans={data.by_plan} />
+              {/* Left: Plot usage */}
+              <PlotUsageTable plots={data.by_plot} />
 
               {/* Right: Type breakdown */}
               <TypeBreakdown byType={data.by_type} totalTokens={data.total_tokens} />

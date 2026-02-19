@@ -42,4 +42,4 @@ class WorkspaceListResponse(BaseResponseSchema):
     description: Optional[str]
     logo_url: Optional[str]
     is_public: bool
-    plan_count: int = 0
+    plot_count: int = 0

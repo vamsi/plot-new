@@ -1,4 +1,4 @@
-"""Task model - a task/item within a plan."""
+"""Task model - a task/item within a plot."""
 from sqlalchemy import Column, Date, String, Text, Integer, Boolean, ForeignKey, Enum, Numeric, Index, UniqueConstraint
 from sqlalchemy.orm import relationship
 
@@ -7,11 +7,11 @@ from app.models.enum import TaskStatus, TaskPriority, ActivityType
 
 
 class Task(BaseModel):
-    """Task model - represents a task or item in a plan."""
+    """Task model - represents a task or item in a plot."""
 
     __tablename__ = "tasks"
     __table_args__ = (
-        Index("ix_tasks_plan_phase_order", "plan_id", "phase_id", "order"),
+        Index("ix_tasks_plot_phase_order", "plot_id", "phase_id", "order"),
     )
 
     # Basic info
@@ -27,7 +27,7 @@ class Task(BaseModel):
     order = Column(Integer, default=0)
 
     # Timeline
-    start_day = Column(Integer, nullable=True)  # Day offset from plan start
+    start_day = Column(Integer, nullable=True)  # Day offset from plot start
     end_day = Column(Integer, nullable=True)
     due_date = Column(Date, nullable=True)
 
@@ -50,13 +50,13 @@ class Task(BaseModel):
     tags = Column(json_type, default=list)
 
     # Foreign keys (all indexed for query performance)
-    plan_id = Column(uuid_fk_type, ForeignKey("plans.id", ondelete="CASCADE"), nullable=False, index=True)
+    plot_id = Column(uuid_fk_type, ForeignKey("plots.id", ondelete="CASCADE"), nullable=False, index=True)
     assigned_to_id = Column(uuid_fk_type, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     created_by_id = Column(uuid_fk_type, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     parent_task_id = Column(uuid_fk_type, ForeignKey("tasks.id", ondelete="SET NULL"), nullable=True, index=True)
 
     # Relationships
-    plan = relationship("Plan", back_populates="tasks")
+    plot = relationship("Plot", back_populates="tasks")
     phase = relationship("Phase", back_populates="tasks")
     assigned_to = relationship("User", foreign_keys=[assigned_to_id])
     created_by = relationship("User", foreign_keys=[created_by_id])

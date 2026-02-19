@@ -35,11 +35,11 @@ import {
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
-import { usePlanStore } from '@/stores/plan-store'
+import { usePlotStore } from '@/stores/plot-store'
 import { MarkdownMessage } from '@/components/task-detail/markdown-message'
 import { ATTACHMENT_ICONS } from '@/constants'
 import type { AttachmentIconType } from '@/constants'
-import { AttachmentProgress } from '@/components/plan'
+import { AttachmentProgress } from '@/components/plot'
 import type { Thread, Message as APIMessage, TaskChange, Attachment } from '@/types'
 
 // =============================================================================
@@ -47,8 +47,8 @@ import type { Thread, Message as APIMessage, TaskChange, Attachment } from '@/ty
 // =============================================================================
 
 export interface AgentContext {
-  planId: string
-  planName: string
+  plotId: string
+  plotName: string
   taskId: string | null
   taskTitle: string | null
 }
@@ -645,7 +645,7 @@ export function AgentSidecar({
   onBatchClose,
   onBatchComplete,
 }: AgentSidecarProps) {
-  const planChatAI = usePlanStore((state) => state.planChatAI)
+  const plotChatAI = usePlotStore((state) => state.plotChatAI)
   const isTaskContext = !!agentContext.taskId
 
   // Messages
@@ -662,7 +662,7 @@ export function AgentSidecar({
   const scrollRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const prevTaskIdRef = useRef<string | null>(null)
-  const initialPlanLoadRef = useRef(false)
+  const initialPlotLoadRef = useRef(false)
   const skipNextLoadRef = useRef(false)
 
   // Focus input on mount
@@ -676,15 +676,15 @@ export function AgentSidecar({
     scrollRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, isTyping])
 
-  // Load plan threads on initial mount
+  // Load plot threads on initial mount
   useEffect(() => {
-    if (!agentContext.taskId && !initialPlanLoadRef.current) {
-      initialPlanLoadRef.current = true
-      loadPlanThreads(agentContext.planId)
+    if (!agentContext.taskId && !initialPlotLoadRef.current) {
+      initialPlotLoadRef.current = true
+      loadPlotThreads(agentContext.plotId)
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Handle context changes between plan and task mode
+  // Handle context changes between plot and task mode
   useEffect(() => {
     const prevTaskId = prevTaskIdRef.current
     const currentTaskId = agentContext.taskId
@@ -696,7 +696,7 @@ export function AgentSidecar({
       loadTaskThreads(currentTaskId)
     } else if (!currentTaskId && prevTaskId) {
       setMessages([])
-      loadPlanThreads(agentContext.planId)
+      loadPlotThreads(agentContext.plotId)
     } else if (currentTaskId && prevTaskId && currentTaskId !== prevTaskId) {
       setMessages([])
       loadTaskThreads(currentTaskId)
@@ -721,10 +721,10 @@ export function AgentSidecar({
     }
   }
 
-  const loadPlanThreads = async (planId: string) => {
+  const loadPlotThreads = async (plotId: string) => {
     setIsLoadingThread(true)
     try {
-      const threadsData = await api.getPlanThreads(planId)
+      const threadsData = await api.getPlotThreads(plotId)
       setThreads(threadsData)
       setActiveThread(threadsData.length > 0
         ? (threadsData.find(t => t.is_primary) || threadsData[0])
@@ -805,7 +805,7 @@ export function AgentSidecar({
         if (agentContext.taskId) {
           thread = await api.createThread(agentContext.taskId)
         } else {
-          thread = await api.createPlanThread(agentContext.planId)
+          thread = await api.createPlotThread(agentContext.plotId)
         }
         setThreads(prev => [thread!, ...prev])
         skipNextLoadRef.current = true
@@ -833,7 +833,7 @@ export function AgentSidecar({
           }
         }
       } else {
-        const result = await planChatAI(agentContext.planId, thread.id, content)
+        const result = await plotChatAI(agentContext.plotId, thread.id, content)
         if (result) {
           const msg = result.message
           const changes = msg.extra_data?.task_changes
@@ -855,7 +855,7 @@ export function AgentSidecar({
           setMessages(prev => [...prev, {
             id: `error-${Date.now()}`,
             role: 'assistant',
-            content: 'Failed to update the plan. Please try again.',
+            content: 'Failed to update the plot. Please try again.',
             created_at: new Date().toISOString(),
           }])
         }
@@ -871,7 +871,7 @@ export function AgentSidecar({
     } finally {
       setIsTyping(false)
     }
-  }, [input, isTyping, isTaskContext, activeThread, agentContext.planId, agentContext.taskId, planChatAI])
+  }, [input, isTyping, isTaskContext, activeThread, agentContext.plotId, agentContext.taskId, plotChatAI])
 
   const handleToggleTask = (taskId: string) => {
     setTasks(prev => prev.map(t => t.id === taskId ? { ...t, completed: !t.completed } : t))
@@ -918,7 +918,7 @@ export function AgentSidecar({
 
   const placeholderText = isTaskContext
     ? 'Ask about this task...'
-    : 'Tell me how to modify the plan...'
+    : 'Tell me how to modify the plot...'
 
   return (
     <div className="h-full flex flex-col bg-background border-r border-border overflow-hidden">
@@ -959,9 +959,9 @@ export function AgentSidecar({
       </header>
 
       {/* Batch Attachment Progress Banner */}
-      {showBatchProgress && agentContext.planId && (
+      {showBatchProgress && agentContext.plotId && (
         <AttachmentProgress
-          planId={agentContext.planId}
+          plotId={agentContext.plotId}
           onClose={() => onBatchClose?.()}
           onComplete={() => onBatchComplete?.()}
         />
@@ -979,7 +979,7 @@ export function AgentSidecar({
             <div className="flex flex-col items-center justify-center pt-24 pb-12">
               <Logo size={28} className="text-primary mb-4" />
               <p className="text-sm text-muted-foreground mb-1">
-                {isTaskContext ? 'Ask about this task' : 'Ask about this plan'}
+                {isTaskContext ? 'Ask about this task' : 'Ask about this plot'}
               </p>
               <p className="text-xs text-muted-foreground/60">
                 {isTaskContext
@@ -1020,7 +1020,7 @@ export function AgentSidecar({
           <span className="text-[10px] text-muted-foreground/60 uppercase tracking-wider mr-0.5">Context</span>
           <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-primary/8 text-primary text-[11px] font-medium">
             <BoardIcon size={11} />
-            <span className="truncate max-w-[120px]">{agentContext.planName}</span>
+            <span className="truncate max-w-[120px]">{agentContext.plotName}</span>
           </span>
           {agentContext.taskId && agentContext.taskTitle && (
             <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-muted text-foreground text-[11px] font-medium">

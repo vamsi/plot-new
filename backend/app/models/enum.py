@@ -48,15 +48,15 @@ class MessageRole(str, enum.Enum):
     SYSTEM = "system"
 
 
-class PlanStatus(str, enum.Enum):
-    """Status of a plan (generation lifecycle)."""
+class PlotStatus(str, enum.Enum):
+    """Status of a plot (generation lifecycle)."""
     GENERATING = "generating"
     ACTIVE = "active"
     FAILED = "failed"
 
 
-class PlanIntent(str, enum.Enum):
-    """Intent/type of a plan."""
+class PlotIntent(str, enum.Enum):
+    """Intent/type of a plot."""
     BUILD = "build"
     LAUNCH = "launch"
     CAMPAIGN = "campaign"
@@ -78,7 +78,7 @@ class WorkspaceRole(str, enum.Enum):
 
 
 class CollaboratorRole(str, enum.Enum):
-    """Roles for plan collaborators."""
+    """Roles for plot collaborators."""
     EDITOR = "editor"
     VIEWER = "viewer"
 

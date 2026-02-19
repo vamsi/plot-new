@@ -84,7 +84,7 @@ class VerifyCodeRequest(BaseSchema):
 class ResolvedInvite(BaseSchema):
     """A pending invite that was resolved on login."""
 
-    plan_name: str
+    plot_name: str
 
 
 class VerifyCodeResponse(BaseSchema):
@@ -101,10 +101,10 @@ class VerifyCodeResponse(BaseSchema):
 # ONBOARDING SCHEMAS
 # =============================================================================
 
-class ResolvedInvitePlanOnly(BaseSchema):
-    """A pending invite that was resolved on login (plan-first, no workspace)."""
+class ResolvedInvitePlotOnly(BaseSchema):
+    """A pending invite that was resolved on login (plot-first, no workspace)."""
 
-    plan_name: str
+    plot_name: str
 
 
 class OnboardingRequest(BaseSchema):

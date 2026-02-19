@@ -13,7 +13,7 @@ from sqlalchemy import select, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models.plan import Plan
+from app.models.plot import Plot
 from app.models.phase import Phase
 from app.models.task import Task, TaskDependency
 from app.models.attachment import Attachment
@@ -130,8 +130,8 @@ class DecompositionEngine:
     Single entry point for all AI operations.
 
     Methods:
-        generate_plan()     → Full plan from prompt
-        update_plan()       → Surgical update to existing plan
+        generate_plot()     → Full plot from prompt
+        update_plot()       → Surgical update to existing plot
         generate_attachment() → On-demand deliverable for a task
         chat()              → Contextual conversation on a task thread
     """
@@ -146,10 +146,10 @@ class DecompositionEngine:
         self.chat_agent = ChatAgent()
 
     # =========================================================================
-    # GENERATE PLAN
+    # GENERATE PLOT
     # =========================================================================
 
-    async def generate_plan(
+    async def generate_plot(
         self,
         db: AsyncSession,
         workspace_id,
@@ -162,18 +162,18 @@ class DecompositionEngine:
         complexity: str | None = None,
         intent: str | None = None,
         task_target: int | None = None,
-    ) -> Plan:
+    ) -> Plot:
         """
-        Generate a complete plan from a natural language prompt.
+        Generate a complete plot from a natural language prompt.
 
         Pipeline: Router → Architect → Enricher → Scheduler → Validator → DB Write
 
         If complexity and intent are provided, skips Router agent to save tokens.
 
-        Returns the created Plan SQLAlchemy object with tasks loaded.
+        Returns the created Plot SQLAlchemy object with tasks loaded.
         """
         # ── Step 1: Classify ──
-        logger.info(f"[Engine] Generating plan for: {prompt[:80]}...")
+        logger.info(f"[Engine] Generating plot for: {prompt[:80]}...")
 
         if complexity and intent:
             # Build synthetic classification from pre-selected values
@@ -240,17 +240,17 @@ class DecompositionEngine:
 
         # ── Step 4: Schedule ──
         estimates = {td["id"]: td["estimate_hours"] for td in task_data_list}
-        plan_start = date.fromisoformat(target_date) if target_date else date.today()
+        plot_start = date.fromisoformat(target_date) if target_date else date.today()
         # If target_date is specified, it's the END date — start from today
         if target_date:
-            plan_start = date.today()
+            plot_start = date.today()
 
         shape_spec = get_shape_spec(classification.output_shape)
         sched_result = await self.scheduler.run(
             task_ids=[td["id"] for td in task_data_list],
             estimates=estimates,
             dependencies=dependencies,
-            plan_start=plan_start,
+            plot_start=plot_start,
             is_work=classification.is_work,
             scheduler_mode=shape_spec.scheduler_mode,
         )
@@ -279,7 +279,7 @@ class DecompositionEngine:
         )
 
         # ── Step 4: Write to Database ──
-        plan = await self._write_plan_to_db(
+        plot = await self._write_plot_to_db(
             db=db,
             workspace_id=workspace_id,
             user_id=user_id,
@@ -295,23 +295,23 @@ class DecompositionEngine:
         )
 
         logger.info(
-            f"[Engine] Plan '{plan.name}' created: {plan.total_tasks} tasks, "
-            f"score={plan.plan_score}, duration={plan.duration_days}d"
+            f"[Engine] Plot '{plot.name}' created: {plot.total_tasks} tasks, "
+            f"score={plot.plot_score}, duration={plot.duration_days}d"
         )
-        return plan
+        return plot
 
     # =========================================================================
-    # UPDATE PLAN
+    # UPDATE PLOT
     # =========================================================================
 
-    async def update_plan(
+    async def update_plot(
         self,
         db: AsyncSession,
-        plan_id,
+        plot_id,
         instruction: str,
     ) -> dict:
         """
-        Surgically update an existing plan.
+        Surgically update an existing plot.
 
         Returns:
             {
@@ -322,20 +322,20 @@ class DecompositionEngine:
                 "change_type": str,
             }
         """
-        # Load plan + tasks + phases
-        plan = await db.get(Plan, plan_id)
-        if not plan:
-            raise ValueError(f"Plan {plan_id} not found")
+        # Load plot + tasks + phases
+        plot = await db.get(Plot, plot_id)
+        if not plot:
+            raise ValueError(f"Plot {plot_id} not found")
 
         result = await db.execute(
-            select(Phase).where(Phase.plan_id == plan_id).order_by(Phase.order)
+            select(Phase).where(Phase.plot_id == plot_id).order_by(Phase.order)
         )
-        plan_phases = result.scalars().all()
-        phase_id_to_slug = {p.id: p.slug for p in plan_phases}
-        slug_to_phase_id = {p.slug: p.id for p in plan_phases}
+        plot_phases = result.scalars().all()
+        phase_id_to_slug = {p.id: p.slug for p in plot_phases}
+        slug_to_phase_id = {p.slug: p.id for p in plot_phases}
 
         result = await db.execute(
-            select(Task).where(Task.plan_id == plan_id).order_by(Task.order)
+            select(Task).where(Task.plot_id == plot_id).order_by(Task.order)
         )
         tasks = result.scalars().all()
 
@@ -353,11 +353,11 @@ class DecompositionEngine:
                 "priority": c.priority.value if c.priority else "medium",
             })
 
-        phase_names = [p.slug for p in plan_phases]
+        phase_names = [p.slug for p in plot_phases]
 
         # Run surgeon
         surgeon_result = await self.surgeon.run(
-            plan_title=plan.name,
+            plot_title=plot.name,
             phase_names=phase_names,
             existing_tasks=existing,
             instruction=instruction,
@@ -426,15 +426,15 @@ class DecompositionEngine:
                     "estimate_hours": nc.estimate_hours,
                     "attachment_hints": [h.model_dump() for h in nc.attachment_hints],
                 },
-                plan_id=plan_id,
-                created_by_id=plan.created_by_id,
+                plot_id=plot_id,
+                created_by_id=plot.created_by_id,
             )
             db.add(new_task)
             added_tasks.append({"task": new_task, "title": nc.title})
             added_count += 1
 
-        # Update plan task count
-        plan.total_tasks = (plan.total_tasks or 0) - removed_count + added_count
+        # Update plot task count
+        plot.total_tasks = (plot.total_tasks or 0) - removed_count + added_count
 
         # Flush to get IDs for new tasks
         await db.flush()
@@ -448,7 +448,7 @@ class DecompositionEngine:
         await db.commit()
 
         logger.info(
-            f"[Engine] Plan '{plan.name}' updated: "
+            f"[Engine] Plot '{plot.name}' updated: "
             f"+{added_count} ~{modified_count} -{removed_count} "
             f"={len(surgeon_result['preserved_titles'])}"
         )
@@ -477,15 +477,15 @@ class DecompositionEngine:
         attachment_title: str,
     ) -> Attachment:
         """Generate an attachment for a task and save to DB."""
-        # Load task + plan
+        # Load task + plot
         task = await db.get(Task, task_id)
         if not task:
             raise ValueError(f"Task {task_id} not found")
 
-        plan = await db.get(Plan, task.plan_id)
+        plot = await db.get(Plot, task.plot_id)
 
         # Get neighboring tasks for context (same phase)
-        neighbor_filter = [Task.plan_id == task.plan_id, Task.id != task_id]
+        neighbor_filter = [Task.plot_id == task.plot_id, Task.id != task_id]
         if task.phase_id:
             neighbor_filter.append(Task.phase_id == task.phase_id)
         result = await db.execute(
@@ -507,8 +507,8 @@ class DecompositionEngine:
         # Generate with token tracking
         with track_usage() as tracker:
             content = await self.attachment_gen.run(
-                plan_title=plan.name if plan else "Unknown Plan",
-                plan_description=plan.description if plan else "",
+                plot_title=plot.name if plot else "Unknown Plot",
+                plot_description=plot.description if plot else "",
                 task_title=task.title,
                 task_description=task.description or "",
                 acceptance_criteria=suggestions.get("acceptance_criteria", []),
@@ -584,7 +584,7 @@ class DecompositionEngine:
         message: str,
     ) -> Message:
         """Send a message to a thread and get AI response with optional actions."""
-        # Load thread + task + plan
+        # Load thread + task + plot
         thread = await db.get(Thread, thread_id)
         if not thread:
             raise ValueError(f"Thread {thread_id} not found")
@@ -593,7 +593,7 @@ class DecompositionEngine:
             select(Task).options(selectinload(Task.phase)).where(Task.id == thread.task_id)
         )
         task = result.scalar_one_or_none()
-        plan = await db.get(Plan, task.plan_id) if task else None
+        plot = await db.get(Plot, task.plot_id) if task else None
 
         # Load conversation history
         result = await db.execute(
@@ -621,7 +621,7 @@ class DecompositionEngine:
         # Get related tasks
         related = []
         if task:
-            related_filter = [Task.plan_id == task.plan_id, Task.id != task.id]
+            related_filter = [Task.plot_id == task.plot_id, Task.id != task.id]
             if task.phase_id:
                 related_filter.append(Task.phase_id == task.phase_id)
             result = await db.execute(
@@ -645,7 +645,7 @@ class DecompositionEngine:
             )
             attachment_titles = [a.title for a in att_result.scalars().all()]
 
-        # Discover available integration tools for this plan
+        # Discover available integration tools for this plot
         integration_prompt_block = ""
         integration_tools = []
         try:
@@ -653,9 +653,9 @@ class DecompositionEngine:
                 get_available_integration_tools,
                 build_integration_prompt_block,
             )
-            if plan:
+            if plot:
                 integration_tools = await get_available_integration_tools(
-                    db, plan.id, user_id
+                    db, plot.id, user_id
                 )
                 integration_prompt_block = build_integration_prompt_block(integration_tools)
         except Exception as e:
@@ -664,8 +664,8 @@ class DecompositionEngine:
         # Generate structured response with token tracking
         with track_usage() as tracker:
             chat_result = await self.chat_agent.run(
-                plan_title=plan.name if plan else "Unknown",
-                plan_description=plan.description if plan else "",
+                plot_title=plot.name if plot else "Unknown",
+                plot_description=plot.description if plot else "",
                 task_title=task.title if task else "Unknown",
                 task_description=task.description if task else "",
                 task_status=task.status.value if task and task.status else "todo",
@@ -692,7 +692,7 @@ class DecompositionEngine:
             for action_data in actions:
                 try:
                     result_info = await self._execute_chat_action(
-                        db, task, plan, action_data, user_id
+                        db, task, plot, action_data, user_id
                     )
                     if result_info:
                         executed_actions.append(result_info)
@@ -747,7 +747,7 @@ class DecompositionEngine:
         self,
         db: AsyncSession,
         task: Task,
-        plan: Plan | None,
+        plot: Plot | None,
         action_data: dict,
         user_id,
     ) -> dict | None:
@@ -763,11 +763,11 @@ class DecompositionEngine:
             old_status = task.status.value
             task.status = new_status
             task.is_done = new_status == TaskStatus.DONE
-            # Update plan completed_tasks count
-            if plan and task.is_done and old_status != "done":
-                plan.completed_tasks = (plan.completed_tasks or 0) + 1
-            elif plan and not task.is_done and old_status == "done":
-                plan.completed_tasks = max(0, (plan.completed_tasks or 0) - 1)
+            # Update plot completed_tasks count
+            if plot and task.is_done and old_status != "done":
+                plot.completed_tasks = (plot.completed_tasks or 0) + 1
+            elif plot and not task.is_done and old_status == "done":
+                plot.completed_tasks = max(0, (plot.completed_tasks or 0) - 1)
             return {"action": "update_status", "old": old_status, "new": new_status_str}
 
         elif action == "update_priority":
@@ -856,7 +856,7 @@ class DecompositionEngine:
             # Handle integration actions: "integration.{provider}.{action_key}"
             try:
                 return await self._execute_integration_action(
-                    db, task, plan, action, params, user_id
+                    db, task, plot, action, params, user_id
                 )
             except Exception as e:
                 logger.warning(f"[Engine] Integration action failed: {action} — {e}")
@@ -868,7 +868,7 @@ class DecompositionEngine:
         self,
         db: AsyncSession,
         task: Task,
-        plan: Plan | None,
+        plot: Plot | None,
         action: str,
         params: dict,
         user_id,
@@ -889,11 +889,11 @@ class DecompositionEngine:
         from app.models.integration_provider import IntegrationProvider
         from app.models.domain_event import DomainEvent
 
-        if not plan:
+        if not plot:
             return None
 
         # Find the matching tool to get instance_id
-        tools = await get_available_integration_tools(db, plan.id, user_id)
+        tools = await get_available_integration_tools(db, plot.id, user_id)
         matching_tool = None
         for tool in tools:
             if tool["provider_slug"] == provider_slug and tool["action_key"] == action_key:
@@ -927,13 +927,13 @@ class DecompositionEngine:
         # Create a domain event for the AI-triggered action
         event = DomainEvent(
             event_type=f"ai.integration.{provider_slug}.{action_key}",
-            plan_id=plan.id,
+            plot_id=plot.id,
             task_id=task.id,
             user_id=user_id,
             payload={
                 "source": "ai_chat",
                 "task": {"id": str(task.id), "title": task.title, "status": str(task.status)},
-                "plan": {"id": str(plan.id), "name": plan.name},
+                "plot": {"id": str(plot.id), "name": plot.name},
                 "params": params,
             },
         )
@@ -990,7 +990,7 @@ class DecompositionEngine:
     # INTERNAL HELPERS
     # =========================================================================
 
-    async def _write_plan_to_db(
+    async def _write_plot_to_db(
         self,
         db: AsyncSession,
         workspace_id,
@@ -1004,12 +1004,12 @@ class DecompositionEngine:
         validation,
         budget: float | None,
         currency: str,
-        existing_plan_id=None,
+        existing_plot_id=None,
         phase_id_map: dict[str, object] | None = None,
-    ) -> Plan:
-        """Write the complete generated plan to the database.
+    ) -> Plot:
+        """Write the complete generated plot to the database.
 
-        If existing_plan_id is provided (SSE streaming path), updates the stub plan
+        If existing_plot_id is provided (SSE streaming path), updates the stub plot
         instead of creating a new row.
 
         If phase_id_map is provided, uses pre-generated UUIDs for Phase PKs
@@ -1028,33 +1028,33 @@ class DecompositionEngine:
             "assumptions": classification.assumptions,
         }
 
-        if existing_plan_id:
-            # Update the stub plan created at SSE start
-            plan = await db.get(Plan, existing_plan_id)
-            if not plan:
-                raise ValueError(f"Stub plan {existing_plan_id} not found")
-            plan.name = classification.title
-            plan.description = classification.summary
-            plan.goal = prompt
-            plan.intent = classification.intent
-            plan.status = "active"
-            plan.total_budget = budget
-            plan.currency = currency
-            plan.start_date = sched_result.get("start_date")
-            plan.end_date = sched_result.get("end_date")
-            plan.duration_days = sched_result.get("duration_days")
-            plan.plan_score = validation.score
-            plan.ai_insights = validation.insights
-            plan.risks = validation.risks
-            plan.total_tasks = len(task_data_list)
-            plan.completed_tasks = 0
-            plan.settings = settings_json
-            plan.tags = [classification.intent, classification.complexity]
-            plan.icon = classification.icon or None
+        if existing_plot_id:
+            # Update the stub plot created at SSE start
+            plot = await db.get(Plot, existing_plot_id)
+            if not plot:
+                raise ValueError(f"Stub plot {existing_plot_id} not found")
+            plot.name = classification.title
+            plot.description = classification.summary
+            plot.goal = prompt
+            plot.intent = classification.intent
+            plot.status = "active"
+            plot.total_budget = budget
+            plot.currency = currency
+            plot.start_date = sched_result.get("start_date")
+            plot.end_date = sched_result.get("end_date")
+            plot.duration_days = sched_result.get("duration_days")
+            plot.plot_score = validation.score
+            plot.ai_insights = validation.insights
+            plot.risks = validation.risks
+            plot.total_tasks = len(task_data_list)
+            plot.completed_tasks = 0
+            plot.settings = settings_json
+            plot.tags = [classification.intent, classification.complexity]
+            plot.icon = classification.icon or None
             await db.flush()
         else:
-            # Create new plan (non-streaming path)
-            plan = Plan(
+            # Create new plot (non-streaming path)
+            plot = Plot(
                 name=classification.title,
                 slug=str(uuid.uuid4()),
                 description=classification.summary,
@@ -1066,7 +1066,7 @@ class DecompositionEngine:
                 start_date=sched_result.get("start_date"),
                 end_date=sched_result.get("end_date"),
                 duration_days=sched_result.get("duration_days"),
-                plan_score=validation.score,
+                plot_score=validation.score,
                 ai_insights=validation.insights,
                 risks=validation.risks,
                 is_public=False,
@@ -1079,15 +1079,15 @@ class DecompositionEngine:
                 tags=[classification.intent, classification.complexity],
                 icon=classification.icon or None,
             )
-            db.add(plan)
-            await db.flush()  # Get plan.id
+            db.add(plot)
+            await db.flush()  # Get plot.id
 
         # Create Phase records and build slug→phase_id mapping (batch)
         phase_objects: list[Phase] = []
         for i, phase_def in enumerate(phases):
             pre_id = phase_id_map.get(phase_def.slug) if phase_id_map else None
             phase_kwargs = dict(
-                plan_id=plan.id,
+                plot_id=plot.id,
                 name=phase_def.name,
                 slug=phase_def.slug,
                 color=phase_def.color,
@@ -1110,7 +1110,7 @@ class DecompositionEngine:
 
         # Dual-write: create Phase PropertyDefinition + SelectOptions
         phase_prop = PropertyDefinition(
-            plan_id=plan.id,
+            plot_id=plot.id,
             name="Phase",
             slug="phase",
             property_type=PropertyType.SELECT,
@@ -1165,7 +1165,7 @@ class DecompositionEngine:
                     "attachment_hints": td.get("attachment_hints", []),
                 },
                 tags=td.get("tags", []),
-                plan_id=plan.id,
+                plot_id=plot.id,
                 created_by_id=user_id,
             )
             db.add(task)
@@ -1196,26 +1196,26 @@ class DecompositionEngine:
                 db.add(dep)
 
         # Generate context-aware views from classification
-        plan.views = generate_views(classification, phases)
+        plot.views = generate_views(classification, phases)
 
         logger.info(
-            f"[Engine] Pre-commit: plan={plan.id}, phases={len(phase_objects)}, "
+            f"[Engine] Pre-commit: plot={plot.id}, phases={len(phase_objects)}, "
             f"tasks={len(temp_to_task)}, deps={len(dependencies)}"
         )
         try:
             await db.commit()
         except Exception as e:
             logger.error(
-                f"[Engine] DB commit failed for plan {plan.id}: {type(e).__name__}: {e}",
+                f"[Engine] DB commit failed for plot {plot.id}: {type(e).__name__}: {e}",
                 exc_info=True,
             )
             await db.rollback()
             raise ValueError(
-                f"Failed to save plan: {type(e).__name__}. "
+                f"Failed to save plot: {type(e).__name__}. "
                 f"{len(task_data_list)} tasks, {len(phases)} phases."
             ) from e
-        await db.refresh(plan)
-        return plan
+        await db.refresh(plot)
+        return plot
 
     def _resolve_title(self, dep_title: str, title_to_id: dict[str, str]) -> str | None:
         """Fuzzy-match a dependency title to a task ID."""

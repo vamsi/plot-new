@@ -1,0 +1,24 @@
+// =============================================================================
+// PLOT COMPONENTS EXPORTS
+// =============================================================================
+
+export { AttachmentProgress } from './attachment-progress'
+export { InsightsPanel } from './insights-panel'
+export { PlotHeader } from './plot-header'
+export { PlotSettingsDialog } from './plot-settings-dialog'
+export { ShareDialog } from './share-dialog'
+export { ViewTabs } from './view-tabs'
+export {
+  ViewToolbar,
+  filterTasks,
+  sortTasks,
+  createDefaultViews,
+  DEFAULT_VIEW_CONFIG,
+  type FilterState,
+  type SortState,
+  type PropertiesVisibility,
+  type ViewSettings,
+  type ViewConfig,
+  type View,
+  type SavedView, // Legacy alias
+} from './view-toolbar'

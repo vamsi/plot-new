@@ -65,7 +65,7 @@ class RouterAgent:
         team_size: int | None = None,
         target_date: str | None = None,
     ) -> Classification:
-        user_msg = f"Classify this plan:\n\n{prompt}"
+        user_msg = f"Classify this plot:\n\n{prompt}"
         if team_size:
             user_msg += f"\n\nTeam size: {team_size}"
         if target_date:
@@ -90,7 +90,7 @@ class RouterAgent:
 # =============================================================================
 
 class ArchitectAgent:
-    """Generate plan skeleton: phases + task titles + ordering."""
+    """Generate plot skeleton: phases + task titles + ordering."""
 
     def __init__(self, client: LLMClient | None = None):
         self.llm = client or llm
@@ -132,7 +132,7 @@ class ArchitectAgent:
 
         result = await self.llm.generate_structured(
             system=system,
-            user=f"Generate the plan structure for: {prompt}",
+            user=f"Generate the plot structure for: {prompt}",
             output_model=ArchitectOutput,
             temperature=TEMP_STRUCTURE,
         )
@@ -145,7 +145,7 @@ class ArchitectAgent:
             result = await self.llm.generate_structured(
                 system=system,
                 user=(
-                    f"Generate the plan structure for: {prompt}\n\n"
+                    f"Generate the plot structure for: {prompt}\n\n"
                     f"IMPORTANT: Generate at least {classification.task_target} tasks. "
                     f"You only generated {len(result.cards)} last time."
                 ),
@@ -166,7 +166,7 @@ class EnricherAgent:
     Add full details to task skeletons.
 
     Uses parallel processing to enrich multiple batches simultaneously,
-    dramatically reducing total time for plan generation.
+    dramatically reducing total time for plot generation.
     """
 
     BATCH_SIZE = ENRICHER_BATCH_SIZE
@@ -261,7 +261,7 @@ class EnricherAgent:
         user_msg = (
             f"Enrich ONLY these {len(batch)} tasks:\n"
             + "\n".join(f"- [{s['phase_slug']}] {s['title']}" for s in batch)
-            + "\n\nOther tasks in the plan (for dependency context):\n"
+            + "\n\nOther tasks in the plot (for dependency context):\n"
             + "\n".join(f"- {t}" for t in other_titles[:15])
             + f"\n\nProject: {prompt}"
         )
@@ -289,10 +289,10 @@ class EnricherAgent:
 
 class PlannerAgent:
     """
-    Single-pass plan generation: phases + fully-detailed tasks in one LLM call.
+    Single-pass plot generation: phases + fully-detailed tasks in one LLM call.
 
-    For plans ≤40 tasks: single Sonnet call (~25-35s).
-    For plans >40 tasks: generate phases+titles first, then parallel per-phase enrichment.
+    For plots ≤40 tasks: single Sonnet call (~25-35s).
+    For plots >40 tasks: generate phases+titles first, then parallel per-phase enrichment.
     """
 
     # Threshold for switching to parallel strategy (task count)
@@ -351,7 +351,7 @@ class PlannerAgent:
 
         result = await self.llm.generate_structured(
             system=system,
-            user=f"Generate the complete plan (phases + detailed tasks) for: {prompt}",
+            user=f"Generate the complete plot (phases + detailed tasks) for: {prompt}",
             output_model=PlannerOutput,
             max_tokens=16384,
             temperature=TEMP_STRUCTURE,
@@ -365,7 +365,7 @@ class PlannerAgent:
             result = await self.llm.generate_structured(
                 system=system,
                 user=(
-                    f"Generate the complete plan (phases + detailed tasks) for: {prompt}\n\n"
+                    f"Generate the complete plot (phases + detailed tasks) for: {prompt}\n\n"
                     f"IMPORTANT: Generate at least {classification.task_target} tasks. "
                     f"You only generated {len(result.cards)} last time."
                 ),
@@ -429,7 +429,7 @@ class PlannerAgent:
                 user_msg = (
                     f"Enrich ONLY these {len(skeletons)} tasks in phase '{phase_slug}':\n"
                     + "\n".join(f"- [{s['phase_slug']}] {s['title']}" for s in skeletons)
-                    + "\n\nOther tasks in the plan (for dependency context):\n"
+                    + "\n\nOther tasks in the plot (for dependency context):\n"
                     + "\n".join(f"- {t}" for t in other_titles[:15])
                     + f"\n\nProject: {prompt}"
                 )
@@ -475,7 +475,7 @@ class SchedulerAgent:
         task_ids: list[str],
         estimates: dict[str, float],
         dependencies: list[tuple[str, str]],
-        plan_start: date | None = None,
+        plot_start: date | None = None,
         is_work: bool = True,
         scheduler_mode: str = "dag",
     ) -> dict:
@@ -492,9 +492,9 @@ class SchedulerAgent:
         scheduler_mode:
             "dag"  — full dependency graph scheduling (default)
             "slot" — sequential slot ordering, no dependency graph
-            "pass" — all tasks start_day=0, end_day=0, due_date=plan_start
+            "pass" — all tasks start_day=0, end_day=0, due_date=plot_start
         """
-        start = plan_start or date.today()
+        start = plot_start or date.today()
 
         if scheduler_mode == "pass":
             schedule = {
@@ -554,7 +554,7 @@ class SchedulerAgent:
         # Critical path
         cp = critical_path(G, estimates)
 
-        # Plan end date
+        # Plot end date
         if schedule:
             max_end_day = max(s["end_day"] for s in schedule.values())
             end_date = schedule[
@@ -661,14 +661,14 @@ class ValidatorAgent:
         certainty = classification.certainty
         if certainty == "low":
             risks.append(
-                "Plan certainty is low — requirements are vague. "
+                "Plot certainty is low — requirements are vague. "
                 "Expect significant revision once details are clarified."
             )
             warnings.append("Consider breaking this into a discovery phase before committing to full execution")
         elif certainty == "medium":
             if classification.assumptions:
                 risks.append(
-                    f"Plan relies on {len(classification.assumptions)} assumption(s) — "
+                    f"Plot relies on {len(classification.assumptions)} assumption(s) — "
                     f"verify these before execution"
                 )
 
@@ -678,7 +678,7 @@ class ValidatorAgent:
             hours_per_day = total_hours / max(1, classification.time_horizon_days)
             if hours_per_day > 8:
                 risks.append(
-                    f"Plan requires {hours_per_day:.1f} hours/day — may be unrealistic for timeline"
+                    f"Plot requires {hours_per_day:.1f} hours/day — may be unrealistic for timeline"
                 )
 
         # Shape-specific warnings
@@ -732,14 +732,14 @@ class ValidatorAgent:
 # =============================================================================
 
 class SurgeonAgent:
-    """Handle incremental plan updates. Three-phase LLM pipeline."""
+    """Handle incremental plot updates. Three-phase LLM pipeline."""
 
     def __init__(self, client: LLMClient | None = None):
         self.llm = client or llm
 
     async def run(
         self,
-        plan_title: str,
+        plot_title: str,
         phase_names: list[str],
         existing_tasks: list[dict],
         instruction: str,
@@ -755,7 +755,7 @@ class SurgeonAgent:
             }
         """
         # Phase 1: Classify the change
-        change = await self._classify(plan_title, phase_names, existing_tasks, instruction)
+        change = await self._classify(plot_title, phase_names, existing_tasks, instruction)
         logger.info(f"[Surgeon] Change type: {change.change_type}, est. affected: {change.estimated_affected_count}")
 
         # Phase 2: Identify affected tasks
@@ -784,9 +784,9 @@ class SurgeonAgent:
             "preserved_titles": preserved_titles,
         }
 
-    async def _classify(self, plan_title, phase_names, tasks, instruction):
+    async def _classify(self, plot_title, phase_names, tasks, instruction):
         system = SURGEON_CLASSIFY_SYSTEM.format(
-            plan_title=plan_title,
+            plot_title=plot_title,
             total_tasks=len(tasks),
             phase_names=", ".join(phase_names),
             instruction=instruction,
@@ -828,7 +828,7 @@ class SurgeonAgent:
             new_count = max(3, change.estimated_affected_count - len(modify_titles))
             new_tasks_instruction = (
                 f"ALSO GENERATE {new_count} NEW TASKS to cover what the change requires.\n"
-                f"New tasks should integrate with the existing plan structure."
+                f"New tasks should integrate with the existing plot structure."
             )
 
         system = SURGEON_UPDATE_SYSTEM.format(
@@ -862,8 +862,8 @@ class AttachmentGenAgent:
 
     async def run(
         self,
-        plan_title: str,
-        plan_description: str,
+        plot_title: str,
+        plot_description: str,
         task_title: str,
         task_description: str,
         acceptance_criteria: list[str],
@@ -877,8 +877,8 @@ class AttachmentGenAgent:
         )
 
         system = ATTACHMENT_SYSTEM.format(
-            plan_title=plan_title,
-            plan_description=plan_description or "",
+            plot_title=plot_title,
+            plot_description=plot_description or "",
             task_title=task_title,
             task_description=task_description or "",
             acceptance_criteria="\n".join(f"- {ac}" for ac in acceptance_criteria) or "None specified",
@@ -943,8 +943,8 @@ class ChatAgent:
 
     async def run(
         self,
-        plan_title: str,
-        plan_description: str,
+        plot_title: str,
+        plot_description: str,
         task_title: str,
         task_description: str,
         task_status: str,
@@ -987,8 +987,8 @@ class ChatAgent:
             att_block = "EXISTING ATTACHMENTS:\n" + "\n".join(f"- {a}" for a in attachments)
 
         system = CHAT_SYSTEM.format(
-            plan_title=plan_title,
-            plan_description=plan_description or "",
+            plot_title=plot_title,
+            plot_description=plot_description or "",
             task_title=task_title,
             task_description=task_description or "",
             task_status=task_status,

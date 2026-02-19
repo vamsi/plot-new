@@ -1,7 +1,7 @@
 """
 Collaborator Endpoints
 ======================
-Manage plan collaborators. Plan-first architecture — no workspace scope.
+Manage plot collaborators. Plot-first architecture — no workspace scope.
 """
 
 from typing import List
@@ -12,11 +12,11 @@ from sqlalchemy.orm import selectinload
 
 from app.core.auth_context import AuthContext, require_auth
 from app.core.config import settings
-from app.models.plan_collaborator import PlanCollaborator
+from app.models.plot_collaborator import PlotCollaborator
 from app.models.user import User
-from app.endpoints.dependencies import PlanDep, PlanWriteDep, PlanCollaboratorWriteDep
+from app.endpoints.dependencies import PlotDep, PlotWriteDep, PlotCollaboratorWriteDep
 from app.services.email import send_collaborator_invite
-from app.schemas.plan_collaborator import (
+from app.schemas.plot_collaborator import (
     CollaboratorAdd,
     CollaboratorUpdate,
     CollaboratorResponse,
@@ -30,30 +30,30 @@ router = APIRouter()
 # ENDPOINTS
 # =============================================================================
 
-@router.get("/plans/{plan_id}/collaborators", response_model=List[CollaboratorResponse])
+@router.get("/plots/{plot_id}/collaborators", response_model=List[CollaboratorResponse])
 async def list_collaborators(
-    plan: PlanDep,
+    plot: PlotDep,
     auth: AuthContext = Depends(require_auth),
 ):
-    """List all collaborators for a plan."""
+    """List all collaborators for a plot."""
     result = await auth.db.execute(
-        select(PlanCollaborator)
-        .options(selectinload(PlanCollaborator.user))
-        .where(PlanCollaborator.plan_id == plan.id)
-        .order_by(PlanCollaborator.created_at)
+        select(PlotCollaborator)
+        .options(selectinload(PlotCollaborator.user))
+        .where(PlotCollaborator.plot_id == plot.id)
+        .order_by(PlotCollaborator.created_at)
     )
     collaborators = result.scalars().all()
     return [_collaborator_response(c) for c in collaborators]
 
 
-@router.post("/plans/{plan_id}/collaborators", response_model=CollaboratorResponse, status_code=201)
+@router.post("/plots/{plot_id}/collaborators", response_model=CollaboratorResponse, status_code=201)
 async def add_collaborator(
     data: CollaboratorAdd,
-    plan: PlanWriteDep,
+    plot: PlotWriteDep,
     auth: AuthContext = Depends(require_auth),
 ):
     """
-    Add a collaborator to a plan by email.
+    Add a collaborator to a plot by email.
 
     Always succeeds (201) regardless of whether the email is registered.
     - Known user: resolved invite (user_id set)
@@ -63,15 +63,15 @@ async def add_collaborator(
 
     # Check duplicate by email
     result = await auth.db.execute(
-        select(PlanCollaborator).where(
-            PlanCollaborator.plan_id == plan.id,
-            PlanCollaborator.email == email,
+        select(PlotCollaborator).where(
+            PlotCollaborator.plot_id == plot.id,
+            PlotCollaborator.email == email,
         )
     )
     if result.scalar_one_or_none():
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="This email is already a collaborator on this plan",
+            detail="This email is already a collaborator on this plot",
         )
 
     # Look up user
@@ -81,15 +81,15 @@ async def add_collaborator(
     user = result.scalar_one_or_none()
 
     if user:
-        # Cannot add the plan creator
-        if plan.created_by_id and user.id == plan.created_by_id:
+        # Cannot add the plot creator
+        if plot.created_by_id and user.id == plot.created_by_id:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Cannot add the plan creator as a collaborator",
+                detail="Cannot add the plot creator as a collaborator",
             )
 
-        collaborator = PlanCollaborator(
-            plan_id=plan.id,
+        collaborator = PlotCollaborator(
+            plot_id=plot.id,
             user_id=user.id,
             email=email,
             added_by_id=auth.user_id,
@@ -97,8 +97,8 @@ async def add_collaborator(
         )
     else:
         # Pending invite — user_id is NULL
-        collaborator = PlanCollaborator(
-            plan_id=plan.id,
+        collaborator = PlotCollaborator(
+            plot_id=plot.id,
             user_id=None,
             email=email,
             added_by_id=auth.user_id,
@@ -112,30 +112,30 @@ async def add_collaborator(
     # Send invite email (fire-and-forget — never blocks the invite)
     try:
         inviter_name = auth.user.full_name or auth.user.email
-        plan_url = f"{settings.FRONTEND_URL}/plans/{plan.id}"
+        plot_url = f"{settings.FRONTEND_URL}/plots/{plot.id}"
         send_collaborator_invite(
             to_email=email,
             inviter_name=inviter_name,
-            plan_name=plan.name,
-            plan_url=plan_url,
+            plot_name=plot.name,
+            plot_url=plot_url,
         )
     except Exception:
         pass
 
     # Eagerly load user for response
     result = await auth.db.execute(
-        select(PlanCollaborator)
-        .options(selectinload(PlanCollaborator.user))
-        .where(PlanCollaborator.id == collaborator.id)
+        select(PlotCollaborator)
+        .options(selectinload(PlotCollaborator.user))
+        .where(PlotCollaborator.id == collaborator.id)
     )
     collaborator = result.scalar_one()
     return _collaborator_response(collaborator)
 
 
-@router.patch("/plans/{plan_id}/collaborators/{collaborator_id}", response_model=CollaboratorResponse)
+@router.patch("/plots/{plot_id}/collaborators/{collaborator_id}", response_model=CollaboratorResponse)
 async def update_collaborator(
     data: CollaboratorUpdate,
-    collaborator: PlanCollaboratorWriteDep,
+    collaborator: PlotCollaboratorWriteDep,
     auth: AuthContext = Depends(require_auth),
 ):
     """Update a collaborator's role."""
@@ -143,20 +143,20 @@ async def update_collaborator(
     await auth.db.commit()
 
     result = await auth.db.execute(
-        select(PlanCollaborator)
-        .options(selectinload(PlanCollaborator.user))
-        .where(PlanCollaborator.id == collaborator.id)
+        select(PlotCollaborator)
+        .options(selectinload(PlotCollaborator.user))
+        .where(PlotCollaborator.id == collaborator.id)
     )
     collaborator = result.scalar_one()
     return _collaborator_response(collaborator)
 
 
-@router.delete("/plans/{plan_id}/collaborators/{collaborator_id}", status_code=204)
+@router.delete("/plots/{plot_id}/collaborators/{collaborator_id}", status_code=204)
 async def remove_collaborator(
-    collaborator: PlanCollaboratorWriteDep,
+    collaborator: PlotCollaboratorWriteDep,
     auth: AuthContext = Depends(require_auth),
 ):
-    """Remove a collaborator from a plan."""
+    """Remove a collaborator from a plot."""
     await auth.db.delete(collaborator)
     await auth.db.commit()
 
@@ -165,7 +165,7 @@ async def remove_collaborator(
 # RESPONSE HELPERS
 # =============================================================================
 
-def _collaborator_response(collab: PlanCollaborator) -> CollaboratorResponse:
+def _collaborator_response(collab: PlotCollaborator) -> CollaboratorResponse:
     user_info = None
     if collab.user is not None:
         user_info = CollaboratorUserInfo(
@@ -176,7 +176,7 @@ def _collaborator_response(collab: PlanCollaborator) -> CollaboratorResponse:
         )
     return CollaboratorResponse(
         id=collab.id,
-        plan_id=collab.plan_id,
+        plot_id=collab.plot_id,
         user_id=collab.user_id,
         email=collab.email or (collab.user.email if collab.user else ""),
         role=collab.role.value if hasattr(collab.role, 'value') else collab.role,

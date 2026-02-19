@@ -1,7 +1,7 @@
 """
 Thread Endpoints
 ================
-All thread operations. Plan-first architecture — no workspace scope.
+All thread operations. Plot-first architecture — no workspace scope.
 """
 
 from typing import List
@@ -11,7 +11,7 @@ from sqlalchemy import select
 
 from app.core.auth_context import AuthContext, require_auth
 from app.models.thread import Thread, Message
-from app.endpoints.dependencies import PlanDep, PlanWriteDep, TaskDep, TaskWriteDep, ThreadDep, ThreadWriteDep
+from app.endpoints.dependencies import PlotDep, PlotWriteDep, TaskDep, TaskWriteDep, ThreadDep, ThreadWriteDep
 from app.schemas import (
     ThreadCreate,
     ThreadUpdate,
@@ -33,7 +33,7 @@ def thread_to_response(thread: Thread, message_count: int = 0) -> ThreadResponse
     return ThreadResponse(
         id=thread.id,
         task_id=thread.task_id,
-        plan_id=thread.plan_id,
+        plot_id=thread.plot_id,
         title=thread.title,
         is_active=thread.is_active,
         is_primary=thread.is_primary,
@@ -93,20 +93,20 @@ async def create_thread(
 
 
 # =============================================================================
-# LIST / CREATE (under plan)
+# LIST / CREATE (under plot)
 # =============================================================================
 
-@router.get("/plans/{plan_id}/threads", response_model=List[ThreadResponse])
-async def list_plan_threads(
-    plan: PlanDep,
+@router.get("/plots/{plot_id}/threads", response_model=List[ThreadResponse])
+async def list_plot_threads(
+    plot: PlotDep,
     auth: AuthContext = Depends(require_auth),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ):
-    """List all threads for a plan."""
+    """List all threads for a plot."""
     result = await auth.db.execute(
         select(Thread)
-        .where(Thread.plan_id == plan.id)
+        .where(Thread.plot_id == plot.id)
         .order_by(Thread.created_at.desc())
         .offset(offset)
         .limit(limit)
@@ -116,15 +116,15 @@ async def list_plan_threads(
     return [thread_to_response(t) for t in threads]
 
 
-@router.post("/plans/{plan_id}/threads", response_model=ThreadResponse, status_code=201)
-async def create_plan_thread(
+@router.post("/plots/{plot_id}/threads", response_model=ThreadResponse, status_code=201)
+async def create_plot_thread(
     data: ThreadCreate,
-    plan: PlanWriteDep,
+    plot: PlotWriteDep,
     auth: AuthContext = Depends(require_auth),
 ):
-    """Create a new thread for the plan."""
+    """Create a new thread for the plot."""
     thread = Thread(
-        plan_id=plan.id,
+        plot_id=plot.id,
         title=data.title,
         system_prompt=data.system_prompt,
         context=data.context,

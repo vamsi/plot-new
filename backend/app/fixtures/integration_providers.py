@@ -54,7 +54,7 @@ BUILT_IN_PROVIDERS = [
                 {"event": "task.created", "label": "Task created"},
                 {"event": "task.status_changed", "filter": {"new_status": "done"}, "label": "Task completed"},
                 {"event": "task.assigned", "label": "Task assigned"},
-                {"event": "plan.updated", "label": "Plan updated"},
+                {"event": "plot.updated", "label": "Plot updated"},
             ],
             "actions": [
                 {
@@ -206,7 +206,7 @@ BUILT_IN_PROVIDERS = [
                         {"value": "task.updated", "label": "Task Updated"},
                         {"value": "task.status_changed", "label": "Task Status Changed"},
                         {"value": "task.deleted", "label": "Task Deleted"},
-                        {"value": "plan.updated", "label": "Plan Updated"},
+                        {"value": "plot.updated", "label": "Plan Updated"},
                     ],
                 },
             ],
@@ -216,7 +216,7 @@ BUILT_IN_PROVIDERS = [
                 {"event": "task.status_changed", "label": "Task status changed"},
                 {"event": "task.assigned", "label": "Task assigned"},
                 {"event": "task.deleted", "label": "Task deleted"},
-                {"event": "plan.updated", "label": "Plan updated"},
+                {"event": "plot.updated", "label": "Plot updated"},
             ],
             "actions": [
                 {
@@ -236,7 +236,7 @@ BUILT_IN_PROVIDERS = [
                     },
                     "triggers": [
                         "task.created", "task.updated", "task.status_changed",
-                        "task.assigned", "task.deleted", "plan.updated",
+                        "task.assigned", "task.deleted", "plot.updated",
                     ],
                 },
             ],
@@ -265,7 +265,7 @@ BUILT_IN_PROVIDERS = [
             "triggers": [
                 {"event": "task.created", "label": "Task created"},
                 {"event": "task.status_changed", "filter": {"new_status": "done"}, "label": "Task completed"},
-                {"event": "plan.updated", "label": "Plan updated"},
+                {"event": "plot.updated", "label": "Plot updated"},
             ],
             "actions": [
                 {
@@ -284,7 +284,7 @@ BUILT_IN_PROVIDERS = [
                             }
                         ],
                     },
-                    "triggers": ["task.created", "task.status_changed", "plan.updated"],
+                    "triggers": ["task.created", "task.status_changed", "plot.updated"],
                     "ai_description": "Sends a message to a Discord channel via webhook.",
                     "ai_param_schema": {
                         "type": "object",
@@ -325,7 +325,7 @@ BUILT_IN_PROVIDERS = [
             ],
             "triggers": [
                 {"event": "task.status_changed", "filter": {"new_status": "done"}, "label": "Task completed"},
-                {"event": "plan.completed", "label": "Plan completed"},
+                {"event": "plot.completed", "label": "Plot completed"},
             ],
             "actions": [
                 {
@@ -339,7 +339,7 @@ BUILT_IN_PROVIDERS = [
                         "subject": "Plot: {{event.summary}}",
                         "body": "{{event.summary}}\n\nEvent: {{event.event_type}}",
                     },
-                    "triggers": ["task.status_changed", "plan.completed"],
+                    "triggers": ["task.status_changed", "plot.completed"],
                 },
             ],
             "rate_limit_per_minute": 10,

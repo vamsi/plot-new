@@ -13,17 +13,17 @@ import {
   sortTasks,
   type View,
   type ViewConfig,
-} from '@/components/plan'
+} from '@/components/plot'
 import { usePreferencesStore } from '@/stores/preferences-store'
 import { api } from '@/lib/api'
 import type { Task, LayoutType, Phase, PropertyDefinition } from '@/types'
 
 interface UseViewManagerOptions {
-  planId?: string
+  plotId?: string
   tasks: Task[]
   phases: Phase[]
   serverViews?: unknown[]
-  planLoaded?: boolean
+  plotLoaded?: boolean
   propertyDefinitions?: PropertyDefinition[]
 }
 
@@ -35,9 +35,9 @@ function stripEphemeral(views: View[]): View[] {
   }))
 }
 
-export function useViewManager({ planId, tasks, phases, serverViews, planLoaded, propertyDefinitions }: UseViewManagerOptions) {
+export function useViewManager({ plotId, tasks, phases, serverViews, plotLoaded, propertyDefinitions }: UseViewManagerOptions) {
   const [searchParams, setSearchParams] = useSearchParams()
-  const { getPlanViews, setPlanViews } = usePreferencesStore()
+  const { getPlotViews, setPlotViews } = usePreferencesStore()
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pendingViewsRef = useRef<View[] | null>(null)
   const initializedRef = useRef<string | null>(null)
@@ -47,55 +47,55 @@ export function useViewManager({ planId, tasks, phases, serverViews, planLoaded,
 
   // Initialize views from server data or migrate from localStorage
   useEffect(() => {
-    if (!planId || !planLoaded || initializedRef.current === planId) return
-    initializedRef.current = planId
+    if (!plotId || !plotLoaded || initializedRef.current === plotId) return
+    initializedRef.current = plotId
 
-    // 1. Server has views → use them
+    // 1. Server has views -> use them
     if (serverViews && Array.isArray(serverViews) && serverViews.length > 0) {
       setViews(serverViews as View[])
       return
     }
 
-    // 2. localStorage has views → migrate to server
-    const localViews = getPlanViews(planId)
+    // 2. localStorage has views -> migrate to server
+    const localViews = getPlotViews(plotId)
     if (localViews && localViews.length > 0) {
       setViews(localViews)
       // Seed server from localStorage, then clear localStorage entry
       const cleaned = stripEphemeral(localViews)
-      api.updatePlanViews(planId, cleaned)
+      api.updatePlotViews(plotId, cleaned)
         .then(() => {
-          // Clear this plan's entry from localStorage preferences
-          setPlanViews(planId, [])
+          // Clear this plot's entry from localStorage preferences
+          setPlotViews(plotId, [])
         })
         .catch(() => {
-          // Silently fail — views are still usable from local state
+          // Silently fail -- views are still usable from local state
         })
       return
     }
 
-    // 3. No saved views → use defaults
+    // 3. No saved views -> use defaults
     setViews(createDefaultViews())
-  }, [planId, planLoaded, serverViews, getPlanViews, setPlanViews])
+  }, [plotId, plotLoaded, serverViews, getPlotViews, setPlotViews])
 
   // Debounced save to server on view changes
   const saveToServer = useCallback((updatedViews: View[]) => {
-    if (!planId) return
+    if (!plotId) return
     pendingViewsRef.current = updatedViews
     if (debounceRef.current) clearTimeout(debounceRef.current)
     debounceRef.current = setTimeout(() => {
       pendingViewsRef.current = null
       const cleaned = stripEphemeral(updatedViews)
-      api.updatePlanViews(planId, cleaned).catch(() => {})
+      api.updatePlotViews(plotId, cleaned).catch(() => {})
     }, 1000)
-  }, [planId])
+  }, [plotId])
 
   // Flush pending saves on page unload (refresh/close) or unmount (SPA navigation)
   useEffect(() => {
     const flush = () => {
       const pending = pendingViewsRef.current
-      if (!pending || !planId) return
+      if (!pending || !plotId) return
       pendingViewsRef.current = null
-      api.flushPlanViews(planId, stripEphemeral(pending))
+      api.flushPlotViews(plotId, stripEphemeral(pending))
     }
 
     window.addEventListener('beforeunload', flush)
@@ -104,7 +104,7 @@ export function useViewManager({ planId, tasks, phases, serverViews, planLoaded,
       flush()
       if (debounceRef.current) clearTimeout(debounceRef.current)
     }
-  }, [planId])
+  }, [plotId])
 
   // Active view ID from URL, default to first view
   const viewIdParam = searchParams.get('view')

@@ -10,8 +10,8 @@ from app.schemas.property import PropertyDefinitionResponse
 from app.models.enum import TaskStatus, TaskPriority, AttachmentType
 
 
-class SharedPlanResponse(BaseSchema):
-    """Public plan response with showcase data for beautiful shared pages."""
+class SharedPlotResponse(BaseSchema):
+    """Public plot response with showcase data for beautiful shared pages."""
 
     id: UUID
     name: str
@@ -35,7 +35,7 @@ class SharedPlanResponse(BaseSchema):
     updated_at: datetime
 
     # Showcase fields
-    plan_score: Optional[int] = None
+    plot_score: Optional[int] = None
     intent: Optional[str] = None
     tags: List[str] = []
     risks: List[dict] = []
@@ -59,7 +59,7 @@ class SharedTaskResponse(BaseSchema):
     due_date: Optional[date]
     budget: Optional[Decimal]
     tags: List[str]
-    plan_id: UUID
+    plot_id: UUID
     parent_task_id: Optional[UUID]
     created_at: datetime
     updated_at: datetime
@@ -91,17 +91,17 @@ class SharedPhaseStats(BaseSchema):
     total_budget: Optional[Decimal] = None
 
 
-class SharedPlanWithTasksResponse(BaseSchema):
-    """Public plan response including tasks, views, and phase stats."""
+class SharedPlotWithTasksResponse(BaseSchema):
+    """Public plot response including tasks, views, and phase stats."""
 
-    plan: SharedPlanResponse
+    plot: SharedPlotResponse
     tasks: List[SharedTaskResponse]
     views: List[Any] = []  # Actual view objects (id, name, layout, config)
     phase_stats: List[SharedPhaseStats] = []
 
 
-class PlanShareResponse(BaseSchema):
-    """Response schema for plan share management."""
+class PlotShareResponse(BaseSchema):
+    """Response schema for plot share management."""
 
     id: UUID
     token: str
@@ -113,27 +113,27 @@ class PlanShareResponse(BaseSchema):
     updated_at: datetime
 
 
-class PlanShareCreate(BaseSchema):
-    """Schema for creating a plan share."""
+class PlotShareCreate(BaseSchema):
+    """Schema for creating a plot share."""
 
     allowed_views: Optional[List[str]] = None
 
 
-class PlanShareUpdate(BaseSchema):
-    """Schema for updating a plan share (e.g. changing allowed views)."""
+class PlotShareUpdate(BaseSchema):
+    """Schema for updating a plot share (e.g. changing allowed views)."""
 
     allowed_views: Optional[List[str]] = None
     is_listed: Optional[bool] = None
 
 
-class ExplorePlanResponse(BaseSchema):
-    """Lightweight plan data for the public explore gallery."""
+class ExplorePlotResponse(BaseSchema):
+    """Lightweight plot data for the public explore gallery."""
 
     id: UUID
     name: str
     description: Optional[str]
     intent: Optional[str]
-    plan_score: Optional[int]
+    plot_score: Optional[int]
     total_tasks: int
     completed_tasks: int
     duration_days: Optional[int]

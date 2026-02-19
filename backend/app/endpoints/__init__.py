@@ -5,7 +5,7 @@ from app.endpoints import (
     auth,
     users,
     workspaces,
-    plans,
+    plots,
     phases,
     tasks,
     threads,
@@ -34,10 +34,10 @@ router.include_router(public.router, prefix="/public", tags=["public"])
 router.include_router(workspaces.router, prefix="/workspaces", tags=["workspaces"])
 
 # =============================================================================
-# PLAN-SCOPED ROUTES (no workspace prefix)
+# PLOT-SCOPED ROUTES (no workspace prefix)
 # =============================================================================
 
-router.include_router(plans.router, tags=["plans"])
+router.include_router(plots.router, tags=["plots"])
 router.include_router(phases.router, tags=["phases"])
 router.include_router(properties.router, tags=["properties"])
 router.include_router(tasks.router, tags=["tasks"])

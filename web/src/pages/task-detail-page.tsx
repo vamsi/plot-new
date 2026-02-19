@@ -1,16 +1,16 @@
 // =============================================================================
 // TASK DETAIL REDIRECT
-// Redirects old task detail URLs to the plan page with ?task= query param
+// Redirects old task detail URLs to the plot page with ?task= query param
 // =============================================================================
 
 import { Navigate, useParams } from 'react-router-dom'
 
 export function TaskDetailRedirect() {
-  const { planId, taskId } = useParams<{ planId: string; taskId: string }>()
+  const { plotId, taskId } = useParams<{ plotId: string; taskId: string }>()
 
   return (
     <Navigate
-      to={`/plans/${planId}?task=${taskId}`}
+      to={`/plots/${plotId}?task=${taskId}`}
       replace
     />
   )

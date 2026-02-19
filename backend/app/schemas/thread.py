@@ -33,7 +33,7 @@ class ThreadResponse(BaseResponseSchema):
     is_primary: bool
     model: str
     task_id: Optional[UUID] = None
-    plan_id: Optional[UUID] = None
+    plot_id: Optional[UUID] = None
     created_by_id: Optional[UUID]
     message_count: int = 0
 

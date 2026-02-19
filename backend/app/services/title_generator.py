@@ -1,7 +1,7 @@
 """
-Title generator for plan creation.
+Title generator for plot creation.
 
-This module generates creative plan titles based on the goal prompt.
+This module generates creative plot titles based on the goal prompt.
 It will be replaced with actual AI generation later.
 """
 import random
@@ -100,15 +100,15 @@ CATEGORY_KEYWORDS = {
 ACTION_WORDS = ["plan", "build", "create", "launch", "organize", "design", "develop", "start", "prepare"]
 
 
-def generate_plan_title(goal: str) -> str:
+def generate_plot_title(goal: str) -> str:
     """
-    Generate a creative plan title based on the goal.
+    Generate a creative plot title based on the goal.
 
     Args:
         goal: The user's goal description
 
     Returns:
-        A creative title for the plan
+        A creative title for the plot
     """
     goal_lower = goal.lower()
 
@@ -173,15 +173,15 @@ def _extract_topic(goal: str) -> str:
     return topic if topic else "My Project"
 
 
-def generate_plan_description(goal: str) -> str:
+def generate_plot_description(goal: str) -> str:
     """
-    Generate a description for the plan.
+    Generate a description for the plot.
 
     Args:
         goal: The user's goal description
 
     Returns:
-        A description for the plan
+        A description for the plot
     """
     prefixes = [
         "A comprehensive plan to",

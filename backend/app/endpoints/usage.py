@@ -7,10 +7,10 @@ from sqlalchemy import case, cast, or_, Date, select, func, union_all
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 
 from app.core.auth_context import AuthContext, require_auth
-from app.endpoints.dependencies import PlanDep
+from app.endpoints.dependencies import PlotDep
 from app.models.llm import LLMUsage
 from app.models.task import Task
-from app.models.plan import Plan
+from app.models.plot import Plot
 from app.models.thread import Thread
 
 router = APIRouter()
@@ -82,17 +82,17 @@ async def get_detailed_usage(
     summary = await _get_usage_summary(auth.db, auth.user_id)
     by_type = await _get_usage_by_type(auth.db, auth.user_id)
 
-    # ── Per-plan breakdown ──
-    # Two paths to resolve plan_id:
-    # 1. Thread-based: LLMUsage.thread_id → Thread.plan_id or Thread.task_id → Task.plan_id
-    # 2. extra_data-based: LLMUsage.extra_data->>'task_id' → Task.plan_id (for attachments)
+    # ── Per-plot breakdown ──
+    # Two paths to resolve plot_id:
+    # 1. Thread-based: LLMUsage.thread_id → Thread.plot_id or Thread.task_id → Task.plot_id
+    # 2. extra_data-based: LLMUsage.extra_data->>'task_id' → Task.plot_id (for attachments)
     # Path 1: Thread-linked records
     thread_subq = (
         select(
             case(
-                (Thread.plan_id.isnot(None), Thread.plan_id),
-                else_=Task.plan_id,
-            ).label("resolved_plan_id"),
+                (Thread.plot_id.isnot(None), Thread.plot_id),
+                else_=Task.plot_id,
+            ).label("resolved_plot_id"),
             LLMUsage.total_tokens.label("usage_tokens"),
             LLMUsage.id.label("usage_id"),
             LLMUsage.created_at.label("usage_created_at"),
@@ -109,7 +109,7 @@ async def get_detailed_usage(
     # Path 2: Task-linked records (attachments stored task_id in extra_data)
     task_subq = (
         select(
-            Task.plan_id.label("resolved_plan_id"),
+            Task.plot_id.label("resolved_plot_id"),
             LLMUsage.total_tokens.label("usage_tokens"),
             LLMUsage.id.label("usage_id"),
             LLMUsage.created_at.label("usage_created_at"),
@@ -131,29 +131,29 @@ async def get_detailed_usage(
 
     combined = union_all(thread_subq, task_subq).subquery()
 
-    by_plan_result = await auth.db.execute(
+    by_plot_result = await auth.db.execute(
         select(
-            combined.c.resolved_plan_id,
-            Plan.name,
+            combined.c.resolved_plot_id,
+            Plot.name,
             func.coalesce(func.sum(combined.c.usage_tokens), 0).label("total_tokens"),
             func.count(combined.c.usage_id).label("request_count"),
             func.max(combined.c.usage_created_at).label("last_used"),
         )
-        .join(Plan, Plan.id == combined.c.resolved_plan_id)
-        .where(combined.c.resolved_plan_id.isnot(None))
-        .group_by(combined.c.resolved_plan_id, Plan.name)
+        .join(Plot, Plot.id == combined.c.resolved_plot_id)
+        .where(combined.c.resolved_plot_id.isnot(None))
+        .group_by(combined.c.resolved_plot_id, Plot.name)
         .order_by(func.sum(combined.c.usage_tokens).desc())
         .limit(50)
     )
-    by_plan = [
+    by_plot = [
         {
-            "plan_id": str(r.resolved_plan_id),
-            "plan_name": r.name or "Untitled",
+            "plot_id": str(r.resolved_plot_id),
+            "plot_name": r.name or "Untitled",
             "total_tokens": int(r.total_tokens or 0),
             "request_count": r.request_count,
             "last_used": r.last_used.isoformat() if r.last_used else None,
         }
-        for r in by_plan_result.all()
+        for r in by_plot_result.all()
     ]
 
     # ── Daily time series (last 30 days) ──
@@ -202,28 +202,28 @@ async def get_detailed_usage(
     return {
         **summary,
         "by_type": by_type,
-        "by_plan": by_plan,
+        "by_plot": by_plot,
         "daily": daily,
         "recent": recent,
     }
 
 
-@router.get("/usage/plan/{plan_id}")
-async def get_plan_usage(
-    plan: PlanDep,
+@router.get("/usage/plot/{plot_id}")
+async def get_plot_usage(
+    plot: PlotDep,
     auth: AuthContext = Depends(require_auth),
 ):
-    """Get token usage breakdown for a specific plan."""
-    plan_id = plan.id
+    """Get token usage breakdown for a specific plot."""
+    plot_id = plot.id
 
-    # Get all thread IDs linked to this plan (task-level + plan-level)
+    # Get all thread IDs linked to this plot (task-level + plot-level)
     thread_result = await auth.db.execute(
         select(Thread.id).where(
             or_(
                 Thread.task_id.in_(
-                    select(Task.id).where(Task.plan_id == plan_id)
+                    select(Task.id).where(Task.plot_id == plot_id)
                 ),
-                Thread.plan_id == plan_id,
+                Thread.plot_id == plot_id,
             )
         )
     )
@@ -247,7 +247,7 @@ async def get_plan_usage(
         chat_tokens = chat_input = chat_output = chat_count = 0
 
     return {
-        "plan_id": str(plan_id),
+        "plot_id": str(plot_id),
         "chat": {
             "total_tokens": chat_tokens,
             "input_tokens": chat_input,

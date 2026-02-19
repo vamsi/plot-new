@@ -5,13 +5,13 @@
 
 import { useMemo, useRef, useState, useEffect } from 'react'
 import type {
-  SharedPlanWithTasks,
+  SharedPlotWithTasks,
   SharedAttachment,
   SharedPhaseStats,
   SharedTask,
   PhaseConfig,
   Risk,
-  Plan,
+  Plot,
   Task,
   Attachment,
 } from '@/types'
@@ -36,7 +36,7 @@ export interface OutlinePhase {
 
 export interface OutlineData {
   // Hero
-  planName: string
+  plotName: string
   description: string
   intent?: string
   score?: number
@@ -112,11 +112,11 @@ function selectTopDeliverables(attachments: SharedAttachment[]): SharedAttachmen
 }
 
 // =============================================================================
-// BUILD OUTLINE DATA FROM AUTHENTICATED PLAN (for PlanPage)
+// BUILD OUTLINE DATA FROM AUTHENTICATED PLOT (for PlotPage)
 // =============================================================================
 
 export function buildOutlineData(
-  plan: Plan,
+  plot: Plot,
   tasks: Task[],
   attachments?: Attachment[],
 ): OutlineData {
@@ -129,7 +129,7 @@ export function buildOutlineData(
   }
 
   // Build outline phases
-  const phases: OutlinePhase[] = (plan.phases || [])
+  const phases: OutlinePhase[] = (plot.phases || [])
     .sort((a, b) => a.order - b.order)
     .map((p: PhaseConfig) => {
       const phaseTasks = tasksByPhase.get(p.id) || []
@@ -159,7 +159,7 @@ export function buildOutlineData(
           budget: c.budget,
           is_done: c.status === 'done',
           tags: c.tags || [],
-          plan_id: c.plan_id,
+          plot_id: c.plot_id,
           parent_task_id: c.parent_task_id,
           created_at: c.created_at,
           updated_at: c.updated_at,
@@ -167,7 +167,7 @@ export function buildOutlineData(
       }
     })
 
-  const totalHours = (plan.ai_insights as Record<string, unknown>)?.total_hours as number || 0
+  const totalHours = (plot.ai_insights as Record<string, unknown>)?.total_hours as number || 0
   const completedTasks = tasks.filter(c => c.status === 'done').length
 
   // Convert attachments to SharedAttachment shape for deliverables display
@@ -189,40 +189,40 @@ export function buildOutlineData(
   const topDeliverables = selectTopDeliverables(sharedAttachments)
 
   return {
-    planName: plan.name,
-    description: plan.description || '',
-    intent: plan.intent,
-    score: plan.plan_score,
-    createdByName: plan.created_by_name,
-    goal: plan.goal,
+    plotName: plot.name,
+    description: plot.description || '',
+    intent: plot.intent,
+    score: plot.plot_score,
+    createdByName: plot.created_by_name,
+    goal: plot.goal,
 
-    durationLabel: formatDuration(plan.duration_days),
+    durationLabel: formatDuration(plot.duration_days),
     totalTasks: tasks.length,
     completedTasks,
     completionPct: tasks.length > 0 ? Math.round((completedTasks / tasks.length) * 100) : 0,
-    totalBudgetFormatted: formatBudget(plan.total_budget, plan.currency),
+    totalBudgetFormatted: formatBudget(plot.total_budget, plot.currency),
     totalHours,
-    riskCount: (plan.risks || []).length,
-    currency: plan.currency,
+    riskCount: (plot.risks || []).length,
+    currency: plot.currency,
 
     phases,
-    risks: plan.risks || [],
-    tags: plan.tags || [],
+    risks: plot.risks || [],
+    tags: plot.tags || [],
     topDeliverables,
     totalDeliverables: sharedAttachments.length,
   }
 }
 
 // =============================================================================
-// MAIN HOOK (for SharedPlanPage — public data shape)
+// MAIN HOOK (for SharedPlotPage — public data shape)
 // =============================================================================
 
 export function useOutlineData(
-  data: SharedPlanWithTasks,
+  data: SharedPlotWithTasks,
   attachments: SharedAttachment[],
 ): OutlineData {
   return useMemo(() => {
-    const { plan, tasks, phase_stats } = data
+    const { plot, tasks, phase_stats } = data
 
     // Build phase stats lookup
     const statsMap = new Map<string, SharedPhaseStats>()
@@ -239,7 +239,7 @@ export function useOutlineData(
     }
 
     // Build outline phases
-    const phases: OutlinePhase[] = (plan.phases || [])
+    const phases: OutlinePhase[] = (plot.phases || [])
       .sort((a, b) => a.order - b.order)
       .map((p: PhaseConfig) => {
         const stats = statsMap.get(p.id)
@@ -262,7 +262,7 @@ export function useOutlineData(
       })
 
     // Total hours from AI insights
-    const totalHours = plan.ai_insights?.total_hours || 0
+    const totalHours = plot.ai_insights?.total_hours || 0
 
     // Select top 6 diverse attachments
     const topDeliverables = selectTopDeliverables(attachments)
@@ -270,25 +270,25 @@ export function useOutlineData(
     const completedTasks = tasks.filter(c => c.status === 'done').length
 
     return {
-      planName: plan.name,
-      description: plan.description || '',
-      intent: plan.intent,
-      score: plan.plan_score,
-      createdByName: plan.created_by_name,
-      goal: plan.goal,
+      plotName: plot.name,
+      description: plot.description || '',
+      intent: plot.intent,
+      score: plot.plot_score,
+      createdByName: plot.created_by_name,
+      goal: plot.goal,
 
-      durationLabel: formatDuration(plan.duration_days),
+      durationLabel: formatDuration(plot.duration_days),
       totalTasks: tasks.length,
       completedTasks,
       completionPct: tasks.length > 0 ? Math.round((completedTasks / tasks.length) * 100) : 0,
-      totalBudgetFormatted: formatBudget(plan.total_budget, plan.currency),
+      totalBudgetFormatted: formatBudget(plot.total_budget, plot.currency),
       totalHours,
-      riskCount: (plan.risks || []).length,
-      currency: plan.currency,
+      riskCount: (plot.risks || []).length,
+      currency: plot.currency,
 
       phases,
-      risks: plan.risks || [],
-      tags: plan.tags || [],
+      risks: plot.risks || [],
+      tags: plot.tags || [],
       topDeliverables,
       totalDeliverables: attachments.length,
     }

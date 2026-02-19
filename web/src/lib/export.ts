@@ -1,5 +1,5 @@
 // =============================================================================
-// PLAN EXPORT UTILITIES
+// PLOT EXPORT UTILITIES
 // Client-side export to CSV, Markdown, and PDF
 // =============================================================================
 
@@ -17,7 +17,7 @@ function downloadFile(content: string, filename: string, mimeType: string): void
   URL.revokeObjectURL(url)
 }
 
-interface ExportPlan {
+interface ExportPlot {
   name: string
   description?: string | null
 }
@@ -41,8 +41,8 @@ interface ExportPhase {
 // CSV Export
 // ---------------------------------------------------------------------------
 
-export function exportPlanAsCSV(
-  plan: ExportPlan,
+export function exportPlotAsCSV(
+  plot: ExportPlot,
   tasks: ExportTask[],
   phases: ExportPhase[],
 ): void {
@@ -63,20 +63,20 @@ export function exportPlanAsCSV(
     .map(row => row.map(cell => `"${cell.replace(/"/g, '""')}"`).join(','))
     .join('\n')
 
-  downloadFile(csvContent, `${plan.name}.csv`, 'text/csv;charset=utf-8')
+  downloadFile(csvContent, `${plot.name}.csv`, 'text/csv;charset=utf-8')
 }
 
 // ---------------------------------------------------------------------------
 // Markdown Export
 // ---------------------------------------------------------------------------
 
-export function exportPlanAsMarkdown(
-  plan: ExportPlan,
+export function exportPlotAsMarkdown(
+  plot: ExportPlot,
   tasks: ExportTask[],
   phases: ExportPhase[],
 ): void {
-  let md = `# ${plan.name}\n\n`
-  if (plan.description) md += `${plan.description}\n\n`
+  let md = `# ${plot.name}\n\n`
+  if (plot.description) md += `${plot.description}\n\n`
   md += '---\n\n'
 
   for (const phase of phases) {
@@ -109,15 +109,15 @@ export function exportPlanAsMarkdown(
     md += '\n'
   }
 
-  downloadFile(md, `${plan.name}.md`, 'text/markdown;charset=utf-8')
+  downloadFile(md, `${plot.name}.md`, 'text/markdown;charset=utf-8')
 }
 
 // ---------------------------------------------------------------------------
 // PDF Export (lazy-loaded dependencies)
 // ---------------------------------------------------------------------------
 
-export async function exportPlanAsPDF(planName: string): Promise<void> {
-  const element = document.getElementById('plan-export-target')
+export async function exportPlotAsPDF(plotName: string): Promise<void> {
+  const element = document.getElementById('plot-export-target')
   if (!element) {
     console.error('Export target element not found')
     return
@@ -152,5 +152,5 @@ export async function exportPlanAsPDF(planName: string): Promise<void> {
     heightLeft -= pageHeight
   }
 
-  pdf.save(`${planName}.pdf`)
+  pdf.save(`${plotName}.pdf`)
 }

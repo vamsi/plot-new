@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 async def emit_event(
     db: AsyncSession,
     event_type: str,
-    plan_id: UUID,
+    plot_id: UUID,
     payload: dict,
     task_id: Optional[UUID] = None,
     user_id: Optional[UUID] = None,
@@ -26,7 +26,7 @@ async def emit_event(
     """
     event = DomainEvent(
         event_type=event_type,
-        plan_id=plan_id,
+        plot_id=plot_id,
         task_id=task_id,
         user_id=user_id,
         payload=payload,
@@ -36,14 +36,14 @@ async def emit_event(
     await db.refresh(event)
 
     # Fire-and-forget dispatch in a background task
-    asyncio.create_task(_safe_dispatch(event.id, plan_id, event_type))
+    asyncio.create_task(_safe_dispatch(event.id, plot_id, event_type))
     return event
 
 
-async def _safe_dispatch(event_id: UUID, plan_id: UUID, event_type: str):
+async def _safe_dispatch(event_id: UUID, plot_id: UUID, event_type: str):
     """Wrapper that catches all exceptions so the background task never crashes."""
     try:
         from app.services.integration_dispatcher import dispatch_event
-        await dispatch_event(event_id, plan_id, event_type)
+        await dispatch_event(event_id, plot_id, event_type)
     except Exception:
         logger.exception("Failed to dispatch event %s", event_id)

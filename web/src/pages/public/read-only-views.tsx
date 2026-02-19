@@ -1,5 +1,5 @@
 // =============================================================================
-// READ-ONLY VIEWS for shared plan page
+// READ-ONLY VIEWS for shared plot page
 // Lightweight view components for public share links
 // =============================================================================
 

@@ -1,6 +1,6 @@
 // =============================================================================
 // INLINE TASK DETAIL COMPONENT
-// Task detail view rendered inline within the PlanPage (no separate page)
+// Task detail view rendered inline within the PlotPage (no separate page)
 // =============================================================================
 
 import { useState, useEffect } from 'react'
@@ -9,7 +9,7 @@ import { ChevronLeftIcon } from '@/components/icons'
 import { TaskDetails } from './task-details'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
-import { usePlanStore } from '@/stores/plan-store'
+import { usePlotStore } from '@/stores/plot-store'
 import { Loader2, Trash2 } from 'lucide-react'
 import type { Task, Attachment, TaskDetail, PhaseConfig } from '@/types'
 
@@ -59,8 +59,8 @@ interface InlineTaskDetailProps {
   onAttachmentCreated?: () => void
   propertyDefinitions?: import('@/types').PropertyDefinition[]
   onPropertyValueChange?: (taskId: string, propertyId: string, data: Record<string, unknown> | null) => void
-  planId?: string
-  collaborators?: import('@/types').PlanCollaborator[]
+  plotId?: string
+  collaborators?: import('@/types').PlotCollaborator[]
 }
 
 // =============================================================================
@@ -73,18 +73,18 @@ export function InlineTaskDetail({
   onBack,
   propertyDefinitions,
   onPropertyValueChange,
-  planId,
+  plotId,
   collaborators,
 }: InlineTaskDetailProps) {
   const [task, setTask] = useState<Task | null>(null)
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const currentPlan = usePlanStore((s) => s.currentPlan)
-  const phases: PhaseConfig[] = currentPlan?.phases ?? []
+  const currentPlot = usePlotStore((s) => s.currentPlot)
+  const phases: PhaseConfig[] = currentPlot?.phases ?? []
 
   // Subscribe to store task so optimistic property updates flow through
-  const storeTask = usePlanStore((s) => s.tasks.find(t => t.id === taskId))
+  const storeTask = usePlotStore((s) => s.tasks.find(t => t.id === taskId))
 
   // Fetch task data
   useEffect(() => {
@@ -128,7 +128,7 @@ export function InlineTaskDetail({
 
     // Optimistic local update
     setTask(prev => prev ? { ...prev, ...apiUpdates as Partial<Task> } : prev)
-    usePlanStore.getState().updateTask(taskId, apiUpdates as Partial<Task>)
+    usePlotStore.getState().updateTask(taskId, apiUpdates as Partial<Task>)
 
     try {
       await api.updateTask(taskId, apiUpdates)
@@ -142,7 +142,7 @@ export function InlineTaskDetail({
     if (!confirm('Are you sure you want to delete this task?')) return
     try {
       await api.deleteTask(taskId)
-      usePlanStore.getState().removeTask(taskId)
+      usePlotStore.getState().removeTask(taskId)
       onBack()
     } catch {
       toast.error('Failed to delete task')
@@ -216,7 +216,7 @@ export function InlineTaskDetail({
           }}
           propertyDefinitions={propertyDefinitions}
           onPropertyValueChange={onPropertyValueChange}
-          planId={planId}
+          plotId={plotId}
           collaborators={collaborators}
           rawTask={storeTask ?? task}
         />

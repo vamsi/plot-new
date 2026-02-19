@@ -38,10 +38,10 @@ class Classification(BaseModel):
         description="Target number of phase groups"
     )
     title: str = Field(
-        description="Generated plan title, specific and clear"
+        description="Generated plot title, specific and clear"
     )
     summary: str = Field(
-        description="1-2 sentence plan summary"
+        description="1-2 sentence plot summary"
     )
     assumptions: list[str] = Field(
         default_factory=list,
@@ -53,7 +53,7 @@ class Classification(BaseModel):
     )
     icon: str = Field(
         default="",
-        description="Single emoji that represents this plan (e.g. 🚀, 💒, 📱, 🎓)"
+        description="Single emoji that represents this plot (e.g. 🚀, 💒, 📱, 🎓)"
     )
 
 
@@ -73,11 +73,11 @@ class TaskSkeleton(BaseModel):
     """A task skeleton — title + phase + order only."""
     title: str = Field(description="Action-oriented, 4-10 words, starts with a verb")
     phase_slug: str = Field(description="Phase slug this task belongs to")
-    order: int = Field(description="Sort position within the plan (1-based)")
+    order: int = Field(description="Sort position within the plot (1-based)")
 
 
 class ArchitectOutput(BaseModel):
-    """Agent 1 output: plan structure."""
+    """Agent 1 output: plot structure."""
     phases: list[PhaseDef]
     cards: list[TaskSkeleton]
 
@@ -115,10 +115,10 @@ class ClassificationWithPhases(BaseModel):
         description="Target number of phase groups"
     )
     title: str = Field(
-        description="Generated plan title, specific and clear"
+        description="Generated plot title, specific and clear"
     )
     summary: str = Field(
-        description="1-2 sentence plan summary"
+        description="1-2 sentence plot summary"
     )
     assumptions: list[str] = Field(
         default_factory=list,
@@ -130,10 +130,10 @@ class ClassificationWithPhases(BaseModel):
     )
     icon: str = Field(
         default="",
-        description="Single emoji that represents this plan (e.g. 🚀, 💒, 📱, 🎓)"
+        description="Single emoji that represents this plot (e.g. 🚀, 💒, 📱, 🎓)"
     )
     phases: list[PhaseDef] = Field(
-        description="Proposed phases for the plan"
+        description="Proposed phases for the plot"
     )
 
 
@@ -369,5 +369,3 @@ class ChatResponse(BaseModel):
         default_factory=list,
         description="Actions to execute on the task. Empty when just advising."
     )
-
-

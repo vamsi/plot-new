@@ -1,10 +1,10 @@
 // =============================================================================
-// LIBRARY PAGE - All Plans
+// LIBRARY PAGE - All Plots
 // =============================================================================
 
 import { useState, useEffect, memo, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { usePlanStore } from '@/stores/plan-store'
+import { usePlotStore } from '@/stores/plot-store'
 import { AppLayout } from '@/components/app-layout'
 import { Button } from '@/components/ui/button'
 import {
@@ -16,34 +16,34 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { Plus, FileText, Calendar, MoreHorizontal, Loader2, Copy, Trash2, CheckCircle2, Archive, RotateCcw, ChevronDown } from 'lucide-react'
-import type { PlanLifecycle } from '@/types'
+import type { PlotLifecycle } from '@/types'
 
 // =============================================================================
-// PLAN CARD - Memoized for list rendering performance
+// PLOT CARD - Memoized for list rendering performance
 // =============================================================================
 
-interface PlanCardProps {
-  plan: {
+interface PlotCardProps {
+  plot: {
     id: string
     name: string
     description?: string
-    lifecycle: PlanLifecycle
+    lifecycle: PlotLifecycle
     updated_at: string
     total_tasks: number
     completed_tasks: number
   }
-  activeTab: PlanLifecycle
-  onNavigate: (planId: string) => void
-  onDuplicate: (planId: string) => void
-  onDelete: (planId: string) => void
-  onComplete: (planId: string) => void
-  onArchive: (planId: string) => void
-  onActivate: (planId: string) => void
+  activeTab: PlotLifecycle
+  onNavigate: (plotId: string) => void
+  onDuplicate: (plotId: string) => void
+  onDelete: (plotId: string) => void
+  onComplete: (plotId: string) => void
+  onArchive: (plotId: string) => void
+  onActivate: (plotId: string) => void
   formatDate: (dateStr: string) => string
 }
 
-const PlanCard = memo(function PlanCard({
-  plan,
+const PlotCard = memo(function PlotCard({
+  plot,
   activeTab,
   onNavigate,
   onDuplicate,
@@ -52,12 +52,12 @@ const PlanCard = memo(function PlanCard({
   onArchive,
   onActivate,
   formatDate,
-}: PlanCardProps) {
-  const pct = plan.total_tasks > 0 ? Math.round((plan.completed_tasks / plan.total_tasks) * 100) : 0
+}: PlotCardProps) {
+  const pct = plot.total_tasks > 0 ? Math.round((plot.completed_tasks / plot.total_tasks) * 100) : 0
 
   return (
     <div
-      onClick={() => onNavigate(plan.id)}
+      onClick={() => onNavigate(plot.id)}
       className="group p-4 rounded-lg border border-border bg-card hover:bg-card-hover hover:border-border-hover cursor-pointer transition-all"
     >
       <div className="flex items-start justify-between mb-3">
@@ -67,7 +67,7 @@ const PlanCard = memo(function PlanCard({
           ) : (
             <FileText className="w-5 h-5 text-muted-foreground shrink-0" />
           )}
-          <h3 className="font-medium truncate">{plan.name}</h3>
+          <h3 className="font-medium truncate">{plot.name}</h3>
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -82,11 +82,11 @@ const PlanCard = memo(function PlanCard({
             {/* Lifecycle actions based on current tab */}
             {activeTab === 'active' && (
               <>
-                <DropdownMenuItem onSelect={() => onComplete(plan.id)}>
+                <DropdownMenuItem onSelect={() => onComplete(plot.id)}>
                   <CheckCircle2 className="w-4 h-4 mr-2" />
                   Mark Complete
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => onArchive(plan.id)}>
+                <DropdownMenuItem onSelect={() => onArchive(plot.id)}>
                   <Archive className="w-4 h-4 mr-2" />
                   Archive
                 </DropdownMenuItem>
@@ -94,29 +94,29 @@ const PlanCard = memo(function PlanCard({
             )}
             {activeTab === 'completed' && (
               <>
-                <DropdownMenuItem onSelect={() => onActivate(plan.id)}>
+                <DropdownMenuItem onSelect={() => onActivate(plot.id)}>
                   <RotateCcw className="w-4 h-4 mr-2" />
                   Reopen
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => onArchive(plan.id)}>
+                <DropdownMenuItem onSelect={() => onArchive(plot.id)}>
                   <Archive className="w-4 h-4 mr-2" />
                   Archive
                 </DropdownMenuItem>
               </>
             )}
             {activeTab === 'archived' && (
-              <DropdownMenuItem onSelect={() => onActivate(plan.id)}>
+              <DropdownMenuItem onSelect={() => onActivate(plot.id)}>
                 <RotateCcw className="w-4 h-4 mr-2" />
                 Reopen
               </DropdownMenuItem>
             )}
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => onDuplicate(plan.id)}>
+            <DropdownMenuItem onSelect={() => onDuplicate(plot.id)}>
               <Copy className="w-4 h-4 mr-2" />
               Duplicate
             </DropdownMenuItem>
             <DropdownMenuItem
-              onSelect={() => onDelete(plan.id)}
+              onSelect={() => onDelete(plot.id)}
               className="text-destructive"
             >
               <Trash2 className="w-4 h-4 mr-2" />
@@ -125,25 +125,25 @@ const PlanCard = memo(function PlanCard({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      {plan.description && (
+      {plot.description && (
         <p className="text-sm text-muted-foreground mb-4 line-clamp-2">
-          {plan.description}
+          {plot.description}
         </p>
       )}
       <div className="flex items-center gap-4 text-xs text-muted-foreground">
         <span className="flex items-center gap-1">
           <Calendar className="w-3.5 h-3.5" />
-          {formatDate(plan.updated_at)}
+          {formatDate(plot.updated_at)}
         </span>
-        <span>{plan.total_tasks} tasks</span>
-        {plan.completed_tasks > 0 && (
+        <span>{plot.total_tasks} tasks</span>
+        {plot.completed_tasks > 0 && (
           <span className="text-green-600">
             {pct}% done
           </span>
         )}
       </div>
       {/* Progress bar */}
-      {plan.total_tasks > 0 && (
+      {plot.total_tasks > 0 && (
         <div className="h-1 bg-border rounded-full overflow-hidden mt-3">
           <div
             className={cn(
@@ -162,7 +162,7 @@ const PlanCard = memo(function PlanCard({
 // LIFECYCLE TABS
 // =============================================================================
 
-const TABS: { value: PlanLifecycle; label: string }[] = [
+const TABS: { value: PlotLifecycle; label: string }[] = [
   { value: 'active', label: 'Active' },
   { value: 'completed', label: 'Completed' },
   { value: 'archived', label: 'Archived' },
@@ -174,41 +174,41 @@ const TABS: { value: PlanLifecycle; label: string }[] = [
 
 export function LibraryPage() {
   const navigate = useNavigate()
-  const { plans, plansTotal, plansLoading, plansError, fetchPlans, loadMorePlans, deletePlan, duplicatePlan, completePlan, archivePlan, activatePlan } = usePlanStore()
-  const [activeTab, setActiveTab] = useState<PlanLifecycle>('active')
+  const { plots, plotsTotal, plotsLoading, plotsError, fetchPlots, loadMorePlots, deletePlot, duplicatePlot, completePlot, archivePlot, activatePlot } = usePlotStore()
+  const [activeTab, setActiveTab] = useState<PlotLifecycle>('active')
 
   useEffect(() => {
-    fetchPlans({ lifecycle: activeTab })
-  }, [fetchPlans, activeTab])
+    fetchPlots({ lifecycle: activeTab })
+  }, [fetchPlots, activeTab])
 
-  const handleNavigate = useCallback((planId: string) => {
-    navigate(`/plans/${planId}`)
+  const handleNavigate = useCallback((plotId: string) => {
+    navigate(`/plots/${plotId}`)
   }, [navigate])
 
-  const handleDelete = useCallback(async (planId: string) => {
-    if (confirm('Are you sure you want to delete this plan?')) {
-      await deletePlan(planId)
+  const handleDelete = useCallback(async (plotId: string) => {
+    if (confirm('Are you sure you want to delete this plot?')) {
+      await deletePlot(plotId)
     }
-  }, [deletePlan])
+  }, [deletePlot])
 
-  const handleDuplicate = useCallback(async (planId: string) => {
-    const plan = await duplicatePlan(planId)
-    if (plan) {
-      navigate(`/plans/${plan.id}`)
+  const handleDuplicate = useCallback(async (plotId: string) => {
+    const plot = await duplicatePlot(plotId)
+    if (plot) {
+      navigate(`/plots/${plot.id}`)
     }
-  }, [duplicatePlan, navigate])
+  }, [duplicatePlot, navigate])
 
-  const handleComplete = useCallback(async (planId: string) => {
-    await completePlan(planId)
-  }, [completePlan])
+  const handleComplete = useCallback(async (plotId: string) => {
+    await completePlot(plotId)
+  }, [completePlot])
 
-  const handleArchive = useCallback(async (planId: string) => {
-    await archivePlan(planId)
-  }, [archivePlan])
+  const handleArchive = useCallback(async (plotId: string) => {
+    await archivePlot(plotId)
+  }, [archivePlot])
 
-  const handleActivate = useCallback(async (planId: string) => {
-    await activatePlan(planId)
-  }, [activatePlan])
+  const handleActivate = useCallback(async (plotId: string) => {
+    await activatePlot(plotId)
+  }, [activatePlot])
 
   const formatDate = useCallback((dateStr: string) => {
     const date = new Date(dateStr)
@@ -224,10 +224,10 @@ export function LibraryPage() {
   }, [])
 
   const emptyMessage = activeTab === 'active'
-    ? { title: 'No plans yet', desc: 'Create your first plan to get started. Plans help you organize and track your projects.' }
+    ? { title: 'No plots yet', desc: 'Create your first plot to get started. Plots help you organize and track your projects.' }
     : activeTab === 'completed'
-    ? { title: 'No completed plans', desc: 'Plans you mark as complete will appear here.' }
-    : { title: 'No archived plans', desc: 'Plans you archive will appear here.' }
+    ? { title: 'No completed plots', desc: 'Plots you mark as complete will appear here.' }
+    : { title: 'No archived plots', desc: 'Plots you archive will appear here.' }
 
   return (
     <AppLayout>
@@ -235,12 +235,12 @@ export function LibraryPage() {
         {/* Page Header */}
         <div className="flex items-center justify-between mb-2">
           <div>
-            <h1 className="text-2xl font-semibold">All Plans</h1>
-            <p className="text-muted-foreground">Browse and manage all your plans</p>
+            <h1 className="text-2xl font-semibold">All Plots</h1>
+            <p className="text-muted-foreground">Browse and manage all your plots</p>
           </div>
           <Button onClick={() => navigate('/new')}>
             <Plus className="w-4 h-4 mr-2" />
-            New Plan
+            New Plot
           </Button>
         </div>
 
@@ -266,24 +266,24 @@ export function LibraryPage() {
         </div>
 
         {/* Loading State */}
-        {plansLoading && (
+        {plotsLoading && (
           <div className="flex items-center justify-center py-12">
             <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
           </div>
         )}
 
         {/* Error State */}
-        {plansError && (
+        {plotsError && (
           <div className="text-center py-12">
-            <p className="text-destructive">{plansError}</p>
-            <Button variant="outline" className="mt-4" onClick={() => fetchPlans({ lifecycle: activeTab })}>
+            <p className="text-destructive">{plotsError}</p>
+            <Button variant="outline" className="mt-4" onClick={() => fetchPlots({ lifecycle: activeTab })}>
               Try again
             </Button>
           </div>
         )}
 
         {/* Empty State */}
-        {!plansLoading && !plansError && plans.length === 0 && (
+        {!plotsLoading && !plotsError && plots.length === 0 && (
           <div className="border border-dashed border-border rounded-lg p-12 text-center">
             <FileText className="w-12 h-12 mx-auto text-muted-foreground/50" />
             <h2 className="mt-4 text-lg font-medium">{emptyMessage.title}</h2>
@@ -293,20 +293,20 @@ export function LibraryPage() {
             {activeTab === 'active' && (
               <Button className="mt-6" onClick={() => navigate('/new')}>
                 <Plus className="w-4 h-4 mr-2" />
-                Create your first plan
+                Create your first plot
               </Button>
             )}
           </div>
         )}
 
-        {/* Plans Grid */}
-        {!plansLoading && !plansError && plans.length > 0 && (
+        {/* Plots Grid */}
+        {!plotsLoading && !plotsError && plots.length > 0 && (
           <>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {plans.map((plan) => (
-                <PlanCard
-                  key={plan.id}
-                  plan={plan}
+              {plots.map((plot) => (
+                <PlotCard
+                  key={plot.id}
+                  plot={plot}
                   activeTab={activeTab}
                   onNavigate={handleNavigate}
                   onDuplicate={handleDuplicate}
@@ -318,14 +318,14 @@ export function LibraryPage() {
                 />
               ))}
             </div>
-            {plans.length < plansTotal && (
+            {plots.length < plotsTotal && (
               <div className="flex justify-center mt-6">
                 <Button
                   variant="outline"
-                  onClick={() => loadMorePlans({ lifecycle: activeTab })}
+                  onClick={() => loadMorePlots({ lifecycle: activeTab })}
                 >
                   <ChevronDown className="w-4 h-4 mr-2" />
-                  Load more ({plansTotal - plans.length} remaining)
+                  Load more ({plotsTotal - plots.length} remaining)
                 </Button>
               </div>
             )}

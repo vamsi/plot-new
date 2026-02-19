@@ -12,10 +12,10 @@ from app.models.enum import (
 )
 from app.models.user import User, UserWorkspace
 from app.models.workspace import Workspace
-from app.models.plan import Plan
+from app.models.plot import Plot
 from app.models.phase import Phase
-from app.models.plan_share import PlanShare
-from app.models.plan_collaborator import PlanCollaborator
+from app.models.plot_share import PlotShare
+from app.models.plot_collaborator import PlotCollaborator
 from app.models.property_definition import PropertyDefinition
 from app.models.select_option import SelectOption
 from app.models.property_value import PropertyValue
@@ -49,10 +49,10 @@ __all__ = [
     "UserWorkspace",
     # Core models
     "Workspace",
-    "Plan",
+    "Plot",
     "Phase",
-    "PlanShare",
-    "PlanCollaborator",
+    "PlotShare",
+    "PlotCollaborator",
     "PropertyDefinition",
     "SelectOption",
     "PropertyValue",

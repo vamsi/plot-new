@@ -93,7 +93,7 @@ export function TemplatesPage() {
           <div className="text-center mb-10">
             <h1 className="text-3xl font-semibold mb-3">Templates</h1>
             <p className="text-muted-foreground max-w-md mx-auto">
-              Start with a pre-built plan structure. Sign up to use any template.
+              Start with a pre-built plot structure. Sign up to use any template.
             </p>
           </div>
 

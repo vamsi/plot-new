@@ -17,11 +17,11 @@ const WelcomePage = lazy(() => import('@/pages/welcome-page').then(m => ({ defau
 const AuthPage = lazy(() => import('@/pages/auth-page').then(m => ({ default: m.AuthPage })))
 const OnboardingPage = lazy(() => import('@/pages/onboarding-page').then(m => ({ default: m.OnboardingPage })))
 const HomePage = lazy(() => import('@/pages/home-page').then(m => ({ default: m.HomePage })))
-const PlansPage = lazy(() => import('@/pages/plans-page').then(m => ({ default: m.PlansPage })))
-const SharedPlansPage = lazy(() => import('@/pages/shared-plans-page').then(m => ({ default: m.SharedPlansPage })))
+const PlotsPage = lazy(() => import('@/pages/plots-page').then(m => ({ default: m.PlotsPage })))
+const SharedPlotsPage = lazy(() => import('@/pages/shared-plots-page').then(m => ({ default: m.SharedPlotsPage })))
 const TemplatesPage = lazy(() => import('@/pages/templates-page').then(m => ({ default: m.TemplatesPage })))
 const GeneratingPage = lazy(() => import('@/pages/generating-page').then(m => ({ default: m.GeneratingPage })))
-const PlanPage = lazy(() => import('@/pages/plan-page').then(m => ({ default: m.PlanPage })))
+const PlotPage = lazy(() => import('@/pages/plot-page').then(m => ({ default: m.PlotPage })))
 const TaskDetailRedirect = lazy(() => import('@/pages/task-detail-page').then(m => ({ default: m.TaskDetailRedirect })))
 const UsagePage = lazy(() => import('@/pages/usage-page').then(m => ({ default: m.UsagePage })))
 
@@ -30,7 +30,7 @@ const PublicTemplatesPage = lazy(() => import('@/pages/public/templates-page').t
 const PricingPage = lazy(() => import('@/pages/public/pricing-page').then(m => ({ default: m.PricingPage })))
 const FaqPage = lazy(() => import('@/pages/public/faq-page').then(m => ({ default: m.FaqPage })))
 const BlogPage = lazy(() => import('@/pages/public/blog-page').then(m => ({ default: m.BlogPage })))
-const SharedPlanPage = lazy(() => import('@/pages/public/shared-plan-page').then(m => ({ default: m.SharedPlanPage })))
+const SharedPlotPage = lazy(() => import('@/pages/public/shared-plot-page').then(m => ({ default: m.SharedPlotPage })))
 const ExplorePage = lazy(() => import('@/pages/public/explore-page').then(m => ({ default: m.ExplorePage })))
 
 // =============================================================================
@@ -88,7 +88,7 @@ function App() {
           <Route path="/pricing" element={<PricingPage />} />
           <Route path="/faq" element={<FaqPage />} />
           <Route path="/blog" element={<BlogPage />} />
-          <Route path="/share/:shareToken" element={<SharedPlanPage />} />
+          <Route path="/share/:shareToken" element={<SharedPlotPage />} />
           <Route path="/explore" element={<ExplorePage />} />
 
           {/* Onboarding (auth required but not onboarded) */}
@@ -96,16 +96,20 @@ function App() {
 
           {/* Authenticated routes - wrapped in AuthGuard */}
           <Route element={<AuthGuard />}>
-            <Route path="/shared" element={<SharedPlansPage />} />
-            <Route path="/plans" element={<PlansPage />} />
-            <Route path="/library" element={<Navigate to="/plans" replace />} />
+            <Route path="/shared" element={<SharedPlotsPage />} />
+            <Route path="/plots" element={<PlotsPage />} />
+            <Route path="/library" element={<Navigate to="/plots" replace />} />
             <Route path="/my-templates" element={<TemplatesPage />} />
             <Route path="/new" element={<Navigate to="/" replace />} />
             <Route path="/generating" element={<GeneratingPage />} />
-            <Route path="/plans/:planId/generating" element={<GeneratingPage />} />
+            <Route path="/plots/:plotId/generating" element={<GeneratingPage />} />
             <Route path="/usage" element={<UsagePage />} />
-            <Route path="/plans/:planId" element={<PlanPage />} />
-            <Route path="/plans/:planId/tasks/:taskId" element={<TaskDetailRedirect />} />
+            <Route path="/plots/:plotId" element={<PlotPage />} />
+            <Route path="/plots/:plotId/tasks/:taskId" element={<TaskDetailRedirect />} />
+
+            {/* Backward compat redirects from /plans/* → /plots/* */}
+            <Route path="/plans" element={<Navigate to="/plots" replace />} />
+            <Route path="/plans/:planId" element={<Navigate to="/plots" replace />} />
           </Route>
 
           {/* Fallback - redirect to home */}

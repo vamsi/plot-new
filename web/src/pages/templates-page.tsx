@@ -1,5 +1,5 @@
 // =============================================================================
-// TEMPLATES PAGE - Browse and use plan templates
+// TEMPLATES PAGE - Browse and use plot templates
 // =============================================================================
 
 import { useState } from 'react'
@@ -89,7 +89,7 @@ export function TemplatesPage() {
         {/* Page Header */}
         <div className="mb-6">
           <h1 className="text-2xl font-semibold">Templates</h1>
-          <p className="text-muted-foreground">Start with a pre-built plan structure</p>
+          <p className="text-muted-foreground">Start with a pre-built plot structure</p>
         </div>
 
         {/* Search and Filters */}

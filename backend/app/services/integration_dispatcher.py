@@ -20,8 +20,8 @@ from app.models.integration_instance import IntegrationInstance
 from app.models.integration_provider import IntegrationProvider
 from app.models.integration_credential import IntegrationCredential
 from app.models.webhook_delivery import WebhookDelivery
-from app.models.plan import Plan
-from app.models.plan_collaborator import PlanCollaborator
+from app.models.plot import Plot
+from app.models.plot_collaborator import PlotCollaborator
 from app.models.user import UserWorkspace
 from app.services.integration_crypto import decrypt_credential
 from app.services.integration_rate_limiter import check_rate_limit
@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 RETRY_DELAYS = [10, 60, 300, 1800, 7200]  # 10s, 1m, 5m, 30m, 2h
 
 
-async def dispatch_event(event_id: UUID, plan_id: UUID, event_type: str):
+async def dispatch_event(event_id: UUID, plot_id: UUID, event_type: str):
     """Open a fresh DB session, find matching instances, and execute actions."""
     async with async_session_maker() as db:
         # Load the event
@@ -41,7 +41,7 @@ async def dispatch_event(event_id: UUID, plan_id: UUID, event_type: str):
             return
 
         # Find matching integration instances (layered scope resolution)
-        instances = await _find_matching_instances(db, plan_id, event_type)
+        instances = await _find_matching_instances(db, plot_id, event_type)
 
         for instance, provider in instances:
             try:
@@ -59,27 +59,27 @@ async def dispatch_event(event_id: UUID, plan_id: UUID, event_type: str):
 
 
 async def _find_matching_instances(
-    db, plan_id: UUID, event_type: str
+    db, plot_id: UUID, event_type: str
 ) -> list[tuple[IntegrationInstance, IntegrationProvider]]:
     """Find active instances that match this event, applying layered scope resolution.
 
-    1. Query all active instances where user is plan owner/collaborator/space member
-       AND (plan_id matches OR plan_id IS NULL for user-level defaults)
-    2. Deduplicate: plan-level overrides user-level for same provider
+    1. Query all active instances where user is plot owner/collaborator/space member
+       AND (plot_id matches OR plot_id IS NULL for user-level defaults)
+    2. Deduplicate: plot-level overrides user-level for same provider
     """
-    # Get plan to find owner
-    plan = await db.get(Plan, plan_id)
-    if not plan:
+    # Get plot to find owner
+    plot = await db.get(Plot, plot_id)
+    if not plot:
         return []
 
     # Collect user IDs who should have integrations triggered:
-    # plan owner + all collaborators
+    # plot owner + all collaborators
     user_ids = set()
-    if plan.created_by_id:
-        user_ids.add(plan.created_by_id)
+    if plot.created_by_id:
+        user_ids.add(plot.created_by_id)
 
     collab_result = await db.execute(
-        select(PlanCollaborator.user_id).where(PlanCollaborator.plan_id == plan_id)
+        select(PlotCollaborator.user_id).where(PlotCollaborator.plot_id == plot_id)
     )
     for (uid,) in collab_result:
         user_ids.add(uid)
@@ -87,7 +87,7 @@ async def _find_matching_instances(
     if not user_ids:
         return []
 
-    # Query instances: (plan-specific OR user-level defaults) for these users
+    # Query instances: (plot-specific OR user-level defaults) for these users
     result = await db.execute(
         select(IntegrationInstance, IntegrationProvider)
         .join(IntegrationProvider, IntegrationInstance.provider_id == IntegrationProvider.id)
@@ -97,14 +97,14 @@ async def _find_matching_instances(
             IntegrationInstance.is_active == True,
             IntegrationProvider.is_active == True,
             or_(
-                IntegrationInstance.plan_id == plan_id,
-                IntegrationInstance.plan_id.is_(None),
+                IntegrationInstance.plot_id == plot_id,
+                IntegrationInstance.plot_id.is_(None),
             ),
         )
     )
     rows = result.all()
 
-    # Deduplicate: plan-level wins over user-level for same (user_id, provider_id)
+    # Deduplicate: plot-level wins over user-level for same (user_id, provider_id)
     best: dict[tuple, tuple[IntegrationInstance, IntegrationProvider]] = {}
     for instance, provider in rows:
         key = (instance.user_id, instance.provider_id)
@@ -112,8 +112,8 @@ async def _find_matching_instances(
         if existing is None:
             best[key] = (instance, provider)
         else:
-            # plan-level (not None) takes priority
-            if instance.plan_id is not None and existing[0].plan_id is None:
+            # plot-level (not None) takes priority
+            if instance.plot_id is not None and existing[0].plot_id is None:
                 best[key] = (instance, provider)
 
     # Filter by trigger matching
@@ -257,7 +257,7 @@ def _build_template_context(
 
     # Flatten payload into context
     payload = event.payload or {}
-    for key in ("task", "plan"):
+    for key in ("task", "plot"):
         if key in payload:
             context[key] = payload[key]
 
@@ -288,7 +288,7 @@ def _event_summary(event: DomainEvent) -> str:
     """Generate a human-readable summary from event data."""
     payload = event.payload or {}
     task_title = payload.get("task", {}).get("title", "")
-    plan_name = payload.get("plan", {}).get("name", "")
+    plot_name = payload.get("plot", {}).get("name", "")
 
     summaries = {
         "task.created": f"New task created: {task_title}",
@@ -296,10 +296,10 @@ def _event_summary(event: DomainEvent) -> str:
         "task.status_changed": f"Task status changed: {task_title} → {payload.get('new_status', '')}",
         "task.assigned": f"Task assigned: {task_title}",
         "task.deleted": f"Task deleted: {task_title}",
-        "plan.updated": f"Plan updated: {plan_name}",
-        "plan.completed": f"Plan completed: {plan_name}",
+        "plot.updated": f"Plot updated: {plot_name}",
+        "plot.completed": f"Plot completed: {plot_name}",
     }
-    return summaries.get(event.event_type, f"{event.event_type}: {task_title or plan_name}")
+    return summaries.get(event.event_type, f"{event.event_type}: {task_title or plot_name}")
 
 
 _TEMPLATE_RE = re.compile(r"\{\{([\w.]+)\}\}")
@@ -394,7 +394,7 @@ async def execute_integration_action(
             "summary": _event_summary(event),
         }
         payload = event.payload or {}
-        for key in ("task", "plan"):
+        for key in ("task", "plot"):
             if key in payload:
                 context[key] = payload[key]
 

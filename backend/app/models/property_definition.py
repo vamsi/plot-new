@@ -1,4 +1,4 @@
-"""PropertyDefinition model - defines what properties a plan has."""
+"""PropertyDefinition model - defines what properties a plot has."""
 from sqlalchemy import (
     Column, String, Integer, Boolean, ForeignKey, Enum,
     Index, UniqueConstraint,
@@ -10,16 +10,16 @@ from app.models.enum import PropertyType
 
 
 class PropertyDefinition(BaseModel):
-    """Defines a property (column) for tasks within a plan."""
+    """Defines a property (column) for tasks within a plot."""
 
     __tablename__ = "property_definitions"
     __table_args__ = (
-        UniqueConstraint("plan_id", "slug", name="uq_propdef_plan_slug"),
-        Index("ix_propdef_plan_order", "plan_id", "order"),
-        Index("ix_propdef_plan_system", "plan_id", "system_key"),
+        UniqueConstraint("plot_id", "slug", name="uq_propdef_plot_slug"),
+        Index("ix_propdef_plot_order", "plot_id", "order"),
+        Index("ix_propdef_plot_system", "plot_id", "system_key"),
     )
 
-    plan_id = Column(uuid_fk_type, ForeignKey("plans.id", ondelete="CASCADE"), nullable=False, index=True)
+    plot_id = Column(uuid_fk_type, ForeignKey("plots.id", ondelete="CASCADE"), nullable=False, index=True)
     name = Column(String(150), nullable=False)
     slug = Column(String(80), nullable=False)
     property_type = Column(Enum(PropertyType), nullable=False)
@@ -32,7 +32,7 @@ class PropertyDefinition(BaseModel):
     config = Column(json_type, default=dict)
 
     # Relationships
-    plan = relationship("Plan", back_populates="property_definitions")
+    plot = relationship("Plot", back_populates="property_definitions")
     options = relationship(
         "SelectOption",
         back_populates="property_definition",

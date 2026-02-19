@@ -1,5 +1,5 @@
 // =============================================================================
-// OUTLINE READ-ONLY (for SharedPlanPage)
+// OUTLINE READ-ONLY (for SharedPlotPage)
 // All outline sections + read-only overview HTML + footer CTA
 // =============================================================================
 
@@ -11,14 +11,14 @@ import { OutlinePhaseTasks } from './outline-phase-tasks'
 import { OutlineRisks } from './outline-risks'
 import { OutlineDeliverables } from './outline-deliverables'
 import { OutlineFooter } from './outline-footer'
-import type { SharedPlanWithTasks, SharedAttachment, SharedTask } from '@/types'
+import type { SharedPlotWithTasks, SharedAttachment, SharedTask } from '@/types'
 
 // =============================================================================
 // PROPS
 // =============================================================================
 
 interface OutlineReadOnlyProps {
-  data: SharedPlanWithTasks
+  data: SharedPlotWithTasks
   attachments: SharedAttachment[]
   overviewHtml?: string
   onTaskClick: (task: SharedTask) => void
@@ -43,9 +43,9 @@ export function OutlineReadOnly({
   const outline = useOutlineData(data, attachments)
 
   return (
-    <div className="overflow-y-auto" id="plan-export-target">
+    <div className="overflow-y-auto" id="plot-export-target">
       <OutlineHero
-        planName={outline.planName}
+        plotName={outline.plotName}
         description={outline.description}
         intent={outline.intent}
         durationLabel={outline.durationLabel}
@@ -54,7 +54,7 @@ export function OutlineReadOnly({
         totalBudgetFormatted={outline.totalBudgetFormatted}
         createdByName={outline.createdByName}
         tags={outline.tags}
-        icon={data.plan.icon}
+        icon={data.plot.icon}
       />
 
       <OutlineMetrics

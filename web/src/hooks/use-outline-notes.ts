@@ -14,7 +14,7 @@ export interface OverviewData {
 }
 
 interface UseOutlineNotesOptions {
-  planId: string
+  plotId: string
   tasks: Task[]
   enabled: boolean
 }
@@ -25,7 +25,7 @@ interface AttachmentGroup {
   attachments: Attachment[]
 }
 
-export function useOutlineNotes({ planId, tasks, enabled }: UseOutlineNotesOptions) {
+export function useOutlineNotes({ plotId, tasks, enabled }: UseOutlineNotesOptions) {
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [isLoadingAttachments, setIsLoadingAttachments] = useState(false)
 
@@ -33,16 +33,16 @@ export function useOutlineNotes({ planId, tasks, enabled }: UseOutlineNotesOptio
   const pendingContentRef = useRef<OverviewData | null>(null)
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  // Fetch plan attachments
+  // Fetch plot attachments
   useEffect(() => {
     if (!enabled) return
 
     setIsLoadingAttachments(true)
-    api.getPlanAttachments(planId)
+    api.getPlotAttachments(plotId)
       .then(setAttachments)
       .catch(() => setAttachments([]))
       .finally(() => setIsLoadingAttachments(false))
-  }, [planId, enabled])
+  }, [plotId, enabled])
 
   // Group attachments by task
   const attachmentsByTask = useMemo((): AttachmentGroup[] => {
@@ -66,7 +66,7 @@ export function useOutlineNotes({ planId, tasks, enabled }: UseOutlineNotesOptio
   const flushContent = useCallback(() => {
     if (pendingContentRef.current !== null) {
       const { blob, text, html } = pendingContentRef.current
-      api.flushOverviewContent(planId, {
+      api.flushOverviewContent(plotId, {
         overview_blob: blob,
         overview_text: text,
         overview_html: html,
@@ -77,7 +77,7 @@ export function useOutlineNotes({ planId, tasks, enabled }: UseOutlineNotesOptio
       clearTimeout(saveTimerRef.current)
       saveTimerRef.current = null
     }
-  }, [planId])
+  }, [plotId])
 
   // Debounced save (1 second)
   const saveContent = useCallback((data: OverviewData) => {
@@ -90,7 +90,7 @@ export function useOutlineNotes({ planId, tasks, enabled }: UseOutlineNotesOptio
     saveTimerRef.current = setTimeout(() => {
       if (pendingContentRef.current !== null) {
         const { blob, text, html } = pendingContentRef.current
-        api.updatePlan(planId, {
+        api.updatePlot(plotId, {
           overview_blob: blob,
           overview_text: text,
           overview_html: html,
@@ -99,7 +99,7 @@ export function useOutlineNotes({ planId, tasks, enabled }: UseOutlineNotesOptio
         pendingContentRef.current = null
       }
     }, 1000)
-  }, [planId])
+  }, [plotId])
 
   // Flush on unmount and beforeunload
   useEffect(() => {

@@ -1,12 +1,12 @@
 // =============================================================================
 // USE AI GENERATION HOOK
-// Hook for consuming SSE events during AI plan generation
+// Hook for consuming SSE events during AI plot generation
 // =============================================================================
 
 import { useState, useCallback, useRef } from 'react'
 import { api } from '@/lib/api'
 import type {
-  AIGeneratePlanRequest,
+  AIGeneratePlotRequest,
   AISSEEventType,
   AIClassification,
   AIPhase,
@@ -27,7 +27,7 @@ interface UseAIGenerationOptions {
 }
 
 interface UseAIGenerationReturn {
-  generate: (request: AIGeneratePlanRequest) => Promise<void>
+  generate: (request: AIGeneratePlotRequest) => Promise<void>
   isGenerating: boolean
   progress: AIProgress
   error: string | null
@@ -103,13 +103,13 @@ export function useAIGeneration(options: UseAIGenerationOptions = {}): UseAIGene
   )
 
   const generate = useCallback(
-    async (request: AIGeneratePlanRequest) => {
+    async (request: AIGeneratePlotRequest) => {
       setIsGenerating(true)
       setError(null)
       setProgress(initialProgress)
 
       try {
-        await api.generatePlanAI({ ...request, stream: true }, handleEvent)
+        await api.generatePlotAI({ ...request, stream: true }, handleEvent)
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Generation failed'
         setError(message)

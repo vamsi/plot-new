@@ -67,7 +67,7 @@ class TaskResponse(BaseResponseSchema):
     ai_suggestions: dict
     tags: List[str]
     is_done: bool
-    plan_id: UUID
+    plot_id: UUID
     assigned_to_id: Optional[UUID]
     parent_task_id: Optional[UUID]
     dependency_ids: List[UUID] = []

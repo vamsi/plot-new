@@ -1,7 +1,7 @@
 // =============================================================================
 // OUTLINE HERO SECTION
-// Large serif plan title, intent badge, emoji icon, key metadata
-// Editable when callback props are provided (authenticated PlanPage)
+// Large serif plot title, intent badge, emoji icon, key metadata
+// Editable when callback props are provided (authenticated PlotPage)
 // =============================================================================
 
 import { useState } from 'react'
@@ -91,7 +91,7 @@ function TagsEditor({ tags, onChange }: { tags: string[]; onChange: (tags: strin
 // =============================================================================
 
 interface OutlineHeroProps {
-  planName: string
+  plotName: string
   description: string
   intent?: string
   durationLabel: string
@@ -115,7 +115,7 @@ interface OutlineHeroProps {
 // =============================================================================
 
 export function OutlineHero({
-  planName,
+  plotName,
   description,
   intent,
   durationLabel,
@@ -214,7 +214,7 @@ export function OutlineHero({
           </div>
         </div>
 
-        {/* Plan emoji icon */}
+        {/* Plot emoji icon */}
         <div className="group">
           {onIconChange ? (
             <div className="mb-3">
@@ -232,19 +232,19 @@ export function OutlineHero({
           ) : null}
         </div>
 
-        {/* Plan name */}
+        {/* Plot name */}
         {onNameChange ? (
           <h1 className="mb-4">
             <InlineEdit
-              value={planName}
+              value={plotName}
               onSave={onNameChange}
               displayClassName="font-serif text-4xl sm:text-5xl font-bold text-foreground tracking-tight leading-[1.1]"
-              placeholder="Untitled Plan"
+              placeholder="Untitled Plot"
             />
           </h1>
         ) : (
           <h1 className="font-serif text-4xl sm:text-5xl font-bold text-foreground tracking-tight leading-[1.1] mb-4">
-            {planName}
+            {plotName}
           </h1>
         )}
 

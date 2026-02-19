@@ -23,7 +23,7 @@ class SelectOptionResponse(BaseResponseSchema):
 class PropertyDefinitionResponse(BaseResponseSchema):
     """Property definition response."""
 
-    plan_id: UUID
+    plot_id: UUID
     name: str
     slug: str
     property_type: PropertyType

@@ -21,42 +21,42 @@ plot/
         ├── components/   # kebab-case files (see naming rules below)
         │   ├── ui/           # shadcn primitives (lowercase: button.tsx, dialog.tsx)
         │   ├── task-detail/  # Task detail components + barrel index.ts
-        │   ├── plan-views/   # Layout views (board, list, etc.) + barrel index.ts
+        │   ├── plot-views/   # Layout views (board, list, etc.) + barrel index.ts
         │   │   └── shared/   # Shared types, utils, constants for views
-        │   └── plan/         # Plan-level UI (header, toolbar, etc.) + barrel index.ts
-        ├── pages/        # kebab-case (home-page.tsx, plan-page.tsx)
+        │   └── plot/         # Plot-level UI (header, toolbar, etc.) + barrel index.ts
+        ├── pages/        # kebab-case (home-page.tsx, plot-page.tsx)
         │   └── public/   # Public/unauthenticated pages
         ├── providers/    # Auth guard
-        ├── stores/       # Zustand stores (kebab-case: plan-store.ts)
-        ├── hooks/        # Custom hooks (kebab-case: use-plan-data.ts, use-view-manager.ts)
+        ├── stores/       # Zustand stores (kebab-case: plot-store.ts)
+        ├── hooks/        # Custom hooks (kebab-case: use-plot-data.ts, use-view-manager.ts)
         ├── lib/          # API client, utilities (lowercase: api.ts, utils.ts)
         └── types/
 ```
 
 ## Terminology
 
-**"Plan" in this codebase refers to project plans, NOT pricing/subscription plans.**
+**"Plot" is the core domain entity — a user's project or campaign.**
 
-A Plan is the core domain object representing a user's project or campaign:
-- Marketing campaign plans
+A Plot represents:
+- Marketing campaign plots
 - Product launch roadmaps
 - Event planning documents
 - Any structured project with tasks
 
-Plans contain Tasks, which have Threads (AI conversations) and Attachments (generated content).
+Plots contain Tasks, which have Threads (AI conversations) and Attachments (generated content).
 
-## Architecture: Plan-First
+## Architecture: Plot-First
 
-Plans are the primary object. Users own plans directly. There is no workspace requirement — plans exist independently.
+Plots are the primary object. Users own plots directly. There is no workspace requirement — plots exist independently.
 
-**Access control:** A user can access a plan if ANY of:
-1. `Plan.created_by_id == user.id` (they own it)
-2. `PlanCollaborator(plan_id, user_id)` exists (they're invited)
-3. `Plan.workspace_id IS NOT NULL` AND user is a member of that workspace/space
+**Access control:** A user can access a plot if ANY of:
+1. `Plot.created_by_id == user.id` (they own it)
+2. `PlotCollaborator(plot_id, user_id)` exists (they're invited)
+3. `Plot.workspace_id IS NOT NULL` AND user is a member of that workspace/space
 
 **Write access:** owner, EDITOR collaborator, or space member with write role.
 
-**Future Spaces feature:** When team grouping is needed, create a new `Space` model with a `space_plan` join table. Do NOT rename the existing workspace model — create fresh.
+**Future Spaces feature:** When team grouping is needed, create a new `Space` model with a `space_plot` join table. Do NOT rename the existing workspace model — create fresh.
 
 ## API URL Structure
 
@@ -67,23 +67,23 @@ All authenticated endpoints use flat paths — no workspace prefix. All IDs in U
 /api/auth/*
 /api/users/*
 
-# Plans
-/api/plans                              # List/Create
-/api/plans/shared                       # List shared-with-me plans
-/api/plans/{plan_id}                    # Get/Update/Delete
-/api/plans/{plan_id}/duplicate          # Duplicate
+# Plots
+/api/plots                              # List/Create
+/api/plots/shared                       # List shared-with-me plots
+/api/plots/{plot_id}                    # Get/Update/Delete
+/api/plots/{plot_id}/duplicate          # Duplicate
 
 # Tasks
-/api/plans/{plan_id}/tasks              # List/Create (need plan context)
+/api/plots/{plot_id}/tasks              # List/Create (need plot context)
 /api/tasks/{task_id}                    # Get/Update/Delete (task_id is unique)
 
 # Phases
-/api/plans/{plan_id}/phases             # List/Create
+/api/plots/{plot_id}/phases             # List/Create
 /api/phases/{phase_id}                  # Get/Update/Delete
 
 # Threads
 /api/tasks/{task_id}/threads            # List/Create (need task context)
-/api/plans/{plan_id}/threads            # List/Create plan-level threads
+/api/plots/{plot_id}/threads            # List/Create plot-level threads
 /api/threads/{thread_id}               # Get/Update/Delete
 /api/threads/{thread_id}/messages      # Messages in thread
 /api/threads/{thread_id}/chat          # AI chat
@@ -93,13 +93,13 @@ All authenticated endpoints use flat paths — no workspace prefix. All IDs in U
 /api/attachments/{attachment_id}       # Get/Update/Delete
 
 # Collaborators & Sharing
-/api/plans/{plan_id}/collaborators     # List/Add/Remove
-/api/plans/{plan_id}/share             # Get/Create/Delete share link
+/api/plots/{plot_id}/collaborators     # List/Add/Remove
+/api/plots/{plot_id}/share             # Get/Create/Delete share link
 
 # AI
-/api/ai/generate                       # AI plan generation (SSE)
-/api/ai/plans/{plan_id}/update         # AI plan update
-/api/ai/plans/{plan_id}/chat           # AI plan chat
+/api/ai/generate                       # AI plot generation (SSE)
+/api/ai/plots/{plot_id}/update         # AI plot update
+/api/ai/plots/{plot_id}/chat           # AI plot chat
 /api/ai/tasks/{task_id}/generate-attachment  # AI attachment generation
 /api/ai/threads/{thread_id}/chat       # AI thread chat
 ```
@@ -109,7 +109,7 @@ All authenticated endpoints use flat paths — no workspace prefix. All IDs in U
 Resources with globally unique UUIDs use two URL patterns:
 
 - **List/Create** → Nested under parent (need parent context)
-  - `/plans/{plan_id}/tasks`
+  - `/plots/{plot_id}/tasks`
   - `/tasks/{task_id}/threads`
   - `/tasks/{task_id}/attachments`
 
@@ -127,8 +127,8 @@ Each resource has a single file with one router:
 ```
 app/endpoints/
 ├── __init__.py       # Router registration (no workspace prefix)
-├── dependencies.py   # Resource dependencies with plan-access filters
-├── plans.py
+├── dependencies.py   # Resource dependencies with plot-access filters
+├── plots.py
 ├── tasks.py
 ├── threads.py
 ├── attachments.py
@@ -146,8 +146,8 @@ All authenticated endpoints use the `AuthContext` dependency (replaces the old W
 ```python
 from app.core.auth_context import AuthContext, require_auth
 
-@router.get("/plans")
-async def list_plans(
+@router.get("/plots")
+async def list_plots(
     auth: AuthContext = Depends(require_auth),
 ):
     # auth.user - the authenticated User model
@@ -156,25 +156,25 @@ async def list_plans(
     pass
 ```
 
-### Plan-Access Filter Pattern
+### Plot-Access Filter Pattern
 
-All resource dependencies use plan-access filters to validate that the authenticated user can access the resource. Defined in `app/endpoints/dependencies.py`:
+All resource dependencies use plot-access filters to validate that the authenticated user can access the resource. Defined in `app/endpoints/dependencies.py`:
 
 ```python
-def _plan_access_filter(user_id: UUID) -> list:
+def _plot_access_filter(user_id: UUID) -> list:
     """User is owner OR collaborator OR space member."""
     return [or_(
-        Plan.created_by_id == user_id,
-        Plan.id.in_(select(PlanCollaborator.plan_id).where(PlanCollaborator.user_id == user_id)),
+        Plot.created_by_id == user_id,
+        Plot.id.in_(select(PlotCollaborator.plot_id).where(PlotCollaborator.user_id == user_id)),
         and_(
-            Plan.workspace_id.isnot(None),
-            Plan.workspace_id.in_(
+            Plot.workspace_id.isnot(None),
+            Plot.workspace_id.in_(
                 select(UserWorkspace.workspace_id).where(UserWorkspace.user_id == user_id)
             ),
         ),
     )]
 
-def _plan_write_filter(user_id: UUID) -> list:
+def _plot_write_filter(user_id: UUID) -> list:
     """Same but requires EDITOR collab role or space write role."""
     ...
 ```
@@ -184,11 +184,11 @@ def _plan_write_filter(user_id: UUID) -> list:
 All resources use dependency injection for automatic access validation:
 
 ```python
-PlanDep / PlanWriteDep        # Auto-validates user can access plan
-PhaseDep / PhaseWriteDep      # Auto-validates phase -> plan access
-TaskDep / TaskWriteDep        # Auto-validates task -> plan access
-ThreadDep / ThreadWriteDep    # Auto-validates thread -> task -> plan access
-AttachmentDep / AttachmentWriteDep # Auto-validates attachment -> task -> plan access
+PlotDep / PlotWriteDep        # Auto-validates user can access plot
+PhaseDep / PhaseWriteDep      # Auto-validates phase -> plot access
+TaskDep / TaskWriteDep        # Auto-validates task -> plot access
+ThreadDep / ThreadWriteDep    # Auto-validates thread -> task -> plot access
+AttachmentDep / AttachmentWriteDep # Auto-validates attachment -> task -> plot access
 ```
 
 **Usage Pattern:**
@@ -229,7 +229,7 @@ async def create_thread(
 **Key Benefits:**
 - Impossible to forget access validation — enforced by the type system
 - Write permission automatically checked with `*WriteDep` variants
-- Join chain validates entire hierarchy (e.g., attachment -> task -> plan -> owner/collaborator check)
+- Join chain validates entire hierarchy (e.g., attachment -> task -> plot -> owner/collaborator check)
 - Returns 404 if resource doesn't exist or user doesn't have access
 
 ## Frontend Patterns
@@ -242,14 +242,14 @@ async def create_thread(
 |-----------|-----------|----------|
 | `components/` | **kebab-case** | `agent-sidecar.tsx`, `error-boundary.tsx` |
 | `components/ui/` | **lowercase** (shadcn convention) | `button.tsx`, `dialog.tsx`, `dropdown-menu.tsx` |
-| `pages/` | **kebab-case** | `plan-page.tsx`, `home-page.tsx` |
-| `hooks/` | **kebab-case** | `use-plan-data.ts`, `use-view-manager.ts` |
-| `stores/` | **kebab-case** | `plan-store.ts`, `auth-store.ts` |
+| `pages/` | **kebab-case** | `plot-page.tsx`, `home-page.tsx` |
+| `hooks/` | **kebab-case** | `use-plot-data.ts`, `use-view-manager.ts` |
+| `stores/` | **kebab-case** | `plot-store.ts`, `auth-store.ts` |
 | `lib/` | **lowercase** | `api.ts`, `utils.ts` |
 | `types/` | **lowercase** | `index.ts` |
 
 **Rules:**
-- **NEVER use PascalCase or camelCase for file names.** Only the exported component/function names are PascalCase (e.g., `export function PlanHeader` inside `plan-header.tsx`).
+- **NEVER use PascalCase or camelCase for file names.** Only the exported component/function names are PascalCase (e.g., `export function PlotHeader` inside `plot-header.tsx`).
 - New component files → `kebab-case.tsx`
 - New hook files → `use-{name}.ts` (kebab-case with `use-` prefix)
 - New page files → `{name}-page.tsx`
@@ -268,7 +268,7 @@ components/
 │   ├── attachment-grid.tsx
 │   ├── attachment-editor-modal.tsx
 │   └── markdown-message.tsx
-├── plan-views/           # Plan layout views
+├── plot-views/           # Plot layout views
 │   ├── index.ts          # Barrel: exports BoardView, ListView, etc.
 │   ├── board-view.tsx
 │   ├── list-view.tsx
@@ -282,15 +282,15 @@ components/
 │       ├── constants.ts
 │       ├── utils.ts
 │       └── property-editors.tsx
-├── plan/                 # Plan-level UI
-│   ├── index.ts          # Barrel: exports PlanHeader, ViewTabs, ViewToolbar, etc.
-│   ├── plan-header.tsx
+├── plot/                 # Plot-level UI
+│   ├── index.ts          # Barrel: exports PlotHeader, ViewTabs, ViewToolbar, etc.
+│   ├── plot-header.tsx
 │   ├── view-tabs.tsx
 │   ├── view-toolbar.tsx
 │   ├── share-dialog.tsx
 │   └── insights-panel.tsx
 ├── ui/                   # shadcn/radix primitives (don't modify unless necessary)
-├── agent-sidecar.tsx     # AI agent panel (left sidebar in PlanPage)
+├── agent-sidecar.tsx     # AI agent panel (left sidebar in PlotPage)
 ├── app-layout.tsx        # Authenticated app shell
 ├── app-sidebar.tsx       # Navigation sidebar
 ├── icons.tsx             # All custom SVG icons
@@ -306,11 +306,11 @@ components/
 
 | Component | File | Purpose |
 |-----------|------|---------|
-| `AgentSidecar` | `agent-sidecar.tsx` | Left sidebar AI chat panel in PlanPage. Handles plan-level and task-level threads. |
-| `InlineTaskDetail` | `task-detail/inline-task-detail.tsx` | Task detail view rendered inline in PlanPage (replaces main view area). |
+| `AgentSidecar` | `agent-sidecar.tsx` | Left sidebar AI chat panel in PlotPage. Handles plot-level and task-level threads. |
+| `InlineTaskDetail` | `task-detail/inline-task-detail.tsx` | Task detail view rendered inline in PlotPage (replaces main view area). |
 | `TaskDetails` | `task-detail/task-details.tsx` | The actual task content: title, properties, description, attachments, checklist. |
 | `AttachmentGrid` | `task-detail/attachment-grid.tsx` | Grid of attachment tiles with mini previews and editor modal. |
-| `PlanPage` | `pages/plan-page.tsx` | Main plan workspace. Orchestrates agent sidebar, views, and inline task detail. |
+| `PlotPage` | `pages/plot-page.tsx` | Main plot workspace. Orchestrates agent sidebar, views, and inline task detail. |
 
 ### Adding New Components
 
@@ -327,8 +327,8 @@ All authenticated routes are wrapped in `AuthGuard` (in `providers/auth-guard.ts
 // App.tsx routes
 <Route element={<AuthGuard />}>
   <Route path="/library" element={<LibraryPage />} />
-  <Route path="/plans/:planId" element={<PlanPage />} />
-  <Route path="/new" element={<NewPlanPage />} />
+  <Route path="/plots/:plotId" element={<PlotPage />} />
+  <Route path="/new" element={<NewPlotPage />} />
   <Route path="/generating" element={<GeneratingPage />} />
   <Route path="/templates" element={<TemplatesPage />} />
 </Route>
@@ -340,12 +340,12 @@ All authenticated routes are wrapped in `AuthGuard` (in `providers/auth-guard.ts
 /                                    # Welcome (public)
 /login, /signup                      # Auth (public)
 /onboarding                          # Profile setup (no workspace creation)
-/library                             # All user's plans
-/new                                 # Create plan
+/library                             # All user's plots
+/new                                 # Create plot
 /generating                          # AI generation in progress
-/plans/:planId                       # Plan detail
-/plans/:planId/generating            # Plan AI generation
-/plans/:planId/tasks/:taskId         # Task detail redirect
+/plots/:plotId                       # Plot detail
+/plots/:plotId/generating            # Plot AI generation
+/plots/:plotId/tasks/:taskId         # Task detail redirect
 /templates                           # Templates
 ```
 
@@ -354,14 +354,14 @@ All authenticated routes are wrapped in `AuthGuard` (in `providers/auth-guard.ts
 API methods use direct resource IDs — no workspace slug:
 
 ```typescript
-// Plans
-api.getPlans()
-api.getPlan(planId)
-api.createPlan(data)
-api.deletePlan(planId)
+// Plots
+api.getPlots()
+api.getPlot(plotId)
+api.createPlot(data)
+api.deletePlot(plotId)
 
 // Tasks
-api.getTasks(planId)
+api.getTasks(plotId)
 api.getTask(taskId)
 api.updateTask(taskId, data)
 
@@ -371,7 +371,7 @@ api.createThread(taskId)
 api.getMessages(threadId)
 
 // AI
-api.generatePlanAI(request, onEvent)
+api.generatePlotAI(request, onEvent)
 api.chatAI(threadId, data)
 ```
 
@@ -381,16 +381,16 @@ Zustand store actions take direct resource IDs:
 
 ```typescript
 // In store
-fetchPlans: async (opts) => {
-  const plans = await api.getPlans(opts)
-  set({ plans })
+fetchPlots: async (opts) => {
+  const plots = await api.getPlots(opts)
+  set({ plots })
 }
 
 // In component
-const { fetchPlans } = usePlanStore()
+const { fetchPlots } = usePlotStore()
 
 useEffect(() => {
-  fetchPlans({ limit: 50 })
+  fetchPlots({ limit: 50 })
 }, [])
 ```
 
@@ -400,7 +400,7 @@ When adding a new resource type:
 
 1. **Backend:**
    - Create `app/endpoints/{resource}.py` with a single `router = APIRouter()`
-   - Add dependencies to `app/endpoints/dependencies.py` using plan-access filters
+   - Add dependencies to `app/endpoints/dependencies.py` using plot-access filters
    - Use dependency injection (`ThingDep`, `ThingWriteDep`) in endpoints
    - Register in `__init__.py` (no workspace prefix)
 
@@ -413,8 +413,8 @@ When adding a new resource type:
        result = await auth.db.execute(
            select(Thing)
            .join(Parent, Thing.parent_id == Parent.id)
-           .join(Plan, Parent.plan_id == Plan.id)
-           .where(Thing.id == thing_id, *_plan_access_filter(auth.user_id))
+           .join(Plot, Parent.plot_id == Plot.id)
+           .where(Thing.id == thing_id, *_plot_access_filter(auth.user_id))
        )
        thing = result.scalar_one_or_none()
        if not thing:
@@ -439,7 +439,7 @@ When adding a new resource type:
 ## Common Mistakes to Avoid
 
 1. **Adding workspace prefix to new endpoints**
-   - The app uses plan-first architecture. No workspace scoping.
+   - The app uses plot-first architecture. No workspace scoping.
 
 2. **Manual validation instead of dependency injection**
    - Use `TaskDep`/`TaskWriteDep`, not manual helper calls

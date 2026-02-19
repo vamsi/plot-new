@@ -257,7 +257,7 @@ function IntegrationsSection() {
 
   const handleSelectProvider = async (provider: IProvider) => {
     // Check if already installed
-    const existing = instances.find((i) => i.provider_id === provider.id && !i.plan_id)
+    const existing = instances.find((i) => i.provider_id === provider.id && !i.plot_id)
     if (existing) {
       const fullProvider = await fetchProvider(provider.slug)
       setSelectedProvider(fullProvider)

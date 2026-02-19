@@ -1,7 +1,7 @@
 """
 AI Endpoints
 =============
-FastAPI routes for AI plan generation, updates, attachments, and chat.
+FastAPI routes for AI plot generation, updates, attachments, and chat.
 Includes SSE streaming for real-time generation feedback.
 """
 
@@ -19,12 +19,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.core.auth_context import AuthContext, require_auth
-from app.models.plan import Plan
+from app.models.plot import Plot
 from app.models.thread import Thread, Message
 from app.models.attachment import Attachment
 from app.models.enum import MessageRole
 from app.ai import engine
-from app.endpoints.dependencies import PlanDep, PlanWriteDep, TaskWriteDep, ThreadWriteDep
+from app.endpoints.dependencies import PlotDep, PlotWriteDep, TaskWriteDep, ThreadWriteDep
 
 logger = logging.getLogger("app.ai.endpoints")
 
@@ -35,7 +35,7 @@ router = APIRouter()
 # REQUEST / RESPONSE SCHEMAS
 # =============================================================================
 
-class GeneratePlanRequest(BaseModel):
+class GeneratePlotRequest(BaseModel):
     prompt: str = Field(..., min_length=3, max_length=50000)
     team_size: Optional[int] = Field(None, ge=1, le=100)
     target_date: Optional[str] = None
@@ -47,7 +47,7 @@ class GeneratePlanRequest(BaseModel):
     task_target: Optional[int] = Field(None, ge=5, le=100, description="Target number of tasks to generate")
 
 
-class UpdatePlanRequest(BaseModel):
+class UpdatePlotRequest(BaseModel):
     instruction: str = Field(..., min_length=3, max_length=1000)
 
 
@@ -60,8 +60,8 @@ class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=5000)
 
 
-class PlanGenerationResult(BaseModel):
-    plan_id: str
+class PlotGenerationResult(BaseModel):
+    plot_id: str
     title: str
     total_tasks: int
     total_hours: float
@@ -74,8 +74,8 @@ class ConfirmPhasesRequest(BaseModel):
     correction: Optional[str] = Field(None, max_length=2000, description="Optional correction text; null means 'looks good'")
 
 
-class PlanChatRequest(BaseModel):
-    thread_id: str = Field(..., description="Thread UUID for the plan conversation")
+class PlotChatRequest(BaseModel):
+    thread_id: str = Field(..., description="Thread UUID for the plot conversation")
     message: str = Field(..., min_length=1, max_length=5000)
 
 
@@ -95,15 +95,15 @@ class UpdateResult(BaseModel):
 
 
 # =============================================================================
-# PLAN GENERATION (with SSE streaming)
+# PLOT GENERATION (with SSE streaming)
 # =============================================================================
 
 @router.post("/ai/generate")
-async def generate_plan(
-    data: GeneratePlanRequest,
+async def generate_plot(
+    data: GeneratePlotRequest,
     auth: AuthContext = Depends(require_auth),
 ):
-    """Generate a plan from a natural language prompt."""
+    """Generate a plot from a natural language prompt."""
     if data.stream:
         return StreamingResponse(
             _stream_generation(
@@ -125,7 +125,7 @@ async def generate_plan(
             },
         )
     else:
-        plan = await engine.generate_plan(
+        plot = await engine.generate_plot(
             db=auth.db,
             workspace_id=None,
             user_id=auth.user_id,
@@ -138,7 +138,7 @@ async def generate_plan(
             intent=data.intent,
             task_target=data.task_target,
         )
-        return {"plan_id": str(plan.id), "title": plan.name}
+        return {"plot_id": str(plot.id), "title": plot.name}
 
 
 async def _stream_generation(
@@ -152,15 +152,15 @@ async def _stream_generation(
     intent: str | None = None,
     task_target: int | None = None,
 ):
-    """SSE generator for plan creation."""
+    """SSE generator for plot creation."""
     import uuid
     from app.bgtasks.generation import start_generation, stream_events
 
-    plan_id = None
+    plot_id = None
 
     try:
-        # Create stub plan
-        stub_plan = Plan(
+        # Create stub plot
+        stub_plot = Plot(
             name=prompt[:100],
             slug=str(uuid.uuid4()),
             description=None,
@@ -173,15 +173,15 @@ async def _stream_generation(
             workspace_id=None,
             created_by_id=auth.user_id,
         )
-        auth.db.add(stub_plan)
+        auth.db.add(stub_plot)
         await auth.db.flush()
         await auth.db.commit()
-        plan_id = str(stub_plan.id)
+        plot_id = str(stub_plot.id)
 
-        yield _sse({"type": "plan_created", "data": {"plan_id": plan_id}})
+        yield _sse({"type": "plot_created", "data": {"plot_id": plot_id}})
 
         start_generation(
-            plan_id=plan_id,
+            plot_id=plot_id,
             workspace_id=None,
             user_id=auth.user_id,
             prompt=prompt,
@@ -194,19 +194,19 @@ async def _stream_generation(
             task_target=task_target,
         )
 
-        async for event_str in stream_events(plan_id):
+        async for event_str in stream_events(plot_id):
             yield event_str
 
     except Exception as e:
         logger.error(f"[SSE] Stream setup failed: {e}", exc_info=True)
-        if plan_id:
+        if plot_id:
             try:
-                failed_plan = await auth.db.get(Plan, plan_id)
-                if failed_plan and failed_plan.status == "generating":
-                    failed_plan.status = "failed"
+                failed_plot = await auth.db.get(Plot, plot_id)
+                if failed_plot and failed_plot.status == "generating":
+                    failed_plot.status = "failed"
                     await auth.db.commit()
             except Exception:
-                logger.error(f"[SSE] Failed to mark plan {plan_id} as failed", exc_info=True)
+                logger.error(f"[SSE] Failed to mark plot {plot_id} as failed", exc_info=True)
         yield _sse({"type": "error", "message": str(e)})
 
 
@@ -214,73 +214,73 @@ async def _stream_generation(
 # PHASE CONFIRMATION (during generation)
 # =============================================================================
 
-@router.post("/ai/generate/{plan_id}/confirm-phases")
+@router.post("/ai/generate/{plot_id}/confirm-phases")
 async def confirm_generation_phases(
-    plan_id: str,
+    plot_id: str,
     data: ConfirmPhasesRequest,
     auth: AuthContext = Depends(require_auth),
 ):
-    """Confirm or correct proposed phases during plan generation."""
+    """Confirm or correct proposed phases during plot generation."""
     from app.bgtasks.generation import confirm_phases, get_task
 
-    logger.info(f"[ConfirmPhases] plan_id={plan_id}, correction={'yes' if data.correction else 'no'}")
+    logger.info(f"[ConfirmPhases] plot_id={plot_id}, correction={'yes' if data.correction else 'no'}")
 
-    # Verify plan exists and belongs to user
-    plan = await auth.db.get(Plan, plan_id)
-    if not plan or plan.created_by_id != auth.user_id:
-        logger.warning(f"[ConfirmPhases] Plan not found or not owned: plan_id={plan_id}")
-        raise HTTPException(status_code=404, detail="Plan not found")
-    if plan.status != "generating":
-        logger.warning(f"[ConfirmPhases] Plan not generating: plan_id={plan_id}, status={plan.status}")
-        raise HTTPException(status_code=400, detail=f"Plan is not currently generating (status: {plan.status})")
+    # Verify plot exists and belongs to user
+    plot = await auth.db.get(Plot, plot_id)
+    if not plot or plot.created_by_id != auth.user_id:
+        logger.warning(f"[ConfirmPhases] Plot not found or not owned: plot_id={plot_id}")
+        raise HTTPException(status_code=404, detail="Plot not found")
+    if plot.status != "generating":
+        logger.warning(f"[ConfirmPhases] Plot not generating: plot_id={plot_id}, status={plot.status}")
+        raise HTTPException(status_code=400, detail=f"Plot is not currently generating (status: {plot.status})")
 
-    task = get_task(plan_id)
+    task = get_task(plot_id)
     if not task:
-        logger.warning(f"[ConfirmPhases] No active generation task: plan_id={plan_id}")
-        raise HTTPException(status_code=400, detail="No active generation task for this plan")
+        logger.warning(f"[ConfirmPhases] No active generation task: plot_id={plot_id}")
+        raise HTTPException(status_code=400, detail="No active generation task for this plot")
 
-    success = confirm_phases(plan_id, correction=data.correction)
+    success = confirm_phases(plot_id, correction=data.correction)
     if not success:
-        logger.warning(f"[ConfirmPhases] Task not awaiting confirmation: plan_id={plan_id}, task.done={task.done}")
+        logger.warning(f"[ConfirmPhases] Task not awaiting confirmation: plot_id={plot_id}, task.done={task.done}")
         raise HTTPException(status_code=400, detail="Generation task is not awaiting confirmation")
 
-    logger.info(f"[ConfirmPhases] Success: plan_id={plan_id}")
+    logger.info(f"[ConfirmPhases] Success: plot_id={plot_id}")
     return {"status": "confirmed", "corrected": data.correction is not None}
 
 
 # =============================================================================
-# PLAN UPDATE
+# PLOT UPDATE
 # =============================================================================
 
-@router.post("/ai/plans/{plan_id}/update", response_model=UpdateResult)
-async def update_plan(
-    plan: PlanWriteDep,
-    data: UpdatePlanRequest,
+@router.post("/ai/plots/{plot_id}/update", response_model=UpdateResult)
+async def update_plot(
+    plot: PlotWriteDep,
+    data: UpdatePlotRequest,
     auth: AuthContext = Depends(require_auth),
 ):
-    """Surgically update an existing plan based on a natural language instruction."""
+    """Surgically update an existing plot based on a natural language instruction."""
     diff = await _run_ai_operation(
-        engine.update_plan(db=auth.db, plan_id=plan.id, instruction=data.instruction),
-        plan_id=plan.id,
+        engine.update_plot(db=auth.db, plot_id=plot.id, instruction=data.instruction),
+        plot_id=plot.id,
     )
     return UpdateResult(**diff)
 
 
 # =============================================================================
-# PLAN CHAT (persistent thread-based plan updates)
+# PLOT CHAT (persistent thread-based plot updates)
 # =============================================================================
 
-@router.post("/ai/plans/{plan_id}/chat")
-async def plan_chat(
-    plan: PlanWriteDep,
-    data: PlanChatRequest,
+@router.post("/ai/plots/{plot_id}/chat")
+async def plot_chat(
+    plot: PlotWriteDep,
+    data: PlotChatRequest,
     auth: AuthContext = Depends(require_auth),
 ):
-    """Send a message in a plan thread. Persists messages and applies plan updates."""
-    # Verify thread belongs to this plan
+    """Send a message in a plot thread. Persists messages and applies plot updates."""
+    # Verify thread belongs to this plot
     thread_id = UUID(data.thread_id) if isinstance(data.thread_id, str) else data.thread_id
     result = await auth.db.execute(
-        select(Thread).where(Thread.id == thread_id, Thread.plan_id == plan.id)
+        select(Thread).where(Thread.id == thread_id, Thread.plot_id == plot.id)
     )
     thread = result.scalar_one_or_none()
     if not thread:
@@ -298,11 +298,11 @@ async def plan_chat(
     await auth.db.refresh(user_msg)
 
     diff = await _run_ai_operation(
-        engine.update_plan(db=auth.db, plan_id=plan.id, instruction=data.message),
-        plan_id=plan.id,
+        engine.update_plot(db=auth.db, plot_id=plot.id, instruction=data.message),
+        plot_id=plot.id,
     )
 
-    parts = ["I've updated the plan:"]
+    parts = ["I've updated the plot:"]
     if diff["added_count"] > 0:
         parts.append(f"- Added {diff['added_count']} task{'s' if diff['added_count'] > 1 else ''}")
     if diff["modified_count"] > 0:
@@ -362,52 +362,52 @@ async def plan_chat(
 # BATCH ATTACHMENT GENERATION
 # =============================================================================
 
-@router.post("/ai/plans/{plan_id}/generate-attachments")
+@router.post("/ai/plots/{plot_id}/generate-attachments")
 async def start_batch_attachments(
-    plan: PlanWriteDep,
+    plot: PlotWriteDep,
     auth: AuthContext = Depends(require_auth),
 ):
-    """Start background generation of all suggested attachments for a plan."""
+    """Start background generation of all suggested attachments for a plot."""
     from app.bgtasks.attachments import start_batch, get_task, count_pending_attachments
 
     # Check if already running
-    existing = get_task(str(plan.id))
+    existing = get_task(str(plot.id))
     if existing and not existing.done:
         return {
-            "task_id": str(plan.id),
+            "task_id": str(plot.id),
             "total": existing.total,
             "status": "already_running",
         }
 
     # Count pending hints
-    total = await count_pending_attachments(str(plan.id), auth.user_id)
+    total = await count_pending_attachments(str(plot.id), auth.user_id)
     if total == 0:
         return {
-            "task_id": str(plan.id),
+            "task_id": str(plot.id),
             "total": 0,
             "status": "no_hints",
         }
 
     # Launch background task
-    task = start_batch(plan_id=str(plan.id), user_id=auth.user_id)
+    task = start_batch(plot_id=str(plot.id), user_id=auth.user_id)
 
     return {
-        "task_id": str(plan.id),
+        "task_id": str(plot.id),
         "total": total,
         "status": "started",
     }
 
 
-@router.get("/ai/plans/{plan_id}/generate-attachments/stream")
+@router.get("/ai/plots/{plot_id}/generate-attachments/stream")
 async def stream_batch_attachments(
-    plan: PlanDep,
+    plot: PlotDep,
     auth: AuthContext = Depends(require_auth),
 ):
     """Stream SSE events for batch attachment generation progress."""
     from app.bgtasks.attachments import stream_events
 
     return StreamingResponse(
-        stream_events(str(plan.id)),
+        stream_events(str(plot.id)),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",
@@ -488,7 +488,7 @@ async def chat(
 # HELPERS
 # =============================================================================
 
-async def _run_ai_operation(coro, plan_id):
+async def _run_ai_operation(coro, plot_id):
     """Execute an AI coroutine with standard error handling.
 
     Raises appropriate HTTPExceptions for timeout, API errors,
@@ -497,22 +497,22 @@ async def _run_ai_operation(coro, plan_id):
     try:
         return await coro
     except asyncio.TimeoutError:
-        logger.error(f"[AI] Operation timed out for plan_id={plan_id}")
+        logger.error(f"[AI] Operation timed out for plot_id={plot_id}")
         raise HTTPException(
             status_code=504,
             detail="AI request timed out. Please try again with a simpler instruction."
         )
     except (anthropic.APIError, openai.APIError) as e:
-        logger.error(f"[AI] LLM API error for plan_id={plan_id}: {e}")
+        logger.error(f"[AI] LLM API error for plot_id={plot_id}: {e}")
         raise HTTPException(
             status_code=502,
             detail=f"AI service error: {e.message if hasattr(e, 'message') else str(e)}"
         )
     except ValueError as e:
-        logger.error(f"[AI] Validation error for plan_id={plan_id}: {e}")
+        logger.error(f"[AI] Validation error for plot_id={plot_id}: {e}")
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        logger.error(f"[AI] Unexpected error for plan_id={plan_id}: {e}", exc_info=True)
+        logger.error(f"[AI] Unexpected error for plot_id={plot_id}: {e}", exc_info=True)
         raise HTTPException(
             status_code=500,
             detail="Failed to process AI request. Please try again."

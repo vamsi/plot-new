@@ -1,7 +1,7 @@
 """
 Attachment Endpoints
 ==================
-All attachment operations. Plan-first architecture — no workspace scope.
+All attachment operations. Plot-first architecture — no workspace scope.
 """
 
 from typing import List
@@ -13,8 +13,8 @@ from sqlalchemy import select
 from app.core.auth_context import AuthContext, require_auth
 from app.models.attachment import Attachment
 from app.models.task import Task
-from app.models.plan import Plan
-from app.endpoints.dependencies import TaskDep, TaskWriteDep, AttachmentDep, AttachmentWriteDep, PlanDep, _plan_write_filter
+from app.models.plot import Plot
+from app.endpoints.dependencies import TaskDep, TaskWriteDep, AttachmentDep, AttachmentWriteDep, PlotDep, _plot_write_filter
 from app.schemas import (
     AttachmentCreate,
     AttachmentUpdate,
@@ -71,19 +71,19 @@ def attachment_to_list_response(attachment: Attachment) -> AttachmentListRespons
 
 
 # =============================================================================
-# LIST ALL PLAN ATTACHMENTS
+# LIST ALL PLOT ATTACHMENTS
 # =============================================================================
 
-@router.get("/plans/{plan_id}/attachments", response_model=List[AttachmentListResponse])
-async def list_plan_attachments(
-    plan: PlanDep,
+@router.get("/plots/{plot_id}/attachments", response_model=List[AttachmentListResponse])
+async def list_plot_attachments(
+    plot: PlotDep,
     auth: AuthContext = Depends(require_auth),
 ):
-    """List all attachments across all tasks in a plan."""
+    """List all attachments across all tasks in a plot."""
     result = await auth.db.execute(
         select(Attachment)
         .join(Task, Attachment.task_id == Task.id)
-        .where(Task.plan_id == plan.id)
+        .where(Task.plot_id == plot.id)
         .order_by(Attachment.created_at.desc())
     )
     return [attachment_to_list_response(a) for a in result.scalars().all()]
@@ -199,10 +199,10 @@ async def copy_attachment(
     """Copy an attachment to another task the user has write access to."""
     result = await auth.db.execute(
         select(Task)
-        .join(Plan, Task.plan_id == Plan.id)
+        .join(Plot, Task.plot_id == Plot.id)
         .where(
             Task.id == target_task_id,
-            *_plan_write_filter(auth.user_id),
+            *_plot_write_filter(auth.user_id),
         )
     )
     target_task = result.scalar_one_or_none()

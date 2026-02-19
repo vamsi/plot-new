@@ -1,18 +1,18 @@
 // =============================================================================
 // USE OUTLINE EDITS HOOK
-// Debounced plan field saves + immediate phase saves for outline blocks
+// Debounced plot field saves + immediate phase saves for outline blocks
 // =============================================================================
 
 import { useRef, useEffect, useCallback } from 'react'
 import { api } from '@/lib/api'
-import { usePlanStore } from '@/stores/plan-store'
+import { usePlotStore } from '@/stores/plot-store'
 import type { Risk } from '@/types'
 
 // =============================================================================
 // HOOK
 // =============================================================================
 
-export function useOutlineEdits({ planId }: { planId: string }) {
+export function useOutlineEdits({ plotId }: { plotId: string }) {
   const pendingRef = useRef<Record<string, unknown>>({})
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -24,12 +24,12 @@ export function useOutlineEdits({ planId }: { planId: string }) {
     const data = { ...pending }
     pendingRef.current = {}
 
-    api.updatePlan(planId, data as Record<string, unknown>)
-      .then((plan) => {
-        usePlanStore.getState().setCurrentPlan(plan)
+    api.updatePlot(plotId, data as Record<string, unknown>)
+      .then((plot) => {
+        usePlotStore.getState().setCurrentPlot(plot)
       })
       .catch(() => {})
-  }, [planId])
+  }, [plotId])
 
   // Flush with keepalive (for beforeunload)
   const flush = useCallback(() => {
@@ -44,17 +44,17 @@ export function useOutlineEdits({ planId }: { planId: string }) {
       timerRef.current = null
     }
 
-    api.flushPlanUpdate(planId, data)
-  }, [planId])
+    api.flushPlotUpdate(plotId, data)
+  }, [plotId])
 
-  // Save a plan-level field (debounced 1s)
-  const savePlanField = useCallback((field: string, value: unknown) => {
+  // Save a plot-level field (debounced 1s)
+  const savePlotField = useCallback((field: string, value: unknown) => {
     pendingRef.current = { ...pendingRef.current, [field]: value }
 
     // Optimistic update in store
-    const current = usePlanStore.getState().currentPlan
+    const current = usePlotStore.getState().currentPlot
     if (current) {
-      usePlanStore.getState().setCurrentPlan({ ...current, [field]: value })
+      usePlotStore.getState().setCurrentPlot({ ...current, [field]: value })
     }
 
     if (timerRef.current) {
@@ -63,14 +63,14 @@ export function useOutlineEdits({ planId }: { planId: string }) {
     timerRef.current = setTimeout(fireSave, 1000)
   }, [fireSave])
 
-  // Save risks (delegates to savePlanField)
+  // Save risks (delegates to savePlotField)
   const saveRisks = useCallback((risks: Risk[]) => {
-    savePlanField('risks', risks)
-  }, [savePlanField])
+    savePlotField('risks', risks)
+  }, [savePlotField])
 
   // Save phase fields (immediate, no debounce)
   const savePhase = useCallback((phaseId: string, updates: Record<string, unknown>) => {
-    usePlanStore.getState().updatePhase(phaseId, updates as { name?: string; color?: string; description?: string })
+    usePlotStore.getState().updatePhase(phaseId, updates as { name?: string; color?: string; description?: string })
   }, [])
 
   // Flush on unmount and beforeunload
@@ -84,5 +84,5 @@ export function useOutlineEdits({ planId }: { planId: string }) {
     }
   }, [flush])
 
-  return { savePlanField, savePhase, saveRisks, flush }
+  return { savePlotField, savePhase, saveRisks, flush }
 }

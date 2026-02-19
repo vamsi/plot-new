@@ -72,7 +72,7 @@ def _instance_response(
         id=inst.id, provider_id=inst.provider_id,
         provider_slug=prov.slug if prov else None,
         provider_name=prov.name if prov else None,
-        user_id=inst.user_id, plan_id=inst.plan_id,
+        user_id=inst.user_id, plot_id=inst.plot_id,
         config=inst.config or {}, is_active=inst.is_active,
         last_triggered_at=inst.last_triggered_at,
         error_count=inst.error_count or 0, last_error=inst.last_error,
@@ -135,10 +135,10 @@ async def get_provider(
 @router.get("/integrations/instances", response_model=List[IntegrationInstanceResponse])
 async def list_instances(
     auth: AuthContext = Depends(require_auth),
-    plan_id: Optional[UUID] = Query(None),
-    scope: Optional[str] = Query(None),  # "user" or "plan"
+    plot_id: Optional[UUID] = Query(None),
+    scope: Optional[str] = Query(None),  # "user" or "plot"
 ):
-    """List user's integration instances. Filter by plan_id or scope."""
+    """List user's integration instances. Filter by plot_id or scope."""
     query = (
         select(IntegrationInstance)
         .options(
@@ -147,12 +147,12 @@ async def list_instances(
         )
         .where(IntegrationInstance.user_id == auth.user_id)
     )
-    if plan_id:
-        query = query.where(IntegrationInstance.plan_id == plan_id)
+    if plot_id:
+        query = query.where(IntegrationInstance.plot_id == plot_id)
     if scope == "user":
-        query = query.where(IntegrationInstance.plan_id.is_(None))
-    elif scope == "plan":
-        query = query.where(IntegrationInstance.plan_id.isnot(None))
+        query = query.where(IntegrationInstance.plot_id.is_(None))
+    elif scope == "plot":
+        query = query.where(IntegrationInstance.plot_id.isnot(None))
 
     query = query.order_by(IntegrationInstance.created_at.desc())
     result = await auth.db.execute(query)
@@ -182,10 +182,10 @@ async def install_integration(
         IntegrationInstance.user_id == auth.user_id,
         IntegrationInstance.provider_id == provider.id,
     )
-    if data.plan_id:
-        existing_query = existing_query.where(IntegrationInstance.plan_id == data.plan_id)
+    if data.plot_id:
+        existing_query = existing_query.where(IntegrationInstance.plot_id == data.plot_id)
     else:
-        existing_query = existing_query.where(IntegrationInstance.plan_id.is_(None))
+        existing_query = existing_query.where(IntegrationInstance.plot_id.is_(None))
 
     result = await auth.db.execute(existing_query)
     if result.scalar_one_or_none():
@@ -194,7 +194,7 @@ async def install_integration(
     instance = IntegrationInstance(
         provider_id=provider.id,
         user_id=auth.user_id,
-        plan_id=data.plan_id,
+        plot_id=data.plot_id,
         config=data.config,
         is_active=data.is_active,
     )
@@ -463,7 +463,7 @@ async def send_test_event(
     # Create a test domain event
     event = DomainEvent(
         event_type=data.event_type,
-        plan_id=instance.plan_id or UUID("00000000-0000-0000-0000-000000000000"),
+        plot_id=instance.plot_id or UUID("00000000-0000-0000-0000-000000000000"),
         user_id=auth.user_id,
         payload=data.payload,
     )
@@ -540,7 +540,7 @@ async def receive_inbound_webhook(
         # Create a domain event from the inbound webhook
         event = DomainEvent(
             event_type=body_json.get("event_type", "webhook.received"),
-            plan_id=instance.plan_id or UUID("00000000-0000-0000-0000-000000000000"),
+            plot_id=instance.plot_id or UUID("00000000-0000-0000-0000-000000000000"),
             payload=body_json,
         )
         db.add(event)

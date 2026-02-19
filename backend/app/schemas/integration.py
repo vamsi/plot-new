@@ -39,7 +39,7 @@ class IntegrationProviderListResponse(BaseResponseSchema):
 
 class IntegrationInstanceCreate(BaseSchema):
     provider_slug: str
-    plan_id: Optional[UUID] = None  # NULL = user-level default
+    plot_id: Optional[UUID] = None  # NULL = user-level default
     config: dict = Field(default_factory=dict)
     is_active: bool = True
 
@@ -54,7 +54,7 @@ class IntegrationInstanceResponse(BaseResponseSchema):
     provider_slug: Optional[str] = None
     provider_name: Optional[str] = None
     user_id: UUID
-    plan_id: Optional[UUID] = None
+    plot_id: Optional[UUID] = None
     config: dict = Field(default_factory=dict)
     is_active: bool
     last_triggered_at: Optional[datetime] = None
@@ -103,5 +103,5 @@ class TestEventRequest(BaseSchema):
     event_type: str = "task.created"
     payload: dict = Field(default_factory=lambda: {
         "task": {"id": "test-id", "title": "Test Task", "status": "todo"},
-        "plan": {"id": "test-id", "name": "Test Plan"},
+        "plot": {"id": "test-id", "name": "Test Plot"},
     })

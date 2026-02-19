@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils'
 import { ChevronDownIcon } from '@/components/icons'
 import { useScrollReveal, type OutlinePhase } from './use-outline-data'
 import { InlineEdit } from './inline-edit'
-import { PHASE_COLORS } from '@/components/plan-views/shared'
+import { PHASE_COLORS } from '@/components/plot-views/shared'
 import type { SharedTask } from '@/types'
 
 // =============================================================================
@@ -231,7 +231,7 @@ export function OutlinePhaseTasks({ phases, onTaskClick, animated = true, onPhas
     >
       <div className="max-w-4xl mx-auto px-5 pb-12">
         <h2 className="text-sm font-semibold text-foreground uppercase tracking-wide mb-5">
-          Plan Breakdown
+          Plot Breakdown
         </h2>
 
         <div className="space-y-3">

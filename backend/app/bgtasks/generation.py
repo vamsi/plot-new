@@ -1,15 +1,15 @@
 """
 Background Generation Task
 ===========================
-Decouples plan generation from the SSE HTTP connection so it runs as a
+Decouples plot generation from the SSE HTTP connection so it runs as a
 background asyncio task. If the user closes the tab or refreshes, the
 generation continues to completion.
 
 Usage:
     from app.bgtasks.generation import start_generation, stream_events, get_task
 
-    task = start_generation(plan_id=..., workspace_id=..., ...)
-    async for event_str in stream_events(str(plan_id)):
+    task = start_generation(plot_id=..., workspace_id=..., ...)
+    async for event_str in stream_events(str(plot_id)):
         yield event_str
 """
 
@@ -22,7 +22,7 @@ from datetime import date
 from typing import AsyncGenerator
 
 from app.core.database import async_session_maker
-from app.models.plan import Plan
+from app.models.plot import Plot
 from app.ai.schemas import Classification
 from app.ai.config import (
     COMPLEXITY_TARGETS, compute_time_horizon, get_group_target, PHASE_COLORS_STR,
@@ -47,7 +47,7 @@ INTENT_ICONS: dict[str, str] = {
 }
 
 # In-memory registry of running/completed generation tasks.
-# Keyed by plan_id (str). Cleaned up after tasks are done for > 10 minutes.
+# Keyed by plot_id (str). Cleaned up after tasks are done for > 10 minutes.
 _tasks: dict[str, "GenerationTask"] = {}
 
 # How long (seconds) to keep completed tasks in memory before cleanup
@@ -56,7 +56,7 @@ _CLEANUP_AGE_SECONDS = 600  # 10 minutes
 
 @dataclass
 class GenerationTask:
-    plan_id: str
+    plot_id: str
     events: list[dict] = field(default_factory=list)
     done: bool = False
     error: str | None = None
@@ -69,16 +69,16 @@ class GenerationTask:
         self.events.append(event)
 
 
-def get_task(plan_id: str) -> GenerationTask | None:
-    return _tasks.get(plan_id)
+def get_task(plot_id: str) -> GenerationTask | None:
+    return _tasks.get(plot_id)
 
 
-def confirm_phases(plan_id: str, correction: str | None = None) -> bool:
+def confirm_phases(plot_id: str, correction: str | None = None) -> bool:
     """Signal confirmation (or correction) of proposed phases for a running task.
 
     Returns True if a waiting task was found and signalled, False otherwise.
     """
-    task = _tasks.get(plan_id)
+    task = _tasks.get(plot_id)
     if not task or task.done:
         return False
     task._phase_correction = correction
@@ -87,7 +87,7 @@ def confirm_phases(plan_id: str, correction: str | None = None) -> bool:
 
 
 def start_generation(
-    plan_id: str,
+    plot_id: str,
     workspace_id,
     user_id,
     prompt: str,
@@ -102,8 +102,8 @@ def start_generation(
     """Launch a background generation task. Returns immediately."""
     _cleanup_old_tasks()
 
-    task = GenerationTask(plan_id=plan_id)
-    _tasks[plan_id] = task
+    task = GenerationTask(plot_id=plot_id)
+    _tasks[plot_id] = task
     task._asyncio_task = asyncio.create_task(
         _run_generation(
             task=task,
@@ -122,14 +122,14 @@ def start_generation(
     return task
 
 
-async def stream_events(plan_id: str) -> AsyncGenerator[str, None]:
+async def stream_events(plot_id: str) -> AsyncGenerator[str, None]:
     """
     Async generator that yields SSE-formatted strings from a background task.
 
     Tracks a cursor into task.events and polls for new events every 100ms.
     Works even if called after the task has already completed (replays all events).
     """
-    task = _tasks.get(plan_id)
+    task = _tasks.get(plot_id)
     if not task:
         return
 
@@ -179,14 +179,14 @@ async def _run_generation(
 
     async with async_session_maker() as db:
         try:
-            plan_id_uuid = task.plan_id
+            plot_id_uuid = task.plot_id
 
             pipeline_start = time.monotonic()
 
             # ── Step 1+2a: Classify + Propose Phases (ONE LLM call) ──
             logger.info("[BG] ══ Step 1+2a: Classification + Phase Proposal ══")
             step_start = time.monotonic()
-            task.emit({"type": "status", "message": "Understanding your plan..."})
+            task.emit({"type": "status", "message": "Understanding your plot..."})
 
             generation_start = time.monotonic()
 
@@ -702,7 +702,7 @@ async def _run_generation(
 
             # Use enriched tasks for the rest of the pipeline.
             # If enrichment failed (partially or fully), fill gaps from skeletons
-            # so the plan still saves with at least titles and phases.
+            # so the plot still saves with at least titles and phases.
             enriched_tasks = enricher_result.cards
 
             # After enrichment, coerce phase_slugs back to skeleton ground truth
@@ -817,7 +817,7 @@ async def _run_generation(
                 task_ids=[td["id"] for td in task_data_list],
                 estimates=estimates,
                 dependencies=dependencies,
-                plan_start=date.today(),
+                plot_start=date.today(),
                 is_work=classification.is_work,
                 scheduler_mode=shape_spec.scheduler_mode,
             )
@@ -843,7 +843,7 @@ async def _run_generation(
             # ── Step 4: Validate ──
             logger.info("[BG] ══ Step 4: Validate ══")
             step_start = time.monotonic()
-            task.emit({"type": "status", "message": "Validating plan quality..."})
+            task.emit({"type": "status", "message": "Validating plot quality..."})
             validator_agent = ValidatorAgent()
             validation = await validator_agent.run(
                 tasks=task_data_list,
@@ -862,8 +862,8 @@ async def _run_generation(
             # ── Step 5: Write to DB ──
             logger.info("[BG] ══ Step 5: Save ══")
             step_start = time.monotonic()
-            task.emit({"type": "status", "message": "Saving plan..."})
-            plan = await engine._write_plan_to_db(
+            task.emit({"type": "status", "message": "Saving plot..."})
+            plot = await engine._write_plot_to_db(
                 db=db,
                 workspace_id=workspace_id,
                 user_id=user_id,
@@ -876,11 +876,11 @@ async def _run_generation(
                 validation=validation,
                 budget=budget,
                 currency=currency,
-                existing_plan_id=plan_id_uuid,
+                existing_plot_id=plot_id_uuid,
                 phase_id_map=phase_id_map,
             )
 
-            logger.info(f"[BG]   Plan saved: {plan.id}")
+            logger.info(f"[BG]   Plot saved: {plot.id}")
             logger.info(f"[BG]   Duration: {time.monotonic() - step_start:.1f}s")
 
             # ── Complete ──
@@ -892,9 +892,9 @@ async def _run_generation(
             task.emit({
                 "type": "complete",
                 "data": {
-                    "plan_id": str(plan.id),
-                    "title": plan.name,
-                    "description": plan.description,
+                    "plot_id": str(plot.id),
+                    "title": plot.name,
+                    "description": plot.description,
                     "total_tasks": len(task_data_list),
                     "total_hours": round(total_hours, 1),
                     "duration_days": sched_result.get("duration_days", 0),
@@ -908,15 +908,15 @@ async def _run_generation(
             })
 
         except Exception as e:
-            logger.error(f"[BG] Generation failed for plan {task.plan_id}: {e}", exc_info=True)
-            # Mark plan as failed in the DB
+            logger.error(f"[BG] Generation failed for plot {task.plot_id}: {e}", exc_info=True)
+            # Mark plot as failed in the DB
             try:
-                plan = await db.get(Plan, task.plan_id)
-                if plan and plan.status == "generating":
-                    plan.status = "failed"
+                plot = await db.get(Plot, task.plot_id)
+                if plot and plot.status == "generating":
+                    plot.status = "failed"
                     await db.commit()
             except Exception:
-                logger.error(f"[BG] Failed to mark plan {task.plan_id} as failed", exc_info=True)
+                logger.error(f"[BG] Failed to mark plot {task.plot_id} as failed", exc_info=True)
             task.emit({"type": "error", "message": str(e)})
             task.error = str(e)
         finally:

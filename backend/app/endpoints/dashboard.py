@@ -11,8 +11,8 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select
 
 from app.core.auth_context import AuthContext, require_auth
-from app.endpoints.dependencies import _plan_access_filter
-from app.models.plan import Plan
+from app.endpoints.dependencies import _plot_access_filter
+from app.models.plot import Plot
 from app.models.phase import Phase
 from app.models.task import Task
 from app.models.enum import TaskStatus
@@ -22,12 +22,12 @@ router = APIRouter()
 PRIORITY_ORDER: dict[str, int] = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 
 
-def _task_to_dashboard(task: Task, plan_name: str, phase_name: str | None) -> dict:
+def _task_to_dashboard(task: Task, plot_name: str, phase_name: str | None) -> dict:
     return {
         "id": str(task.id),
         "title": task.title,
-        "plan_id": str(task.plan_id),
-        "plan_name": plan_name,
+        "plot_id": str(task.plot_id),
+        "plot_name": plot_name,
         "due_date": task.due_date.isoformat() if task.due_date else None,
         "status": task.status.value,
         "priority": task.priority.value,
@@ -45,20 +45,20 @@ async def get_dashboard(
     week_from_now = today + timedelta(days=7)
     week_ago = today - timedelta(days=7)
 
-    # Get all active plan IDs accessible to this user
-    plan_query = (
-        select(Plan.id, Plan.name)
+    # Get all active plot IDs accessible to this user
+    plot_query = (
+        select(Plot.id, Plot.name)
         .where(
-            Plan.lifecycle == "active",
-            *_plan_access_filter(auth.user_id),
+            Plot.lifecycle == "active",
+            *_plot_access_filter(auth.user_id),
         )
     )
-    plan_result = await db.execute(plan_query)
-    plan_rows = plan_result.all()
-    plan_ids = [r[0] for r in plan_rows]
-    plan_names = {r[0]: r[1] for r in plan_rows}
+    plot_result = await db.execute(plot_query)
+    plot_rows = plot_result.all()
+    plot_ids = [r[0] for r in plot_rows]
+    plot_names = {r[0]: r[1] for r in plot_rows}
 
-    if not plan_ids:
+    if not plot_ids:
         return {
             "overdue": [],
             "due_this_week": [],
@@ -72,12 +72,12 @@ async def get_dashboard(
             },
         }
 
-    # Load all non-cancelled tasks from active plans with their phases
+    # Load all non-cancelled tasks from active plots with their phases
     tasks_query = (
         select(Task)
         .outerjoin(Phase, Task.phase_id == Phase.id)
         .where(
-            Task.plan_id.in_(plan_ids),
+            Task.plot_id.in_(plot_ids),
             Task.status != TaskStatus.CANCELLED,
         )
         .options()
@@ -97,7 +97,7 @@ async def get_dashboard(
     def to_dash(task: Task) -> dict:
         return _task_to_dashboard(
             task,
-            plan_names.get(task.plan_id, ""),
+            plot_names.get(task.plot_id, ""),
             phase_names.get(task.phase_id),
         )
 

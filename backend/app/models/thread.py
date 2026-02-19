@@ -1,4 +1,4 @@
-"""Thread and Message models for AI conversations within tasks or plans."""
+"""Thread and Message models for AI conversations within tasks or plots."""
 from sqlalchemy import Column, String, Text, Boolean, ForeignKey, Enum, CheckConstraint
 from sqlalchemy.orm import relationship
 
@@ -7,19 +7,19 @@ from app.models.enum import MessageRole
 
 
 class Thread(BaseModel):
-    """Thread model - a conversation thread within a task or plan."""
+    """Thread model - a conversation thread within a task or plot."""
 
     __tablename__ = "threads"
     __table_args__ = (
         CheckConstraint(
-            "(task_id IS NOT NULL AND plan_id IS NULL) OR (task_id IS NULL AND plan_id IS NOT NULL)",
+            "(task_id IS NOT NULL AND plot_id IS NULL) OR (task_id IS NULL AND plot_id IS NOT NULL)",
             name="chk_thread_scope",
         ),
     )
 
     title = Column(String(255), nullable=True)
     is_active = Column(Boolean, default=True)
-    is_primary = Column(Boolean, default=False)  # Main thread for the task/plan
+    is_primary = Column(Boolean, default=False)  # Main thread for the task/plot
 
     # AI context and settings
     system_prompt = Column(Text, nullable=True)
@@ -27,14 +27,14 @@ class Thread(BaseModel):
     model = Column(String(50), default="gpt-4")  # AI model to use
 
     # Foreign keys (indexed for query performance)
-    # Exactly one of task_id or plan_id must be set (enforced by CHECK constraint)
+    # Exactly one of task_id or plot_id must be set (enforced by CHECK constraint)
     task_id = Column(uuid_fk_type, ForeignKey("tasks.id", ondelete="CASCADE"), nullable=True, index=True)
-    plan_id = Column(uuid_fk_type, ForeignKey("plans.id", ondelete="CASCADE"), nullable=True, index=True)
+    plot_id = Column(uuid_fk_type, ForeignKey("plots.id", ondelete="CASCADE"), nullable=True, index=True)
     created_by_id = Column(uuid_fk_type, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
 
     # Relationships
     task = relationship("Task", back_populates="threads")
-    plan = relationship("Plan", back_populates="threads")
+    plot = relationship("Plot", back_populates="threads")
     created_by = relationship("User")
     messages = relationship("Message", back_populates="thread", lazy="dynamic", cascade="all, delete-orphan", order_by="Message.created_at")
 

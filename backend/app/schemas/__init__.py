@@ -31,12 +31,12 @@ from app.schemas.phase import (
     PhaseResponse,
     PhaseReorderItem,
 )
-from app.schemas.plan import (
-    PlanCreate,
-    PlanUpdate,
-    PlanResponse,
-    PlanListResponse,
-    PlanGenerateRequest,
+from app.schemas.plot import (
+    PlotCreate,
+    PlotUpdate,
+    PlotResponse,
+    PlotListResponse,
+    PlotGenerateRequest,
     PhaseConfig,
     RiskItem,
 )
@@ -64,7 +64,7 @@ from app.schemas.attachment import (
     AttachmentListResponse,
     AttachmentGenerateRequest,
 )
-from app.schemas.plan_collaborator import (
+from app.schemas.plot_collaborator import (
     CollaboratorAdd,
     CollaboratorUpdate,
     CollaboratorResponse,
@@ -122,12 +122,12 @@ __all__ = [
     "PhaseUpdate",
     "PhaseResponse",
     "PhaseReorderItem",
-    # Plan
-    "PlanCreate",
-    "PlanUpdate",
-    "PlanResponse",
-    "PlanListResponse",
-    "PlanGenerateRequest",
+    # Plot
+    "PlotCreate",
+    "PlotUpdate",
+    "PlotResponse",
+    "PlotListResponse",
+    "PlotGenerateRequest",
     "PhaseConfig",
     "RiskItem",
     # Task

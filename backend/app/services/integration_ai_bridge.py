@@ -8,15 +8,15 @@ from sqlalchemy.orm import selectinload
 
 from app.models.integration_instance import IntegrationInstance
 from app.models.integration_provider import IntegrationProvider
-from app.models.plan import Plan
-from app.models.plan_collaborator import PlanCollaborator
+from app.models.plot import Plot
+from app.models.plot_collaborator import PlotCollaborator
 
 logger = logging.getLogger(__name__)
 
 
 async def get_available_integration_tools(
     db: AsyncSession,
-    plan_id: UUID,
+    plot_id: UUID,
     user_id: UUID,
 ) -> list[dict]:
     """Query active integrations and return tool definitions from manifests.
@@ -29,7 +29,7 @@ async def get_available_integration_tools(
     - provider_slug: str
     - action_key: str
     """
-    # Find active instances for this user+plan (or user-level defaults)
+    # Find active instances for this user+plot (or user-level defaults)
     result = await db.execute(
         select(IntegrationInstance, IntegrationProvider)
         .join(IntegrationProvider, IntegrationInstance.provider_id == IntegrationProvider.id)
@@ -38,20 +38,20 @@ async def get_available_integration_tools(
             IntegrationInstance.is_active == True,
             IntegrationProvider.is_active == True,
             or_(
-                IntegrationInstance.plan_id == plan_id,
-                IntegrationInstance.plan_id.is_(None),
+                IntegrationInstance.plot_id == plot_id,
+                IntegrationInstance.plot_id.is_(None),
             ),
         )
     )
     rows = result.all()
 
-    # Deduplicate: plan-level wins over user-level for same provider
+    # Deduplicate: plot-level wins over user-level for same provider
     best: dict[UUID, tuple[IntegrationInstance, IntegrationProvider]] = {}
     for instance, provider in rows:
         existing = best.get(provider.id)
         if existing is None:
             best[provider.id] = (instance, provider)
-        elif instance.plan_id is not None and existing[0].plan_id is None:
+        elif instance.plot_id is not None and existing[0].plot_id is None:
             best[provider.id] = (instance, provider)
 
     tools = []

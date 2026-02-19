@@ -40,15 +40,15 @@ def send_verification_code(email: str, code: str) -> bool:
         return False
 
 
-def send_collaborator_invite(to_email: str, inviter_name: str, plan_name: str, plan_url: str) -> bool:
+def send_collaborator_invite(to_email: str, inviter_name: str, plot_name: str, plot_url: str) -> bool:
     """Send a collaborator invite email. Returns True on success, False on failure."""
     if not settings.RESEND_API_KEY:
         logger.warning("RESEND_API_KEY not set — printing invite to console")
         print(f"\n{'='*50}")
         print(f"COLLABORATOR INVITE for {to_email}")
         print(f"  From: {inviter_name}")
-        print(f"  Plan: {plan_name}")
-        print(f"  URL:  {plan_url}")
+        print(f"  Plot: {plot_name}")
+        print(f"  URL:  {plot_url}")
         print(f"{'='*50}\n")
         return True
 
@@ -58,17 +58,17 @@ def send_collaborator_invite(to_email: str, inviter_name: str, plan_name: str, p
         resend.Emails.send({
             "from": settings.EMAIL_FROM,
             "to": [to_email],
-            "subject": f'{inviter_name} shared "{plan_name}" with you on Plot',
+            "subject": f'{inviter_name} shared "{plot_name}" with you on Plot',
             "html": (
                 f'<div style="font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 480px; margin: 0 auto; padding: 40px 20px;">'
-                f'<h2 style="margin: 0 0 8px; font-size: 20px; font-weight: 600;">You\'ve been invited to a plan</h2>'
+                f'<h2 style="margin: 0 0 8px; font-size: 20px; font-weight: 600;">You\'ve been invited to a plot</h2>'
                 f'<p style="margin: 0 0 24px; color: #6b7280; font-size: 14px;">'
-                f'{inviter_name} shared <strong>{plan_name}</strong> with you on Plot.</p>'
-                f'<a href="{plan_url}" style="display: inline-block; background: #2563EB; color: #fff; '
+                f'{inviter_name} shared <strong>{plot_name}</strong> with you on Plot.</p>'
+                f'<a href="{plot_url}" style="display: inline-block; background: #2563EB; color: #fff; '
                 f'padding: 10px 24px; border-radius: 6px; text-decoration: none; font-size: 14px; font-weight: 500;">'
-                f'Open Plan</a>'
+                f'Open Plot</a>'
                 f'<p style="margin: 24px 0 0; color: #9ca3af; font-size: 12px;">'
-                f'If you don\'t have a Plot account yet, you\'ll be able to sign up and access the plan.</p>'
+                f'If you don\'t have a Plot account yet, you\'ll be able to sign up and access the plot.</p>'
                 f'</div>'
             ),
         })

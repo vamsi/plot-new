@@ -1,7 +1,7 @@
 """
 Resource Dependencies
 =====================
-Dependency injection for plan-scoped resources.
+Dependency injection for plot-scoped resources.
 
 These dependencies automatically validate that the authenticated user
 has access to the resource (owner, collaborator, or space member).
@@ -25,12 +25,12 @@ from sqlalchemy import select, or_, and_
 from sqlalchemy.orm import selectinload
 
 from app.core.auth_context import AuthContext, require_auth
-from app.models.plan import Plan
+from app.models.plot import Plot
 from app.models.phase import Phase
 from app.models.task import Task
 from app.models.thread import Thread
 from app.models.attachment import Attachment
-from app.models.plan_collaborator import PlanCollaborator
+from app.models.plot_collaborator import PlotCollaborator
 from app.models.property_definition import PropertyDefinition
 from app.models.property_value import PropertyValue
 from app.models.multi_select_value import MultiSelectValue
@@ -41,21 +41,21 @@ from app.models.enum import CollaboratorRole, WorkspaceRole
 
 
 # =============================================================================
-# PLAN ACCESS FILTERS
+# PLOT ACCESS FILTERS
 # =============================================================================
 
-def _plan_access_filter(user_id: UUID) -> list:
+def _plot_access_filter(user_id: UUID) -> list:
     """WHERE clauses: user is owner OR collaborator OR space member."""
     return [or_(
-        Plan.created_by_id == user_id,
-        Plan.id.in_(
-            select(PlanCollaborator.plan_id).where(
-                PlanCollaborator.user_id == user_id
+        Plot.created_by_id == user_id,
+        Plot.id.in_(
+            select(PlotCollaborator.plot_id).where(
+                PlotCollaborator.user_id == user_id
             )
         ),
         and_(
-            Plan.workspace_id.isnot(None),
-            Plan.workspace_id.in_(
+            Plot.workspace_id.isnot(None),
+            Plot.workspace_id.in_(
                 select(UserWorkspace.workspace_id).where(
                     UserWorkspace.user_id == user_id
                 )
@@ -64,19 +64,19 @@ def _plan_access_filter(user_id: UUID) -> list:
     )]
 
 
-def _plan_write_filter(user_id: UUID) -> list:
+def _plot_write_filter(user_id: UUID) -> list:
     """Same but requires owner, EDITOR collaborator, or space write role."""
     return [or_(
-        Plan.created_by_id == user_id,
-        Plan.id.in_(
-            select(PlanCollaborator.plan_id).where(
-                PlanCollaborator.user_id == user_id,
-                PlanCollaborator.role == CollaboratorRole.EDITOR,
+        Plot.created_by_id == user_id,
+        Plot.id.in_(
+            select(PlotCollaborator.plot_id).where(
+                PlotCollaborator.user_id == user_id,
+                PlotCollaborator.role == CollaboratorRole.EDITOR,
             )
         ),
         and_(
-            Plan.workspace_id.isnot(None),
-            Plan.workspace_id.in_(
+            Plot.workspace_id.isnot(None),
+            Plot.workspace_id.in_(
                 select(UserWorkspace.workspace_id).where(
                     UserWorkspace.user_id == user_id,
                     UserWorkspace.role.notin_([WorkspaceRole.VIEWER]),
@@ -87,51 +87,51 @@ def _plan_write_filter(user_id: UUID) -> list:
 
 
 # =============================================================================
-# PLAN DEPENDENCIES
+# PLOT DEPENDENCIES
 # =============================================================================
 
-async def _get_plan(
-    plan_id: UUID = Path(...),
+async def _get_plot(
+    plot_id: UUID = Path(...),
     auth: AuthContext = Depends(require_auth),
-) -> Plan:
-    """Validate user has access to plan."""
+) -> Plot:
+    """Validate user has access to plot."""
     result = await auth.db.execute(
-        select(Plan).where(
-            Plan.id == plan_id,
-            *_plan_access_filter(auth.user_id),
+        select(Plot).where(
+            Plot.id == plot_id,
+            *_plot_access_filter(auth.user_id),
         ).options(
-            selectinload(Plan.phases),
-            selectinload(Plan.property_definitions).selectinload(PropertyDefinition.options),
+            selectinload(Plot.phases),
+            selectinload(Plot.property_definitions).selectinload(PropertyDefinition.options),
         )
     )
-    plan = result.scalar_one_or_none()
-    if not plan:
-        raise HTTPException(status_code=404, detail="Plan not found")
-    return plan
+    plot = result.scalar_one_or_none()
+    if not plot:
+        raise HTTPException(status_code=404, detail="Plot not found")
+    return plot
 
 
-async def _get_plan_write(
-    plan_id: UUID = Path(...),
+async def _get_plot_write(
+    plot_id: UUID = Path(...),
     auth: AuthContext = Depends(require_auth),
-) -> Plan:
-    """Validate user has write access to plan."""
+) -> Plot:
+    """Validate user has write access to plot."""
     result = await auth.db.execute(
-        select(Plan).where(
-            Plan.id == plan_id,
-            *_plan_write_filter(auth.user_id),
+        select(Plot).where(
+            Plot.id == plot_id,
+            *_plot_write_filter(auth.user_id),
         ).options(
-            selectinload(Plan.phases),
-            selectinload(Plan.property_definitions).selectinload(PropertyDefinition.options),
+            selectinload(Plot.phases),
+            selectinload(Plot.property_definitions).selectinload(PropertyDefinition.options),
         )
     )
-    plan = result.scalar_one_or_none()
-    if not plan:
-        raise HTTPException(status_code=404, detail="Plan not found")
-    return plan
+    plot = result.scalar_one_or_none()
+    if not plot:
+        raise HTTPException(status_code=404, detail="Plot not found")
+    return plot
 
 
-PlanDep = Annotated[Plan, Depends(_get_plan)]
-PlanWriteDep = Annotated[Plan, Depends(_get_plan_write)]
+PlotDep = Annotated[Plot, Depends(_get_plot)]
+PlotWriteDep = Annotated[Plot, Depends(_get_plot_write)]
 
 
 # =============================================================================
@@ -142,13 +142,13 @@ async def _get_phase(
     phase_id: UUID = Path(...),
     auth: AuthContext = Depends(require_auth),
 ) -> Phase:
-    """Validate phase belongs to an accessible plan."""
+    """Validate phase belongs to an accessible plot."""
     result = await auth.db.execute(
         select(Phase)
-        .join(Plan, Phase.plan_id == Plan.id)
+        .join(Plot, Phase.plot_id == Plot.id)
         .where(
             Phase.id == phase_id,
-            *_plan_access_filter(auth.user_id),
+            *_plot_access_filter(auth.user_id),
         )
     )
     phase = result.scalar_one_or_none()
@@ -161,13 +161,13 @@ async def _get_phase_write(
     phase_id: UUID = Path(...),
     auth: AuthContext = Depends(require_auth),
 ) -> Phase:
-    """Validate phase belongs to writable plan."""
+    """Validate phase belongs to writable plot."""
     result = await auth.db.execute(
         select(Phase)
-        .join(Plan, Phase.plan_id == Plan.id)
+        .join(Plot, Phase.plot_id == Plot.id)
         .where(
             Phase.id == phase_id,
-            *_plan_write_filter(auth.user_id),
+            *_plot_write_filter(auth.user_id),
         )
     )
     phase = result.scalar_one_or_none()
@@ -188,10 +188,10 @@ async def _get_task(
     task_id: UUID = Path(...),
     auth: AuthContext = Depends(require_auth),
 ) -> Task:
-    """Validate task belongs to an accessible plan."""
+    """Validate task belongs to an accessible plot."""
     result = await auth.db.execute(
         select(Task)
-        .join(Plan, Task.plan_id == Plan.id)
+        .join(Plot, Task.plot_id == Plot.id)
         .options(
             selectinload(Task.dependencies),
             selectinload(Task.property_values).selectinload(PropertyValue.option),
@@ -199,7 +199,7 @@ async def _get_task(
         )
         .where(
             Task.id == task_id,
-            *_plan_access_filter(auth.user_id),
+            *_plot_access_filter(auth.user_id),
         )
     )
     task = result.scalar_one_or_none()
@@ -212,10 +212,10 @@ async def _get_task_write(
     task_id: UUID = Path(...),
     auth: AuthContext = Depends(require_auth),
 ) -> Task:
-    """Validate task belongs to writable plan."""
+    """Validate task belongs to writable plot."""
     result = await auth.db.execute(
         select(Task)
-        .join(Plan, Task.plan_id == Plan.id)
+        .join(Plot, Task.plot_id == Plot.id)
         .options(
             selectinload(Task.dependencies),
             selectinload(Task.property_values).selectinload(PropertyValue.option),
@@ -223,7 +223,7 @@ async def _get_task_write(
         )
         .where(
             Task.id == task_id,
-            *_plan_write_filter(auth.user_id),
+            *_plot_write_filter(auth.user_id),
         )
     )
     task = result.scalar_one_or_none()
@@ -244,20 +244,20 @@ async def _get_thread(
     thread_id: UUID = Path(...),
     auth: AuthContext = Depends(require_auth),
 ) -> Thread:
-    """Validate thread belongs to an accessible plan."""
+    """Validate thread belongs to an accessible plot."""
     result = await auth.db.execute(
         select(Thread)
         .outerjoin(Task, Thread.task_id == Task.id)
         .join(
-            Plan,
+            Plot,
             or_(
-                Plan.id == Task.plan_id,
-                Plan.id == Thread.plan_id,
+                Plot.id == Task.plot_id,
+                Plot.id == Thread.plot_id,
             ),
         )
         .where(
             Thread.id == thread_id,
-            *_plan_access_filter(auth.user_id),
+            *_plot_access_filter(auth.user_id),
         )
     )
     thread = result.scalar_one_or_none()
@@ -270,20 +270,20 @@ async def _get_thread_write(
     thread_id: UUID = Path(...),
     auth: AuthContext = Depends(require_auth),
 ) -> Thread:
-    """Validate thread belongs to writable plan."""
+    """Validate thread belongs to writable plot."""
     result = await auth.db.execute(
         select(Thread)
         .outerjoin(Task, Thread.task_id == Task.id)
         .join(
-            Plan,
+            Plot,
             or_(
-                Plan.id == Task.plan_id,
-                Plan.id == Thread.plan_id,
+                Plot.id == Task.plot_id,
+                Plot.id == Thread.plot_id,
             ),
         )
         .where(
             Thread.id == thread_id,
-            *_plan_write_filter(auth.user_id),
+            *_plot_write_filter(auth.user_id),
         )
     )
     thread = result.scalar_one_or_none()
@@ -304,14 +304,14 @@ async def _get_attachment(
     attachment_id: UUID = Path(...),
     auth: AuthContext = Depends(require_auth),
 ) -> Attachment:
-    """Validate attachment belongs to an accessible plan."""
+    """Validate attachment belongs to an accessible plot."""
     result = await auth.db.execute(
         select(Attachment)
         .join(Task, Attachment.task_id == Task.id)
-        .join(Plan, Task.plan_id == Plan.id)
+        .join(Plot, Task.plot_id == Plot.id)
         .where(
             Attachment.id == attachment_id,
-            *_plan_access_filter(auth.user_id),
+            *_plot_access_filter(auth.user_id),
         )
     )
     attachment = result.scalar_one_or_none()
@@ -324,14 +324,14 @@ async def _get_attachment_write(
     attachment_id: UUID = Path(...),
     auth: AuthContext = Depends(require_auth),
 ) -> Attachment:
-    """Validate attachment belongs to writable plan."""
+    """Validate attachment belongs to writable plot."""
     result = await auth.db.execute(
         select(Attachment)
         .join(Task, Attachment.task_id == Task.id)
-        .join(Plan, Task.plan_id == Plan.id)
+        .join(Plot, Task.plot_id == Plot.id)
         .where(
             Attachment.id == attachment_id,
-            *_plan_write_filter(auth.user_id),
+            *_plot_write_filter(auth.user_id),
         )
     )
     attachment = result.scalar_one_or_none()
@@ -345,20 +345,20 @@ AttachmentWriteDep = Annotated[Attachment, Depends(_get_attachment_write)]
 
 
 # =============================================================================
-# PLAN COLLABORATOR DEPENDENCIES
+# PLOT COLLABORATOR DEPENDENCIES
 # =============================================================================
 
-async def _get_plan_collaborator(
+async def _get_plot_collaborator(
     collaborator_id: UUID = Path(...),
     auth: AuthContext = Depends(require_auth),
-) -> PlanCollaborator:
-    """Validate collaborator belongs to an accessible plan."""
+) -> PlotCollaborator:
+    """Validate collaborator belongs to an accessible plot."""
     result = await auth.db.execute(
-        select(PlanCollaborator)
-        .join(Plan, PlanCollaborator.plan_id == Plan.id)
+        select(PlotCollaborator)
+        .join(Plot, PlotCollaborator.plot_id == Plot.id)
         .where(
-            PlanCollaborator.id == collaborator_id,
-            *_plan_access_filter(auth.user_id),
+            PlotCollaborator.id == collaborator_id,
+            *_plot_access_filter(auth.user_id),
         )
     )
     collaborator = result.scalar_one_or_none()
@@ -367,17 +367,17 @@ async def _get_plan_collaborator(
     return collaborator
 
 
-async def _get_plan_collaborator_write(
+async def _get_plot_collaborator_write(
     collaborator_id: UUID = Path(...),
     auth: AuthContext = Depends(require_auth),
-) -> PlanCollaborator:
-    """Validate collaborator belongs to writable plan."""
+) -> PlotCollaborator:
+    """Validate collaborator belongs to writable plot."""
     result = await auth.db.execute(
-        select(PlanCollaborator)
-        .join(Plan, PlanCollaborator.plan_id == Plan.id)
+        select(PlotCollaborator)
+        .join(Plot, PlotCollaborator.plot_id == Plot.id)
         .where(
-            PlanCollaborator.id == collaborator_id,
-            *_plan_write_filter(auth.user_id),
+            PlotCollaborator.id == collaborator_id,
+            *_plot_write_filter(auth.user_id),
         )
     )
     collaborator = result.scalar_one_or_none()
@@ -386,8 +386,8 @@ async def _get_plan_collaborator_write(
     return collaborator
 
 
-PlanCollaboratorDep = Annotated[PlanCollaborator, Depends(_get_plan_collaborator)]
-PlanCollaboratorWriteDep = Annotated[PlanCollaborator, Depends(_get_plan_collaborator_write)]
+PlotCollaboratorDep = Annotated[PlotCollaborator, Depends(_get_plot_collaborator)]
+PlotCollaboratorWriteDep = Annotated[PlotCollaborator, Depends(_get_plot_collaborator_write)]
 
 
 # =============================================================================
@@ -398,13 +398,13 @@ async def _get_property_def(
     property_id: UUID = Path(...),
     auth: AuthContext = Depends(require_auth),
 ) -> PropertyDefinition:
-    """Validate property definition belongs to an accessible plan."""
+    """Validate property definition belongs to an accessible plot."""
     result = await auth.db.execute(
         select(PropertyDefinition)
-        .join(Plan, PropertyDefinition.plan_id == Plan.id)
+        .join(Plot, PropertyDefinition.plot_id == Plot.id)
         .where(
             PropertyDefinition.id == property_id,
-            *_plan_access_filter(auth.user_id),
+            *_plot_access_filter(auth.user_id),
         )
     )
     prop_def = result.scalar_one_or_none()
@@ -417,13 +417,13 @@ async def _get_property_def_write(
     property_id: UUID = Path(...),
     auth: AuthContext = Depends(require_auth),
 ) -> PropertyDefinition:
-    """Validate property definition belongs to writable plan."""
+    """Validate property definition belongs to writable plot."""
     result = await auth.db.execute(
         select(PropertyDefinition)
-        .join(Plan, PropertyDefinition.plan_id == Plan.id)
+        .join(Plot, PropertyDefinition.plot_id == Plot.id)
         .where(
             PropertyDefinition.id == property_id,
-            *_plan_write_filter(auth.user_id),
+            *_plot_write_filter(auth.user_id),
         )
     )
     prop_def = result.scalar_one_or_none()
@@ -437,7 +437,7 @@ PropertyDefWriteDep = Annotated[PropertyDefinition, Depends(_get_property_def_wr
 
 
 # =============================================================================
-# COMPOUND: PROPERTY DEFINITION FOR A TASK (validates same plan)
+# COMPOUND: PROPERTY DEFINITION FOR A TASK (validates same plot)
 # =============================================================================
 
 async def _get_property_for_task(
@@ -445,16 +445,16 @@ async def _get_property_for_task(
     property_id: UUID = Path(...),
     auth: AuthContext = Depends(require_auth),
 ) -> tuple[Task, PropertyDefinition]:
-    """Validate property belongs to the same plan as the task. Returns (task, prop_def)."""
+    """Validate property belongs to the same plot as the task. Returns (task, prop_def)."""
     result = await auth.db.execute(
         select(PropertyDefinition).where(
             PropertyDefinition.id == property_id,
-            PropertyDefinition.plan_id == task.plan_id,
+            PropertyDefinition.plot_id == task.plot_id,
         )
     )
     prop_def = result.scalar_one_or_none()
     if not prop_def:
-        raise HTTPException(status_code=404, detail="Property not found for this plan")
+        raise HTTPException(status_code=404, detail="Property not found for this plot")
     return task, prop_def
 
 
@@ -469,14 +469,14 @@ async def _get_select_option(
     option_id: UUID = Path(...),
     auth: AuthContext = Depends(require_auth),
 ) -> SelectOption:
-    """Validate select option belongs to an accessible plan."""
+    """Validate select option belongs to an accessible plot."""
     result = await auth.db.execute(
         select(SelectOption)
         .join(PropertyDefinition, SelectOption.property_id == PropertyDefinition.id)
-        .join(Plan, PropertyDefinition.plan_id == Plan.id)
+        .join(Plot, PropertyDefinition.plot_id == Plot.id)
         .where(
             SelectOption.id == option_id,
-            *_plan_access_filter(auth.user_id),
+            *_plot_access_filter(auth.user_id),
         )
     )
     option = result.scalar_one_or_none()
@@ -489,14 +489,14 @@ async def _get_select_option_write(
     option_id: UUID = Path(...),
     auth: AuthContext = Depends(require_auth),
 ) -> SelectOption:
-    """Validate select option belongs to writable plan."""
+    """Validate select option belongs to writable plot."""
     result = await auth.db.execute(
         select(SelectOption)
         .join(PropertyDefinition, SelectOption.property_id == PropertyDefinition.id)
-        .join(Plan, PropertyDefinition.plan_id == Plan.id)
+        .join(Plot, PropertyDefinition.plot_id == Plot.id)
         .where(
             SelectOption.id == option_id,
-            *_plan_write_filter(auth.user_id),
+            *_plot_write_filter(auth.user_id),
         )
     )
     option = result.scalar_one_or_none()

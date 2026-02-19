@@ -379,20 +379,20 @@ class AuthService:
 
     async def resolve_pending_invites(self, user: User) -> list:
         """
-        Resolve pending plan collaborator invites for this user's email.
+        Resolve pending plot collaborator invites for this user's email.
 
         For each pending invite (user_id IS NULL, email matches):
         - Set user_id to the user's ID
 
-        Returns list of {"plan_name": ...}
+        Returns list of {"plot_name": ...}
         """
-        from app.models.plan_collaborator import PlanCollaborator
-        from app.models.plan import Plan
+        from app.models.plot_collaborator import PlotCollaborator
+        from app.models.plot import Plot
 
         result = await self.db.execute(
-            select(PlanCollaborator).where(
-                PlanCollaborator.email == user.email,
-                PlanCollaborator.user_id.is_(None),
+            select(PlotCollaborator).where(
+                PlotCollaborator.email == user.email,
+                PlotCollaborator.user_id.is_(None),
             )
         )
         pending = result.scalars().all()
@@ -403,16 +403,16 @@ class AuthService:
         for invite in pending:
             invite.user_id = user.id
 
-            # Look up the plan name
-            plan_result = await self.db.execute(
-                select(Plan.name).where(Plan.id == invite.plan_id)
+            # Look up the plot name
+            plot_result = await self.db.execute(
+                select(Plot.name).where(Plot.id == invite.plot_id)
             )
-            plan_name = plan_result.scalar_one_or_none()
-            if not plan_name:
+            plot_name = plot_result.scalar_one_or_none()
+            if not plot_name:
                 continue
 
             resolved.append({
-                "plan_name": plan_name,
+                "plot_name": plot_name,
             })
 
         await self.db.commit()

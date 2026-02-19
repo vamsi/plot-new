@@ -33,7 +33,7 @@ interface IntegrationActions {
   fetchProvider: (slug: string) => Promise<IntegrationProvider>
 
   // Instances
-  fetchInstances: (params?: { plan_id?: string; scope?: string }) => Promise<void>
+  fetchInstances: (params?: { plot_id?: string; scope?: string }) => Promise<void>
   installIntegration: (data: IntegrationInstanceCreate) => Promise<IntegrationInstance>
   updateInstance: (instanceId: string, data: IntegrationInstanceUpdate) => Promise<void>
   uninstallIntegration: (instanceId: string) => Promise<void>

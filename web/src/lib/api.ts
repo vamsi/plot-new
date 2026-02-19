@@ -5,7 +5,7 @@
 
 import { CONFIG } from '@/config'
 import type {
-  Plan,
+  Plot,
   Task,
   Thread,
   Message,
@@ -13,23 +13,23 @@ import type {
   PhaseConfig,
   PropertyDefinition,
   SelectOption,
-  AIGeneratePlanRequest,
-  AIUpdatePlanRequest,
-  AIUpdatePlanResponse,
+  AIGeneratePlotRequest,
+  AIUpdatePlotRequest,
+  AIUpdatePlotResponse,
   AIGenerateAttachmentRequest,
   AIChatRequest,
   AIChatResponse,
-  AIPlanChatResponse,
-  PlanShare,
-  PlanCollaborator,
-  SharedPlanWithTasks,
+  AIPlotChatResponse,
+  PlotShare,
+  PlotCollaborator,
+  SharedPlotWithTasks,
   SharedAttachment,
   DashboardData,
   BatchAttachmentStartResponse,
   BatchAttachmentEvent,
   UsageSummary,
   DetailedUsageData,
-  ExplorePlan,
+  ExplorePlot,
   IntegrationProvider,
   IntegrationInstance,
   IntegrationInstanceCreate,
@@ -136,7 +136,7 @@ export interface SendCodeResponse {
 }
 
 export interface ResolvedInvite {
-  plan_name: string
+  plot_name: string
 }
 
 export interface VerifyCodeResponse {
@@ -147,7 +147,7 @@ export interface VerifyCodeResponse {
   resolved_invites: ResolvedInvite[]
 }
 
-interface CreatePlanData {
+interface CreatePlotData {
   name: string
   description?: string
   goal?: string
@@ -162,7 +162,7 @@ interface CreatePlanData {
   overview_html?: string
 }
 
-interface GeneratePlanData {
+interface GeneratePlotData {
   goal: string
   budget?: number
 }
@@ -310,8 +310,8 @@ const tokenManager = new TokenManager()
  *
  * @example
  * ```typescript
- * const plans = await api.getPlans('my-workspace')
- * const newPlan = await api.createPlan('my-workspace', { name: 'Q1 Campaign' })
+ * const plots = await api.getPlots()
+ * const newPlot = await api.createPlot({ name: 'Q1 Campaign' })
  * ```
  */
 class ApiClient {
@@ -485,12 +485,12 @@ class ApiClient {
   }
 
   // ---------------------------------------------------------------------------
-  // Plans
+  // Plots
   // ---------------------------------------------------------------------------
 
-  async getPlans(
+  async getPlots(
     params?: { search?: string; is_template?: boolean; is_favorite?: boolean; lifecycle?: string; limit?: number; offset?: number }
-  ): Promise<{ items: Plan[]; total: number; limit: number; offset: number }> {
+  ): Promise<{ items: Plot[]; total: number; limit: number; offset: number }> {
     const searchParams = new URLSearchParams()
     if (params?.search) searchParams.set('search', params.search)
     if (params?.is_template !== undefined) searchParams.set('is_template', String(params.is_template))
@@ -500,90 +500,90 @@ class ApiClient {
     if (params?.offset) searchParams.set('offset', String(params.offset))
 
     const query = searchParams.toString()
-    return this.request<{ items: Plan[]; total: number; limit: number; offset: number }>(`/plans${query ? `?${query}` : ''}`)
+    return this.request<{ items: Plot[]; total: number; limit: number; offset: number }>(`/plots${query ? `?${query}` : ''}`)
   }
 
-  async createPlan(data: CreatePlanData): Promise<Plan> {
-    return this.request<Plan>('/plans', {
+  async createPlot(data: CreatePlotData): Promise<Plot> {
+    return this.request<Plot>('/plots', {
       method: 'POST',
       body: JSON.stringify(data),
     })
   }
 
-  async generatePlan(data: GeneratePlanData): Promise<Plan> {
-    return this.request<Plan>('/plans/generate', {
+  async generatePlot(data: GeneratePlotData): Promise<Plot> {
+    return this.request<Plot>('/plots/generate', {
       method: 'POST',
       body: JSON.stringify(data),
     })
   }
 
-  async getPlan(planId: string): Promise<Plan> {
-    return this.request<Plan>(`/plans/${planId}`)
+  async getPlot(plotId: string): Promise<Plot> {
+    return this.request<Plot>(`/plots/${plotId}`)
   }
 
-  async updatePlan(planId: string, data: Partial<CreatePlanData>): Promise<Plan> {
-    return this.request<Plan>(`/plans/${planId}`, {
+  async updatePlot(plotId: string, data: Partial<CreatePlotData>): Promise<Plot> {
+    return this.request<Plot>(`/plots/${plotId}`, {
       method: 'PATCH',
       body: JSON.stringify(data),
     })
   }
 
-  async getPlanStatus(planId: string): Promise<{ id: string; status: string; name: string }> {
-    return this.request<{ id: string; status: string; name: string }>(`/plans/${planId}/status`)
+  async getPlotStatus(plotId: string): Promise<{ id: string; status: string; name: string }> {
+    return this.request<{ id: string; status: string; name: string }>(`/plots/${plotId}/status`)
   }
 
-  async deletePlan(planId: string): Promise<void> {
-    return this.request<void>(`/plans/${planId}`, {
+  async deletePlot(plotId: string): Promise<void> {
+    return this.request<void>(`/plots/${plotId}`, {
       method: 'DELETE',
     })
   }
 
-  async duplicatePlan(planId: string, newName?: string): Promise<Plan> {
+  async duplicatePlot(plotId: string, newName?: string): Promise<Plot> {
     const params = newName ? `?new_name=${encodeURIComponent(newName)}` : ''
-    return this.request<Plan>(`/plans/${planId}/duplicate${params}`, {
+    return this.request<Plot>(`/plots/${plotId}/duplicate${params}`, {
       method: 'POST',
     })
   }
 
   // ---------------------------------------------------------------------------
-  // Plan Lifecycle
+  // Plot Lifecycle
   // ---------------------------------------------------------------------------
 
-  async completePlan(planId: string): Promise<Plan> {
-    return this.request<Plan>(`/plans/${planId}/complete`, {
+  async completePlot(plotId: string): Promise<Plot> {
+    return this.request<Plot>(`/plots/${plotId}/complete`, {
       method: 'POST',
     })
   }
 
-  async archivePlan(planId: string): Promise<Plan> {
-    return this.request<Plan>(`/plans/${planId}/archive`, {
+  async archivePlot(plotId: string): Promise<Plot> {
+    return this.request<Plot>(`/plots/${plotId}/archive`, {
       method: 'POST',
     })
   }
 
-  async activatePlan(planId: string): Promise<Plan> {
-    return this.request<Plan>(`/plans/${planId}/activate`, {
+  async activatePlot(plotId: string): Promise<Plot> {
+    return this.request<Plot>(`/plots/${plotId}/activate`, {
       method: 'POST',
     })
   }
 
-  async toggleFavorite(planId: string): Promise<Plan> {
-    return this.request<Plan>(`/plans/${planId}/favorite`, {
+  async toggleFavorite(plotId: string): Promise<Plot> {
+    return this.request<Plot>(`/plots/${plotId}/favorite`, {
       method: 'POST',
     })
   }
 
-  async updatePlanViews(planId: string, views: unknown[]): Promise<{ views: unknown[] }> {
-    return this.request<{ views: unknown[] }>(`/plans/${planId}/views`, {
+  async updatePlotViews(plotId: string, views: unknown[]): Promise<{ views: unknown[] }> {
+    return this.request<{ views: unknown[] }>(`/plots/${plotId}/views`, {
       method: 'PUT',
       body: JSON.stringify(views),
     })
   }
 
   /** Fire-and-forget save that survives page unload (refresh/close). */
-  flushPlanViews(planId: string, views: unknown[]): void {
+  flushPlotViews(plotId: string, views: unknown[]): void {
     const token = tokenManager.getAccessToken()
-    fetch(`${this.baseUrl}/plans/${planId}/views`, {
+    fetch(`${this.baseUrl}/plots/${plotId}/views`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
@@ -595,9 +595,9 @@ class ApiClient {
   }
 
   /** Fire-and-forget overview content save that survives page unload. */
-  flushOverviewContent(planId: string, data: { overview_blob?: Record<string, unknown>; overview_text?: string; overview_html?: string }): void {
+  flushOverviewContent(plotId: string, data: { overview_blob?: Record<string, unknown>; overview_text?: string; overview_html?: string }): void {
     const token = tokenManager.getAccessToken()
-    fetch(`${this.baseUrl}/plans/${planId}`, {
+    fetch(`${this.baseUrl}/plots/${plotId}`, {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
@@ -608,10 +608,10 @@ class ApiClient {
     }).catch(() => {})
   }
 
-  /** Fire-and-forget plan field save that survives page unload. */
-  flushPlanUpdate(planId: string, data: Record<string, unknown>): void {
+  /** Fire-and-forget plot field save that survives page unload. */
+  flushPlotUpdate(plotId: string, data: Record<string, unknown>): void {
     const token = tokenManager.getAccessToken()
-    fetch(`${this.baseUrl}/plans/${planId}`, {
+    fetch(`${this.baseUrl}/plots/${plotId}`, {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
@@ -626,12 +626,12 @@ class ApiClient {
   // Tasks
   // ---------------------------------------------------------------------------
 
-  async getTasks(planId: string): Promise<Task[]> {
-    return this.request<Task[]>(`/plans/${planId}/tasks`)
+  async getTasks(plotId: string): Promise<Task[]> {
+    return this.request<Task[]>(`/plots/${plotId}/tasks`)
   }
 
-  async createTask(planId: string, data: CreateTaskData): Promise<Task> {
-    return this.request<Task>(`/plans/${planId}/tasks`, {
+  async createTask(plotId: string, data: CreateTaskData): Promise<Task> {
+    return this.request<Task>(`/plots/${plotId}/tasks`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
@@ -697,13 +697,13 @@ class ApiClient {
     })
   }
 
-  // Plan-level threads
-  async getPlanThreads(planId: string): Promise<Thread[]> {
-    return this.request<Thread[]>(`/plans/${planId}/threads`)
+  // Plot-level threads
+  async getPlotThreads(plotId: string): Promise<Thread[]> {
+    return this.request<Thread[]>(`/plots/${plotId}/threads`)
   }
 
-  async createPlanThread(planId: string, data?: CreateThreadData): Promise<Thread> {
-    return this.request<Thread>(`/plans/${planId}/threads`, {
+  async createPlotThread(plotId: string, data?: CreateThreadData): Promise<Thread> {
+    return this.request<Thread>(`/plots/${plotId}/threads`, {
       method: 'POST',
       body: JSON.stringify(data || {}),
     })
@@ -717,8 +717,8 @@ class ApiClient {
     return this.request<Attachment[]>(`/tasks/${taskId}/attachments`)
   }
 
-  async getPlanAttachments(planId: string): Promise<Attachment[]> {
-    return this.request<Attachment[]>(`/plans/${planId}/attachments`)
+  async getPlotAttachments(plotId: string): Promise<Attachment[]> {
+    return this.request<Attachment[]>(`/plots/${plotId}/attachments`)
   }
 
   async createAttachment(taskId: string, data: CreateAttachmentData): Promise<Attachment> {
@@ -756,12 +756,12 @@ class ApiClient {
   // Phases
   // ---------------------------------------------------------------------------
 
-  async getPhases(planId: string): Promise<PhaseConfig[]> {
-    return this.request<PhaseConfig[]>(`/plans/${planId}/phases`)
+  async getPhases(plotId: string): Promise<PhaseConfig[]> {
+    return this.request<PhaseConfig[]>(`/plots/${plotId}/phases`)
   }
 
-  async createPhase(planId: string, data: { name: string; slug: string; order?: number; color?: string; description?: string }): Promise<PhaseConfig> {
-    return this.request<PhaseConfig>(`/plans/${planId}/phases`, {
+  async createPhase(plotId: string, data: { name: string; slug: string; order?: number; color?: string; description?: string }): Promise<PhaseConfig> {
+    return this.request<PhaseConfig>(`/plots/${plotId}/phases`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
@@ -780,8 +780,8 @@ class ApiClient {
     })
   }
 
-  async reorderPhases(planId: string, items: { id: string; order: number }[]): Promise<PhaseConfig[]> {
-    return this.request<PhaseConfig[]>(`/plans/${planId}/phases/reorder`, {
+  async reorderPhases(plotId: string, items: { id: string; order: number }[]): Promise<PhaseConfig[]> {
+    return this.request<PhaseConfig[]>(`/plots/${plotId}/phases/reorder`, {
       method: 'PUT',
       body: JSON.stringify(items),
     })
@@ -791,11 +791,11 @@ class ApiClient {
   // Properties
   // ---------------------------------------------------------------------------
 
-  async getProperties(planId: string): Promise<PropertyDefinition[]> {
-    return this.request<PropertyDefinition[]>(`/plans/${planId}/properties`)
+  async getProperties(plotId: string): Promise<PropertyDefinition[]> {
+    return this.request<PropertyDefinition[]>(`/plots/${plotId}/properties`)
   }
 
-  async createProperty(planId: string, data: {
+  async createProperty(plotId: string, data: {
     name: string
     slug: string
     property_type: string
@@ -806,7 +806,7 @@ class ApiClient {
     config?: Record<string, unknown>
     options?: Array<{ value: string; label: string; color?: string; order?: number }>
   }): Promise<PropertyDefinition> {
-    return this.request<PropertyDefinition>(`/plans/${planId}/properties`, {
+    return this.request<PropertyDefinition>(`/plots/${plotId}/properties`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
@@ -833,8 +833,8 @@ class ApiClient {
     })
   }
 
-  async reorderProperties(planId: string, items: { id: string; order: number }[]): Promise<void> {
-    return this.request<void>(`/plans/${planId}/properties/reorder`, {
+  async reorderProperties(plotId: string, items: { id: string; order: number }[]): Promise<void> {
+    return this.request<void>(`/plots/${plotId}/properties/reorder`, {
       method: 'PUT',
       body: JSON.stringify(items),
     })
@@ -914,10 +914,10 @@ class ApiClient {
   // AI
   // ---------------------------------------------------------------------------
 
-  async generatePlanAI(
-    data: AIGeneratePlanRequest,
+  async generatePlotAI(
+    data: AIGeneratePlotRequest,
     onEvent?: (event: { type: string; message?: string; data?: unknown }) => void
-  ): Promise<{ plan_id: string; title: string } | void> {
+  ): Promise<{ plot_id: string; title: string } | void> {
     if (data.stream !== false && onEvent) {
       // SSE streaming mode
       const url = `${this.baseUrl}/ai/generate`
@@ -969,27 +969,27 @@ class ApiClient {
     }
 
     // Non-streaming mode
-    return this.request<{ plan_id: string; title: string }>('/ai/generate', {
+    return this.request<{ plot_id: string; title: string }>('/ai/generate', {
       method: 'POST',
       body: JSON.stringify({ ...data, stream: false }),
     })
   }
 
   async confirmGenerationPhases(
-    planId: string,
+    plotId: string,
     correction?: string
   ): Promise<{ status: string; corrected: boolean }> {
-    return this.request<{ status: string; corrected: boolean }>(`/ai/generate/${planId}/confirm-phases`, {
+    return this.request<{ status: string; corrected: boolean }>(`/ai/generate/${plotId}/confirm-phases`, {
       method: 'POST',
       body: JSON.stringify({ correction: correction || null }),
     })
   }
 
-  async updatePlanAI(
-    planId: string,
-    data: AIUpdatePlanRequest
-  ): Promise<AIUpdatePlanResponse> {
-    return this.request<AIUpdatePlanResponse>(`/ai/plans/${planId}/update`, {
+  async updatePlotAI(
+    plotId: string,
+    data: AIUpdatePlotRequest
+  ): Promise<AIUpdatePlotResponse> {
+    return this.request<AIUpdatePlotResponse>(`/ai/plots/${plotId}/update`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
@@ -1015,12 +1015,12 @@ class ApiClient {
     })
   }
 
-  async planChatAI(
-    planId: string,
+  async plotChatAI(
+    plotId: string,
     threadId: string,
     message: string
-  ): Promise<AIPlanChatResponse> {
-    return this.request<AIPlanChatResponse>(`/ai/plans/${planId}/chat`, {
+  ): Promise<AIPlotChatResponse> {
+    return this.request<AIPlotChatResponse>(`/ai/plots/${plotId}/chat`, {
       method: 'POST',
       body: JSON.stringify({ thread_id: threadId, message }),
     })
@@ -1030,58 +1030,58 @@ class ApiClient {
   // Collaborators
   // ---------------------------------------------------------------------------
 
-  async getCollaborators(planId: string): Promise<PlanCollaborator[]> {
-    return this.request<PlanCollaborator[]>(`/plans/${planId}/collaborators`)
+  async getCollaborators(plotId: string): Promise<PlotCollaborator[]> {
+    return this.request<PlotCollaborator[]>(`/plots/${plotId}/collaborators`)
   }
 
-  async addCollaborator(planId: string, data: { email: string; role?: string }): Promise<PlanCollaborator> {
-    return this.request<PlanCollaborator>(`/plans/${planId}/collaborators`, {
+  async addCollaborator(plotId: string, data: { email: string; role?: string }): Promise<PlotCollaborator> {
+    return this.request<PlotCollaborator>(`/plots/${plotId}/collaborators`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
   }
 
-  async updateCollaborator(planId: string, collaboratorId: string, data: { role: string }): Promise<PlanCollaborator> {
-    return this.request<PlanCollaborator>(`/plans/${planId}/collaborators/${collaboratorId}`, {
+  async updateCollaborator(plotId: string, collaboratorId: string, data: { role: string }): Promise<PlotCollaborator> {
+    return this.request<PlotCollaborator>(`/plots/${plotId}/collaborators/${collaboratorId}`, {
       method: 'PATCH',
       body: JSON.stringify(data),
     })
   }
 
-  async removeCollaborator(planId: string, collaboratorId: string): Promise<void> {
-    return this.request<void>(`/plans/${planId}/collaborators/${collaboratorId}`, {
+  async removeCollaborator(plotId: string, collaboratorId: string): Promise<void> {
+    return this.request<void>(`/plots/${plotId}/collaborators/${collaboratorId}`, {
       method: 'DELETE',
     })
   }
 
-  async getSharedPlans(): Promise<{ items: Plan[]; total: number }> {
-    return this.request<{ items: Plan[]; total: number }>('/plans/shared')
+  async getSharedPlots(): Promise<{ items: Plot[]; total: number }> {
+    return this.request<{ items: Plot[]; total: number }>('/plots/shared')
   }
 
   // ---------------------------------------------------------------------------
   // Share Management
   // ---------------------------------------------------------------------------
 
-  async createShare(planId: string, data?: { allowed_views?: string[] }): Promise<PlanShare> {
-    return this.request<PlanShare>(`/plans/${planId}/share`, {
+  async createShare(plotId: string, data?: { allowed_views?: string[] }): Promise<PlotShare> {
+    return this.request<PlotShare>(`/plots/${plotId}/share`, {
       method: 'POST',
       body: data ? JSON.stringify(data) : undefined,
     })
   }
 
-  async getShare(planId: string): Promise<PlanShare | null> {
-    return this.request<PlanShare | null>(`/plans/${planId}/share`)
+  async getShare(plotId: string): Promise<PlotShare | null> {
+    return this.request<PlotShare | null>(`/plots/${plotId}/share`)
   }
 
-  async updateShare(planId: string, data: { allowed_views?: string[]; is_listed?: boolean }): Promise<PlanShare> {
-    return this.request<PlanShare>(`/plans/${planId}/share`, {
+  async updateShare(plotId: string, data: { allowed_views?: string[]; is_listed?: boolean }): Promise<PlotShare> {
+    return this.request<PlotShare>(`/plots/${plotId}/share`, {
       method: 'PATCH',
       body: JSON.stringify(data),
     })
   }
 
-  async deleteShare(planId: string): Promise<void> {
-    return this.request<void>(`/plans/${planId}/share`, {
+  async deleteShare(plotId: string): Promise<void> {
+    return this.request<void>(`/plots/${plotId}/share`, {
       method: 'DELETE',
     })
   }
@@ -1091,16 +1091,16 @@ class ApiClient {
   // ---------------------------------------------------------------------------
 
   /**
-   * Get a shared plan by token (public endpoint - no auth required).
+   * Get a shared plot by token (public endpoint - no auth required).
    * @param token - Share token from the URL
-   * @returns Shared plan with tasks
+   * @returns Shared plot with tasks
    */
-  async getSharedPlan(token: string): Promise<SharedPlanWithTasks> {
-    return this.request<SharedPlanWithTasks>(`/public/share/${token}`)
+  async getSharedPlot(token: string): Promise<SharedPlotWithTasks> {
+    return this.request<SharedPlotWithTasks>(`/public/share/${token}`)
   }
 
   /**
-   * Get all attachments for a shared plan (public endpoint - no auth required).
+   * Get all attachments for a shared plot (public endpoint - no auth required).
    * @param token - Share token from the URL
    * @returns List of attachments
    */
@@ -1109,7 +1109,7 @@ class ApiClient {
   }
 
   /**
-   * Get attachments for a specific task in a shared plan (public endpoint - no auth required).
+   * Get attachments for a specific task in a shared plot (public endpoint - no auth required).
    * @param token - Share token from the URL
    * @param taskId - Task ID
    * @returns List of attachments for the task
@@ -1119,31 +1119,31 @@ class ApiClient {
   }
 
   /**
-   * Fork a shared plan into the authenticated user's account.
+   * Fork a shared plot into the authenticated user's account.
    * Creates a full copy with phases and tasks (statuses reset to todo).
    */
-  async forkSharedPlan(shareToken: string): Promise<{ plan_id: string }> {
-    return this.request<{ plan_id: string }>(`/public/fork/${shareToken}`, {
+  async forkSharedPlot(shareToken: string): Promise<{ plot_id: string }> {
+    return this.request<{ plot_id: string }>(`/public/fork/${shareToken}`, {
       method: 'POST',
     })
   }
 
   /**
-   * Get public explore gallery of listed plans. No auth required.
+   * Get public explore gallery of listed plots. No auth required.
    */
-  async getExplorePlans(params?: {
+  async getExplorePlots(params?: {
     intent?: string
     search?: string
     limit?: number
     offset?: number
-  }): Promise<ExplorePlan[]> {
+  }): Promise<ExplorePlot[]> {
     const query = new URLSearchParams()
     if (params?.intent) query.set('intent', params.intent)
     if (params?.search) query.set('search', params.search)
     if (params?.limit) query.set('limit', params.limit.toString())
     if (params?.offset) query.set('offset', params.offset.toString())
     const qs = query.toString()
-    return this.request<ExplorePlan[]>(`/public/explore${qs ? `?${qs}` : ''}`)
+    return this.request<ExplorePlot[]>(`/public/explore${qs ? `?${qs}` : ''}`)
   }
 
   // ===========================================================================
@@ -1170,18 +1170,18 @@ class ApiClient {
   // BATCH ATTACHMENT GENERATION
   // ===========================================================================
 
-  async startBatchAttachments(planId: string): Promise<BatchAttachmentStartResponse> {
+  async startBatchAttachments(plotId: string): Promise<BatchAttachmentStartResponse> {
     return this.request<BatchAttachmentStartResponse>(
-      `/ai/plans/${planId}/generate-attachments`,
+      `/ai/plots/${plotId}/generate-attachments`,
       { method: 'POST' },
     )
   }
 
   async streamBatchAttachments(
-    planId: string,
+    plotId: string,
     onEvent: (event: BatchAttachmentEvent) => void,
   ): Promise<void> {
-    const url = `${this.baseUrl}/ai/plans/${planId}/generate-attachments/stream`
+    const url = `${this.baseUrl}/ai/plots/${plotId}/generate-attachments/stream`
     const token = this.getTokenManager().getAccessToken()
 
     const response = await fetch(url, {
@@ -1238,9 +1238,9 @@ class ApiClient {
     return this.request<IntegrationProvider>(`/integrations/providers/${slug}`)
   }
 
-  async getIntegrationInstances(params?: { plan_id?: string; scope?: string }): Promise<IntegrationInstance[]> {
+  async getIntegrationInstances(params?: { plot_id?: string; scope?: string }): Promise<IntegrationInstance[]> {
     const query = new URLSearchParams()
-    if (params?.plan_id) query.set('plan_id', params.plan_id)
+    if (params?.plot_id) query.set('plot_id', params.plot_id)
     if (params?.scope) query.set('scope', params.scope)
     const qs = query.toString()
     return this.request<IntegrationInstance[]>(`/integrations/instances${qs ? `?${qs}` : ''}`)

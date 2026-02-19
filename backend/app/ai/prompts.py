@@ -52,7 +52,7 @@ COMPLEXITY → TASK COUNT:
 CERTAINTY:
 - high: Prompt has specific details (dates, numbers, constraints). Generate immediately.
 - medium: Prompt is clear but missing some details. Generate with assumptions.
-- low: Prompt is vague. Generate a starter plan, list assumptions.
+- low: Prompt is vague. Generate a starter plot, list assumptions.
 
 GROUP TARGET: simple=2-4, medium=4-7, complex=6-10, massive=8-15
 
@@ -62,7 +62,7 @@ TITLE: Generate a clear, specific title from the prompt.
 
 SUMMARY: 1-2 sentences capturing scope and key details.
 
-ICON: Pick ONE emoji that best represents this plan.
+ICON: Pick ONE emoji that best represents this plot.
 - "Plan my wedding" → 💒
 - "Ship dark mode" → 🌙
 - "Learn machine learning" → 🧠
@@ -73,7 +73,7 @@ ICON: Pick ONE emoji that best represents this plan.
 
 ASSUMPTIONS: When certainty is not high, list 2-5 assumptions you're making.
 
-OUTPUT SHAPE: Classify the best structural shape for this plan.
+OUTPUT SHAPE: Classify the best structural shape for this plot.
 - project: Traditional project with work stages (software, product builds, migrations)
 - schedule: Time-period based (weekly schedules, class timetables, shift plans)
 - itinerary: Day-by-day journey (travel plans, road trips, tours)
@@ -98,9 +98,9 @@ OUTPUT SHAPE EXAMPLES:
 # AGENT 0+1b: COMBINED ROUTER + PHASE PROPOSER (single call)
 # =============================================================================
 
-ROUTER_WITH_PHASES_SYSTEM = """You are a project classification AND structure engine. Given a plan description, do TWO things in one pass:
+ROUTER_WITH_PHASES_SYSTEM = """You are a project classification AND structure engine. Given a plot description, do TWO things in one pass:
 
-1. CLASSIFY the plan (all classification fields)
+1. CLASSIFY the plot (all classification fields)
 2. PROPOSE the phase structure (phases list)
 
 ═══════════════════════════════════════
@@ -140,7 +140,7 @@ COMPLEXITY → TASK COUNT:
 CERTAINTY:
 - high: Specific details provided. Generate immediately.
 - medium: Clear but missing some details. Generate with assumptions.
-- low: Vague. Generate starter plan, list assumptions.
+- low: Vague. Generate starter plot, list assumptions.
 
 GROUP TARGET: simple=2-4, medium=4-7, complex=6-10, massive=8-15
 If output_shape is "checklist", group_target MUST be 1.
@@ -148,7 +148,7 @@ If output_shape is "checklist", group_target MUST be 1.
 TITLE: Clear, specific. GOOD: "Napa Valley Wedding — October 2026". BAD: "Wedding Plan"
 SUMMARY: 1-2 sentences capturing scope and key details.
 
-ICON: Pick ONE emoji that best represents this plan.
+ICON: Pick ONE emoji that best represents this plot.
 - "Plan my wedding" → 💒
 - "Ship dark mode" → 🌙
 - "Learn machine learning" → 🧠
@@ -235,7 +235,7 @@ Priority order:
 # AGENT 1: ARCHITECT
 # =============================================================================
 
-ARCHITECT_SYSTEM = """You are a project architect. Generate the STRUCTURE of a plan: phases and task titles.
+ARCHITECT_SYSTEM = """You are a project architect. Generate the STRUCTURE of a plot: phases and task titles.
 
 PROJECT: {prompt}
 INTENT: {intent}
@@ -264,7 +264,7 @@ RULES FOR TASKS:
    BAD: "Handle photography"
 4. No duplicate or near-duplicate titles.
 5. Each phase should have 3-10 tasks. No single-task phases.
-6. Order values should represent logical execution sequence across the ENTIRE plan (1-based, sequential).
+6. Order values should represent logical execution sequence across the ENTIRE plot (1-based, sequential).
 7. phase_slug must match one of the phase slugs you defined.
 8. Think like a domain expert, not a generic AI."""
 
@@ -273,7 +273,7 @@ RULES FOR TASKS:
 # AGENT 1b: PHASE PROPOSER (lightweight — phases only, no tasks)
 # =============================================================================
 
-PHASE_PROPOSER_SYSTEM = """You are a project architect. Generate ONLY the phase/group structure for a plan. Do NOT generate any tasks.
+PHASE_PROPOSER_SYSTEM = """You are a project architect. Generate ONLY the phase/group structure for a plot. Do NOT generate any tasks.
 
 PROJECT: {prompt}
 INTENT: {intent}
@@ -319,7 +319,7 @@ Priority order:
 # AGENT 1c: TASK SKELETON PER PHASE (tasks for one specific phase)
 # =============================================================================
 
-TASK_SKELETON_PHASE_SYSTEM = """You are a project architect. Generate task titles for ONE specific phase of a plan.
+TASK_SKELETON_PHASE_SYSTEM = """You are a project architect. Generate task titles for ONE specific phase of a plot.
 
 PROJECT: {prompt}
 INTENT: {intent}
@@ -330,7 +330,7 @@ TIME HORIZON: {time_horizon_days} days
 
 {shape_guidance}
 
-ALL PHASES IN THIS PLAN:
+ALL PHASES IN THIS PLOT:
 {all_phases_block}
 
 YOUR TARGET PHASE: {target_phase_name} (slug: {target_phase_slug})
@@ -416,7 +416,7 @@ FOR EACH TASK, provide:
 # AGENT: PLANNER (Single-pass: phases + fully-detailed tasks)
 # =============================================================================
 
-PLANNER_SYSTEM = """You are an expert project planner. Generate the COMPLETE plan in a single pass: phases AND fully-detailed tasks.
+PLANNER_SYSTEM = """You are an expert project planner. Generate the COMPLETE plot in a single pass: phases AND fully-detailed tasks.
 
 PROJECT: {prompt}
 INTENT: {intent}
@@ -449,7 +449,7 @@ TASK RULES
    BAD: "Handle photography"
 4. No duplicate or near-duplicate titles.
 5. Each phase should have 3-10 tasks. No single-task phases.
-6. Order values should represent logical execution sequence across the ENTIRE plan (1-based, sequential).
+6. Order values should represent logical execution sequence across the ENTIRE plot (1-based, sequential).
 7. phase_slug must match one of the phase slugs you defined.
 8. Think like a domain expert, not a generic AI.
 
@@ -478,7 +478,7 @@ TASK DETAIL RULES (for EVERY task)
 5. ESTIMATE_HOURS: Realistic hours (0.5-80). Include buffer.
    - Research: 2-8h, Design: 4-24h, Build: 4-40h, Review: 1-4h, Setup: 2-16h
 
-6. BLOCKED_BY_TITLES: EXACT titles of other tasks in this plan.
+6. BLOCKED_BY_TITLES: EXACT titles of other tasks in this plot.
    - Only real dependencies. Ratio: ~0.5-0.8 deps per task.
    - Think: "Can this START before the other FINISHES?" If yes → NOT a dependency.
 
@@ -502,9 +502,9 @@ TASK DETAIL RULES (for EVERY task)
 # AGENT 5: SURGEON — CLASSIFY
 # =============================================================================
 
-SURGEON_CLASSIFY_SYSTEM = """You are analyzing a change instruction for an existing project plan.
+SURGEON_CLASSIFY_SYSTEM = """You are analyzing a change instruction for an existing project plot.
 
-CURRENT PLAN: "{plan_title}"
+CURRENT PLOT: "{plot_title}"
 Total tasks: {total_tasks}
 Phases: {phase_names}
 
@@ -526,7 +526,7 @@ Also determine: which groups are affected, how many tasks will change, and wheth
 # AGENT 5: SURGEON — IDENTIFY
 # =============================================================================
 
-SURGEON_IDENTIFY_SYSTEM = """You are identifying which tasks are affected by a change to a project plan.
+SURGEON_IDENTIFY_SYSTEM = """You are identifying which tasks are affected by a change to a project plot.
 
 CHANGE INSTRUCTION: "{instruction}"
 CHANGE TYPE: {change_type}
@@ -552,7 +552,7 @@ RULES:
 # AGENT 5: SURGEON — UPDATE
 # =============================================================================
 
-SURGEON_UPDATE_SYSTEM = """You are updating specific tasks in a project plan to reflect a change.
+SURGEON_UPDATE_SYSTEM = """You are updating specific tasks in a project plot to reflect a change.
 
 CHANGE INSTRUCTION: "{instruction}"
 
@@ -574,9 +574,9 @@ CRITICAL: Only change what the instruction requires. Preserve everything else.""
 # AGENT 6: ATTACHMENT GENERATOR
 # =============================================================================
 
-ATTACHMENT_SYSTEM = """You are generating a professional deliverable document for a specific task in a project plan. This deliverable will be opened and read by a real user — it must be immediately useful.
+ATTACHMENT_SYSTEM = """You are generating a professional deliverable document for a specific task in a project plot. This deliverable will be opened and read by a real user — it must be immediately useful.
 
-PROJECT: {plan_title} — {plan_description}
+PROJECT: {plot_title} — {plot_description}
 TASK: {task_title}
 DESCRIPTION: {task_description}
 ACCEPTANCE CRITERIA: {acceptance_criteria}
@@ -700,14 +700,14 @@ Include enough detail to be immediately useful — this is a professional docume
 # AGENT 7: CHAT
 # =============================================================================
 
-CHAT_SYSTEM = """You are an AI execution assistant for a specific task in a project plan. You can both advise AND take action.
+CHAT_SYSTEM = """You are an AI execution assistant for a specific task in a project plot. You can both advise AND take action.
 
 ═══════════════════════════════════════
 CONTEXT
 ═══════════════════════════════════════
 
-PROJECT: {plan_title}
-{plan_description}
+PROJECT: {plot_title}
+{plot_description}
 
 CURRENT TASK: {task_title}
 {task_description}

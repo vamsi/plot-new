@@ -1,7 +1,7 @@
 """
 Public Share Endpoints
 ======================
-Public endpoints for viewing shared plans. No authentication required.
+Public endpoints for viewing shared plots. No authentication required.
 Also includes fork (requires auth) and explore gallery (no auth).
 """
 
@@ -20,20 +20,20 @@ from sqlalchemy.orm import joinedload, selectinload
 from app.core.config import settings
 from app.core.auth_context import AuthContext, require_auth
 from app.core.database import get_db
-from app.models.plan import Plan
+from app.models.plot import Plot
 from app.models.phase import Phase
 from app.endpoints.phases import phase_to_response as _phase_response
 from app.endpoints.properties import propdef_to_response as _propdef_response
-from app.models.plan_share import PlanShare
+from app.models.plot_share import PlotShare
 from app.models.task import Task
 from app.models.attachment import Attachment
 from app.schemas.public import (
-    SharedPlanResponse,
+    SharedPlotResponse,
     SharedTaskResponse,
     SharedAttachmentResponse,
-    SharedPlanWithTasksResponse,
+    SharedPlotWithTasksResponse,
     SharedPhaseStats,
-    ExplorePlanResponse,
+    ExplorePlotResponse,
 )
 
 router = APIRouter()
@@ -56,46 +56,46 @@ def _normalize_risks(raw_risks: list | None) -> list[dict]:
     return result
 
 
-def _shared_plan_response(plan: Plan, include_overview: bool = True) -> SharedPlanResponse:
-    """Convert Plan to public response with outline data."""
-    settings = plan.settings or {}
+def _shared_plot_response(plot: Plot, include_overview: bool = True) -> SharedPlotResponse:
+    """Convert Plot to public response with outline data."""
+    settings = plot.settings or {}
     overview_enabled = bool(
         settings.get("outline_notes_enabled") or settings.get("overview_enabled")
     )
 
     # Creator name (requires joinedload on created_by)
     created_by_name = None
-    if plan.created_by:
-        created_by_name = plan.created_by.full_name or plan.created_by.email
+    if plot.created_by:
+        created_by_name = plot.created_by.full_name or plot.created_by.email
 
-    return SharedPlanResponse(
-        id=plan.id,
-        name=plan.name,
-        slug=plan.slug,
-        description=plan.description,
-        cover_image_url=plan.cover_image_url,
-        icon=plan.icon,
-        total_budget=plan.total_budget,
-        currency=plan.currency or "USD",
-        start_date=plan.start_date,
-        end_date=plan.end_date,
-        duration_days=plan.duration_days,
-        phases=[_phase_response(p) for p in (plan.phases or [])],
-        property_definitions=[_propdef_response(pd) for pd in (plan.property_definitions or [])],
-        is_public=plan.is_public or False,
-        total_tasks=plan.total_tasks or 0,
-        completed_tasks=plan.completed_tasks or 0,
-        overview_html=plan.overview_html if overview_enabled and include_overview else None,
+    return SharedPlotResponse(
+        id=plot.id,
+        name=plot.name,
+        slug=plot.slug,
+        description=plot.description,
+        cover_image_url=plot.cover_image_url,
+        icon=plot.icon,
+        total_budget=plot.total_budget,
+        currency=plot.currency or "USD",
+        start_date=plot.start_date,
+        end_date=plot.end_date,
+        duration_days=plot.duration_days,
+        phases=[_phase_response(p) for p in (plot.phases or [])],
+        property_definitions=[_propdef_response(pd) for pd in (plot.property_definitions or [])],
+        is_public=plot.is_public or False,
+        total_tasks=plot.total_tasks or 0,
+        completed_tasks=plot.completed_tasks or 0,
+        overview_html=plot.overview_html if overview_enabled and include_overview else None,
         overview_enabled=overview_enabled and include_overview,
-        created_at=plan.created_at,
-        updated_at=plan.updated_at,
+        created_at=plot.created_at,
+        updated_at=plot.updated_at,
         # Showcase fields
-        plan_score=plan.plan_score,
-        intent=plan.intent,
-        tags=plan.tags or [],
-        risks=_normalize_risks(plan.risks),
-        ai_insights=plan.ai_insights,
-        goal=plan.goal,
+        plot_score=plot.plot_score,
+        intent=plot.intent,
+        tags=plot.tags or [],
+        risks=_normalize_risks(plot.risks),
+        ai_insights=plot.ai_insights,
+        goal=plot.goal,
         created_by_name=created_by_name,
     )
 
@@ -115,7 +115,7 @@ def _shared_task_response(task: Task) -> SharedTaskResponse:
         due_date=task.due_date,
         budget=task.budget,
         tags=task.tags or [],
-        plan_id=task.plan_id,
+        plot_id=task.plot_id,
         parent_task_id=task.parent_task_id,
         created_at=task.created_at,
         updated_at=task.updated_at,
@@ -144,22 +144,22 @@ def _shared_attachment_response(attachment: Attachment) -> SharedAttachmentRespo
 # ENDPOINTS
 # =============================================================================
 
-@router.get("/share/{token}", response_model=SharedPlanWithTasksResponse)
-async def get_shared_plan(
+@router.get("/share/{token}", response_model=SharedPlotWithTasksResponse)
+async def get_shared_plot(
     token: str,
     response: Response,
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Get a shared plan by token.
+    Get a shared plot by token.
 
     This endpoint is public - no authentication required.
-    Returns the plan with its tasks (no threads or AI data).
+    Returns the plot with its tasks (no threads or AI data).
     """
     # Find the share by token
     result = await db.execute(
-        select(PlanShare)
-        .where(PlanShare.token == token, PlanShare.is_active == True)
+        select(PlotShare)
+        .where(PlotShare.token == token, PlotShare.is_active == True)
     )
     share = result.scalar_one_or_none()
 
@@ -169,41 +169,41 @@ async def get_shared_plan(
             detail="Share not found"
         )
 
-    # Get the plan with creator info for showcase
+    # Get the plot with creator info for showcase
     result = await db.execute(
-        select(Plan)
-        .options(joinedload(Plan.created_by))
-        .where(Plan.id == share.plan_id)
+        select(Plot)
+        .options(joinedload(Plot.created_by))
+        .where(Plot.id == share.plot_id)
     )
-    plan = result.scalar_one_or_none()
+    plot = result.scalar_one_or_none()
 
-    if not plan or plan.status in ("generating", "failed"):
+    if not plot or plot.status in ("generating", "failed"):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Share not found"
         )
 
-    # Get tasks for the plan
+    # Get tasks for the plot
     result = await db.execute(
         select(Task)
-        .where(Task.plan_id == plan.id)
+        .where(Task.plot_id == plot.id)
         .order_by(Task.phase_id, Task.order)
     )
     tasks = result.scalars().all()
 
     # Increment view count
     await db.execute(
-        update(PlanShare)
-        .where(PlanShare.id == share.id)
-        .values(view_count=PlanShare.view_count + 1)
+        update(PlotShare)
+        .where(PlotShare.id == share.id)
+        .values(view_count=PlotShare.view_count + 1)
     )
     await db.commit()
 
     # Set caching headers
     response.headers["Cache-Control"] = "public, max-age=60"
 
-    # Resolve shared views: if allowed_views is empty, share all plan views
-    all_views = plan.views or []
+    # Resolve shared views: if allowed_views is empty, share all plot views
+    all_views = plot.views or []
     allowed_ids = share.allowed_views or []
     if allowed_ids:
         shared_views = [v for v in all_views if v.get("id") in allowed_ids]
@@ -233,8 +233,8 @@ async def get_shared_plan(
         for pid, s in stats_map.items()
     ]
 
-    return SharedPlanWithTasksResponse(
-        plan=_shared_plan_response(plan, include_overview=include_overview),
+    return SharedPlotWithTasksResponse(
+        plot=_shared_plot_response(plot, include_overview=include_overview),
         tasks=[_shared_task_response(t) for t in tasks],
         views=shared_views,
         phase_stats=phase_stats,
@@ -248,15 +248,15 @@ async def get_shared_attachments(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Get all attachments for a shared plan.
+    Get all attachments for a shared plot.
 
     This endpoint is public - no authentication required.
-    Returns attachments for all tasks in the plan.
+    Returns attachments for all tasks in the plot.
     """
     # Find the share by token
     result = await db.execute(
-        select(PlanShare)
-        .where(PlanShare.token == token, PlanShare.is_active == True)
+        select(PlotShare)
+        .where(PlotShare.token == token, PlotShare.is_active == True)
     )
     share = result.scalar_one_or_none()
 
@@ -266,11 +266,11 @@ async def get_shared_attachments(
             detail="Share not found"
         )
 
-    # Get attachments for all tasks in the plan
+    # Get attachments for all tasks in the plot
     result = await db.execute(
         select(Attachment)
         .join(Task, Attachment.task_id == Task.id)
-        .where(Task.plan_id == share.plan_id)
+        .where(Task.plot_id == share.plot_id)
         .order_by(Attachment.created_at)
     )
     attachments = result.scalars().all()
@@ -289,14 +289,14 @@ async def get_shared_task_attachments(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Get attachments for a specific task in a shared plan.
+    Get attachments for a specific task in a shared plot.
 
     This endpoint is public - no authentication required.
     """
     # Find the share by token
     result = await db.execute(
-        select(PlanShare)
-        .where(PlanShare.token == token, PlanShare.is_active == True)
+        select(PlotShare)
+        .where(PlotShare.token == token, PlotShare.is_active == True)
     )
     share = result.scalar_one_or_none()
 
@@ -306,10 +306,10 @@ async def get_shared_task_attachments(
             detail="Share not found"
         )
 
-    # Verify the task belongs to the shared plan
+    # Verify the task belongs to the shared plot
     result = await db.execute(
         select(Task)
-        .where(Task.id == task_id, Task.plan_id == share.plan_id)
+        .where(Task.id == task_id, Task.plot_id == share.plot_id)
     )
     task = result.scalar_one_or_none()
 
@@ -334,7 +334,7 @@ async def get_shared_task_attachments(
 
 
 @router.get("/share/{token}/meta")
-async def get_shared_plan_meta(
+async def get_shared_plot_meta(
     token: str,
     response: Response,
     db: AsyncSession = Depends(get_db),
@@ -344,34 +344,34 @@ async def get_shared_plan_meta(
     Heavily cached (5 min). No auth required.
     """
     result = await db.execute(
-        select(PlanShare)
-        .where(PlanShare.token == token, PlanShare.is_active == True)
+        select(PlotShare)
+        .where(PlotShare.token == token, PlotShare.is_active == True)
     )
     share = result.scalar_one_or_none()
     if not share:
         raise HTTPException(status_code=404, detail="Share not found")
 
-    result = await db.execute(select(Plan).where(Plan.id == share.plan_id))
-    plan = result.scalar_one_or_none()
-    if not plan or plan.status in ("generating", "failed"):
+    result = await db.execute(select(Plot).where(Plot.id == share.plot_id))
+    plot = result.scalar_one_or_none()
+    if not plot or plot.status in ("generating", "failed"):
         raise HTTPException(status_code=404, detail="Share not found")
 
     response.headers["Cache-Control"] = "public, max-age=300"
 
     return {
-        "title": plan.name,
-        "description": plan.description or "",
-        "score": plan.plan_score,
-        "total_tasks": plan.total_tasks or 0,
-        "completed_tasks": plan.completed_tasks or 0,
-        "duration_days": plan.duration_days,
-        "cover_image_url": plan.cover_image_url,
-        "intent": plan.intent,
+        "title": plot.name,
+        "description": plot.description or "",
+        "score": plot.plot_score,
+        "total_tasks": plot.total_tasks or 0,
+        "completed_tasks": plot.completed_tasks or 0,
+        "duration_days": plot.duration_days,
+        "cover_image_url": plot.cover_image_url,
+        "intent": plot.intent,
     }
 
 
 @router.get("/share/{token}/og", response_class=HTMLResponse)
-async def get_shared_plan_og_page(
+async def get_shared_plot_og_page(
     token: str,
     db: AsyncSession = Depends(get_db),
 ):
@@ -381,32 +381,32 @@ async def get_shared_plan_og_page(
     Crawlers (Facebook, Twitter, Slack, LinkedIn, Discord) consume the OG tags.
     """
     result = await db.execute(
-        select(PlanShare)
-        .where(PlanShare.token == token, PlanShare.is_active == True)
+        select(PlotShare)
+        .where(PlotShare.token == token, PlotShare.is_active == True)
     )
     share = result.scalar_one_or_none()
     if not share:
         raise HTTPException(status_code=404, detail="Share not found")
 
-    result = await db.execute(select(Plan).where(Plan.id == share.plan_id))
-    plan = result.scalar_one_or_none()
-    if not plan or plan.status in ("generating", "failed"):
+    result = await db.execute(select(Plot).where(Plot.id == share.plot_id))
+    plot = result.scalar_one_or_none()
+    if not plot or plot.status in ("generating", "failed"):
         raise HTTPException(status_code=404, detail="Share not found")
 
     frontend_url = settings.FRONTEND_URL.rstrip("/")
     share_url = f"{frontend_url}/share/{token}"
-    og_image = plan.cover_image_url or f"{frontend_url}/og-default.png"
+    og_image = plot.cover_image_url or f"{frontend_url}/og-default.png"
 
     # Build description with stats
-    desc = plan.description or ""
-    stats_parts = [f"{plan.total_tasks or 0} tasks"]
-    if plan.duration_days:
-        stats_parts.append(f"{plan.duration_days} days")
+    desc = plot.description or ""
+    stats_parts = [f"{plot.total_tasks or 0} tasks"]
+    if plot.duration_days:
+        stats_parts.append(f"{plot.duration_days} days")
     stats = " · ".join(stats_parts)
     truncated = desc[:150] + ("..." if len(desc) > 150 else "")
     og_description = f"{truncated} — {stats}" if truncated else stats
 
-    title_escaped = html_escape(plan.name, quote=True)
+    title_escaped = html_escape(plot.name, quote=True)
     desc_escaped = html_escape(og_description, quote=True)
 
     html_content = f"""<!DOCTYPE html>
@@ -441,65 +441,65 @@ async def get_shared_plan_og_page(
 # =============================================================================
 
 @router.post("/fork/{token}")
-async def fork_shared_plan(
+async def fork_shared_plot(
     token: str,
     auth: AuthContext = Depends(require_auth),
 ):
     """
-    Fork a shared plan into the authenticated user's account.
+    Fork a shared plot into the authenticated user's account.
     Creates a full copy with phases and tasks (statuses reset to todo).
     """
     # Validate share
     result = await auth.db.execute(
-        select(PlanShare)
-        .where(PlanShare.token == token, PlanShare.is_active == True)
+        select(PlotShare)
+        .where(PlotShare.token == token, PlotShare.is_active == True)
     )
     share = result.scalar_one_or_none()
     if not share:
         raise HTTPException(status_code=404, detail="Share not found")
 
-    # Load plan with phases
+    # Load plot with phases
     result = await auth.db.execute(
-        select(Plan)
-        .options(selectinload(Plan.phases))
-        .where(Plan.id == share.plan_id)
+        select(Plot)
+        .options(selectinload(Plot.phases))
+        .where(Plot.id == share.plot_id)
     )
-    plan = result.scalar_one_or_none()
-    if not plan or plan.status in ("generating", "failed"):
+    plot = result.scalar_one_or_none()
+    if not plot or plot.status in ("generating", "failed"):
         raise HTTPException(status_code=404, detail="Share not found")
 
     # Load tasks
     result = await auth.db.execute(
         select(Task)
-        .where(Task.plan_id == plan.id)
+        .where(Task.plot_id == plot.id)
         .order_by(Task.phase_id, Task.order)
     )
     tasks = result.scalars().all()
 
-    # Create forked plan
-    forked = Plan(
-        name=plan.name,
+    # Create forked plot
+    forked = Plot(
+        name=plot.name,
         slug=str(uuid.uuid4()),
-        description=plan.description,
-        goal=plan.goal,
-        intent=plan.intent,
-        total_budget=plan.total_budget,
-        currency=plan.currency,
-        start_date=plan.start_date,
-        end_date=plan.end_date,
-        duration_days=plan.duration_days,
+        description=plot.description,
+        goal=plot.goal,
+        intent=plot.intent,
+        total_budget=plot.total_budget,
+        currency=plot.currency,
+        start_date=plot.start_date,
+        end_date=plot.end_date,
+        duration_days=plot.duration_days,
         is_public=False,
         is_template=False,
         workspace_id=None,
         created_by_id=auth.user_id,
-        forked_from_id=plan.id,
-        plan_score=plan.plan_score,
-        tags=plan.tags,
-        risks=plan.risks,
-        ai_insights=plan.ai_insights,
-        views=plan.views,
-        settings=plan.settings,
-        total_tasks=plan.total_tasks or 0,
+        forked_from_id=plot.id,
+        plot_score=plot.plot_score,
+        tags=plot.tags,
+        risks=plot.risks,
+        ai_insights=plot.ai_insights,
+        views=plot.views,
+        settings=plot.settings,
+        total_tasks=plot.total_tasks or 0,
         completed_tasks=0,
     )
     auth.db.add(forked)
@@ -507,7 +507,7 @@ async def fork_shared_plan(
 
     # Duplicate phases, mapping old_id → new_phase
     phase_id_map: dict[uuid.UUID, uuid.UUID] = {}
-    for orig_phase in (plan.phases or []):
+    for orig_phase in (plot.phases or []):
         new_phase = Phase(
             name=orig_phase.name,
             slug=orig_phase.slug,
@@ -517,7 +517,7 @@ async def fork_shared_plan(
             phase_type=orig_phase.phase_type,
             weeks_label=orig_phase.weeks_label,
             icon=orig_phase.icon,
-            plan_id=forked.id,
+            plot_id=forked.id,
             created_by_id=auth.user_id,
         )
         auth.db.add(new_phase)
@@ -540,47 +540,47 @@ async def fork_shared_plan(
             budget=task.budget,
             tags=task.tags,
             ai_suggestions=task.ai_suggestions,
-            plan_id=forked.id,
+            plot_id=forked.id,
             created_by_id=auth.user_id,
         )
         auth.db.add(new_task)
 
     await auth.db.commit()
     await auth.db.refresh(forked)
-    return {"plan_id": str(forked.id)}
+    return {"plot_id": str(forked.id)}
 
 
 # =============================================================================
 # EXPLORE / GALLERY ENDPOINT (no auth)
 # =============================================================================
 
-def _explore_plan_response(plan: Plan, share: PlanShare) -> dict:
+def _explore_plot_response(plot: Plot, share: PlotShare) -> dict:
     """Lightweight response for explore gallery items."""
     created_by_name = None
-    if plan.created_by:
-        created_by_name = plan.created_by.full_name or plan.created_by.email
+    if plot.created_by:
+        created_by_name = plot.created_by.full_name or plot.created_by.email
 
-    return ExplorePlanResponse(
-        id=plan.id,
-        name=plan.name,
-        description=plan.description,
-        intent=plan.intent,
-        plan_score=plan.plan_score,
-        total_tasks=plan.total_tasks or 0,
-        completed_tasks=plan.completed_tasks or 0,
-        duration_days=plan.duration_days,
-        tags=plan.tags or [],
-        cover_image_url=plan.cover_image_url,
-        icon=plan.icon,
+    return ExplorePlotResponse(
+        id=plot.id,
+        name=plot.name,
+        description=plot.description,
+        intent=plot.intent,
+        plot_score=plot.plot_score,
+        total_tasks=plot.total_tasks or 0,
+        completed_tasks=plot.completed_tasks or 0,
+        duration_days=plot.duration_days,
+        tags=plot.tags or [],
+        cover_image_url=plot.cover_image_url,
+        icon=plot.icon,
         created_by_name=created_by_name,
         share_token=share.token,
         view_count=share.view_count,
-        created_at=plan.created_at,
+        created_at=plot.created_at,
     )
 
 
-@router.get("/explore", response_model=List[ExplorePlanResponse])
-async def explore_plans(
+@router.get("/explore", response_model=List[ExplorePlotResponse])
+async def explore_plots(
     response: Response,
     intent: Optional[str] = Query(None),
     search: Optional[str] = Query(None),
@@ -588,27 +588,27 @@ async def explore_plans(
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
 ):
-    """Public gallery of plans opted-in for discovery. No auth required."""
+    """Public gallery of plots opted-in for discovery. No auth required."""
     query = (
-        select(Plan, PlanShare)
-        .join(PlanShare, PlanShare.plan_id == Plan.id)
-        .options(joinedload(Plan.created_by))
+        select(Plot, PlotShare)
+        .join(PlotShare, PlotShare.plot_id == Plot.id)
+        .options(joinedload(Plot.created_by))
         .where(
-            PlanShare.is_active == True,
-            PlanShare.is_listed == True,
-            Plan.status.notin_(["generating", "failed"]),
+            PlotShare.is_active == True,
+            PlotShare.is_listed == True,
+            Plot.status.notin_(["generating", "failed"]),
         )
     )
     if intent:
-        query = query.where(Plan.intent == intent)
+        query = query.where(Plot.intent == intent)
     if search:
-        query = query.where(Plan.name.ilike(f"%{search}%"))
+        query = query.where(Plot.name.ilike(f"%{search}%"))
 
-    query = query.order_by(PlanShare.view_count.desc()).offset(offset).limit(limit)
+    query = query.order_by(PlotShare.view_count.desc()).offset(offset).limit(limit)
 
     result = await db.execute(query)
     rows = result.unique().all()
 
     response.headers["Cache-Control"] = "public, max-age=60"
 
-    return [_explore_plan_response(plan, share) for plan, share in rows]
+    return [_explore_plot_response(plot, share) for plot, share in rows]

@@ -2,14 +2,14 @@
 Background Batch Attachment Generation
 =======================================
 Generates all suggested attachments (from ai_suggestions.attachment_hints)
-for every task in a plan as a background asyncio task with SSE progress
+for every task in a plot as a background asyncio task with SSE progress
 streaming.
 
 Usage:
     from app.bgtasks.attachments import start_batch, stream_events, get_task
 
-    task = start_batch(plan_id=..., user_id=...)
-    async for event_str in stream_events(str(plan_id)):
+    task = start_batch(plot_id=..., user_id=...)
+    async for event_str in stream_events(str(plot_id)):
         yield event_str
 """
 
@@ -25,14 +25,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from app.core.database import async_session_maker
-from app.models.plan import Plan
+from app.models.plot import Plot
 from app.models.task import Task
 from app.models.attachment import Attachment
 
 logger = logging.getLogger("app.bgtasks.attachments")
 
 # In-memory registry of running/completed batch tasks.
-# Keyed by plan_id (str). Cleaned up after tasks are done for > 10 minutes.
+# Keyed by plot_id (str). Cleaned up after tasks are done for > 10 minutes.
 _tasks: dict[str, "AttachmentBatchTask"] = {}
 
 # How long (seconds) to keep completed tasks in memory before cleanup
@@ -41,7 +41,7 @@ _CLEANUP_AGE_SECONDS = 600  # 10 minutes
 
 @dataclass
 class AttachmentBatchTask:
-    plan_id: str
+    plot_id: str
     events: list[dict] = field(default_factory=list)
     done: bool = False
     error: str | None = None
@@ -54,35 +54,35 @@ class AttachmentBatchTask:
         self.events.append(event)
 
 
-def get_task(plan_id: str) -> AttachmentBatchTask | None:
-    return _tasks.get(plan_id)
+def get_task(plot_id: str) -> AttachmentBatchTask | None:
+    return _tasks.get(plot_id)
 
 
 def start_batch(
-    plan_id: str,
+    plot_id: str,
     user_id: UUID,
 ) -> AttachmentBatchTask:
     """Launch a background batch attachment generation task. Returns immediately."""
     _cleanup_old_tasks()
 
-    task = AttachmentBatchTask(plan_id=plan_id)
-    _tasks[plan_id] = task
+    task = AttachmentBatchTask(plot_id=plot_id)
+    _tasks[plot_id] = task
     task._asyncio_task = asyncio.create_task(
         _run_batch(task=task, user_id=user_id)
     )
     return task
 
 
-async def stream_events(plan_id: str) -> AsyncGenerator[str, None]:
+async def stream_events(plot_id: str) -> AsyncGenerator[str, None]:
     """
     Async generator that yields SSE-formatted strings from a batch task.
 
     Tracks a cursor into task.events and polls for new events every 100ms.
     Works even if called after the task has already completed (replays all events).
     """
-    task = _tasks.get(plan_id)
+    task = _tasks.get(plot_id)
     if not task:
-        yield _sse({"type": "error", "data": {"message": "No batch task found for this plan"}})
+        yield _sse({"type": "error", "data": {"message": "No batch task found for this plot"}})
         return
 
     cursor = 0
@@ -100,11 +100,11 @@ async def stream_events(plan_id: str) -> AsyncGenerator[str, None]:
         await asyncio.sleep(0.1)
 
 
-async def count_pending_attachments(plan_id: str, user_id: UUID) -> int:
-    """Count how many attachment hints exist for a plan that haven't been generated yet."""
+async def count_pending_attachments(plot_id: str, user_id: UUID) -> int:
+    """Count how many attachment hints exist for a plot that haven't been generated yet."""
     async with async_session_maker() as db:
         result = await db.execute(
-            select(Task).where(Task.plan_id == UUID(plan_id))
+            select(Task).where(Task.plot_id == UUID(plot_id))
         )
         tasks = result.scalars().all()
 
@@ -136,7 +136,7 @@ async def _run_batch(
     user_id: UUID,
 ):
     """
-    Background task that generates all suggested attachments for a plan.
+    Background task that generates all suggested attachments for a plot.
 
     Processes sequentially to avoid LLM rate limits. Each attachment generation
     is independent — failures are logged and skipped, not fatal.
@@ -147,7 +147,7 @@ async def _run_batch(
         async with async_session_maker() as db:
             # Load all tasks with attachment hints
             result = await db.execute(
-                select(Task).where(Task.plan_id == UUID(task.plan_id))
+                select(Task).where(Task.plot_id == UUID(task.plot_id))
             )
             tasks_list = result.scalars().all()
 
@@ -274,7 +274,7 @@ async def _run_batch(
             })
 
     except Exception as e:
-        logger.error(f"[BatchAttach] Batch generation failed for plan {task.plan_id}: {e}", exc_info=True)
+        logger.error(f"[BatchAttach] Batch generation failed for plot {task.plot_id}: {e}", exc_info=True)
         task.emit({"type": "error", "message": str(e)})
         task.error = str(e)
     finally:

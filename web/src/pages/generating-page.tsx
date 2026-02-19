@@ -1,17 +1,17 @@
 // =============================================================================
-// GENERATING PAGE — Live Kanban board during AI plan generation
+// GENERATING PAGE — Live Kanban board during AI plot generation
 // =============================================================================
 //
-// Shows real-time progress as the plan generates:
+// Shows real-time progress as the plot generates:
 //   1. Sidecar (left) with stage timeline + Board area (right) with shimmer
 //   2. Phase confirmation embedded in sidecar's "Reviewing structure" stage
 //   3. Tasks animate into LiveBoard as they arrive
-//   4. Completion summary in sidecar → redirect to PlanPage
+//   4. Completion summary in sidecar → redirect to PlotPage
 //
 // Three entry modes:
-//   A) Fresh navigation (from NewPlanPage) — no planId in URL
-//   B) Refresh with planId in URL — check status, poll or redirect
-//   C) Refresh without planId — check session storage for planId
+//   A) Fresh navigation (from NewPlotPage) — no plotId in URL
+//   B) Refresh with plotId in URL — check status, poll or redirect
+//   C) Refresh without plotId — check session storage for plotId
 //
 // =============================================================================
 
@@ -23,7 +23,7 @@ import { GenerationSidecar } from '@/components/generation-sidecar'
 import type { GenSidecarMessage, CompletionData, GenStage } from '@/components/generation-sidecar'
 import { cn } from '@/lib/utils'
 import { TASK, AGENT_PANEL } from '@/constants'
-import type { AIGeneratePlanRequest, AIProposedPhase, Task, TaskStatus, TaskPriority, Phase } from '@/types'
+import type { AIGeneratePlotRequest, AIProposedPhase, Task, TaskStatus, TaskPriority, Phase } from '@/types'
 
 // =============================================================================
 // TYPES
@@ -36,9 +36,9 @@ interface GenerationState {
   phases: Phase[]
   tasks: Task[]
   taskTarget: number
-  planTitle: string
+  plotTitle: string
   statusMessage: string
-  planId: string | null
+  plotId: string | null
   error: string | null
 }
 
@@ -48,13 +48,13 @@ interface GenerationParams {
   complexity?: string
   intent?: string
   taskTarget?: number
-  planId?: string
+  plotId?: string
 }
 
 // Session storage key for generation state
 const STORAGE_KEY = 'plane_generation_state'
 
-// Polling interval for checking plan status on refresh
+// Polling interval for checking plot status on refresh
 const POLL_INTERVAL_MS = 3000
 
 // =============================================================================
@@ -114,7 +114,7 @@ function createTimelineStages(confirmedStartedAt: number): GenStage[] {
     { id: 'enriching', label: 'Adding details', status: 'pending' },
     { id: 'scheduling', label: 'Scheduling timeline', status: 'pending' },
     { id: 'validating', label: 'Validating quality', status: 'pending' },
-    { id: 'saving', label: 'Saving plan', status: 'pending' },
+    { id: 'saving', label: 'Saving plot', status: 'pending' },
   ]
 }
 
@@ -350,7 +350,7 @@ function LiveBoard({ phases, tasks, enrichedTitles, taskRefs, isGenerating }: Li
 export function GeneratingPage() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { planId: urlPlanId } = useParams<{ planId?: string }>()
+  const { plotId: urlPlotId } = useParams<{ plotId?: string }>()
 
   // Prevent double generation on React strict mode / fast refresh
   const generationStarted = useRef(false)
@@ -371,9 +371,9 @@ export function GeneratingPage() {
     phases: [],
     tasks: [],
     taskTarget: 0,
-    planTitle: '',
+    plotTitle: '',
     statusMessage: '',
-    planId: urlPlanId || null,
+    plotId: urlPlotId || null,
     error: null,
   })
 
@@ -472,26 +472,26 @@ export function GeneratingPage() {
     return loadFromSession()
   }, [location.state])
 
-  // Update URL to include planId without navigation
-  const updateUrlWithPlanId = useCallback((planId: string) => {
-    const newPath = `/plans/${planId}/generating`
+  // Update URL to include plotId without navigation
+  const updateUrlWithPlotId = useCallback((plotId: string) => {
+    const newPath = `/plots/${plotId}/generating`
     window.history.replaceState(null, '', newPath)
   }, [])
 
-  // Poll plan status (for refresh recovery)
-  const pollPlanStatus = useCallback(async (planId: string) => {
-    setState(prev => ({ ...prev, status: 'polling', planId, statusMessage: 'Checking generation progress...' }))
+  // Poll plot status (for refresh recovery)
+  const pollPlotStatus = useCallback(async (plotId: string) => {
+    setState(prev => ({ ...prev, status: 'polling', plotId, statusMessage: 'Checking generation progress...' }))
 
     const poll = async () => {
       try {
-        const result = await api.getPlanStatus(planId)
+        const result = await api.getPlotStatus(plotId)
 
         if (result.status === 'active') {
           setState(prev => ({
             ...prev,
             status: 'complete',
-            planId,
-            statusMessage: 'Plan ready!',
+            plotId,
+            statusMessage: 'Plot ready!',
           }))
           clearSession()
           return true
@@ -501,7 +501,7 @@ export function GeneratingPage() {
           setState(prev => ({
             ...prev,
             status: 'error',
-            error: 'Plan generation failed. Please try again.',
+            error: 'Plot generation failed. Please try again.',
           }))
           clearSession()
           return true
@@ -542,36 +542,36 @@ export function GeneratingPage() {
     setState(prev => ({ ...prev, status: 'generating', error: null, statusMessage: 'Starting...' }))
     setElapsed(0)
     generationStartTimeRef.current = Date.now()
-    setSidecarMessages([{ id: 'loading-init', role: 'loading', content: 'Analyzing your plan...' }])
+    setSidecarMessages([{ id: 'loading-init', role: 'loading', content: 'Analyzing your plot...' }])
     setProgressStatus(null)
     setIsConfirmWaiting(false)
     setShowTips(false)
     taskCountRef.current = 0
     enrichedCountRef.current = 0
 
-    const request: AIGeneratePlanRequest = {
+    const request: AIGeneratePlotRequest = {
       prompt: params.prompt,
       budget: params.budget,
       stream: true,
-      complexity: params.complexity as AIGeneratePlanRequest['complexity'],
-      intent: params.intent as AIGeneratePlanRequest['intent'],
+      complexity: params.complexity as AIGeneratePlotRequest['complexity'],
+      intent: params.intent as AIGeneratePlotRequest['intent'],
       task_target: params.taskTarget,
     }
 
     try {
-      await api.generatePlanAI(request, (event) => {
+      await api.generatePlotAI(request, (event) => {
         if (!mountedRef.current) return // Guard against state updates after unmount
         const { type, data, message } = event as { type: string; data?: Record<string, unknown>; message?: string }
 
         switch (type) {
-          case 'plan_created': {
-            const newPlanId = data?.plan_id as string | undefined
-            if (newPlanId) {
-              setState(prev => ({ ...prev, planId: newPlanId }))
-              updateUrlWithPlanId(newPlanId)
+          case 'plot_created': {
+            const newPlotId = data?.plot_id as string | undefined
+            if (newPlotId) {
+              setState(prev => ({ ...prev, plotId: newPlotId }))
+              updateUrlWithPlotId(newPlotId)
               const sessionParams = loadFromSession()
               if (sessionParams) {
-                saveToSession({ ...sessionParams, planId: newPlanId })
+                saveToSession({ ...sessionParams, plotId: newPlotId })
               }
             }
             break
@@ -595,7 +595,7 @@ export function GeneratingPage() {
           case 'classification':
             setState(prev => ({
               ...prev,
-              planTitle: (data?.title as string) || prev.planTitle,
+              plotTitle: (data?.title as string) || prev.plotTitle,
               taskTarget: (data?.task_target as number) || prev.taskTarget,
               statusMessage: 'Generating tasks...',
             }))
@@ -612,7 +612,7 @@ export function GeneratingPage() {
             if (classification) {
               setState(prev => ({
                 ...prev,
-                planTitle: classification.title || prev.planTitle,
+                plotTitle: classification.title || prev.plotTitle,
               }))
             }
             const assumptions = classification?.assumptions || []
@@ -688,7 +688,7 @@ export function GeneratingPage() {
                   status: ((data?.status as string) || 'todo') as TaskStatus,
                   order: prev.tasks.length,
                   tags: (data?.tags as string[]) || [],
-                  plan_id: prev.planId || '',
+                  plot_id: prev.plotId || '',
                   ai_generated: true,
                   ai_suggestions: {},
                   is_done: false,
@@ -730,14 +730,14 @@ export function GeneratingPage() {
             break
           }
           case 'complete': {
-            const completePlanId = data?.plan_id as string | undefined
-            if (completePlanId) {
+            const completePlotId = data?.plot_id as string | undefined
+            if (completePlotId) {
               setState(prev => ({
                 ...prev,
                 status: 'complete',
-                planId: completePlanId,
-                planTitle: (data?.title as string) || prev.planTitle,
-                statusMessage: 'Plan ready!',
+                plotId: completePlotId,
+                plotTitle: (data?.title as string) || prev.plotTitle,
+                statusMessage: 'Plot ready!',
               }))
               clearSession()
 
@@ -751,7 +751,7 @@ export function GeneratingPage() {
                 {
                   id: `complete-${Date.now()}`,
                   role: 'assistant',
-                  content: `Your plan is ready! ${totalTasks} tasks across ${(data?.phase_count as number) || 'multiple'} phases.`,
+                  content: `Your plot is ready! ${totalTasks} tasks across ${(data?.phase_count as number) || 'multiple'} phases.`,
                 },
               ])
               setCompletionData({ totalTasks, duration })
@@ -767,7 +767,7 @@ export function GeneratingPage() {
 
       // Stream ended — check if we got a complete event
       setState(prev => {
-        if (prev.status === 'complete' || prev.planId) return prev
+        if (prev.status === 'complete' || prev.plotId) return prev
         return { ...prev, status: 'error', error: 'Generation ended unexpectedly' }
       })
     } catch (err) {
@@ -786,16 +786,16 @@ export function GeneratingPage() {
       setState(prev => ({ ...prev, status: 'error', error: friendly }))
       clearSession()
     }
-  }, [updateUrlWithPlanId])
+  }, [updateUrlWithPlotId])
 
   // Initialize on mount
   useEffect(() => {
     if (generationStarted.current) return
     generationStarted.current = true
 
-    // (B) Refresh with planId in URL — check status
-    if (urlPlanId) {
-      pollPlanStatus(urlPlanId)
+    // (B) Refresh with plotId in URL — check status
+    if (urlPlotId) {
+      pollPlotStatus(urlPlotId)
       return
     }
 
@@ -808,10 +808,10 @@ export function GeneratingPage() {
       }
     }
 
-    // (C) Refresh without planId — check session storage
+    // (C) Refresh without plotId — check session storage
     const sessionParams = loadFromSession()
-    if (sessionParams?.planId) {
-      pollPlanStatus(sessionParams.planId)
+    if (sessionParams?.plotId) {
+      pollPlotStatus(sessionParams.plotId)
       return
     }
 
@@ -822,19 +822,19 @@ export function GeneratingPage() {
     navigate('/', { replace: true })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Navigate to plan when complete
+  // Navigate to plot when complete
   useEffect(() => {
-    if (state.status === 'complete' && state.planId) {
+    if (state.status === 'complete' && state.plotId) {
       const timer = setTimeout(() => {
-        navigate(`/plans/${state.planId}?view=outline`, { replace: true })
+        navigate(`/plots/${state.plotId}?view=outline`, { replace: true })
       }, 2000)
       return () => clearTimeout(timer)
     }
-  }, [state.status, state.planId, navigate])
+  }, [state.status, state.plotId, navigate])
 
   // Sidecar callbacks
   const handleConfirm = useCallback(async () => {
-    if (!state.planId) return
+    if (!state.plotId) return
     setSidecarMessages(prev => [
       ...prev,
       { id: `user-confirm-${Date.now()}`, role: 'user', content: 'Looks good, continue' },
@@ -842,7 +842,7 @@ export function GeneratingPage() {
     ])
     setIsConfirmWaiting(true)
     try {
-      await api.confirmGenerationPhases(state.planId)
+      await api.confirmGenerationPhases(state.plotId)
     } catch (err) {
       console.error('[GeneratingPage] Confirm failed:', err)
       setSidecarMessages(prev => replaceLoadingMessage(prev, {
@@ -852,10 +852,10 @@ export function GeneratingPage() {
       }))
       setIsConfirmWaiting(false)
     }
-  }, [state.planId])
+  }, [state.plotId])
 
   const handleCorrection = useCallback(async (correction: string) => {
-    if (!state.planId) return
+    if (!state.plotId) return
     setSidecarMessages(prev => [
       ...prev,
       { id: `user-correction-${Date.now()}`, role: 'user', content: correction },
@@ -863,14 +863,14 @@ export function GeneratingPage() {
     ])
     setIsConfirmWaiting(true)
     try {
-      await api.confirmGenerationPhases(state.planId, correction)
+      await api.confirmGenerationPhases(state.plotId, correction)
     } catch (err) {
       console.error('[GeneratingPage] Correction failed:', err)
       const isClientError = err instanceof ApiError && err.status >= 400 && err.status < 500
       if (!isClientError) {
         try {
           await new Promise(r => setTimeout(r, 1000))
-          await api.confirmGenerationPhases(state.planId, correction)
+          await api.confirmGenerationPhases(state.plotId, correction)
           return
         } catch (retryErr) {
           console.error('[GeneratingPage] Retry also failed:', retryErr)
@@ -883,11 +883,11 @@ export function GeneratingPage() {
       }))
       setIsConfirmWaiting(false)
     }
-  }, [state.planId])
+  }, [state.plotId])
 
   // Get current params for display
   const params = getParams()
-  const displayPrompt = state.planTitle || params?.prompt || 'Your plan'
+  const displayPrompt = state.plotTitle || params?.prompt || 'Your plot'
 
   // Progress computation — MUST be before early returns (React Rules of Hooks)
   const isComplete = state.status === 'complete'
@@ -985,7 +985,7 @@ export function GeneratingPage() {
           {isComplete ? (
             <div className="flex items-center gap-2 text-sm text-success animate-in fade-in duration-300">
               <CheckIcon size={14} />
-              <span className="font-medium">Plan ready!</span>
+              <span className="font-medium">Plot ready!</span>
             </div>
           ) : (
             <div className="flex items-center gap-3">

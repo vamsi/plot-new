@@ -1,7 +1,7 @@
 """
 Task Endpoints
 ==============
-All task operations. Plan-first architecture — no workspace scope.
+All task operations. Plot-first architecture — no workspace scope.
 """
 
 from typing import List, Optional
@@ -14,13 +14,13 @@ from sqlalchemy.orm import selectinload
 from app.core.auth_context import AuthContext, require_auth
 from app.models.task import Task, TaskActivity
 from app.models.attachment import Attachment
-from app.models.plan import Plan
+from app.models.plot import Plot
 from app.models.property_value import PropertyValue
 from app.models.property_definition import PropertyDefinition
 from app.models.select_option import SelectOption
 from app.models.multi_select_value import MultiSelectValue
 from app.models.enum import TaskStatus, PropertyType
-from app.endpoints.dependencies import PlanDep, PlanWriteDep, TaskDep, TaskWriteDep
+from app.endpoints.dependencies import PlotDep, PlotWriteDep, TaskDep, TaskWriteDep
 from app.schemas import (
     TaskCreate,
     TaskUpdate,
@@ -116,7 +116,7 @@ def task_to_response(task: Task) -> TaskResponse:
         ai_suggestions=task.ai_suggestions or {},
         tags=task.tags or [],
         is_done=task.is_done or False,
-        plan_id=task.plan_id,
+        plot_id=task.plot_id,
         assigned_to_id=task.assigned_to_id,
         parent_task_id=task.parent_task_id,
         dependency_ids=[dep.id for dep in task.dependencies] if task.dependencies else [],
@@ -148,19 +148,19 @@ def task_to_list_response(task: Task, attachment_count: int = 0) -> TaskListResp
 
 
 # =============================================================================
-# LIST / CREATE (under plan)
+# LIST / CREATE (under plot)
 # =============================================================================
 
-@router.get("/plans/{plan_id}/tasks", response_model=List[TaskListResponse])
+@router.get("/plots/{plot_id}/tasks", response_model=List[TaskListResponse])
 async def list_tasks(
-    plan: PlanDep,
+    plot: PlotDep,
     auth: AuthContext = Depends(require_auth),
     status_filter: Optional[TaskStatus] = Query(None, alias="status"),
     phase_id: Optional[str] = Query(None),
     limit: Optional[int] = Query(None, ge=1),
     offset: int = Query(0, ge=0),
 ):
-    """List all tasks in a plan."""
+    """List all tasks in a plot."""
     attachment_count_subq = (
         select(func.count(Attachment.id))
         .where(Attachment.task_id == Task.id)
@@ -176,7 +176,7 @@ async def list_tasks(
             selectinload(Task.property_values).selectinload(PropertyValue.option),
             selectinload(Task.multi_select_values).selectinload(MultiSelectValue.option),
         )
-        .where(Task.plan_id == plan.id)
+        .where(Task.plot_id == plot.id)
     )
     if status_filter:
         query = query.where(Task.status == status_filter)
@@ -192,13 +192,13 @@ async def list_tasks(
     return [task_to_list_response(row[0], attachment_count=row[1]) for row in rows]
 
 
-@router.post("/plans/{plan_id}/tasks", response_model=TaskResponse, status_code=201)
+@router.post("/plots/{plot_id}/tasks", response_model=TaskResponse, status_code=201)
 async def create_task(
     data: TaskCreate,
-    plan: PlanWriteDep,
+    plot: PlotWriteDep,
     auth: AuthContext = Depends(require_auth),
 ):
-    """Create a new task in the plan."""
+    """Create a new task in the plot."""
     task = Task(
         title=data.title,
         description=data.description,
@@ -211,7 +211,7 @@ async def create_task(
         due_date=data.due_date,
         budget=data.budget,
         tags=data.tags or [],
-        plan_id=plan.id,
+        plot_id=plot.id,
         assigned_to_id=data.assigned_to_id,
         parent_task_id=data.parent_task_id,
         created_by_id=auth.user_id,
@@ -225,7 +225,7 @@ async def create_task(
     if data.phase_id:
         result = await auth.db.execute(
             select(PropertyDefinition).where(
-                PropertyDefinition.plan_id == plan.id,
+                PropertyDefinition.plot_id == plot.id,
                 PropertyDefinition.system_key == "phase",
             )
         )
@@ -238,8 +238,8 @@ async def create_task(
             )
             auth.db.add(pv)
 
-    # Increment plan.total_tasks
-    plan.total_tasks = (plan.total_tasks or 0) + 1
+    # Increment plot.total_tasks
+    plot.total_tasks = (plot.total_tasks or 0) + 1
 
     await auth.db.commit()
 
@@ -257,10 +257,10 @@ async def create_task(
 
     # Emit domain event
     await emit_event(
-        db=auth.db, event_type="task.created", plan_id=plan.id,
+        db=auth.db, event_type="task.created", plot_id=plot.id,
         task_id=task.id, user_id=auth.user_id,
         payload={"task": {"id": str(task.id), "title": task.title, "status": str(task.status)},
-                 "plan": {"id": str(plan.id), "name": plan.name}},
+                 "plot": {"id": str(plot.id), "name": plot.name}},
     )
 
     return task_to_response(task)
@@ -302,17 +302,17 @@ async def update_task(
     for field, value in update_data.items():
         setattr(task, field, value)
 
-    # Update plan.completed_tasks if is_done changed
+    # Update plot.completed_tasks if is_done changed
     if was_done != task.is_done:
-        plan = await auth.db.get(Plan, task.plan_id)
-        if plan:
-            plan.completed_tasks = max(0, (plan.completed_tasks or 0) + (1 if task.is_done else -1))
+        plot = await auth.db.get(Plot, task.plot_id)
+        if plot:
+            plot.completed_tasks = max(0, (plot.completed_tasks or 0) + (1 if task.is_done else -1))
 
     # Dual-write: sync phase_id change to PropertyValue
     if phase_id_changed:
         result = await auth.db.execute(
             select(PropertyDefinition).where(
-                PropertyDefinition.plan_id == task.plan_id,
+                PropertyDefinition.plot_id == task.plot_id,
                 PropertyDefinition.system_key == "phase",
             )
         )
@@ -347,20 +347,20 @@ async def update_task(
     await auth.db.refresh(task)
 
     # Emit domain events
-    plan = await auth.db.get(Plan, task.plan_id)
-    plan_info = {"id": str(task.plan_id), "name": plan.name if plan else ""}
+    plot = await auth.db.get(Plot, task.plot_id)
+    plot_info = {"id": str(task.plot_id), "name": plot.name if plot else ""}
     task_info = {"id": str(task.id), "title": task.title, "status": str(task.status)}
 
     await emit_event(
-        db=auth.db, event_type="task.updated", plan_id=task.plan_id,
+        db=auth.db, event_type="task.updated", plot_id=task.plot_id,
         task_id=task.id, user_id=auth.user_id,
-        payload={"task": task_info, "plan": plan_info, "changed_fields": list(update_data.keys())},
+        payload={"task": task_info, "plot": plot_info, "changed_fields": list(update_data.keys())},
     )
     if status_changed:
         await emit_event(
-            db=auth.db, event_type="task.status_changed", plan_id=task.plan_id,
+            db=auth.db, event_type="task.status_changed", plot_id=task.plot_id,
             task_id=task.id, user_id=auth.user_id,
-            payload={"task": task_info, "plan": plan_info, "new_status": str(task.status)},
+            payload={"task": task_info, "plot": plot_info, "new_status": str(task.status)},
         )
 
     return task_to_response(task)
@@ -372,22 +372,22 @@ async def delete_task(
     auth: AuthContext = Depends(require_auth),
 ):
     """Delete a task."""
-    plan = await auth.db.get(Plan, task.plan_id)
+    plot = await auth.db.get(Plot, task.plot_id)
     task_info = {"id": str(task.id), "title": task.title, "status": str(task.status)}
-    plan_info = {"id": str(task.plan_id), "name": plan.name if plan else ""}
+    plot_info = {"id": str(task.plot_id), "name": plot.name if plot else ""}
 
-    if plan:
-        plan.total_tasks = max(0, (plan.total_tasks or 0) - 1)
+    if plot:
+        plot.total_tasks = max(0, (plot.total_tasks or 0) - 1)
         if task.is_done:
-            plan.completed_tasks = max(0, (plan.completed_tasks or 0) - 1)
+            plot.completed_tasks = max(0, (plot.completed_tasks or 0) - 1)
 
     await auth.db.delete(task)
     await auth.db.commit()
 
     await emit_event(
-        db=auth.db, event_type="task.deleted", plan_id=UUID(plan_info["id"]),
+        db=auth.db, event_type="task.deleted", plot_id=UUID(plot_info["id"]),
         user_id=auth.user_id,
-        payload={"task": task_info, "plan": plan_info},
+        payload={"task": task_info, "plot": plot_info},
     )
 
 

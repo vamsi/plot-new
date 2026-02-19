@@ -1,7 +1,7 @@
 """
 Phase Endpoints
 ===============
-All phase operations. Plan-first architecture — no workspace scope.
+All phase operations. Plot-first architecture — no workspace scope.
 """
 
 from typing import List
@@ -13,7 +13,7 @@ from app.core.auth_context import AuthContext, require_auth
 from app.models.phase import Phase
 from app.models.property_definition import PropertyDefinition
 from app.models.select_option import SelectOption
-from app.endpoints.dependencies import PlanDep, PlanWriteDep, PhaseDep, PhaseWriteDep
+from app.endpoints.dependencies import PlotDep, PlotWriteDep, PhaseDep, PhaseWriteDep
 from app.schemas.phase import PhaseCreate, PhaseUpdate, PhaseResponse, PhaseReorderItem
 
 router = APIRouter()
@@ -47,38 +47,38 @@ def phase_to_response(phase: Phase) -> PhaseResponse:
         skill_level=phase.skill_level,
         learning_outcomes=phase.learning_outcomes,
         meta=phase.meta,
-        plan_id=phase.plan_id,
+        plot_id=phase.plot_id,
         created_at=phase.created_at,
         updated_at=phase.updated_at,
     )
 
 
 # =============================================================================
-# LIST / CREATE (under plan)
+# LIST / CREATE (under plot)
 # =============================================================================
 
-@router.get("/plans/{plan_id}/phases", response_model=List[PhaseResponse])
+@router.get("/plots/{plot_id}/phases", response_model=List[PhaseResponse])
 async def list_phases(
-    plan: PlanDep,
+    plot: PlotDep,
     auth: AuthContext = Depends(require_auth),
 ):
-    """List all phases for a plan, ordered by `order`."""
+    """List all phases for a plot, ordered by `order`."""
     result = await auth.db.execute(
         select(Phase)
-        .where(Phase.plan_id == plan.id)
+        .where(Phase.plot_id == plot.id)
         .order_by(Phase.order)
     )
     phases = result.scalars().all()
     return [phase_to_response(p) for p in phases]
 
 
-@router.post("/plans/{plan_id}/phases", response_model=PhaseResponse, status_code=201)
+@router.post("/plots/{plot_id}/phases", response_model=PhaseResponse, status_code=201)
 async def create_phase(
     data: PhaseCreate,
-    plan: PlanWriteDep,
+    plot: PlotWriteDep,
     auth: AuthContext = Depends(require_auth),
 ):
-    """Create a new phase in the plan."""
+    """Create a new phase in the plot."""
     phase = Phase(
         name=data.name,
         slug=data.slug,
@@ -99,7 +99,7 @@ async def create_phase(
         skill_level=data.skill_level,
         learning_outcomes=data.learning_outcomes,
         meta=data.meta,
-        plan_id=plan.id,
+        plot_id=plot.id,
         created_by_id=auth.user_id,
     )
     auth.db.add(phase)
@@ -108,7 +108,7 @@ async def create_phase(
     # Dual-write: also create SelectOption under Phase PropertyDefinition
     result = await auth.db.execute(
         select(PropertyDefinition).where(
-            PropertyDefinition.plan_id == plan.id,
+            PropertyDefinition.plot_id == plot.id,
             PropertyDefinition.system_key == "phase",
         )
     )
@@ -196,15 +196,15 @@ async def delete_phase(
 # BULK REORDER
 # =============================================================================
 
-@router.put("/plans/{plan_id}/phases/reorder", response_model=List[PhaseResponse])
+@router.put("/plots/{plot_id}/phases/reorder", response_model=List[PhaseResponse])
 async def reorder_phases(
     items: List[PhaseReorderItem],
-    plan: PlanWriteDep,
+    plot: PlotWriteDep,
     auth: AuthContext = Depends(require_auth),
 ):
-    """Bulk reorder phases within a plan."""
+    """Bulk reorder phases within a plot."""
     result = await auth.db.execute(
-        select(Phase).where(Phase.plan_id == plan.id)
+        select(Phase).where(Phase.plot_id == plot.id)
     )
     phases_by_id = {p.id: p for p in result.scalars().all()}
 
@@ -216,6 +216,6 @@ async def reorder_phases(
     await auth.db.commit()
 
     result = await auth.db.execute(
-        select(Phase).where(Phase.plan_id == plan.id).order_by(Phase.order)
+        select(Phase).where(Phase.plot_id == plot.id).order_by(Phase.order)
     )
     return [phase_to_response(p) for p in result.scalars().all()]

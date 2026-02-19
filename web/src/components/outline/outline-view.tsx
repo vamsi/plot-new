@@ -1,5 +1,5 @@
 // =============================================================================
-// OUTLINE VIEW (for PlanPage)
+// OUTLINE VIEW (for PlotPage)
 // Rich presentation sections + optional notes editor
 // =============================================================================
 
@@ -13,18 +13,18 @@ import { OutlinePhaseTimeline } from './outline-phase-timeline'
 import { OutlinePhaseTasks } from './outline-phase-tasks'
 import { OutlineRisks } from './outline-risks'
 import { OutlineDeliverables } from './outline-deliverables'
-import { createEditorExtensions, createSlashCommand, BubbleToolbar, FixedToolbar } from '@/components/plan-views/editor'
+import { createEditorExtensions, createSlashCommand, BubbleToolbar, FixedToolbar } from '@/components/plot-views/editor'
 import { useOutlineEdits } from '@/hooks/use-outline-edits'
 import type { OverviewData } from '@/hooks/use-outline-notes'
-import type { Plan, Task, Attachment, SharedTask } from '@/types'
+import type { Plot, Task, Attachment, SharedTask } from '@/types'
 
 // =============================================================================
 // PROPS
 // =============================================================================
 
 interface OutlineViewProps {
-  planId: string
-  plan: Plan
+  plotId: string
+  plot: Plot
   tasks: Task[]
   attachments?: Attachment[]
   notesEnabled: boolean
@@ -39,8 +39,8 @@ interface OutlineViewProps {
 // =============================================================================
 
 export function OutlineView({
-  planId,
-  plan,
+  plotId,
+  plot,
   tasks,
   attachments,
   notesEnabled,
@@ -50,11 +50,11 @@ export function OutlineView({
   onTaskClick,
 }: OutlineViewProps) {
   const outline = useMemo(
-    () => buildOutlineData(plan, tasks, attachments),
-    [plan, tasks, attachments],
+    () => buildOutlineData(plot, tasks, attachments),
+    [plot, tasks, attachments],
   )
 
-  const edits = useOutlineEdits({ planId })
+  const edits = useOutlineEdits({ plotId })
 
   const handleTaskClick = (task: SharedTask) => {
     onTaskClick?.(task.id)
@@ -81,7 +81,7 @@ export function OutlineView({
     },
   })
 
-  // Sync content when initialBlob/initialContent changes (e.g. plan reload)
+  // Sync content when initialBlob/initialContent changes (e.g. plot reload)
   useEffect(() => {
     if (!editor || editor.isFocused) return
 
@@ -100,10 +100,10 @@ export function OutlineView({
   }, [initialBlob, initialContent]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="h-full overflow-y-auto" id="plan-outline-view">
+    <div className="h-full overflow-y-auto" id="plot-outline-view">
       {/* Outline presentation sections */}
       <OutlineHero
-        planName={outline.planName}
+        plotName={outline.plotName}
         description={outline.description}
         intent={outline.intent}
         durationLabel={outline.durationLabel}
@@ -112,13 +112,13 @@ export function OutlineView({
         totalBudgetFormatted={outline.totalBudgetFormatted}
         createdByName={outline.createdByName}
         tags={outline.tags}
-        icon={plan.icon}
+        icon={plot.icon}
         animated={false}
-        onNameChange={(name) => edits.savePlanField('name', name)}
-        onDescriptionChange={(desc) => edits.savePlanField('description', desc)}
-        onIntentChange={(intent) => edits.savePlanField('intent', intent)}
-        onTagsChange={(tags) => edits.savePlanField('tags', tags)}
-        onIconChange={(icon) => edits.savePlanField('icon', icon)}
+        onNameChange={(name) => edits.savePlotField('name', name)}
+        onDescriptionChange={(desc) => edits.savePlotField('description', desc)}
+        onIntentChange={(intent) => edits.savePlotField('intent', intent)}
+        onTagsChange={(tags) => edits.savePlotField('tags', tags)}
+        onIconChange={(icon) => edits.savePlotField('icon', icon)}
       />
 
       <OutlineMetrics
@@ -130,13 +130,13 @@ export function OutlineView({
         riskCount={outline.riskCount}
         totalBudgetFormatted={outline.totalBudgetFormatted}
         animated={false}
-        totalBudget={plan.total_budget}
-        currency={plan.currency}
-        startDate={plan.start_date}
-        endDate={plan.end_date}
-        onBudgetChange={(budget) => edits.savePlanField('total_budget', budget)}
-        onStartDateChange={(date) => edits.savePlanField('start_date', date)}
-        onEndDateChange={(date) => edits.savePlanField('end_date', date)}
+        totalBudget={plot.total_budget}
+        currency={plot.currency}
+        startDate={plot.start_date}
+        endDate={plot.end_date}
+        onBudgetChange={(budget) => edits.savePlotField('total_budget', budget)}
+        onStartDateChange={(date) => edits.savePlotField('start_date', date)}
+        onEndDateChange={(date) => edits.savePlotField('end_date', date)}
       />
 
       <OutlinePhaseTimeline phases={outline.phases} animated={false} />
@@ -149,7 +149,7 @@ export function OutlineView({
       />
 
       <OutlineRisks
-        risks={plan.risks || []}
+        risks={plot.risks || []}
         animated={false}
         onRisksChange={(risks) => edits.saveRisks(risks)}
       />

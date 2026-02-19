@@ -181,8 +181,8 @@ export const useAuthStore = create<AuthState>()(
           // Show toast for each resolved invite
           if (resolvedInvites.length > 0) {
             for (const invite of resolvedInvites) {
-              toast.success(`You've been invited to "${invite.plan_name}"`, {
-                description: 'Check shared plans to view',
+              toast.success(`You've been invited to "${invite.plot_name}"`, {
+                description: 'Check shared plots to view',
                 action: {
                   label: 'View shared',
                   onClick: () => { window.location.href = '/shared' },

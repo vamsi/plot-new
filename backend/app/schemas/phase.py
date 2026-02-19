@@ -80,7 +80,7 @@ class PhaseResponse(BaseResponseSchema):
     skill_level: Optional[str]
     learning_outcomes: Optional[List[str]]
     meta: Optional[dict]
-    plan_id: UUID
+    plot_id: UUID
 
 
 class PhaseReorderItem(BaseSchema):
