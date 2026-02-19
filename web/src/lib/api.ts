@@ -30,6 +30,12 @@ import type {
   UsageSummary,
   DetailedUsageData,
   ExplorePlan,
+  IntegrationProvider,
+  IntegrationInstance,
+  IntegrationInstanceCreate,
+  IntegrationInstanceUpdate,
+  WebhookDelivery,
+  TestEventRequest,
 } from '@/types'
 
 // =============================================================================
@@ -1217,6 +1223,79 @@ class ApiClient {
         }
       }
     }
+  }
+
+  // ===========================================================================
+  // INTEGRATIONS
+  // ===========================================================================
+
+  async getIntegrationProviders(category?: string): Promise<IntegrationProvider[]> {
+    const params = category ? `?category=${category}` : ''
+    return this.request<IntegrationProvider[]>(`/integrations/providers${params}`)
+  }
+
+  async getIntegrationProvider(slug: string): Promise<IntegrationProvider> {
+    return this.request<IntegrationProvider>(`/integrations/providers/${slug}`)
+  }
+
+  async getIntegrationInstances(params?: { plan_id?: string; scope?: string }): Promise<IntegrationInstance[]> {
+    const query = new URLSearchParams()
+    if (params?.plan_id) query.set('plan_id', params.plan_id)
+    if (params?.scope) query.set('scope', params.scope)
+    const qs = query.toString()
+    return this.request<IntegrationInstance[]>(`/integrations/instances${qs ? `?${qs}` : ''}`)
+  }
+
+  async installIntegration(data: IntegrationInstanceCreate): Promise<IntegrationInstance> {
+    return this.request<IntegrationInstance>('/integrations/instances', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  }
+
+  async getIntegrationInstance(instanceId: string): Promise<IntegrationInstance> {
+    return this.request<IntegrationInstance>(`/integrations/instances/${instanceId}`)
+  }
+
+  async updateIntegrationInstance(instanceId: string, data: IntegrationInstanceUpdate): Promise<IntegrationInstance> {
+    return this.request<IntegrationInstance>(`/integrations/instances/${instanceId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    })
+  }
+
+  async uninstallIntegration(instanceId: string): Promise<void> {
+    return this.request<void>(`/integrations/instances/${instanceId}`, {
+      method: 'DELETE',
+    })
+  }
+
+  async initiateOAuth(instanceId: string): Promise<{ authorization_url: string }> {
+    return this.request<{ authorization_url: string }>(`/integrations/instances/${instanceId}/oauth`, {
+      method: 'POST',
+    })
+  }
+
+  async storeApiKey(instanceId: string, apiKey: string): Promise<void> {
+    return this.request<void>(`/integrations/instances/${instanceId}/api-key`, {
+      method: 'PUT',
+      body: JSON.stringify({ api_key: apiKey }),
+    })
+  }
+
+  async getDeliveries(instanceId: string, params?: { limit?: number; offset?: number }): Promise<WebhookDelivery[]> {
+    const query = new URLSearchParams()
+    if (params?.limit) query.set('limit', String(params.limit))
+    if (params?.offset) query.set('offset', String(params.offset))
+    const qs = query.toString()
+    return this.request<WebhookDelivery[]>(`/integrations/instances/${instanceId}/deliveries${qs ? `?${qs}` : ''}`)
+  }
+
+  async testIntegration(instanceId: string, data?: TestEventRequest): Promise<WebhookDelivery | { status: string }> {
+    return this.request<WebhookDelivery | { status: string }>(`/integrations/instances/${instanceId}/test`, {
+      method: 'POST',
+      body: JSON.stringify(data || {}),
+    })
   }
 }
 

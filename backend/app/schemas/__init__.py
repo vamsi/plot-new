@@ -70,6 +70,17 @@ from app.schemas.plan_collaborator import (
     CollaboratorResponse,
     CollaboratorUserInfo,
 )
+from app.schemas.integration import (
+    IntegrationProviderResponse,
+    IntegrationProviderListResponse,
+    IntegrationInstanceCreate,
+    IntegrationInstanceUpdate,
+    IntegrationInstanceResponse,
+    ApiKeyStore,
+    OAuthInitResponse,
+    WebhookDeliveryResponse,
+    TestEventRequest,
+)
 from app.schemas.property import (
     PropertyDefinitionResponse,
     PropertyDefinitionCreate,
@@ -155,4 +166,14 @@ __all__ = [
     "PropertyValueSet",
     "PropertyValueResponse",
     "PropertyReorderItem",
+    # Integration
+    "IntegrationProviderResponse",
+    "IntegrationProviderListResponse",
+    "IntegrationInstanceCreate",
+    "IntegrationInstanceUpdate",
+    "IntegrationInstanceResponse",
+    "ApiKeyStore",
+    "OAuthInitResponse",
+    "WebhookDeliveryResponse",
+    "TestEventRequest",
 ]

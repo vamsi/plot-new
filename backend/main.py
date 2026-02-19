@@ -61,6 +61,11 @@ async def lifespan(app: FastAPI):
     """Application lifespan manager."""
     # Startup
     await init_db()
+    # Seed integration providers
+    from app.core.database import async_session_maker
+    from app.fixtures.integration_providers import seed_providers
+    async with async_session_maker() as db:
+        await seed_providers(db)
     yield
     # Shutdown
     await close_db()

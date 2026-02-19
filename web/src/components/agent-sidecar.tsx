@@ -25,6 +25,7 @@ import {
   ExpandIcon,
   BoardIcon,
   TrashIcon,
+  PlugIcon,
 } from '@/components/icons'
 import {
   Dialog,
@@ -262,6 +263,22 @@ function ActionChips({ actions }: { actions: ChatActionResult[] }) {
   return (
     <div className="flex flex-wrap gap-1 mt-1.5">
       {actions.map((a, i) => {
+        // Integration actions
+        if (a.action?.startsWith('integration.')) {
+          const parts = a.action.split('.')
+          const provider = parts[1] || ''
+          const actionKey = parts[2] || ''
+          const label = `${provider}: ${actionKey}`
+          return (
+            <span
+              key={i}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400 text-[11px] font-medium"
+            >
+              <PlugIcon size={9} />
+              {label}
+            </span>
+          )
+        }
         const labelFn = ACTION_LABELS[a.action]
         const label = labelFn ? labelFn(a) : a.action
         return (

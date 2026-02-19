@@ -2,9 +2,9 @@
 // SETTINGS MODAL — Notion-style settings with left nav + content pane
 // =============================================================================
 
-import { useState, createContext, useContext } from 'react'
+import { useState, useEffect, createContext, useContext } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Monitor, Sun, Moon, LogOut, User } from 'lucide-react'
+import { Monitor, Sun, Moon, LogOut, User, Plug } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -16,7 +16,10 @@ import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { useAuthStore } from '@/stores/auth-store'
 import { useThemeStore } from '@/stores/theme-store'
+import { useIntegrationStore } from '@/stores/integration-store'
+import { IntegrationGallery, IntegrationInstanceSettings } from '@/components/integrations'
 import { cn } from '@/lib/utils'
+import type { IntegrationProvider as IProvider, IntegrationInstance as IInstance } from '@/types'
 
 // =============================================================================
 // CONTEXT + PROVIDER + HOOK
@@ -52,11 +55,12 @@ export function useSettingsModal() {
 // SETTINGS MODAL
 // =============================================================================
 
-type SettingsSection = 'account' | 'appearance'
+type SettingsSection = 'account' | 'appearance' | 'integrations'
 
 const NAV_ITEMS: { id: SettingsSection; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'account', label: 'Account', icon: User },
   { id: 'appearance', label: 'Appearance', icon: Monitor },
+  { id: 'integrations', label: 'Integrations', icon: Plug },
 ]
 
 export function SettingsModal({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
@@ -96,6 +100,7 @@ export function SettingsModal({ open, onOpenChange }: { open: boolean; onOpenCha
         <div className="flex-1 overflow-y-auto p-6">
           {section === 'account' && <AccountSection onClose={() => onOpenChange(false)} />}
           {section === 'appearance' && <AppearanceSection />}
+          {section === 'integrations' && <IntegrationsSection />}
         </div>
       </DialogContent>
     </Dialog>
@@ -231,5 +236,71 @@ function AppearanceSection() {
         <span className="text-sm text-muted-foreground">English</span>
       </div>
     </div>
+  )
+}
+
+// =============================================================================
+// INTEGRATIONS SECTION
+// =============================================================================
+
+function IntegrationsSection() {
+  const [view, setView] = useState<'gallery' | 'settings'>('gallery')
+  const [selectedProvider, setSelectedProvider] = useState<IProvider | null>(null)
+  const [selectedInstance, setSelectedInstance] = useState<IInstance | null>(null)
+  const { instances, fetchInstances, installIntegration, fetchProvider } = useIntegrationStore()
+
+  useEffect(() => {
+    fetchInstances({ scope: 'user' })
+  }, [fetchInstances])
+
+  const installedProviderIds = new Set(instances.map((i) => i.provider_id))
+
+  const handleSelectProvider = async (provider: IProvider) => {
+    // Check if already installed
+    const existing = instances.find((i) => i.provider_id === provider.id && !i.plan_id)
+    if (existing) {
+      const fullProvider = await fetchProvider(provider.slug)
+      setSelectedProvider(fullProvider)
+      setSelectedInstance(existing)
+      setView('settings')
+    } else {
+      try {
+        const fullProvider = await fetchProvider(provider.slug)
+        const instance = await installIntegration({ provider_slug: provider.slug })
+        setSelectedProvider(fullProvider)
+        setSelectedInstance(instance)
+        setView('settings')
+      } catch {
+        // Error handled in store
+      }
+    }
+  }
+
+  if (view === 'settings' && selectedInstance && selectedProvider) {
+    return (
+      <IntegrationInstanceSettings
+        instance={selectedInstance}
+        provider={selectedProvider}
+        onBack={() => {
+          setView('gallery')
+          setSelectedInstance(null)
+          setSelectedProvider(null)
+          fetchInstances({ scope: 'user' })
+        }}
+        onUninstall={() => {
+          setView('gallery')
+          setSelectedInstance(null)
+          setSelectedProvider(null)
+          fetchInstances({ scope: 'user' })
+        }}
+      />
+    )
+  }
+
+  return (
+    <IntegrationGallery
+      onSelectProvider={handleSelectProvider}
+      installedProviderIds={installedProviderIds}
+    />
   )
 }

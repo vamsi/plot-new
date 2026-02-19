@@ -959,6 +959,7 @@ class ChatAgent:
         role: str = "",
         acceptance_criteria: list[str] | None = None,
         attachments: list[str] | None = None,
+        integration_prompt_block: str = "",
     ) -> dict:
         """Returns {"message": str, "actions": list[dict]}"""
         checklist_block = ""
@@ -1001,6 +1002,10 @@ class ChatAgent:
             attachments_block=att_block,
             related_tasks_block=related_block,
         )
+
+        # Append integration tool descriptions if available
+        if integration_prompt_block:
+            system += integration_prompt_block
 
         # Build messages array with history
         messages = []

@@ -728,3 +728,122 @@ export interface DetailedUsageData extends UsageSummary {
   daily: UsageDaily[]
   recent: UsageRecentActivity[]
 }
+
+// =============================================================================
+// INTEGRATION TYPES
+// =============================================================================
+
+export type IntegrationCategory = 'messaging' | 'dev_tools' | 'general'
+export type IntegrationAuthType = 'oauth2' | 'api_key' | 'none'
+export type DeliveryStatus = 'pending' | 'success' | 'failed' | 'retrying'
+
+export interface ConfigField {
+  key: string
+  label: string
+  type: 'text' | 'number' | 'boolean' | 'select' | 'multi_select' | 'channel_picker' | 'repo_picker'
+  required: boolean
+  default?: string
+  placeholder?: string
+  options?: { value: string; label: string }[]
+}
+
+export interface TriggerDef {
+  event: string
+  filter?: Record<string, unknown>
+  label: string
+}
+
+export interface ActionDef {
+  key: string
+  label: string
+  method: string
+  url: string
+  headers: Record<string, string>
+  body_template?: Record<string, unknown>
+  triggers: string[]
+  ai_description?: string
+  ai_param_schema?: Record<string, unknown>
+}
+
+export interface IntegrationManifest {
+  version: string
+  auth: {
+    type: IntegrationAuthType
+    authorization_url?: string
+    token_url?: string
+    client_id?: string
+    scopes?: string[]
+  }
+  config_schema: ConfigField[]
+  triggers: TriggerDef[]
+  actions: ActionDef[]
+  rate_limit_per_minute?: number
+  rate_limit_per_hour?: number
+}
+
+export interface IntegrationProvider {
+  id: string
+  slug: string
+  name: string
+  description?: string
+  icon_url?: string
+  category: IntegrationCategory
+  manifest?: IntegrationManifest
+  is_active: boolean
+  is_built_in: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface IntegrationInstance {
+  id: string
+  provider_id: string
+  provider_slug?: string
+  provider_name?: string
+  user_id: string
+  plan_id?: string
+  config: Record<string, unknown>
+  is_active: boolean
+  last_triggered_at?: string
+  error_count: number
+  last_error?: string
+  has_credential: boolean
+  credential_auth_type?: string
+  created_at: string
+  updated_at: string
+}
+
+export interface WebhookDelivery {
+  id: string
+  event_id: string
+  instance_id: string
+  url: string
+  method: string
+  request_body?: Record<string, unknown>
+  response_status_code?: number
+  response_body?: string
+  status: DeliveryStatus
+  attempt_count: number
+  max_attempts: number
+  next_retry_at?: string
+  duration_ms?: number
+  created_at: string
+  updated_at: string
+}
+
+export interface IntegrationInstanceCreate {
+  provider_slug: string
+  plan_id?: string
+  config?: Record<string, unknown>
+  is_active?: boolean
+}
+
+export interface IntegrationInstanceUpdate {
+  config?: Record<string, unknown>
+  is_active?: boolean
+}
+
+export interface TestEventRequest {
+  event_type?: string
+  payload?: Record<string, unknown>
+}

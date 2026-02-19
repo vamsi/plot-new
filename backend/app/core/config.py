@@ -103,6 +103,9 @@ class Settings(BaseSettings):
     # Rate limiting
     RATE_LIMIT_PER_MINUTE: int = 60
 
+    # Integration encryption (falls back to SECRET_KEY-derived Fernet key)
+    INTEGRATION_ENCRYPTION_KEY: Optional[str] = None
+
     class Config:
         env_file = ".env"
         case_sensitive = True

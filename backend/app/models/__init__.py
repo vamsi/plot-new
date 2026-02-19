@@ -25,6 +25,11 @@ from app.models.thread import Thread, Message
 from app.models.attachment import Attachment, AttachmentVersion
 from app.models.asset import Asset
 from app.models.llm import LLMUsage, LLMPromptTemplate
+from app.models.integration_provider import IntegrationProvider
+from app.models.integration_instance import IntegrationInstance
+from app.models.integration_credential import IntegrationCredential
+from app.models.domain_event import DomainEvent
+from app.models.webhook_delivery import WebhookDelivery
 
 __all__ = [
     # Base
@@ -63,4 +68,10 @@ __all__ = [
     # LLM
     "LLMUsage",
     "LLMPromptTemplate",
+    # Integrations
+    "IntegrationProvider",
+    "IntegrationInstance",
+    "IntegrationCredential",
+    "DomainEvent",
+    "WebhookDelivery",
 ]

@@ -37,6 +37,7 @@ from app.schemas.phase import PhaseResponse
 from app.schemas.public import PlanShareCreate, PlanShareResponse, PlanShareUpdate
 from app.endpoints.phases import phase_to_response
 from app.endpoints.properties import propdef_to_response
+from app.services.events import emit_event
 
 router = APIRouter()
 
@@ -383,6 +384,15 @@ async def update_plan(
 
     await auth.db.commit()
     plan = await _reload_plan(auth.db, plan.id)
+
+    # Emit domain event
+    await emit_event(
+        db=auth.db, event_type="plan.updated", plan_id=plan.id,
+        user_id=auth.user_id,
+        payload={"plan": {"id": str(plan.id), "name": plan.name},
+                 "changed_fields": list(data.model_dump(exclude_unset=True).keys())},
+    )
+
     return _plan_response(plan)
 
 

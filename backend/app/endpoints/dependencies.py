@@ -36,6 +36,7 @@ from app.models.property_value import PropertyValue
 from app.models.multi_select_value import MultiSelectValue
 from app.models.select_option import SelectOption
 from app.models.user import UserWorkspace
+from app.models.integration_instance import IntegrationInstance
 from app.models.enum import CollaboratorRole, WorkspaceRole
 
 
@@ -506,3 +507,27 @@ async def _get_select_option_write(
 
 SelectOptionDep = Annotated[SelectOption, Depends(_get_select_option)]
 SelectOptionWriteDep = Annotated[SelectOption, Depends(_get_select_option_write)]
+
+
+# =============================================================================
+# INTEGRATION INSTANCE DEPENDENCIES
+# =============================================================================
+
+async def _get_integration_instance(
+    instance_id: UUID = Path(...),
+    auth: AuthContext = Depends(require_auth),
+) -> IntegrationInstance:
+    """Validate integration instance belongs to the authenticated user."""
+    result = await auth.db.execute(
+        select(IntegrationInstance).where(
+            IntegrationInstance.id == instance_id,
+            IntegrationInstance.user_id == auth.user_id,
+        )
+    )
+    instance = result.scalar_one_or_none()
+    if not instance:
+        raise HTTPException(status_code=404, detail="Integration instance not found")
+    return instance
+
+
+IntegrationInstanceDep = Annotated[IntegrationInstance, Depends(_get_integration_instance)]

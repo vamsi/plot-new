@@ -875,3 +875,24 @@ export function XIcon({ size = 16, className, ...props }: IconProps) {
     </svg>
   )
 }
+
+export function PlugIcon({ size = 16, className, ...props }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      className={className}
+      {...props}
+    >
+      <path
+        d="M6 2v3M10 2v3M4 5h8v3a4 4 0 01-4 4 4 4 0 01-4-4V5zM8 12v2"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}

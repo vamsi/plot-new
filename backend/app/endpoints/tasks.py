@@ -5,6 +5,7 @@ All task operations. Plan-first architecture — no workspace scope.
 """
 
 from typing import List, Optional
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select, func
@@ -27,6 +28,7 @@ from app.schemas import (
     TaskListResponse,
     TaskActivityResponse,
 )
+from app.services.events import emit_event
 
 router = APIRouter()
 
@@ -253,6 +255,14 @@ async def create_task(
     )
     task = result.scalar_one()
 
+    # Emit domain event
+    await emit_event(
+        db=auth.db, event_type="task.created", plan_id=plan.id,
+        task_id=task.id, user_id=auth.user_id,
+        payload={"task": {"id": str(task.id), "title": task.title, "status": str(task.status)},
+                 "plan": {"id": str(plan.id), "name": plan.name}},
+    )
+
     return task_to_response(task)
 
 
@@ -329,8 +339,30 @@ async def update_task(
                 if pv:
                     await auth.db.delete(pv)
 
+    # Detect status change for conditional event
+    status_changed = "status" in update_data
+    old_status = was_done  # approximate — was_done tracks the done flag
+
     await auth.db.commit()
     await auth.db.refresh(task)
+
+    # Emit domain events
+    plan = await auth.db.get(Plan, task.plan_id)
+    plan_info = {"id": str(task.plan_id), "name": plan.name if plan else ""}
+    task_info = {"id": str(task.id), "title": task.title, "status": str(task.status)}
+
+    await emit_event(
+        db=auth.db, event_type="task.updated", plan_id=task.plan_id,
+        task_id=task.id, user_id=auth.user_id,
+        payload={"task": task_info, "plan": plan_info, "changed_fields": list(update_data.keys())},
+    )
+    if status_changed:
+        await emit_event(
+            db=auth.db, event_type="task.status_changed", plan_id=task.plan_id,
+            task_id=task.id, user_id=auth.user_id,
+            payload={"task": task_info, "plan": plan_info, "new_status": str(task.status)},
+        )
+
     return task_to_response(task)
 
 
@@ -341,6 +373,9 @@ async def delete_task(
 ):
     """Delete a task."""
     plan = await auth.db.get(Plan, task.plan_id)
+    task_info = {"id": str(task.id), "title": task.title, "status": str(task.status)}
+    plan_info = {"id": str(task.plan_id), "name": plan.name if plan else ""}
+
     if plan:
         plan.total_tasks = max(0, (plan.total_tasks or 0) - 1)
         if task.is_done:
@@ -348,6 +383,12 @@ async def delete_task(
 
     await auth.db.delete(task)
     await auth.db.commit()
+
+    await emit_event(
+        db=auth.db, event_type="task.deleted", plan_id=UUID(plan_info["id"]),
+        user_id=auth.user_id,
+        payload={"task": task_info, "plan": plan_info},
+    )
 
 
 @router.get("/tasks/{task_id}/activities", response_model=List[TaskActivityResponse])

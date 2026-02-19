@@ -15,6 +15,7 @@ from app.endpoints import (
     public,
     dashboard,
     usage,
+    integrations,
 )
 from app.ai import endpoints as ai
 
@@ -45,4 +46,5 @@ router.include_router(attachments.router, tags=["attachments"])
 router.include_router(collaborators.router, tags=["collaborators"])
 router.include_router(dashboard.router, tags=["dashboard"])
 router.include_router(usage.router, tags=["usage"])
+router.include_router(integrations.router, tags=["integrations"])
 router.include_router(ai.router, tags=["ai"])
