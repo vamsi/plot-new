@@ -127,7 +127,6 @@ async def generate_plot(
     else:
         plot = await engine.generate_plot(
             db=auth.db,
-            workspace_id=None,
             user_id=auth.user_id,
             prompt=data.prompt,
             team_size=data.team_size,
@@ -170,7 +169,6 @@ async def _stream_generation(
             is_template=False,
             total_tasks=0,
             completed_tasks=0,
-            workspace_id=None,
             created_by_id=auth.user_id,
         )
         auth.db.add(stub_plot)
@@ -182,7 +180,6 @@ async def _stream_generation(
 
         start_generation(
             plot_id=plot_id,
-            workspace_id=None,
             user_id=auth.user_id,
             prompt=prompt,
             team_size=team_size,

@@ -8,7 +8,7 @@ generation continues to completion.
 Usage:
     from app.bgtasks.generation import start_generation, stream_events, get_task
 
-    task = start_generation(plot_id=..., workspace_id=..., ...)
+    task = start_generation(plot_id=..., user_id=..., ...)
     async for event_str in stream_events(str(plot_id)):
         yield event_str
 """
@@ -88,7 +88,6 @@ def confirm_phases(plot_id: str, correction: str | None = None) -> bool:
 
 def start_generation(
     plot_id: str,
-    workspace_id,
     user_id,
     prompt: str,
     team_size: int | None = None,
@@ -107,7 +106,6 @@ def start_generation(
     task._asyncio_task = asyncio.create_task(
         _run_generation(
             task=task,
-            workspace_id=workspace_id,
             user_id=user_id,
             prompt=prompt,
             team_size=team_size,
@@ -150,7 +148,6 @@ async def stream_events(plot_id: str) -> AsyncGenerator[str, None]:
 
 async def _run_generation(
     task: GenerationTask,
-    workspace_id,
     user_id,
     prompt: str,
     team_size: int | None,
@@ -865,7 +862,6 @@ async def _run_generation(
             task.emit({"type": "status", "message": "Saving plot..."})
             plot = await engine._write_plot_to_db(
                 db=db,
-                workspace_id=workspace_id,
                 user_id=user_id,
                 prompt=prompt,
                 classification=classification,

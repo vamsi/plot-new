@@ -1,6 +1,6 @@
 // =============================================================================
 // PLOT PAGE
-// Main workspace for viewing and managing plot tasks
+// Main page for viewing and managing plot tasks
 // =============================================================================
 
 import { useState, useEffect, useCallback, useRef } from 'react'
@@ -24,7 +24,9 @@ import { Logo, SparkIcon } from '@/components/icons'
 import { BarChart3 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { AGENT_PANEL } from '@/constants'
-import { usePlotStore } from '@/stores/plot-store'
+import { useActivePlotStore } from '@/stores/active-plot-store'
+import { usePlotCollaborationStore } from '@/stores/plot-collaboration-store'
+import { usePlotConfigStore } from '@/stores/plot-config-store'
 import { api } from '@/lib/api'
 import { useOutlineNotes } from '@/hooks/use-outline-notes'
 import { exportPlotAsCSV, exportPlotAsMarkdown } from '@/lib/export'
@@ -126,7 +128,7 @@ export function PlotPage() {
 
   // Stable callback for batch completion — no inline arrow to avoid useEffect loop
   const handleBatchComplete = useCallback(() => {
-    if (plotId) usePlotStore.getState().fetchPlot(plotId)
+    if (plotId) useActivePlotStore.getState().fetchPlot(plotId)
   }, [plotId])
 
   // Outline state
@@ -162,11 +164,11 @@ export function PlotPage() {
   })
 
   // Insights panel
-  const showInsights = usePlotStore((s) => s.showInsights)
-  const toggleInsights = usePlotStore((s) => s.toggleInsights)
+  const showInsights = useActivePlotStore((s) => s.showInsights)
+  const toggleInsights = useActivePlotStore((s) => s.toggleInsights)
 
   // Collaborators
-  const { collaborators, fetchCollaborators } = usePlotStore()
+  const { collaborators, fetchCollaborators } = usePlotCollaborationStore()
 
   // Fetch collaborators when plot loads
   useEffect(() => {
@@ -279,18 +281,18 @@ export function PlotPage() {
   // Handle quick task creation (inline input)
   const handleTaskCreate = useCallback(async (phaseId: string, title: string) => {
     if (!plotId) return
-    await usePlotStore.getState().createTask(plotId, { title, phase_id: phaseId })
+    await useActivePlotStore.getState().createTask(plotId, { title, phase_id: phaseId })
   }, [plotId])
 
   // Handle full task creation (modal with all fields)
   const handleTaskCreateFull = useCallback(async (data: { title: string; description?: string; phase_id?: string; priority?: Task['priority']; status?: Task['status']; due_date?: string; budget?: number }) => {
     if (!plotId) return
-    await usePlotStore.getState().createTask(plotId, data)
+    await useActivePlotStore.getState().createTask(plotId, data)
   }, [plotId])
 
   // Handle task deletion (confirmation is handled at the component level)
   const handleTaskDelete = useCallback(async (taskId: string) => {
-    await usePlotStore.getState().deleteTask(taskId)
+    await useActivePlotStore.getState().deleteTask(taskId)
   }, [])
 
   // Handle custom property value change
@@ -301,21 +303,21 @@ export function PlotPage() {
         await api.clearPropertyValue(taskId, propertyId)
         if (plotId) {
           const tasks = await api.getTasks(plotId)
-          usePlotStore.getState().setTasks(tasks)
+          useActivePlotStore.getState().setTasks(tasks)
         }
       } catch { /* ignore */ }
     } else if (Array.isArray(data.option_ids)) {
       // Multi-select: use junction table endpoint
-      await usePlotStore.getState().setMultiSelectValues(taskId, propertyId, data.option_ids as string[])
+      await usePlotConfigStore.getState().setMultiSelectValues(taskId, propertyId, data.option_ids as string[])
     } else {
-      await usePlotStore.getState().setPropertyValue(taskId, propertyId, data as { value_option_id?: string; value_text?: string; value_number?: number; value_date?: string; value_bool?: boolean })
+      await usePlotConfigStore.getState().setPropertyValue(taskId, propertyId, data as { value_option_id?: string; value_text?: string; value_number?: number; value_date?: string; value_bool?: boolean })
     }
   }, [plotId])
 
   // Handle task update - persist to API
   const handleTaskUpdate = useCallback(async (taskId: string, updates: Partial<Task>) => {
     // Optimistic local update
-    usePlotStore.getState().updateTask(taskId, updates)
+    useActivePlotStore.getState().updateTask(taskId, updates)
 
     try {
       await api.updateTask(taskId, updates)
@@ -323,13 +325,13 @@ export function PlotPage() {
       // If is_done changed, refresh plot to get updated completed_tasks counter
       if ('is_done' in updates && plotId) {
         const refreshedPlot = await api.getPlot(plotId)
-        usePlotStore.getState().setCurrentPlot(refreshedPlot)
+        useActivePlotStore.getState().setCurrentPlot(refreshedPlot)
       }
     } catch {
       // Revert on failure by re-fetching
       if (plotId) {
         const tasks = await api.getTasks(plotId)
-        usePlotStore.getState().setTasks(tasks)
+        useActivePlotStore.getState().setTasks(tasks)
       }
     }
   }, [plotId])
@@ -456,7 +458,7 @@ export function PlotPage() {
                 setTaskRefreshKey(k => k + 1)
                 if (plotId) {
                   api.getTasks(plotId)
-                    .then(tasks => usePlotStore.getState().setTasks(tasks))
+                    .then(tasks => useActivePlotStore.getState().setTasks(tasks))
                     .catch(() => {})
                 }
               }}
@@ -502,7 +504,7 @@ export function PlotPage() {
                 // Refresh plot tasks
                 if (plotId) {
                   api.getTasks(plotId)
-                    .then(tasks => usePlotStore.getState().setTasks(tasks))
+                    .then(tasks => useActivePlotStore.getState().setTasks(tasks))
                     .catch(() => {})
                 }
               }}

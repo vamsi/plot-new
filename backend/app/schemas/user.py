@@ -102,7 +102,7 @@ class VerifyCodeResponse(BaseSchema):
 # =============================================================================
 
 class ResolvedInvitePlotOnly(BaseSchema):
-    """A pending invite that was resolved on login (plot-first, no workspace)."""
+    """A pending invite that was resolved on login ."""
 
     plot_name: str
 

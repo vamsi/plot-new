@@ -1,6 +1,6 @@
 // =============================================================================
 // AUTH GUARD
-// Simple auth guard that replaces WorkspaceProvider.
+// Guards authenticated routes.
 // Redirects unauthenticated users to login, un-onboarded users to onboarding.
 // =============================================================================
 

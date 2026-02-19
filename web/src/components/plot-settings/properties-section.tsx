@@ -1,11 +1,13 @@
 import { Plus } from 'lucide-react'
-import { usePlotStore } from '@/stores/plot-store'
+import { useActivePlotStore } from '@/stores/active-plot-store'
+import { usePlotConfigStore } from '@/stores/plot-config-store'
 import { Separator } from '@/components/ui/separator'
 import { AddPropertyPopover } from '@/components/plot-views/shared/add-property-popover'
 import { PropertyRow } from './property-row'
 
 export function PropertiesSection({ plotId }: { plotId: string }) {
-  const { currentPlot, updateProperty, deleteProperty } = usePlotStore()
+  const { currentPlot } = useActivePlotStore()
+  const { updateProperty, deleteProperty } = usePlotConfigStore()
 
   const properties = [...(currentPlot?.property_definitions || [])]
     .filter(pd => !pd.is_system)

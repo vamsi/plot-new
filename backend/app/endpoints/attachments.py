@@ -1,7 +1,7 @@
 """
 Attachment Endpoints
 ==================
-All attachment operations. Plot-first architecture — no workspace scope.
+All attachment operations. Plot-first architecture.
 """
 
 from typing import List

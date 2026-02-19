@@ -22,7 +22,7 @@ from app.models.integration_credential import IntegrationCredential
 from app.models.webhook_delivery import WebhookDelivery
 from app.models.plot import Plot
 from app.models.plot_collaborator import PlotCollaborator
-from app.models.user import UserWorkspace
+
 from app.services.integration_crypto import decrypt_credential
 from app.services.integration_rate_limiter import check_rate_limit
 

@@ -4,7 +4,7 @@
 
 import { useState, useEffect, memo, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { usePlotStore } from '@/stores/plot-store'
+import { usePlotLibraryStore } from '@/stores/plot-library-store'
 import { AppLayout } from '@/components/app-layout'
 import { Button } from '@/components/ui/button'
 import {
@@ -199,7 +199,7 @@ export function PlotsPage() {
     completePlot,
     archivePlot,
     activatePlot,
-  } = usePlotStore()
+  } = usePlotLibraryStore()
   const [activeTab, setActiveTab] = useState<PlotLifecycle>('active')
 
   useEffect(() => {

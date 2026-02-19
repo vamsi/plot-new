@@ -4,7 +4,7 @@
 
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { usePlotStore } from '@/stores/plot-store'
+import { usePlotLibraryStore } from '@/stores/plot-library-store'
 import { api } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -406,7 +406,7 @@ export function HomePage() {
     duplicatePlot,
     completePlot,
     archivePlot,
-  } = usePlotStore()
+  } = usePlotLibraryStore()
 
   // Check if coming from templates
   const templateName = location.state?.templateName as string | undefined

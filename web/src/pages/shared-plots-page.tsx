@@ -4,7 +4,7 @@
 
 import { useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { usePlotStore } from '@/stores/plot-store'
+import { usePlotLibraryStore } from '@/stores/plot-library-store'
 import { AppLayout } from '@/components/app-layout'
 import { cn } from '@/lib/utils'
 import { FileText, Calendar, Loader2, Users } from 'lucide-react'
@@ -90,7 +90,7 @@ function SharedPlotCard({ plot, onClick }: { plot: Plot; onClick: () => void }) 
 
 export function SharedPlotsPage() {
   const navigate = useNavigate()
-  const { sharedPlots, sharedPlotsLoading, fetchSharedPlots } = usePlotStore()
+  const { sharedPlots, sharedPlotsLoading, fetchSharedPlots } = usePlotLibraryStore()
 
   useEffect(() => {
     fetchSharedPlots()

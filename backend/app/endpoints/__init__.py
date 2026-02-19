@@ -4,7 +4,6 @@ from fastapi import APIRouter
 from app.endpoints import (
     auth,
     users,
-    workspaces,
     plots,
     phases,
     tasks,
@@ -29,12 +28,7 @@ router.include_router(users.router, prefix="/users", tags=["users"])
 router.include_router(public.router, prefix="/public", tags=["public"])
 
 # =============================================================================
-# WORKSPACE MANAGEMENT (kept for future Spaces feature)
-# =============================================================================
-router.include_router(workspaces.router, prefix="/workspaces", tags=["workspaces"])
-
-# =============================================================================
-# PLOT-SCOPED ROUTES (no workspace prefix)
+# PLOT-SCOPED ROUTES (plot-first architecture)
 # =============================================================================
 
 router.include_router(plots.router, tags=["plots"])

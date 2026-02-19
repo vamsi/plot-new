@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
-import { usePlotStore } from '@/stores/plot-store'
+import { useAIGenerationStore } from '@/stores/ai-generation-store'
 import {
   Logo,
   SendIcon,
@@ -51,7 +51,7 @@ export function AgentSidecar({
   onBatchClose,
   onBatchComplete,
 }: AgentSidecarProps) {
-  const plotChatAI = usePlotStore((state) => state.plotChatAI)
+  const plotChatAI = useAIGenerationStore((state) => state.plotChatAI)
   const isTaskContext = !!agentContext.taskId
 
   // Messages

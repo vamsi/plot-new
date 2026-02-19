@@ -5,7 +5,8 @@
 
 import { useEffect, useMemo, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { usePlotStore } from '@/stores/plot-store'
+import { useActivePlotStore } from '@/stores/active-plot-store'
+import { usePlotLibraryStore } from '@/stores/plot-library-store'
 import type { Task } from '@/types'
 
 interface UsePlotDataOptions {
@@ -15,13 +16,13 @@ interface UsePlotDataOptions {
 export function usePlotData({ plotId }: UsePlotDataOptions) {
   const navigate = useNavigate()
 
-  const currentPlot = usePlotStore((state) => state.currentPlot)
-  const tasks = usePlotStore((state) => state.tasks)
-  const isLoading = usePlotStore((state) => state.isLoading)
-  const error = usePlotStore((state) => state.error)
-  const fetchPlot = usePlotStore((state) => state.fetchPlot)
-  const clearCurrentPlot = usePlotStore((state) => state.clearCurrentPlot)
-  const toggleFavorite = usePlotStore((state) => state.toggleFavorite)
+  const currentPlot = useActivePlotStore((state) => state.currentPlot)
+  const tasks = useActivePlotStore((state) => state.tasks)
+  const isLoading = useActivePlotStore((state) => state.isLoading)
+  const error = useActivePlotStore((state) => state.error)
+  const fetchPlot = useActivePlotStore((state) => state.fetchPlot)
+  const clearCurrentPlot = useActivePlotStore((state) => state.clearCurrentPlot)
+  const toggleFavorite = usePlotLibraryStore((state) => state.toggleFavorite)
 
   // Ref to track the current plotId being fetched (prevents duplicate calls)
   const fetchedPlotIdRef = useRef<string | null>(null)

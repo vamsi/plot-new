@@ -8,7 +8,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Plus } from 'lucide-react'
-import { usePlotStore } from '@/stores/plot-store'
+import { useActivePlotStore } from '@/stores/active-plot-store'
+import { usePlotConfigStore } from '@/stores/plot-config-store'
 import type { PropertyDefinition } from '@/types'
 import { PROPERTY_TYPE_CONFIG } from './constants'
 import { SelectOptionEditor } from './select-option-editor'
@@ -41,8 +42,8 @@ export function AddPropertyPopover({
   const [step, setStep] = useState<'type' | 'configure'>('type')
   const [createdProp, setCreatedProp] = useState<PropertyDefinition | null>(null)
   const [name, setName] = useState('')
-  const { createProperty, updateProperty } = usePlotStore()
-  const currentPlot = usePlotStore(s => s.currentPlot)
+  const { createProperty, updateProperty } = usePlotConfigStore()
+  const currentPlot = useActivePlotStore(s => s.currentPlot)
 
   const handleReset = () => {
     setStep('type')

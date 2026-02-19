@@ -5,6 +5,7 @@
 // =============================================================================
 
 import { useState, useMemo, useEffect, useCallback } from 'react'
+import { useVirtualizer } from '@tanstack/react-virtual'
 import {
   DndContext,
   DragOverlay,
@@ -28,7 +29,7 @@ import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area'
 import { ChevronDownIcon, ChevronUpIcon, GripIcon, DollarIcon, ChevronRightIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { PRIORITY_ORDER, STATUS_ORDER } from '@/constants'
-import { usePlotStore } from '@/stores/plot-store'
+import { usePlotConfigStore } from '@/stores/plot-config-store'
 import type { Task, Phase, PlotCollaborator, PropertyDefinition } from '@/types'
 
 import {
@@ -347,7 +348,8 @@ export function GridView({ plotId, phases, tasks, onTaskClick, onTaskUpdate: onT
   const [sortDir, setSortDir] = useState<SortDir>('asc')
   const [localTasks, setLocalTasks] = useState(tasks)
   const [activeId, setActiveId] = useState<string | null>(null)
-  const { updateProperty, deleteProperty } = usePlotStore()
+  const [scrollEl, setScrollEl] = useState<HTMLElement | null>(null)
+  const { updateProperty, deleteProperty } = usePlotConfigStore()
 
   const currentGroupBy = viewSettings?.groupBy ?? 'phase'
 
@@ -489,6 +491,28 @@ export function GridView({ plotId, phases, tasks, onTaskClick, onTaskUpdate: onT
   // Total column count for group header span
   const totalColumns = SYSTEM_COLUMNS.length + customColumns.length + 2 // +2 for drag handle and checkbox
 
+  // Virtualization for flat list
+  const tableRefCallback = useCallback((node: HTMLDivElement | null) => {
+    if (node) {
+      const vp = node.closest('[data-slot="scroll-area-viewport"]') as HTMLElement
+      if (vp) setScrollEl(vp)
+    }
+  }, [])
+
+  const sortedFlatTasks = useMemo(() =>
+    isNoneGrouping ? sortTaskList(localTasks) : [],
+    [isNoneGrouping, sortTaskList, localTasks]
+  )
+
+  const HEADER_H = 36 // h-9 sticky header
+  const flatVirtualizer = useVirtualizer({
+    count: scrollEl ? sortedFlatTasks.length : 0,
+    getScrollElement: () => scrollEl,
+    estimateSize: () => 40, // h-10
+    overscan: 20,
+    scrollMargin: HEADER_H,
+  })
+
   return (
     <DndContext
       sensors={sensors}
@@ -507,7 +531,7 @@ export function GridView({ plotId, phases, tasks, onTaskClick, onTaskUpdate: onT
 
         {/* Table */}
         <ScrollArea className="flex-1 min-h-0">
-          <div className="min-w-[900px]">
+          <div ref={tableRefCallback} className="min-w-[900px]">
             {/* Header */}
             <div className="flex items-center h-9 bg-card border-b border-border sticky top-0 z-10">
               <div className="w-8 flex-shrink-0" />
@@ -559,21 +583,38 @@ export function GridView({ plotId, phases, tasks, onTaskClick, onTaskUpdate: onT
 
             {/* Rows — grouped or flat */}
             {isNoneGrouping ? (
-              // Flat: single SortableContext for all tasks
-              <SortableContext items={sortTaskList(localTasks).map(c => c.id)} strategy={verticalListSortingStrategy}>
-                {sortTaskList(localTasks).map((task, i) => (
-                  <SortableRow
-                    key={task.id}
-                    task={task}
-                    phase={getPhase(task.phase_id)}
-                    onClick={() => onTaskClick(task.id)}
-                    onUpdate={updates => handleUpdate(task.id, updates)}
-                    isEven={i % 2 === 0}
-                    collaborators={collaborators}
-                    customColumns={customColumns}
-                    onPropertyValueChange={onPropertyValueChange}
-                  />
-                ))}
+              // Flat: virtualized SortableContext for all tasks
+              <SortableContext items={sortedFlatTasks.map(c => c.id)} strategy={verticalListSortingStrategy}>
+                <div style={{ height: flatVirtualizer.getTotalSize(), position: 'relative' }}>
+                  {flatVirtualizer.getVirtualItems().map(vItem => {
+                    const task = sortedFlatTasks[vItem.index]
+                    return (
+                      <div
+                        key={task.id}
+                        data-index={vItem.index}
+                        ref={flatVirtualizer.measureElement}
+                        style={{
+                          position: 'absolute',
+                          top: 0,
+                          left: 0,
+                          width: '100%',
+                          transform: `translateY(${vItem.start}px)`,
+                        }}
+                      >
+                        <SortableRow
+                          task={task}
+                          phase={getPhase(task.phase_id)}
+                          onClick={() => onTaskClick(task.id)}
+                          onUpdate={updates => handleUpdate(task.id, updates)}
+                          isEven={vItem.index % 2 === 0}
+                          collaborators={collaborators}
+                          customColumns={customColumns}
+                          onPropertyValueChange={onPropertyValueChange}
+                        />
+                      </div>
+                    )
+                  })}
+                </div>
               </SortableContext>
             ) : (
               // Grouped: group headers + per-group SortableContexts

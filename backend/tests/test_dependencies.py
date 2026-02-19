@@ -6,11 +6,10 @@ import pytest_asyncio
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.user.user import User, UserWorkspace
-from app.models.workspace import Workspace
+from app.models.user.user import User
 from app.models.plot import Plot
 from app.models.plot_collaborator import PlotCollaborator
-from app.models.enum import CollaboratorRole, WorkspaceRole
+from app.models.enum import CollaboratorRole
 from app.endpoints.dependencies import _plot_access_filter, _plot_write_filter
 
 
@@ -88,42 +87,8 @@ async def viewer_user(db: AsyncSession) -> User:
 
 
 @pytest_asyncio.fixture
-async def workspace_member(db: AsyncSession) -> User:
-    """User who will be a workspace member."""
-    user = User(
-        id=uuid.uuid4(),
-        email=f"wsmember-{uuid.uuid4().hex[:8]}@example.com",
-        username=f"wsmember-{uuid.uuid4().hex[:8]}",
-        full_name="WS Member",
-        is_active=True,
-        is_verified=True,
-    )
-    db.add(user)
-    await db.commit()
-    await db.refresh(user)
-    return user
-
-
-@pytest_asyncio.fixture
-async def workspace_viewer(db: AsyncSession) -> User:
-    """User who will be a workspace VIEWER member."""
-    user = User(
-        id=uuid.uuid4(),
-        email=f"wsviewer-{uuid.uuid4().hex[:8]}@example.com",
-        username=f"wsviewer-{uuid.uuid4().hex[:8]}",
-        full_name="WS Viewer",
-        is_active=True,
-        is_verified=True,
-    )
-    db.add(user)
-    await db.commit()
-    await db.refresh(user)
-    return user
-
-
-@pytest_asyncio.fixture
 async def owned_plot(db: AsyncSession, owner: User) -> Plot:
-    """A plot owned by `owner`, not in any workspace."""
+    """A plot owned by `owner`."""
     plot = Plot(
         id=uuid.uuid4(),
         name="Owner's Plot",
@@ -138,56 +103,6 @@ async def owned_plot(db: AsyncSession, owner: User) -> Plot:
     await db.commit()
     await db.refresh(plot)
     return plot
-
-
-@pytest_asyncio.fixture
-async def workspace_with_plot(
-    db: AsyncSession, owner: User, workspace_member: User, workspace_viewer: User
-) -> tuple:
-    """Create a workspace, add members, and a plot in that workspace."""
-    ws = Workspace(
-        id=uuid.uuid4(),
-        name="Test Workspace",
-        slug=f"ws-{uuid.uuid4().hex[:8]}",
-        owner_id=owner.id,
-    )
-    db.add(ws)
-    await db.flush()
-
-    # Add workspace_member as MEMBER role
-    membership = UserWorkspace(
-        id=uuid.uuid4(),
-        user_id=workspace_member.id,
-        workspace_id=ws.id,
-        role=WorkspaceRole.MEMBER,
-    )
-    db.add(membership)
-
-    # Add workspace_viewer as VIEWER role
-    viewer_membership = UserWorkspace(
-        id=uuid.uuid4(),
-        user_id=workspace_viewer.id,
-        workspace_id=ws.id,
-        role=WorkspaceRole.VIEWER,
-    )
-    db.add(viewer_membership)
-
-    # Create a plot in the workspace
-    plot = Plot(
-        id=uuid.uuid4(),
-        name="Workspace Plot",
-        slug=str(uuid.uuid4()),
-        created_by_id=owner.id,
-        workspace_id=ws.id,
-        is_public=False,
-        is_template=False,
-        total_tasks=0,
-        completed_tasks=0,
-    )
-    db.add(plot)
-    await db.commit()
-    await db.refresh(plot)
-    return ws, plot
 
 
 # =============================================================================
@@ -267,30 +182,6 @@ class TestPlotAccessFilter:
         visible = await _plots_visible(db, viewer_user.id)
         assert owned_plot.id in visible
 
-    async def test_workspace_member_has_access(
-        self, db: AsyncSession, workspace_member: User, workspace_with_plot: tuple
-    ):
-        """A workspace member can read plots in their workspace."""
-        _, plot = workspace_with_plot
-        visible = await _plots_visible(db, workspace_member.id)
-        assert plot.id in visible
-
-    async def test_workspace_viewer_has_access(
-        self, db: AsyncSession, workspace_viewer: User, workspace_with_plot: tuple
-    ):
-        """A workspace VIEWER can read plots in their workspace."""
-        _, plot = workspace_with_plot
-        visible = await _plots_visible(db, workspace_viewer.id)
-        assert plot.id in visible
-
-    async def test_non_workspace_member_no_access(
-        self, db: AsyncSession, stranger: User, workspace_with_plot: tuple
-    ):
-        """A non-workspace member cannot read workspace plots."""
-        _, plot = workspace_with_plot
-        visible = await _plots_visible(db, stranger.id)
-        assert plot.id not in visible
-
 
 # =============================================================================
 # _plot_write_filter tests
@@ -347,27 +238,3 @@ class TestPlotWriteFilter:
 
         writable = await _plots_writable(db, viewer_user.id)
         assert owned_plot.id not in writable
-
-    async def test_workspace_member_has_write(
-        self, db: AsyncSession, workspace_member: User, workspace_with_plot: tuple
-    ):
-        """A workspace MEMBER has write access to workspace plots."""
-        _, plot = workspace_with_plot
-        writable = await _plots_writable(db, workspace_member.id)
-        assert plot.id in writable
-
-    async def test_workspace_viewer_no_write(
-        self, db: AsyncSession, workspace_viewer: User, workspace_with_plot: tuple
-    ):
-        """A workspace VIEWER does NOT have write access to workspace plots."""
-        _, plot = workspace_with_plot
-        writable = await _plots_writable(db, workspace_viewer.id)
-        assert plot.id not in writable
-
-    async def test_non_workspace_member_no_write(
-        self, db: AsyncSession, stranger: User, workspace_with_plot: tuple
-    ):
-        """A non-workspace member cannot write workspace plots."""
-        _, plot = workspace_with_plot
-        writable = await _plots_writable(db, stranger.id)
-        assert plot.id not in writable

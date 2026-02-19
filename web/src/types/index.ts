@@ -1,4 +1,8 @@
 // Core types for the application
+//
+// Backend types can be auto-generated from the OpenAPI spec:
+//   npm run generate-types
+// This produces types/generated.ts for comparison with these manual definitions.
 
 export type TaskStatus = 'todo' | 'in_progress' | 'done' | 'blocked' | 'cancelled'
 export type TaskPriority = 'critical' | 'high' | 'medium' | 'low'
@@ -12,17 +16,6 @@ export interface User {
   username: string
   full_name?: string
   avatar_url?: string
-}
-
-export interface Workspace {
-  id: string
-  name: string
-  slug: string
-  description?: string
-  logo_url?: string
-  is_public: boolean
-  created_at: string
-  updated_at: string
 }
 
 export interface PhaseConfig {
@@ -141,7 +134,6 @@ export interface Plot {
   settings?: Record<string, unknown>
   total_tasks: number
   completed_tasks: number
-  workspace_id?: string
   forked_from_id?: string
   created_by_id?: string
   created_by_name?: string
@@ -285,7 +277,7 @@ export interface TaskDetail {
   role?: string
 }
 
-// Layout types for the plot workspace (how data is displayed)
+// Layout types for plot views (how data is displayed)
 export type LayoutType = 'board' | 'list' | 'calendar' | 'timeline' | 'grid'
 
 // Alias for backward compatibility

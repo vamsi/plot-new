@@ -47,7 +47,7 @@ async def complete_onboarding(
     Complete user onboarding.
 
     Sets the user's profile fields and marks them as onboarded.
-    No workspace is created — plans are the primary object.
+    Plots are the primary object.
     """
     if current_user.is_onboarded:
         raise HTTPException(

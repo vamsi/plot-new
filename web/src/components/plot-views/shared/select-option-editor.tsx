@@ -7,7 +7,7 @@ import { useState, useRef, useEffect } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { X } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { usePlotStore } from '@/stores/plot-store'
+import { usePlotConfigStore } from '@/stores/plot-config-store'
 import type { SelectOption } from '@/types'
 import { PHASE_COLORS } from './constants'
 import { toSlug } from './utils'
@@ -30,7 +30,7 @@ export function SelectOptionEditor({ propertyId, options }: SelectOptionEditorPr
   const [newLabel, setNewLabel] = useState('')
   const [isAdding, setIsAdding] = useState(false)
   const addInputRef = useRef<HTMLInputElement>(null)
-  const { createOption, updateOption, deleteOption } = usePlotStore()
+  const { createOption, updateOption, deleteOption } = usePlotConfigStore()
 
   const handleAdd = async () => {
     const trimmed = newLabel.trim()

@@ -1,5 +1,5 @@
-"""Plot model - a project plot within a workspace."""
-from sqlalchemy import Column, Date, String, Text, Integer, Boolean, ForeignKey, Index, Numeric, UniqueConstraint
+"""Plot model - a user's project."""
+from sqlalchemy import Column, Date, String, Text, Integer, Boolean, ForeignKey, Index, Numeric
 from sqlalchemy.orm import relationship
 
 from app.models.base import BaseModel, uuid_fk_type, json_type, array_type
@@ -9,11 +9,6 @@ class Plot(BaseModel):
     """Plot model - contains tasks organized in phases."""
 
     __tablename__ = "plots"
-    __table_args__ = (
-        UniqueConstraint('workspace_id', 'slug', name='uq_plot_workspace_slug'),
-        Index('ix_plots_workspace_lifecycle', 'workspace_id', 'lifecycle'),
-        Index('ix_plots_workspace_favorite', 'workspace_id', 'is_favorite'),
-    )
 
     # Basic info
     name = Column(String(255), nullable=False)
@@ -56,12 +51,10 @@ class Plot(BaseModel):
     completed_tasks = Column(Integer, default=0)
 
     # Foreign keys (indexed for query performance)
-    workspace_id = Column(uuid_fk_type, ForeignKey("workspaces.id", ondelete="SET NULL"), nullable=True, index=True)
     created_by_id = Column(uuid_fk_type, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     forked_from_id = Column(uuid_fk_type, ForeignKey("plots.id", ondelete="SET NULL"), nullable=True, index=True)
 
     # Relationships
-    workspace = relationship("Workspace", back_populates="plots")
     created_by = relationship("User", foreign_keys=[created_by_id])
     forked_from = relationship("Plot", remote_side="Plot.id", foreign_keys=[forked_from_id])
     phases = relationship("Phase", back_populates="plot", lazy="selectin", cascade="all, delete-orphan", order_by="Phase.order")

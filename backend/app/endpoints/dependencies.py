@@ -4,7 +4,7 @@ Resource Dependencies
 Dependency injection for plot-scoped resources.
 
 These dependencies automatically validate that the authenticated user
-has access to the resource (owner, collaborator, or space member).
+has access to the resource (owner or collaborator).
 
 Usage:
     @router.get("/tasks/{task_id}")
@@ -21,7 +21,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends, HTTPException, Path
-from sqlalchemy import select, or_, and_
+from sqlalchemy import select, or_
 from sqlalchemy.orm import selectinload
 
 from app.core.auth_context import AuthContext, require_auth
@@ -35,9 +35,8 @@ from app.models.property_definition import PropertyDefinition
 from app.models.property_value import PropertyValue
 from app.models.multi_select_value import MultiSelectValue
 from app.models.select_option import SelectOption
-from app.models.user import UserWorkspace
 from app.models.integration_instance import IntegrationInstance
-from app.models.enum import CollaboratorRole, WorkspaceRole
+from app.models.enum import CollaboratorRole
 
 
 # =============================================================================
@@ -45,7 +44,7 @@ from app.models.enum import CollaboratorRole, WorkspaceRole
 # =============================================================================
 
 def _plot_access_filter(user_id: UUID) -> list:
-    """WHERE clauses: user is owner OR collaborator OR space member."""
+    """WHERE clauses: user is owner OR collaborator."""
     return [or_(
         Plot.created_by_id == user_id,
         Plot.id.in_(
@@ -53,19 +52,11 @@ def _plot_access_filter(user_id: UUID) -> list:
                 PlotCollaborator.user_id == user_id
             )
         ),
-        and_(
-            Plot.workspace_id.isnot(None),
-            Plot.workspace_id.in_(
-                select(UserWorkspace.workspace_id).where(
-                    UserWorkspace.user_id == user_id
-                )
-            ),
-        ),
     )]
 
 
 def _plot_write_filter(user_id: UUID) -> list:
-    """Same but requires owner, EDITOR collaborator, or space write role."""
+    """Same but requires owner or EDITOR collaborator."""
     return [or_(
         Plot.created_by_id == user_id,
         Plot.id.in_(
@@ -73,15 +64,6 @@ def _plot_write_filter(user_id: UUID) -> list:
                 PlotCollaborator.user_id == user_id,
                 PlotCollaborator.role == CollaboratorRole.EDITOR,
             )
-        ),
-        and_(
-            Plot.workspace_id.isnot(None),
-            Plot.workspace_id.in_(
-                select(UserWorkspace.workspace_id).where(
-                    UserWorkspace.user_id == user_id,
-                    UserWorkspace.role.notin_([WorkspaceRole.VIEWER]),
-                )
-            ),
         ),
     )]
 

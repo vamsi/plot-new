@@ -490,7 +490,6 @@ async def fork_shared_plot(
         duration_days=plot.duration_days,
         is_public=False,
         is_template=False,
-        workspace_id=None,
         created_by_id=auth.user_id,
         forked_from_id=plot.id,
         plot_score=plot.plot_score,

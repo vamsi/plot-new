@@ -51,6 +51,7 @@ import {
   CustomPropertyEditor,
 } from './shared'
 import { CreateTaskDialog, type CreateTaskFormData } from './create-task-dialog'
+import { useVirtualList } from '@/hooks/use-virtual-list'
 
 // =============================================================================
 // TASK CARD
@@ -232,6 +233,12 @@ function GroupColumn({ group, onTaskClick, onTaskUpdate, onInlineCreate, onOpenC
     data: { type: 'group', groupId: group.id },
   })
 
+  const { parentRef, virtualizer, virtualItems, totalSize } = useVirtualList({
+    count: group.tasks.length,
+    estimateSize: compactMode ? 56 : 98,
+    overscan: 15,
+  })
+
   const [isCreating, setIsCreating] = useState(false)
   const [newTitle, setNewTitle] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -270,24 +277,41 @@ function GroupColumn({ group, onTaskClick, onTaskUpdate, onInlineCreate, onOpenC
       </div>
 
       {/* Tasks */}
-      <div className="flex-1 overflow-y-auto min-h-[100px]">
+      <div ref={parentRef} className="flex-1 overflow-y-auto min-h-[100px]">
         <SortableContext items={group.tasks.map(c => c.id)} strategy={verticalListSortingStrategy}>
-          <div className="space-y-2">
-            {group.tasks.map(task => (
-              <SortableTask
-                key={task.id}
-                task={task}
-                onClick={() => onTaskClick(task.id)}
-                onUpdate={updates => onTaskUpdate(task.id, updates)}
-                onDelete={onTaskDelete}
-                isHighlighted={highlightedCardId === task.id}
-                collaborators={collaborators}
-                properties={properties}
-                compactMode={compactMode}
-                propertyDefinitions={propertyDefinitions}
-                onPropertyValueChange={onPropertyValueChange}
-              />
-            ))}
+          <div style={{ height: totalSize, position: 'relative' }}>
+            {virtualItems.map(vItem => {
+              const task = group.tasks[vItem.index]
+              return (
+                <div
+                  key={task.id}
+                  data-index={vItem.index}
+                  ref={virtualizer.measureElement}
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    width: '100%',
+                    transform: `translateY(${vItem.start}px)`,
+                  }}
+                >
+                  <div className="pb-2">
+                    <SortableTask
+                      task={task}
+                      onClick={() => onTaskClick(task.id)}
+                      onUpdate={updates => onTaskUpdate(task.id, updates)}
+                      onDelete={onTaskDelete}
+                      isHighlighted={highlightedCardId === task.id}
+                      collaborators={collaborators}
+                      properties={properties}
+                      compactMode={compactMode}
+                      propertyDefinitions={propertyDefinitions}
+                      onPropertyValueChange={onPropertyValueChange}
+                    />
+                  </div>
+                </div>
+              )
+            })}
           </div>
         </SortableContext>
 

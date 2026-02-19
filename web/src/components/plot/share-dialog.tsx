@@ -23,7 +23,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
-import { usePlotStore } from '@/stores/plot-store'
+import { useActivePlotStore } from '@/stores/active-plot-store'
+import { usePlotCollaborationStore } from '@/stores/plot-collaboration-store'
 import type { PlotShare } from '@/types'
 import type { View } from '@/components/view-toolbar'
 
@@ -44,11 +45,11 @@ export function ShareDialog({ open, onOpenChange, plotId, plotName }: ShareDialo
   const [role, setRole] = useState<'editor' | 'viewer'>('editor')
   const [adding, setAdding] = useState(false)
 
+  const { currentPlot } = useActivePlotStore()
   const {
-    currentPlot,
     collaborators, collaboratorsLoading,
     fetchCollaborators, addCollaborator, updateCollaborator, removeCollaborator,
-  } = usePlotStore()
+  } = usePlotCollaborationStore()
 
   // All saved views for this plot
   const plotViews = useMemo(() => {

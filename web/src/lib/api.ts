@@ -489,8 +489,8 @@ class ApiClient {
   // ---------------------------------------------------------------------------
 
   async getPlots(
-    params?: { search?: string; is_template?: boolean; is_favorite?: boolean; lifecycle?: string; limit?: number; offset?: number }
-  ): Promise<{ items: Plot[]; total: number; limit: number; offset: number }> {
+    params?: { search?: string; is_template?: boolean; is_favorite?: boolean; lifecycle?: string; limit?: number; offset?: number; cursor?: string }
+  ): Promise<{ items: Plot[]; total: number; limit: number; offset: number; next_cursor?: string }> {
     const searchParams = new URLSearchParams()
     if (params?.search) searchParams.set('search', params.search)
     if (params?.is_template !== undefined) searchParams.set('is_template', String(params.is_template))
@@ -498,9 +498,10 @@ class ApiClient {
     if (params?.lifecycle) searchParams.set('lifecycle', params.lifecycle)
     if (params?.limit) searchParams.set('limit', String(params.limit))
     if (params?.offset) searchParams.set('offset', String(params.offset))
+    if (params?.cursor) searchParams.set('cursor', params.cursor)
 
     const query = searchParams.toString()
-    return this.request<{ items: Plot[]; total: number; limit: number; offset: number }>(`/plots${query ? `?${query}` : ''}`)
+    return this.request<{ items: Plot[]; total: number; limit: number; offset: number; next_cursor?: string }>(`/plots${query ? `?${query}` : ''}`)
   }
 
   async createPlot(data: CreatePlotData): Promise<Plot> {

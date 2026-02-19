@@ -1,4 +1,4 @@
 """User models."""
-from .user import User, UserWorkspace
+from .user import User
 
-__all__ = ["User", "UserWorkspace"]
+__all__ = ["User"]

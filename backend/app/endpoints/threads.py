@@ -1,7 +1,7 @@
 """
 Thread Endpoints
 ================
-All thread operations. Plot-first architecture — no workspace scope.
+All thread operations. Plot-first architecture.
 """
 
 from typing import List

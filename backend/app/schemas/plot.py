@@ -45,7 +45,6 @@ class PlotCreate(BaseSchema):
     is_template: bool = False
     tags: Optional[List[str]] = None
     icon: Optional[str] = None
-    space_id: Optional[UUID] = None
 
 
 class PlotGenerateRequest(BaseSchema):
@@ -111,7 +110,6 @@ class PlotResponse(BaseResponseSchema):
     lifecycle: str
     total_tasks: int
     completed_tasks: int
-    workspace_id: Optional[UUID] = None
     forked_from_id: Optional[UUID]
     created_by_id: Optional[UUID] = None
 

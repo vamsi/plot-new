@@ -1,6 +1,6 @@
 // =============================================================================
 // PLOT HEADER COMPONENT
-// Top header bar for the plot workspace
+// Top header bar for the plot page
 // =============================================================================
 
 import { memo } from 'react'

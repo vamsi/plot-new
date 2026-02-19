@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { Plus } from 'lucide-react'
-import { usePlotStore } from '@/stores/plot-store'
+import { useActivePlotStore } from '@/stores/active-plot-store'
+import { usePlotConfigStore } from '@/stores/plot-config-store'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
@@ -8,7 +9,8 @@ import { PHASE_COLORS } from '@/components/plot-views/shared'
 import { PhaseRow } from './phase-row'
 
 export function PhasesSection({ plotId }: { plotId: string }) {
-  const { currentPlot, tasks, createPhase, updatePhase, deletePhase, reorderPhases } = usePlotStore()
+  const { currentPlot, tasks } = useActivePlotStore()
+  const { createPhase, updatePhase, deletePhase, reorderPhases } = usePlotConfigStore()
 
   const phases = [...(currentPlot?.phases || [])].sort((a, b) => a.order - b.order)
 

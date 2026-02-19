@@ -51,6 +51,7 @@ import {
   CustomPropertyEditor,
 } from './shared'
 import { CreateTaskDialog, type CreateTaskFormData } from './create-task-dialog'
+import { useVirtualList } from '@/hooks/use-virtual-list'
 
 // =============================================================================
 // TASK ROW
@@ -615,6 +616,13 @@ export function ListView({ phases, tasks, onTaskClick, onTaskUpdate: onTaskUpdat
 
   const isNoneGrouping = currentGroupBy === 'none' || (groups.length === 1 && groups[0].id === '__all__')
 
+  const flatTasks = isNoneGrouping ? (groups[0]?.tasks ?? []) : []
+  const { parentRef, virtualizer, virtualItems, totalSize } = useVirtualList({
+    count: flatTasks.length,
+    estimateSize: compactMode ? 44 : 52,
+    overscan: 20,
+  })
+
   return (
     <DndContext
       sensors={sensors}
@@ -623,30 +631,48 @@ export function ListView({ phases, tasks, onTaskClick, onTaskUpdate: onTaskUpdat
       onDragOver={handleDragOver}
       onDragEnd={handleDragEnd}
     >
-      <ScrollArea className="h-full">
-        <div className="p-5">
-          {isNoneGrouping ? (
-            // Flat list — no group headers
-            <div>
-              <SortableContext items={groups[0]?.tasks.map(c => c.id) ?? []} strategy={verticalListSortingStrategy}>
-                {groups[0]?.tasks.map(task => (
-                  <SortableRow
-                    key={task.id}
-                    task={task}
-                    onClick={() => onTaskClick(task.id)}
-                    onUpdate={updates => handleTaskUpdate(task.id, updates)}
-                    onDelete={onTaskDelete}
-                    collaborators={collaborators}
-                    properties={properties}
-                    compactMode={compactMode}
-                    propertyDefinitions={propertyDefinitions}
-                    onPropertyValueChange={onPropertyValueChange}
-                  />
-                ))}
-              </SortableContext>
-            </div>
-          ) : (
-            groups.map(group => (
+      {isNoneGrouping ? (
+        <div ref={parentRef} className="h-full overflow-auto">
+          <div className="p-5">
+            <SortableContext items={flatTasks.map(c => c.id)} strategy={verticalListSortingStrategy}>
+              <div style={{ height: totalSize, position: 'relative' }}>
+                {virtualItems.map(vItem => {
+                  const task = flatTasks[vItem.index]
+                  return (
+                    <div
+                      key={task.id}
+                      data-index={vItem.index}
+                      ref={virtualizer.measureElement}
+                      style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        width: '100%',
+                        transform: `translateY(${vItem.start}px)`,
+                      }}
+                    >
+                      <SortableRow
+                        task={task}
+                        onClick={() => onTaskClick(task.id)}
+                        onUpdate={updates => handleTaskUpdate(task.id, updates)}
+                        onDelete={onTaskDelete}
+                        collaborators={collaborators}
+                        properties={properties}
+                        compactMode={compactMode}
+                        propertyDefinitions={propertyDefinitions}
+                        onPropertyValueChange={onPropertyValueChange}
+                      />
+                    </div>
+                  )
+                })}
+              </div>
+            </SortableContext>
+          </div>
+        </div>
+      ) : (
+        <ScrollArea className="h-full">
+          <div className="p-5">
+            {groups.map(group => (
               <GroupSection
                 key={group.id}
                 group={group}
@@ -664,10 +690,10 @@ export function ListView({ phases, tasks, onTaskClick, onTaskUpdate: onTaskUpdat
                 propertyDefinitions={propertyDefinitions}
                 onPropertyValueChange={onPropertyValueChange}
               />
-            ))
-          )}
-        </div>
-      </ScrollArea>
+            ))}
+          </div>
+        </ScrollArea>
+      )}
 
       {/* Drag Overlay */}
       <DragOverlay>

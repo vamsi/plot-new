@@ -9,7 +9,7 @@ import { ChevronLeftIcon } from '@/components/icons'
 import { TaskDetails } from './task-details'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
-import { usePlotStore } from '@/stores/plot-store'
+import { useActivePlotStore } from '@/stores/active-plot-store'
 import { Loader2, Trash2 } from 'lucide-react'
 import type { Task, Attachment, TaskDetail, PhaseConfig } from '@/types'
 
@@ -80,11 +80,11 @@ export function InlineTaskDetail({
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const currentPlot = usePlotStore((s) => s.currentPlot)
+  const currentPlot = useActivePlotStore((s) => s.currentPlot)
   const phases: PhaseConfig[] = currentPlot?.phases ?? []
 
   // Subscribe to store task so optimistic property updates flow through
-  const storeTask = usePlotStore((s) => s.tasks.find(t => t.id === taskId))
+  const storeTask = useActivePlotStore((s) => s.tasks.find(t => t.id === taskId))
 
   // Fetch task data
   useEffect(() => {
@@ -128,7 +128,7 @@ export function InlineTaskDetail({
 
     // Optimistic local update
     setTask(prev => prev ? { ...prev, ...apiUpdates as Partial<Task> } : prev)
-    usePlotStore.getState().updateTask(taskId, apiUpdates as Partial<Task>)
+    useActivePlotStore.getState().updateTask(taskId, apiUpdates as Partial<Task>)
 
     try {
       await api.updateTask(taskId, apiUpdates)
@@ -142,7 +142,7 @@ export function InlineTaskDetail({
     if (!confirm('Are you sure you want to delete this task?')) return
     try {
       await api.deleteTask(taskId)
-      usePlotStore.getState().removeTask(taskId)
+      useActivePlotStore.getState().removeTask(taskId)
       onBack()
     } catch {
       toast.error('Failed to delete task')

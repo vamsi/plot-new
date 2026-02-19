@@ -7,7 +7,7 @@ Usage:
     from app.ai import engine
 
     # Generate a plot
-    plot = await engine.generate_plot(db, workspace_id, user_id, prompt="Plan a wedding in Napa")
+    plot = await engine.generate_plot(db, user_id, prompt="Plan a wedding in Napa")
 
     # Update a plot
     diff = await engine.update_plot(db, plot_id, instruction="Change to Lake Tahoe")

@@ -5,7 +5,8 @@
 
 import { useRef, useEffect, useCallback } from 'react'
 import { api } from '@/lib/api'
-import { usePlotStore } from '@/stores/plot-store'
+import { useActivePlotStore } from '@/stores/active-plot-store'
+import { usePlotConfigStore } from '@/stores/plot-config-store'
 import type { Risk } from '@/types'
 
 // =============================================================================
@@ -26,7 +27,7 @@ export function useOutlineEdits({ plotId }: { plotId: string }) {
 
     api.updatePlot(plotId, data as Record<string, unknown>)
       .then((plot) => {
-        usePlotStore.getState().setCurrentPlot(plot)
+        useActivePlotStore.getState().setCurrentPlot(plot)
       })
       .catch(() => {})
   }, [plotId])
@@ -52,9 +53,9 @@ export function useOutlineEdits({ plotId }: { plotId: string }) {
     pendingRef.current = { ...pendingRef.current, [field]: value }
 
     // Optimistic update in store
-    const current = usePlotStore.getState().currentPlot
+    const current = useActivePlotStore.getState().currentPlot
     if (current) {
-      usePlotStore.getState().setCurrentPlot({ ...current, [field]: value })
+      useActivePlotStore.getState().setCurrentPlot({ ...current, [field]: value })
     }
 
     if (timerRef.current) {
@@ -70,7 +71,7 @@ export function useOutlineEdits({ plotId }: { plotId: string }) {
 
   // Save phase fields (immediate, no debounce)
   const savePhase = useCallback((phaseId: string, updates: Record<string, unknown>) => {
-    usePlotStore.getState().updatePhase(phaseId, updates as { name?: string; color?: string; description?: string })
+    usePlotConfigStore.getState().updatePhase(phaseId, updates as { name?: string; color?: string; description?: string })
   }, [])
 
   // Flush on unmount and beforeunload

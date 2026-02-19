@@ -19,12 +19,6 @@ from app.schemas.user import (
     OnboardingRequest,
     OnboardingResponse,
 )
-from app.schemas.workspace import (
-    WorkspaceCreate,
-    WorkspaceUpdate,
-    WorkspaceResponse,
-    WorkspaceListResponse,
-)
 from app.schemas.phase import (
     PhaseCreate,
     PhaseUpdate,
@@ -112,11 +106,6 @@ __all__ = [
     "VerifyCodeResponse",
     "OnboardingRequest",
     "OnboardingResponse",
-    # Workspace
-    "WorkspaceCreate",
-    "WorkspaceUpdate",
-    "WorkspaceResponse",
-    "WorkspaceListResponse",
     # Phase
     "PhaseCreate",
     "PhaseUpdate",

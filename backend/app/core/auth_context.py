@@ -1,19 +1,19 @@
 """
 Auth Context Dependency
 =======================
-Simple replacement for WorkspaceContext — just user + db.
-Plans are the primary object; no workspace scope required.
+Provides authenticated user + db session for all endpoints.
+Plot-first architecture.
 
 Usage in endpoints:
-    @router.get("/plans")
-    async def list_plans(
+    @router.get("/plots")
+    async def list_plots(
         auth: AuthContext = Depends(require_auth),
     ):
         # auth.user - the authenticated user
         # auth.user_id - user's UUID
         # auth.db - async db session
-        plans = await get_plans_for_user(auth.user_id)
-        return plans
+        plots = await get_plots_for_user(auth.user_id)
+        return plots
 """
 
 from dataclasses import dataclass

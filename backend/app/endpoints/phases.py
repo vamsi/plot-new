@@ -1,7 +1,7 @@
 """
 Phase Endpoints
 ===============
-All phase operations. Plot-first architecture — no workspace scope.
+All phase operations. Plot-first architecture.
 """
 
 from typing import List

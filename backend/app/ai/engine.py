@@ -152,7 +152,6 @@ class DecompositionEngine:
     async def generate_plot(
         self,
         db: AsyncSession,
-        workspace_id,
         user_id,
         prompt: str,
         team_size: int | None = None,
@@ -281,7 +280,6 @@ class DecompositionEngine:
         # ── Step 4: Write to Database ──
         plot = await self._write_plot_to_db(
             db=db,
-            workspace_id=workspace_id,
             user_id=user_id,
             prompt=prompt,
             classification=classification,
@@ -993,7 +991,6 @@ class DecompositionEngine:
     async def _write_plot_to_db(
         self,
         db: AsyncSession,
-        workspace_id,
         user_id,
         prompt: str,
         classification: Classification,
@@ -1073,7 +1070,6 @@ class DecompositionEngine:
                 is_template=False,
                 total_tasks=len(task_data_list),
                 completed_tasks=0,
-                workspace_id=workspace_id,
                 created_by_id=user_id,
                 settings=settings_json,
                 tags=[classification.intent, classification.complexity],

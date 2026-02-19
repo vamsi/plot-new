@@ -28,13 +28,11 @@ class LLMUsage(BaseModel):
     extra_data = Column(json_type, default=lambda: {})
 
     # Foreign keys
-    workspace_id = Column(uuid_fk_type, ForeignKey("workspaces.id", ondelete="SET NULL"), nullable=True)
     user_id = Column(uuid_fk_type, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     thread_id = Column(uuid_fk_type, ForeignKey("threads.id", ondelete="SET NULL"), nullable=True)
     message_id = Column(uuid_fk_type, ForeignKey("messages.id", ondelete="SET NULL"), nullable=True)
 
     # Relationships
-    workspace = relationship("Workspace")
     user = relationship("User")
     thread = relationship("Thread")
     message = relationship("Message")

@@ -1,9 +1,8 @@
 """User model."""
-from sqlalchemy import Column, String, Boolean, ForeignKey, Enum
+from sqlalchemy import Column, String, Boolean
 from sqlalchemy.orm import relationship
 
-from app.models.base import BaseModel, uuid_fk_type
-from app.models.enum import WorkspaceRole
+from app.models.base import BaseModel
 
 
 class User(BaseModel):
@@ -26,21 +25,3 @@ class User(BaseModel):
     company_size = Column(String(50), nullable=True)  # e.g., "solo", "2-10", "11-50"
     use_case = Column(String(100), nullable=True)  # e.g., "personal", "startup", "enterprise"
     referral_source = Column(String(100), nullable=True)  # How they heard about us
-
-    # Relationships
-    workspaces = relationship("UserWorkspace", back_populates="user", lazy="dynamic")
-    owned_workspaces = relationship("Workspace", back_populates="owner", lazy="dynamic")
-
-
-class UserWorkspace(BaseModel):
-    """Association table for users and workspaces."""
-
-    __tablename__ = "user_workspaces"
-
-    user_id = Column(uuid_fk_type, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    workspace_id = Column(uuid_fk_type, ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False, index=True)
-    role = Column(Enum(WorkspaceRole), default=WorkspaceRole.MEMBER, nullable=False)
-
-    # Relationships
-    user = relationship("User", back_populates="workspaces")
-    workspace = relationship("Workspace", back_populates="members")

@@ -69,14 +69,6 @@ class PlotIntent(str, enum.Enum):
     PERSONAL = "personal"
 
 
-class WorkspaceRole(str, enum.Enum):
-    """User roles within a workspace (kept for future Spaces feature)."""
-    OWNER = "owner"
-    ADMIN = "admin"
-    MEMBER = "member"
-    VIEWER = "viewer"
-
-
 class CollaboratorRole(str, enum.Enum):
     """Roles for plot collaborators."""
     EDITOR = "editor"

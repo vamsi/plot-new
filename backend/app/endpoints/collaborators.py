@@ -1,7 +1,7 @@
 """
 Collaborator Endpoints
 ======================
-Manage plot collaborators. Plot-first architecture — no workspace scope.
+Manage plot collaborators. Plot-first architecture.
 """
 
 import logging

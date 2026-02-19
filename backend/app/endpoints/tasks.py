@@ -1,7 +1,7 @@
 """
 Task Endpoints
 ==============
-All task operations. Plot-first architecture — no workspace scope.
+All task operations. Plot-first architecture.
 """
 
 from typing import List, Optional

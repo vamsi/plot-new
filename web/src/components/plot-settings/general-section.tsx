@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { usePlotStore } from '@/stores/plot-store'
+import { useActivePlotStore } from '@/stores/active-plot-store'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 
 export function GeneralSection({ plotId }: { plotId: string }) {
-  const { currentPlot, updatePlot } = usePlotStore()
+  const { currentPlot, updatePlot } = useActivePlotStore()
   const [name, setName] = useState(currentPlot?.name || '')
   const [description, setDescription] = useState(currentPlot?.description || '')
   const [isSaving, setIsSaving] = useState(false)
@@ -85,7 +85,7 @@ export function GeneralSection({ plotId }: { plotId: string }) {
               const newSettings = { ...currentSettings, outline_notes_enabled: next }
               // Optimistic update — bypass store.updatePlot to avoid isLoading flicker
               if (currentPlot) {
-                usePlotStore.getState().setCurrentPlot({ ...currentPlot, settings: newSettings })
+                useActivePlotStore.getState().setCurrentPlot({ ...currentPlot, settings: newSettings })
               }
               try {
                 await api.updatePlot(plotId, { settings: newSettings })
@@ -93,7 +93,7 @@ export function GeneralSection({ plotId }: { plotId: string }) {
                 // Revert on failure
                 setNotesEnabled(!next)
                 if (currentPlot) {
-                  usePlotStore.getState().setCurrentPlot({ ...currentPlot, settings: currentSettings })
+                  useActivePlotStore.getState().setCurrentPlot({ ...currentPlot, settings: currentSettings })
                 }
               }
               setIsTogglingNotes(false)

@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/popover'
 import { useAuthStore } from '@/stores/auth-store'
 import { useThemeStore } from '@/stores/theme-store'
-import { usePlotStore } from '@/stores/plot-store'
+import { usePlotLibraryStore } from '@/stores/plot-library-store'
 import { useCommandMenu } from '@/components/command-menu'
 import { useSettingsModal } from '@/components/settings-modal'
 import { Logo } from '@/components/icons'
@@ -47,7 +47,7 @@ export function AppSidebar() {
   const navigate = useNavigate()
   const location = useLocation()
   const { sidebarCollapsed, toggleSidebar } = useAuthStore()
-  const { favorites, fetchFavorites, recentPlots, fetchRecentPlots } = usePlotStore()
+  const { favorites, fetchFavorites, recentPlots, fetchRecentPlots } = usePlotLibraryStore()
   const { setOpen: openCommandMenu } = useCommandMenu()
   const sidebarRef = useRef<HTMLElement>(null)
 

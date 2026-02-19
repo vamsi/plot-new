@@ -6,12 +6,10 @@ from app.models.enum import (
     ActivityType,
     AttachmentType,
     MessageRole,
-    WorkspaceRole,
     CollaboratorRole,
     PropertyType,
 )
-from app.models.user import User, UserWorkspace
-from app.models.workspace import Workspace
+from app.models.user import User
 from app.models.plot import Plot
 from app.models.phase import Phase
 from app.models.plot_share import PlotShare
@@ -41,14 +39,11 @@ __all__ = [
     "ActivityType",
     "AttachmentType",
     "MessageRole",
-    "WorkspaceRole",
     "CollaboratorRole",
     "PropertyType",
     # User
     "User",
-    "UserWorkspace",
     # Core models
-    "Workspace",
     "Plot",
     "Phase",
     "PlotShare",

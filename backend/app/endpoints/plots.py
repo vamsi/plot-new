@@ -1,16 +1,19 @@
 """
 Plot Endpoints
 ==============
-All plot operations. Plot-first architecture — no workspace scope.
+All plot operations. Plot-first architecture.
 """
 
+import base64
+import json
 import secrets
 import uuid
+from datetime import datetime
 from typing import List, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
-from sqlalchemy import func, select, or_
+from sqlalchemy import func, select, or_, tuple_
 from sqlalchemy.orm import selectinload
 
 from app.core.auth_context import AuthContext, require_auth
@@ -38,6 +41,7 @@ from app.schemas.public import PlotShareCreate, PlotShareResponse, PlotShareUpda
 from app.endpoints.phases import phase_to_response
 from app.endpoints.properties import propdef_to_response
 from app.services.events import emit_event
+from app.services.cache import cache
 
 router = APIRouter()
 
@@ -46,6 +50,21 @@ router = APIRouter()
 # ENDPOINTS
 # =============================================================================
 
+def _encode_cursor(updated_at: datetime, id: UUID) -> str:
+    """Encode a cursor from (updated_at, id) for stable pagination."""
+    payload = {"updated_at": updated_at.isoformat(), "id": str(id)}
+    return base64.urlsafe_b64encode(json.dumps(payload).encode()).decode()
+
+
+def _decode_cursor(cursor: str) -> Optional[tuple]:
+    """Decode a cursor into (updated_at, id). Returns None on invalid cursor."""
+    try:
+        payload = json.loads(base64.urlsafe_b64decode(cursor))
+        return (datetime.fromisoformat(payload["updated_at"]), UUID(payload["id"]))
+    except (json.JSONDecodeError, KeyError, ValueError, TypeError):
+        return None
+
+
 @router.get("/plots")
 async def list_plots(
     auth: AuthContext = Depends(require_auth),
@@ -53,12 +72,23 @@ async def list_plots(
     is_template: Optional[bool] = Query(None),
     is_favorite: Optional[bool] = Query(None),
     lifecycle: Optional[str] = Query(None),
+    cursor: Optional[str] = Query(None, description="Cursor for stable pagination (base64-encoded)"),
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
 ):
     """
     List all plots the user has access to (owned + collaborated + space).
+    Supports both offset-based and cursor-based pagination.
+    When `cursor` is provided, offset is ignored and stable pagination is used.
     """
+    # Check cache for unfiltered, non-search queries
+    cache_key = None
+    if not search and not is_favorite and not cursor:
+        cache_key = f"plots:user:{auth.user_id}:list:{is_template}:{lifecycle}:{limit}:{offset}"
+        cached = cache.get_json(cache_key)
+        if cached is not None:
+            return cached
+
     base_filters = [
         Plot.status != "generating",
         *_plot_access_filter(auth.user_id),
@@ -87,23 +117,47 @@ async def list_plots(
     )
     total = count_result.scalar_one()
 
-    # Get paginated results
+    # Build paginated query (ordered by updated_at DESC, id DESC for stability)
     query = (
         select(Plot)
         .where(*base_filters)
-        .order_by(Plot.updated_at.desc())
-        .offset(offset)
+        .order_by(Plot.updated_at.desc(), Plot.id.desc())
         .limit(limit)
     )
+
+    # Cursor-based pagination: keyset condition
+    if cursor:
+        decoded = _decode_cursor(cursor)
+        if decoded:
+            cursor_ts, cursor_id = decoded
+            query = query.where(
+                tuple_(Plot.updated_at, Plot.id) < tuple_(cursor_ts, cursor_id)
+            )
+    else:
+        query = query.offset(offset)
+
     result = await auth.db.execute(query)
     plots = result.scalars().all()
 
-    return {
-        "items": [plot_to_list_response(p) for p in plots],
+    # Build next_cursor from last item
+    next_cursor = None
+    if plots and len(plots) == limit:
+        last = plots[-1]
+        next_cursor = _encode_cursor(last.updated_at, last.id)
+
+    response = {
+        "items": [plot_to_list_response(p).model_dump(mode='json') for p in plots],
         "total": total,
         "limit": limit,
         "offset": offset,
+        "next_cursor": next_cursor,
     }
+
+    # Cache for 30 seconds (only offset-based)
+    if cache_key:
+        cache.set_json(cache_key, response, ttl=30)
+
+    return response
 
 
 @router.get("/plots/shared")
@@ -148,7 +202,7 @@ async def list_shared_plots(
             resp.created_by_name = plot.created_by.full_name or plot.created_by.username or plot.created_by.email
             resp.created_by_avatar_url = plot.created_by.avatar_url
         resp.collaborator_role = collab_role
-        items.append(resp)
+        items.append(resp.model_dump(mode='json'))
 
     return {
         "items": items,
@@ -176,11 +230,11 @@ async def create_plot(
         end_date=data.end_date,
         is_public=data.is_public or False,
         is_template=data.is_template or False,
-        workspace_id=data.space_id,
         created_by_id=auth.user_id,
     )
     auth.db.add(plot)
     await auth.db.flush()
+    cache.invalidate(f"plots:user:{auth.user_id}:*")
 
     # Auto-create Phase system property definition
     phase_prop = PropertyDefinition(
@@ -218,7 +272,6 @@ async def generate_plot(
         currency=data.currency or "USD",
         is_public=False,
         is_template=False,
-        workspace_id=None,
         created_by_id=auth.user_id,
     )
     auth.db.add(plot)
@@ -303,6 +356,7 @@ async def update_plot(
     auth: AuthContext = Depends(require_auth),
 ):
     """Update a plot."""
+    cache.invalidate(f"plots:user:{auth.user_id}:*")
     update_data = data.model_dump(exclude_unset=True)
 
     # Handle phases separately — sync Phase rows AND property system (dual-write)
@@ -402,6 +456,7 @@ async def delete_plot(
     auth: AuthContext = Depends(require_auth),
 ):
     """Delete a plot."""
+    cache.invalidate(f"plots:user:{auth.user_id}:*")
     await auth.db.delete(plot)
     await auth.db.commit()
 
@@ -428,7 +483,6 @@ async def duplicate_plot(
         duration_days=original.duration_days,
         is_public=False,
         is_template=False,
-        workspace_id=None,
         created_by_id=auth.user_id,
         forked_from_id=original.id,
         plot_score=original.plot_score,
@@ -815,7 +869,6 @@ def plot_to_response(plot: Plot) -> PlotResponse:
         settings=plot.settings,
         total_tasks=plot.total_tasks or 0,
         completed_tasks=plot.completed_tasks or 0,
-        workspace_id=plot.workspace_id,
         forked_from_id=plot.forked_from_id,
         created_by_id=plot.created_by_id,
         created_at=plot.created_at,
