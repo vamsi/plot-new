@@ -69,6 +69,19 @@ export function calculateProgress(tasks: { status: string; is_done?: boolean }[]
 }
 
 /**
+ * Returns the CSS custom property value for a status.
+ * Use with inline `style` when Tailwind classes aren't suitable (e.g. border-left-color).
+ */
+export function getStatusCSSColor(status: string): string {
+  switch (status) {
+    case 'in_progress': return 'var(--status-in-progress)'
+    case 'done': return 'var(--status-done)'
+    case 'blocked': return 'var(--status-blocked)'
+    default: return 'var(--muted-foreground)'
+  }
+}
+
+/**
  * Gets the appropriate status color class based on progress.
  */
 export function getProgressColorClass(progress: number): string {

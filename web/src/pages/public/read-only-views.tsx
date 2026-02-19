@@ -55,7 +55,7 @@ export function ReadOnlyListView({ phases, tasks, onTaskClick }: ReadOnlyViewPro
           return (
             <div key={phase.id}>
               <div className="flex items-center gap-2 mb-2">
-                <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: phase.color }} />
+                <div className="color-dot-lg" style={{ backgroundColor: phase.color }} />
                 <h3 className="text-sm font-medium text-foreground">{phase.name}</h3>
                 <span className="text-xs text-muted-foreground">{phaseTasks.length}</span>
               </div>
@@ -225,7 +225,7 @@ export function ReadOnlyTimelineView({ phases, tasks, onTaskClick }: ReadOnlyVie
           return (
             <div key={phase.id} className="mb-4">
               <div className="flex items-center gap-2 mb-1">
-                <div className="w-2 h-2 rounded-full" style={{ backgroundColor: phase.color }} />
+                <div className="color-dot" style={{ backgroundColor: phase.color }} />
                 <span className="text-xs font-medium text-foreground w-44 truncate">{phase.name}</span>
               </div>
               {phaseTasks.map(task => {
@@ -307,7 +307,7 @@ export function ReadOnlyGridView({ phases, tasks, onTaskClick }: ReadOnlyViewPro
                   <td className="py-2 px-3">
                     {phase && (
                       <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                        <span className="w-2 h-2 rounded-full" style={{ backgroundColor: phase.color }} />
+                        <span className="color-dot" style={{ backgroundColor: phase.color }} />
                         {phase.name}
                       </span>
                     )}

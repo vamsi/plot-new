@@ -73,6 +73,7 @@
   --color-priority-low: var(--priority-low);
 
   /* Phase colors */
+  --color-phase-default: var(--phase-default);
   --color-phase-foundation: #cfa544;
   --color-phase-vendors: #5a9cf0;
   --color-phase-details: #9a7af4;
@@ -162,6 +163,9 @@
   --info: hsl(217 91% 60%);
   --info-foreground: hsl(0 0% 98%);
 
+  /* Phase default */
+  --phase-default: hsl(220 9% 46%);
+
   /* Borders - Warm subtle */
   --border: hsl(40 10% 88%);
   --border-hover: hsl(40 10% 80%);
@@ -231,6 +235,9 @@
   --info: hsl(217 91% 65%);
   --info-foreground: hsl(0 0% 98%);
 
+  /* Phase default */
+  --phase-default: hsl(220 9% 55%);
+
   /* Borders - Dark Mode */
   --border: hsl(24 6% 18%);
   --border-hover: hsl(24 6% 25%);
@@ -294,6 +301,34 @@
   @apply focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background;
 }
 
+@utility task-done {
+  @apply opacity-55;
+}
+
+/* ── Task title design tokens ──────────────────────────────────────────────
+   Change these in ONE place → every view (Board, List, Grid, Calendar,
+   Timeline) picks it up automatically. Views add their own layout classes
+   (truncate, flex-1, cursor-pointer, etc.) on top.
+   ────────────────────────────────────────────────────────────────────────── */
+@utility task-title {
+  @apply text-sm text-foreground;
+  font-weight: 420;
+}
+
+@utility task-title-done {
+  @apply line-through text-muted-foreground;
+}
+
+/* Status badge (List, Timeline, Grid overlay) */
+@utility status-badge {
+  @apply flex-shrink-0 px-2 py-0.5 rounded text-[10px] font-medium leading-none;
+}
+
+/* Group header label */
+@utility group-label {
+  @apply text-xs font-medium;
+}
+
 @utility task-card {
   @apply bg-card border border-border rounded-lg p-3 transition-all duration-150;
   &:hover {
@@ -336,10 +371,6 @@
 @utility status-dot-in-progress { background-color: var(--status-in-progress); }
 @utility status-dot-done { background-color: var(--status-done); }
 @utility status-dot-blocked { background-color: var(--status-blocked); }
-
-@utility column-header {
-  @apply text-sm font-medium;
-}
 
 @utility time-badge {
   @apply inline-flex items-center gap-1 text-xs text-muted-foreground;
@@ -414,6 +445,40 @@
   @apply text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1.5 py-2;
 }
 
+/* Phase/status color indicator — set background-color via style prop */
+@utility color-dot {
+  @apply w-2 h-2 rounded-full flex-shrink-0;
+}
+@utility color-dot-lg {
+  @apply w-2.5 h-2.5 rounded-full flex-shrink-0;
+}
+
+/* Drag preview container (List, Grid, Calendar DragOverlay) */
+@utility drag-overlay {
+  @apply bg-card border border-border rounded-lg shadow-lg;
+}
+
+/* Group progress bar (List, Grid, Timeline group headers) */
+@utility progress-track {
+  @apply flex-1 h-1 bg-border rounded-full overflow-hidden;
+}
+@utility progress-fill {
+  @apply h-full rounded-full transition-all duration-300;
+}
+
+/* Inline task creation input (Board, List) */
+@utility inline-input {
+  @apply w-full px-3 py-2 rounded-lg border border-border bg-card text-sm
+         text-foreground placeholder:text-muted-foreground
+         focus:outline-hidden focus:ring-2 focus:ring-primary/50;
+}
+
+/* Small muted icon button */
+@utility icon-btn-muted {
+  @apply p-1.5 rounded-md text-muted-foreground
+         hover:text-foreground hover:bg-card-hover transition-colors;
+}
+
 @utility text-balance { text-wrap: balance; }
 
 /* Animation utilities */
@@ -435,6 +500,10 @@
 
 @utility animate-progress-indeterminate {
   animation: progressIndeterminate 2s ease-in-out infinite;
+}
+
+@utility animate-card-glow {
+  animation: cardGlow 2s ease-out forwards;
 }
 
 @utility animate-spin-slow {

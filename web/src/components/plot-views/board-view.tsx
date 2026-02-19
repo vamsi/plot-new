@@ -49,6 +49,7 @@ import {
   PriorityEditor,
   DoneCheckbox,
   CustomPropertyEditor,
+  EmptyGroupState,
 } from './shared'
 import { CreateTaskDialog, type CreateTaskFormData } from './create-task-dialog'
 import { useVirtualList } from '@/hooks/use-virtual-list'
@@ -86,11 +87,12 @@ function TaskCard({ task, onClick, onUpdate, onDelete, isDragging, isHighlighted
 
   return (
     <div
+      tabIndex={0}
       className={cn(
-        'task-card transition-all duration-300 group',
+        'task-card transition-all duration-300 group focus-ring',
         isDragging && 'shadow-lg scale-[1.02] border-border-hover',
-        isDone && 'opacity-60',
-        isHighlighted && 'ring-2 ring-primary shadow-lg shadow-primary/30 scale-[1.02] z-10 animate-pulse'
+        isDone && 'task-done',
+        isHighlighted && 'ring-2 ring-primary shadow-lg shadow-primary/30 scale-[1.02] z-10 animate-card-glow'
       )}
     >
       {/* Header: Checkbox + Title + Menu */}
@@ -101,8 +103,8 @@ function TaskCard({ task, onClick, onUpdate, onDelete, isDragging, isHighlighted
         <h4
           onClick={onClick}
           className={cn(
-            'text-sm font-medium text-foreground leading-snug flex-1 cursor-pointer hover:text-primary transition-colors',
-            isDone && 'line-through text-muted-foreground'
+            'task-title leading-snug flex-1 cursor-pointer hover:text-primary transition-colors text-truncate-2',
+            isDone && 'task-title-done'
           )}
         >
           {task.title}
@@ -270,9 +272,9 @@ function GroupColumn({ group, onTaskClick, onTaskUpdate, onInlineCreate, onOpenC
       {/* Column Header */}
       <div className="flex items-center gap-2 mb-4 px-1">
         {group.color && (
-          <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: group.color }} />
+          <div className="color-dot-lg" style={{ backgroundColor: group.color }} />
         )}
-        <span className={cn('column-header', !group.color && colorClass)}>{group.label}</span>
+        <span className={cn('text-sm font-medium', !group.color && colorClass)}>{group.label}</span>
         <span className="text-xs text-muted-foreground">{group.tasks.length}</span>
       </div>
 
@@ -317,12 +319,7 @@ function GroupColumn({ group, onTaskClick, onTaskUpdate, onInlineCreate, onOpenC
 
         {/* Empty State */}
         {group.tasks.length === 0 && (
-          <div className={cn(
-            'flex items-center justify-center h-20 border-2 border-dashed rounded-lg text-sm text-muted-foreground',
-            isOver ? 'border-primary bg-primary/5' : 'border-border/50'
-          )}>
-            Drop here
-          </div>
+          <EmptyGroupState label={group.label} isOver={isOver} variant="column" />
         )}
 
         {/* Inline Create Form */}
@@ -340,7 +337,7 @@ function GroupColumn({ group, onTaskClick, onTaskUpdate, onInlineCreate, onOpenC
               onBlur={() => { if (!newTitle.trim()) { setIsCreating(false); setNewTitle('') } }}
               placeholder="Task title..."
               disabled={isSubmitting}
-              className="w-full px-3 py-2 rounded-lg border border-border bg-card text-sm text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/50"
+              className="inline-input"
             />
           </div>
         ) : (
@@ -355,7 +352,7 @@ function GroupColumn({ group, onTaskClick, onTaskUpdate, onInlineCreate, onOpenC
             {onOpenCreateDialog && (
               <button
                 onClick={() => onOpenCreateDialog(group)}
-                className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-card-hover transition-colors"
+                className="icon-btn-muted"
                 title="Create with details"
               >
                 <Expand className="w-3.5 h-3.5" />

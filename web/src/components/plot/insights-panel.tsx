@@ -68,7 +68,7 @@ export function InsightsPanel({
           <div className="space-y-2.5">
             {phases.slice(0, 4).map((phase) => (
               <div key={phase.id} className="flex items-center gap-3">
-                <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: phase.color }} />
+                <div className="color-dot-lg" style={{ backgroundColor: phase.color }} />
                 <span className="text-sm text-muted-foreground flex-1 truncate">{phase.name}</span>
                 <span className="text-sm font-medium text-foreground">{phase.progress}%</span>
               </div>
@@ -88,7 +88,7 @@ export function InsightsPanel({
           <div className="space-y-2.5">
             {budgetItems.map((item) => (
               <div key={item.category} className="flex items-center gap-3">
-                <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: item.color }} />
+                <div className="color-dot-lg" style={{ backgroundColor: item.color }} />
                 <span className="text-sm text-muted-foreground flex-1">{item.category}</span>
                 <span className="text-sm font-mono text-foreground">${(item.amount / 1000).toFixed(1)}K</span>
               </div>

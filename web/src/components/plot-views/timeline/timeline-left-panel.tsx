@@ -37,11 +37,13 @@ function LeftTaskRow({ task, onClick, onUpdate, isActive, properties, collaborat
 
   return (
     <div
+      tabIndex={0}
       style={{ height: TIMELINE_CONFIG.rowHeight }}
       onClick={onClick}
       className={cn(
-        'flex items-center gap-2 px-3 border-b border-border/30 hover:bg-card-hover cursor-pointer group',
+        'flex items-center gap-2 px-3 border-b border-border/30 hover:bg-card-hover cursor-pointer group focus-ring',
         isActive && 'bg-primary/5',
+        isDone && 'task-done',
       )}
     >
       <DoneCheckbox
@@ -50,14 +52,14 @@ function LeftTaskRow({ task, onClick, onUpdate, isActive, properties, collaborat
         onToggle={() => onUpdate({ is_done: !isDone })}
       />
 
-      <div className={cn('flex-shrink-0 px-1.5 py-0.5 rounded text-[9px] font-medium leading-none', status.badgeClass)}>
+      <div className={cn('status-badge', status.badgeClass)}>
         {status.label}
       </div>
 
       <span
         className={cn(
-          'text-xs truncate flex-1 min-w-0',
-          isDone ? 'text-muted-foreground line-through' : 'text-muted-foreground group-hover:text-foreground',
+          'task-title truncate flex-1 min-w-0',
+          isDone && 'task-title-done',
         )}
       >
         {task.title}
@@ -150,10 +152,19 @@ export function TimelineLeftPanel({
                   className="flex items-center gap-2 px-4 border-b border-border bg-card"
                 >
                   {group.color && (
-                    <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: group.color }} />
+                    <div className="color-dot" style={{ backgroundColor: group.color }} />
                   )}
-                  <span className={cn('text-xs font-medium truncate', !group.color && colorClass)}>{group.label}</span>
-                  <span className="text-[10px] text-muted-foreground ml-auto flex-shrink-0">{group.tasks.length}</span>
+                  <span className={cn('group-label truncate', !group.color && colorClass)}>{group.label}</span>
+                  <span className="text-xs text-muted-foreground flex-shrink-0">{group.tasks.length}</span>
+                  <div className="flex-1 flex items-center gap-2 ml-1">
+                    <div className="progress-track max-w-20">
+                      <div
+                        className="progress-fill"
+                        style={{ width: `${group.progress}%`, backgroundColor: group.color || undefined }}
+                      />
+                    </div>
+                    <span className="text-[10px] text-muted-foreground">{group.progress}%</span>
+                  </div>
                 </div>
 
                 {/* Task rows */}

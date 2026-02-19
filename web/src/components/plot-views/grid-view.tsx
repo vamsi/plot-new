@@ -132,11 +132,13 @@ function SortableRow({ task, phase, onClick, onUpdate, isEven, collaborators, cu
     <div
       ref={setNodeRef}
       style={style}
+      tabIndex={0}
       className={cn(
-        'flex items-center h-10 border-b border-border/20 group',
-        isEven ? 'bg-background' : 'bg-card/30',
+        'flex items-center h-10 border-b border-border/20 group focus-ring',
+        isEven ? 'bg-background' : 'bg-card/50',
         isDragging && 'opacity-40 z-10',
         isOver && !isDragging && 'bg-primary/10 border-t-2 border-t-primary',
+        isDone && !isDragging && 'task-done',
         !isDragging && 'hover:bg-card-hover'
       )}
     >
@@ -175,8 +177,8 @@ function SortableRow({ task, phase, onClick, onUpdate, isEven, collaborators, cu
           collaborators={collaborators}
         />
         <span className={cn(
-          'text-sm truncate',
-          isDone ? 'text-muted-foreground line-through' : 'text-foreground'
+          'task-title truncate',
+          isDone && 'task-title-done'
         )}>
           {task.title}
         </span>
@@ -186,7 +188,7 @@ function SortableRow({ task, phase, onClick, onUpdate, isEven, collaborators, cu
       <div className={cn('px-3 h-full flex items-center cursor-pointer', SYSTEM_COLUMNS[1].width)} onClick={onClick}>
         {phase ? (
           <div className="flex items-center gap-1.5">
-            <div className="w-2 h-2 rounded-full" style={{ backgroundColor: phase.color }} />
+            <div className="color-dot" style={{ backgroundColor: phase.color }} />
             <span className="text-xs text-muted-foreground truncate">{phase.name}</span>
           </div>
         ) : (
@@ -260,7 +262,7 @@ function RowOverlay({ task, phase }: { task: Task; phase?: Phase }) {
   const priority = getPriorityConfig(task.priority)
 
   return (
-    <div className="flex items-center h-10 bg-card border border-border rounded shadow-lg">
+    <div className="flex items-center h-10 drag-overlay">
       <div className="w-8 flex-shrink-0 flex items-center justify-center">
         <GripIcon size={12} className="text-muted-foreground" />
       </div>
@@ -268,18 +270,18 @@ function RowOverlay({ task, phase }: { task: Task; phase?: Phase }) {
         <DoneCheckbox size="compact" isDone={task.is_done} onToggle={() => {}} />
       </div>
       <div className={cn('px-3 flex items-center gap-2', SYSTEM_COLUMNS[0].width)}>
-        <span className="text-sm text-foreground truncate">{task.title}</span>
+        <span className="task-title truncate">{task.title}</span>
       </div>
       <div className={cn('px-3', SYSTEM_COLUMNS[1].width)}>
         {phase && (
           <div className="flex items-center gap-1.5">
-            <div className="w-2 h-2 rounded-full" style={{ backgroundColor: phase.color }} />
+            <div className="color-dot" style={{ backgroundColor: phase.color }} />
             <span className="text-xs text-muted-foreground">{phase.name}</span>
           </div>
         )}
       </div>
       <div className={cn('px-3 flex justify-center', SYSTEM_COLUMNS[2].width)}>
-        <span className={cn('px-2 py-0.5 rounded text-[10px] font-medium', status.badgeClass)}>{status.label}</span>
+        <span className={cn('status-badge', status.badgeClass)}>{status.label}</span>
       </div>
       <div className={cn('px-3 flex justify-center', SYSTEM_COLUMNS[3].width)}>
         <span className={cn('text-xs', priority.className)}>{priority.label}</span>
@@ -322,14 +324,14 @@ function GroupHeader({ group, isExpanded, onToggle }: GroupHeaderProps) {
         className={cn('text-muted-foreground transition-transform duration-200', isExpanded && 'rotate-90')}
       />
       {group.color && (
-        <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: group.color }} />
+        <div className="color-dot-lg" style={{ backgroundColor: group.color }} />
       )}
-      <span className={cn('text-xs font-medium', !group.color && colorClass)}>{group.label}</span>
-      <span className="text-xs text-muted-foreground">{group.tasks.length} tasks</span>
+      <span className={cn('group-label', !group.color && colorClass)}>{group.label}</span>
+      <span className="text-xs text-muted-foreground">{group.tasks.length}</span>
       <div className="flex-1 flex items-center gap-2 ml-2">
-        <div className="flex-1 h-1 bg-border rounded-full overflow-hidden max-w-32">
+        <div className="progress-track max-w-48">
           <div
-            className="h-full rounded-full transition-all duration-300"
+            className="progress-fill"
             style={{ width: `${group.progress}%`, backgroundColor: group.color || undefined }}
           />
         </div>
@@ -629,23 +631,28 @@ export function GridView({ plotId, phases, tasks, onTaskClick, onTaskUpdate: onT
                       onToggle={() => toggleGroup(group.id)}
                       colSpan={totalColumns}
                     />
-                    {isExpanded && (
-                      <SortableContext items={sorted.map(c => c.id)} strategy={verticalListSortingStrategy}>
-                        {sorted.map((task, i) => (
-                          <SortableRow
-                            key={task.id}
-                            task={task}
-                            phase={getPhase(task.phase_id)}
-                            onClick={() => onTaskClick(task.id)}
-                            onUpdate={updates => handleUpdate(task.id, updates)}
-                            isEven={i % 2 === 0}
-                            collaborators={collaborators}
-                            customColumns={customColumns}
-                            onPropertyValueChange={onPropertyValueChange}
-                          />
-                        ))}
-                      </SortableContext>
-                    )}
+                    <div className={cn(
+                      'grid transition-[grid-template-rows] duration-200',
+                      isExpanded ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
+                    )}>
+                      <div className="overflow-hidden">
+                        <SortableContext items={isExpanded ? sorted.map(c => c.id) : []} strategy={verticalListSortingStrategy}>
+                          {isExpanded && sorted.map((task, i) => (
+                            <SortableRow
+                              key={task.id}
+                              task={task}
+                              phase={getPhase(task.phase_id)}
+                              onClick={() => onTaskClick(task.id)}
+                              onUpdate={updates => handleUpdate(task.id, updates)}
+                              isEven={i % 2 === 0}
+                              collaborators={collaborators}
+                              customColumns={customColumns}
+                              onPropertyValueChange={onPropertyValueChange}
+                            />
+                          ))}
+                        </SortableContext>
+                      </div>
+                    </div>
                   </div>
                 )
               })

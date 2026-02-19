@@ -351,7 +351,7 @@ export function DoneCheckbox({ isDone, onToggle, size = 'default' }: DoneCheckbo
       className={cn(
         outer,
         'rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-colors',
-        isDone ? 'bg-green-500 border-green-500' : 'border-muted-foreground/40 hover:border-primary'
+        isDone ? 'bg-status-done border-status-done' : 'border-muted-foreground/40 hover:border-primary'
       )}
     >
       {isDone && (

@@ -261,7 +261,7 @@ function PhaseSelector({
       <DropdownMenuTrigger asChild>
         <button className="flex items-center gap-2 text-sm text-foreground hover:text-primary transition-colors focus:outline-hidden">
           <div
-            className="w-2.5 h-2.5 rounded-full flex-shrink-0"
+            className="color-dot-lg"
             style={{ backgroundColor: phaseColor }}
           />
           {phaseName}
@@ -277,7 +277,7 @@ function PhaseSelector({
             className="flex items-center gap-2"
           >
             <div
-              className="w-2.5 h-2.5 rounded-full flex-shrink-0"
+              className="color-dot-lg"
               style={{ backgroundColor: phase.color || '#6B7280' }}
             />
             <span className="flex-1">{phase.name}</span>

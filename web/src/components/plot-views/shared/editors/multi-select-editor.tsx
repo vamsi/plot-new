@@ -73,9 +73,9 @@ export function MultiSelectEditor({
           <span
             key={opt.id}
             className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium text-foreground"
-            style={{ backgroundColor: (opt.color || '#6b7280') + '20' }}
+            style={{ backgroundColor: opt.color ? `${opt.color}20` : 'color-mix(in srgb, var(--phase-default) 12%, transparent)' }}
           >
-            <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: opt.color || '#6b7280' }} />
+            <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: opt.color || 'var(--phase-default)' }} />
             {opt.label}
           </span>
         ))}
@@ -105,7 +105,7 @@ export function MultiSelectEditor({
             )}>
               {selectedIds.includes(opt.id) && <CheckIcon size={8} className="text-primary-foreground" />}
             </div>
-            <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: opt.color || '#6b7280' }} />
+            <span className="color-dot" style={{ backgroundColor: opt.color || 'var(--phase-default)' }} />
             <span className="text-sm truncate">{opt.label}</span>
           </DropdownMenuItem>
         ))}

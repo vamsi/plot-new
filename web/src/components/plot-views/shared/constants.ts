@@ -39,10 +39,10 @@ export const PROPERTY_TYPE_CONFIG: Record<string, {
  * Used in dropdowns and badges across all layouts.
  */
 export const STATUS_OPTIONS = [
-  { value: 'todo', label: 'Backlog', badgeClass: 'bg-muted text-muted-foreground', textClass: 'text-status-backlog' },
-  { value: 'in_progress', label: 'In Progress', badgeClass: 'bg-status-in-progress/15 text-status-in-progress', textClass: 'text-status-in-progress' },
-  { value: 'done', label: 'Done', badgeClass: 'bg-status-done/15 text-status-done', textClass: 'text-status-done' },
-  { value: 'blocked', label: 'Blocked', badgeClass: 'bg-status-blocked/15 text-status-blocked', textClass: 'text-status-blocked' },
+  { value: 'todo', label: 'Backlog', badgeClass: 'bg-muted text-muted-foreground', textClass: 'text-status-backlog', dotClass: 'bg-muted-foreground/40' },
+  { value: 'in_progress', label: 'In Progress', badgeClass: 'bg-status-in-progress/15 text-status-in-progress', textClass: 'text-status-in-progress', dotClass: 'bg-status-in-progress' },
+  { value: 'done', label: 'Done', badgeClass: 'bg-status-done/15 text-status-done', textClass: 'text-status-done', dotClass: 'bg-status-done' },
+  { value: 'blocked', label: 'Blocked', badgeClass: 'bg-status-blocked/15 text-status-blocked', textClass: 'text-status-blocked', dotClass: 'bg-status-blocked' },
 ] as const
 
 /**

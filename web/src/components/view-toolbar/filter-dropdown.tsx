@@ -124,7 +124,7 @@ export function FilterDropdown({
             onCheckedChange={() => toggleFilter('phase', phase.id)}
           >
             <div className="flex items-center gap-2 min-w-0">
-              <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: phase.color }} />
+              <div className="color-dot" style={{ backgroundColor: phase.color }} />
               <span className="truncate">{phase.name}</span>
             </div>
           </DropdownMenuCheckboxItem>
@@ -146,7 +146,7 @@ export function FilterDropdown({
                   onCheckedChange={() => toggleCustomFilter(pd.id, opt.id)}
                 >
                   <div className="flex items-center gap-2 min-w-0">
-                    <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: opt.color || '#6b7280' }} />
+                    <div className="color-dot" style={{ backgroundColor: opt.color || 'var(--phase-default)' }} />
                     <span className="truncate">{opt.label}</span>
                   </div>
                 </DropdownMenuCheckboxItem>

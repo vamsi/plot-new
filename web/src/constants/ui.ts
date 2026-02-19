@@ -35,7 +35,7 @@ export const TASK = {
 } as const
 
 export const GRID_VIEW = {
-  ROW_HEIGHT: 44,
+  ROW_HEIGHT: 40,
   HEADER_HEIGHT: 36,
 } as const
 
@@ -100,17 +100,17 @@ export const TIME = {
 // =============================================================================
 
 export const PRIORITY_COLORS: Record<string, string> = {
-  critical: 'bg-red-500',
-  high: 'bg-orange-500',
-  medium: 'bg-blue-500',
-  low: 'bg-gray-400',
+  critical: 'bg-priority-critical',
+  high: 'bg-priority-high',
+  medium: 'bg-priority-medium',
+  low: 'bg-priority-low',
 } as const
 
 export const PRIORITY_TEXT_COLORS: Record<string, string> = {
-  critical: 'text-red-500',
-  high: 'text-orange-500',
-  medium: 'text-blue-500',
-  low: 'text-gray-400',
+  critical: 'text-priority-critical',
+  high: 'text-priority-high',
+  medium: 'text-priority-medium',
+  low: 'text-priority-low',
 } as const
 
 // =============================================================================

@@ -30,9 +30,9 @@ export function SelectEditor({ definition, value, onValueChange, variant }: Sele
           <button className="flex items-center gap-1.5 max-w-full">
             <span
               className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium text-foreground truncate"
-              style={{ backgroundColor: (currentOption.color || '#6b7280') + '20' }}
+              style={{ backgroundColor: currentOption.color ? `${currentOption.color}20` : 'color-mix(in srgb, var(--phase-default) 12%, transparent)' }}
             >
-              <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: currentOption.color || '#6b7280' }} />
+              <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: currentOption.color || 'var(--phase-default)' }} />
               {currentOption.label}
             </span>
           </button>
@@ -49,7 +49,7 @@ export function SelectEditor({ definition, value, onValueChange, variant }: Sele
     if (currentOption) {
       return (
         <button className="flex items-center gap-1.5 hover:bg-muted/50 rounded px-1 -mx-1 transition-colors w-full py-0.5">
-          <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: currentOption.color || '#6b7280' }} />
+          <span className="color-dot" style={{ backgroundColor: currentOption.color || 'var(--phase-default)' }} />
           <span className="text-sm text-foreground truncate">{currentOption.label}</span>
         </button>
       )
@@ -73,7 +73,7 @@ export function SelectEditor({ definition, value, onValueChange, variant }: Sele
             onClick={() => onValueChange({ value_option_id: opt.id })}
             className="flex items-center gap-2"
           >
-            <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: opt.color || '#6b7280' }} />
+            <span className="color-dot" style={{ backgroundColor: opt.color || 'var(--phase-default)' }} />
             <span className="text-sm truncate">{opt.label}</span>
             {currentOption?.id === opt.id && <CheckIcon size={12} className="ml-auto text-primary flex-shrink-0" />}
           </DropdownMenuItem>

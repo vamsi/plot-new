@@ -180,7 +180,7 @@ function PhaseSection({ phase, onTaskClick, defaultExpanded = false, onPhaseUpda
                   {/* Priority dot */}
                   <div
                     className={cn(
-                      'w-2 h-2 rounded-full flex-shrink-0',
+                      'color-dot',
                       PRIORITY_COLORS[task.priority] || 'bg-muted',
                     )}
                     title={task.priority}

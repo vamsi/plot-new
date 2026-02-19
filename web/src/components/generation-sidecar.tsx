@@ -219,7 +219,7 @@ function GenMessageBubble({ message }: { message: GenSidecarMessage }) {
             {message.phases.map((phase, j) => (
               <div key={j} className="flex items-start gap-2.5">
                 <div
-                  className="w-2.5 h-2.5 rounded-full flex-shrink-0 mt-1"
+                  className="color-dot-lg mt-1"
                   style={{ backgroundColor: phase.color }}
                 />
                 <div className="min-w-0">

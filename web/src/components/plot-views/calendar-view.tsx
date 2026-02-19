@@ -28,6 +28,7 @@ import {
   formatDateKey,
   toISODateString,
   getStatusConfig,
+  getStatusCSSColor,
   getPriorityConfig,
 } from './shared'
 
@@ -57,17 +58,18 @@ function DraggableTaskPill({ task, phaseColor, onClick }: TaskPillProps) {
   return (
     <div
       ref={setNodeRef}
-      style={{ ...style, height: CALENDAR.TASK_HEIGHT }}
+      style={{ ...style, height: CALENDAR.TASK_HEIGHT, borderLeftColor: getStatusCSSColor(task.status) }}
       {...attributes}
       {...listeners}
       onClick={(e) => {
         e.stopPropagation()
         onClick()
       }}
+      tabIndex={0}
       className={cn(
-        'flex items-center gap-1.5 px-2 rounded cursor-grab transition-all',
-        'hover:bg-card-hover border border-transparent hover:border-border',
-        isDone && 'opacity-50',
+        'flex items-center gap-1.5 px-2 rounded cursor-grab transition-all focus-ring',
+        'hover:bg-card-hover border border-transparent border-l-2 hover:border-border hover:border-l-2',
+        isDone && 'task-done',
         isDragging && 'opacity-50 cursor-grabbing'
       )}
     >
@@ -76,8 +78,8 @@ function DraggableTaskPill({ task, phaseColor, onClick }: TaskPillProps) {
         style={{ backgroundColor: phaseColor }}
       />
       <span className={cn(
-        'text-xs truncate text-foreground',
-        isDone && 'line-through text-muted-foreground'
+        'task-title truncate',
+        isDone && 'task-title-done'
       )}>
         {task.title}
       </span>
@@ -97,8 +99,8 @@ function TaskPillOverlay({ task, phaseColor }: { task: Task; phaseColor: string 
     <div
       style={{ height: CALENDAR.TASK_HEIGHT }}
       className={cn(
-        'flex items-center gap-1.5 px-2 rounded bg-card border border-border shadow-lg',
-        isDone && 'opacity-50'
+        'flex items-center gap-1.5 px-2 drag-overlay',
+        isDone && 'task-done'
       )}
     >
       <div
@@ -106,8 +108,8 @@ function TaskPillOverlay({ task, phaseColor }: { task: Task; phaseColor: string 
         style={{ backgroundColor: phaseColor }}
       />
       <span className={cn(
-        'text-xs truncate text-foreground',
-        isDone && 'line-through text-muted-foreground'
+        'task-title truncate',
+        isDone && 'task-title-done'
       )}>
         {task.title}
       </span>
@@ -222,8 +224,8 @@ interface DatePanelProps {
 
 function SelectedDatePanel({ date, tasks, phases, onTaskClick, onClose }: DatePanelProps) {
   const getPhaseColor = (phaseId?: string) => {
-    if (!phaseId) return '#6b7280'
-    return phases.find((p) => p.id === phaseId)?.color || '#6b7280'
+    if (!phaseId) return 'var(--phase-default)'
+    return phases.find((p) => p.id === phaseId)?.color || 'var(--phase-default)'
   }
 
   return (
@@ -257,15 +259,15 @@ function SelectedDatePanel({ date, tasks, phases, onTaskClick, onClose }: DatePa
               >
                 {/* Phase Color */}
                 <div
-                  className="w-2 h-2 rounded-full flex-shrink-0"
+                  className="color-dot"
                   style={{ backgroundColor: getPhaseColor(task.phase_id) }}
                 />
 
                 {/* Title + Status */}
                 <div className="flex-1 min-w-0">
                   <p className={cn(
-                    'text-sm text-foreground truncate',
-                    task.is_done && 'line-through text-muted-foreground'
+                    'task-title truncate',
+                    task.is_done && 'task-title-done'
                   )}>
                     {task.title}
                   </p>
@@ -395,8 +397,8 @@ export function CalendarView({ phases, tasks, onTaskClick }: LayoutProps) {
   const getTasksForDate = (date: Date) => tasksByDate.get(formatDateKey(date)) || []
 
   const getPhaseColor = (phaseId?: string) => {
-    if (!phaseId) return '#6b7280'
-    return phases.find((p) => p.id === phaseId)?.color || '#6b7280'
+    if (!phaseId) return 'var(--phase-default)'
+    return phases.find((p) => p.id === phaseId)?.color || 'var(--phase-default)'
   }
 
   // ─────────────────────────────────────────────────────────────────────────────
@@ -589,7 +591,7 @@ export function CalendarView({ phases, tasks, onTaskClick }: LayoutProps) {
             <div className="mt-4 flex items-center gap-4 text-xs text-muted-foreground">
               {phases.slice(0, 5).map((phase) => (
                 <div key={phase.id} className="flex items-center gap-1.5">
-                  <div className="w-2 h-2 rounded-full" style={{ backgroundColor: phase.color }} />
+                  <div className="color-dot" style={{ backgroundColor: phase.color }} />
                   <span>{phase.name}</span>
                 </div>
               ))}

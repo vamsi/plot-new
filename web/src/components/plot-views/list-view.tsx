@@ -49,6 +49,7 @@ import {
   PriorityEditor,
   DoneCheckbox,
   CustomPropertyEditor,
+  EmptyGroupState,
 } from './shared'
 import { CreateTaskDialog, type CreateTaskFormData } from './create-task-dialog'
 import { useVirtualList } from '@/hooks/use-virtual-list'
@@ -86,19 +87,20 @@ function TaskRow({ task, onClick, onUpdate, onDelete, isDragging, collaborators,
 
   return (
     <div
+      tabIndex={0}
       className={cn(
-        'flex items-center gap-4 px-4 transition-all border-b border-border/30 group',
+        'flex items-center gap-4 px-4 transition-all border-b border-border/30 group focus-ring',
         'hover:bg-card-hover',
         compactMode ? 'py-1.5' : 'py-3',
         isDragging && 'bg-card-hover shadow-xs',
-        isDone && 'opacity-60'
+        isDone && 'task-done'
       )}
     >
       {/* Done Checkbox */}
       <DoneCheckbox size="compact" isDone={isDone} onToggle={() => onUpdate({ is_done: !isDone })} />
 
       {/* Status Badge */}
-      <div className={cn('flex-shrink-0 px-2 py-0.5 rounded text-[10px] font-medium', status.badgeClass)}>
+      <div className={cn('status-badge', status.badgeClass)}>
         {status.label}
       </div>
 
@@ -107,8 +109,8 @@ function TaskRow({ task, onClick, onUpdate, onDelete, isDragging, collaborators,
         <span
           onClick={onClick}
           className={cn(
-            'text-sm text-foreground cursor-pointer hover:text-primary transition-colors',
-            isDone && 'line-through text-muted-foreground'
+            'task-title cursor-pointer hover:text-primary transition-colors',
+            isDone && 'task-title-done'
           )}
         >
           {task.title}
@@ -118,27 +120,33 @@ function TaskRow({ task, onClick, onUpdate, onDelete, isDragging, collaborators,
       {/* Properties */}
       <div className="flex items-center gap-4 flex-shrink-0">
         {properties?.assignee !== false && (
-          <AssigneeEditor
-            variant="compact"
-            assignedToId={task.assigned_to_id}
-            onSelect={id => onUpdate({ assigned_to_id: id ?? undefined })}
-            collaborators={collaborators}
-          />
+          <div className="w-24 flex-shrink-0">
+            <AssigneeEditor
+              variant="compact"
+              assignedToId={task.assigned_to_id}
+              onSelect={id => onUpdate({ assigned_to_id: id ?? undefined })}
+              collaborators={collaborators}
+            />
+          </div>
         )}
         {properties?.due_date !== false && (
-          <DueDateEditor
-            variant="compact"
-            dueDate={task.due_date}
-            status={task.status}
-            onSelect={date => onUpdate({ due_date: date ?? undefined })}
-          />
+          <div className="w-20 flex-shrink-0">
+            <DueDateEditor
+              variant="compact"
+              dueDate={task.due_date}
+              status={task.status}
+              onSelect={date => onUpdate({ due_date: date ?? undefined })}
+            />
+          </div>
         )}
         {properties?.priority !== false && (
-          <PriorityEditor
-            variant="compact"
-            priority={task.priority}
-            onSelect={priority => onUpdate({ priority: priority as Task['priority'] })}
-          />
+          <div className="w-20 flex-shrink-0">
+            <PriorityEditor
+              variant="compact"
+              priority={task.priority}
+              onSelect={priority => onUpdate({ priority: priority as Task['priority'] })}
+            />
+          </div>
         )}
         {/* Attachment count */}
         {properties?.attachments !== false && (task.attachment_count ?? 0) > 0 && (
@@ -288,20 +296,20 @@ function GroupSection({
           className={cn('text-muted-foreground transition-transform duration-200', isExpanded && 'rotate-90')}
         />
         {group.color && (
-          <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: group.color }} />
+          <div className="color-dot-lg" style={{ backgroundColor: group.color }} />
         )}
         <span className={cn('text-sm font-medium', !group.color && colorClass)}>{group.label}</span>
-        <span className="text-sm text-muted-foreground">{group.tasks.length}</span>
+        <span className="text-xs text-muted-foreground">{group.tasks.length}</span>
 
         {/* Progress Bar */}
-        <div className="flex-1 flex items-center gap-3 ml-4">
-          <div className="flex-1 h-1 bg-border rounded-full overflow-hidden max-w-48">
+        <div className="flex-1 flex items-center gap-2 ml-4">
+          <div className="progress-track max-w-48">
             <div
-              className="h-full rounded-full transition-all duration-300"
+              className="progress-fill"
               style={{ width: `${group.progress}%`, backgroundColor: group.color || undefined }}
             />
           </div>
-          <span className="text-xs text-muted-foreground w-10">{group.progress}%</span>
+          <span className="text-[10px] text-muted-foreground">{group.progress}%</span>
         </div>
         {typeof group.meta?.weeks === 'string' && (
           <span className="text-xs text-muted-foreground">{group.meta.weeks}</span>
@@ -309,8 +317,11 @@ function GroupSection({
       </button>
 
       {/* Tasks */}
-      {isExpanded && (
-        <div className="mt-1 ml-6 border-l border-border">
+      <div className={cn(
+        'grid transition-[grid-template-rows] duration-200',
+        isExpanded ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
+      )}>
+        <div className={cn('overflow-hidden', isExpanded && 'mt-1 ml-6 border-l border-border')}>
           <SortableContext items={group.tasks.map(c => c.id)} strategy={verticalListSortingStrategy}>
             {group.tasks.map(task => (
               <SortableRow
@@ -330,12 +341,7 @@ function GroupSection({
 
           {/* Empty Drop Zone */}
           {group.tasks.length === 0 && (
-            <div className={cn(
-              'flex items-center justify-center h-12 mx-4 my-2 border-2 border-dashed rounded text-xs text-muted-foreground',
-              isOver ? 'border-primary bg-primary/5' : 'border-border/50'
-            )}>
-              Drop here to add to {group.label}
-            </div>
+            <EmptyGroupState label={group.label} isOver={isOver} variant="row" />
           )}
 
           {/* Inline Create Form */}
@@ -353,7 +359,7 @@ function GroupSection({
                 onBlur={() => { if (!newTitle.trim()) { setIsCreating(false); setNewTitle('') } }}
                 placeholder="Task title..."
                 disabled={isSubmitting}
-                className="w-full px-3 py-2 rounded-lg border border-border bg-card text-sm text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/50"
+                className="inline-input"
               />
             </div>
           ) : (
@@ -368,7 +374,7 @@ function GroupSection({
               {onOpenCreateDialog && (
                 <button
                   onClick={() => onOpenCreateDialog(group)}
-                  className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-card-hover transition-colors"
+                  className="icon-btn-muted"
                   title="Create with details"
                 >
                   <Expand className="w-3.5 h-3.5" />
@@ -377,7 +383,7 @@ function GroupSection({
             </div>
           )}
         </div>
-      )}
+      </div>
     </div>
   )
 }
@@ -698,7 +704,7 @@ export function ListView({ phases, tasks, onTaskClick, onTaskUpdate: onTaskUpdat
       {/* Drag Overlay */}
       <DragOverlay>
         {activeTask && (
-          <div className="bg-card border border-border rounded-lg shadow-lg">
+          <div className="drag-overlay">
             <TaskRow task={activeTask} onClick={() => {}} onUpdate={() => {}} isDragging />
           </div>
         )}
