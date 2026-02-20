@@ -14,7 +14,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Logo } from '@/components/icons'
-import { Star, Send, Settings, Download, Table, FileCode } from 'lucide-react'
+import { Star, Send, Settings, Download, Table, FileCode, Trash2 } from 'lucide-react'
 
 // =============================================================================
 // PROPS
@@ -32,6 +32,8 @@ interface PlotHeaderProps {
   onShare?: () => void
   onExportCSV?: () => void
   onExportMarkdown?: () => void
+  onTrash?: () => void
+  trashCount?: number
 }
 
 // =============================================================================
@@ -50,6 +52,8 @@ export const PlotHeader = memo(function PlotHeader({
   onShare,
   onExportCSV,
   onExportMarkdown,
+  onTrash,
+  trashCount,
 }: PlotHeaderProps) {
   return (
     <header className="h-14 border-b border-border flex items-center px-5 gap-4 flex-shrink-0" role="banner">
@@ -104,6 +108,15 @@ export const PlotHeader = memo(function PlotHeader({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+
+      <Button variant="ghost" size="icon-sm" onClick={onTrash} aria-label="Trash" className="relative">
+        <Trash2 className="size-4" />
+        {(trashCount ?? 0) > 0 && (
+          <span className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-destructive text-destructive-foreground text-[9px] flex items-center justify-center font-medium">
+            {trashCount}
+          </span>
+        )}
+      </Button>
 
       <Button variant="ghost" size="icon-sm" onClick={onSettings} aria-label="Plot settings">
         <Settings className="size-4" />

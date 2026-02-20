@@ -79,6 +79,15 @@ class PlotChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=5000)
 
 
+class ApplyChangesRequest(BaseModel):
+    proposal_id: str
+    accepted_indices: list[int] | None = None
+
+
+class RejectChangesRequest(BaseModel):
+    proposal_id: str
+
+
 class TaskChange(BaseModel):
     id: str
     title: str
@@ -273,7 +282,7 @@ async def plot_chat(
     data: PlotChatRequest,
     auth: AuthContext = Depends(require_auth),
 ):
-    """Send a message in a plot thread. Persists messages and applies plot updates."""
+    """Send a message in a plot thread. Routes to read/modify/clarify."""
     # Verify thread belongs to this plot
     thread_id = UUID(data.thread_id) if isinstance(data.thread_id, str) else data.thread_id
     result = await auth.db.execute(
@@ -294,37 +303,54 @@ async def plot_chat(
     await auth.db.flush()
     await auth.db.refresh(user_msg)
 
-    diff = await _run_ai_operation(
-        engine.update_plot(db=auth.db, plot_id=plot.id, instruction=data.message),
+    # Run the intent-routed chat flow
+    chat_result = await _run_ai_operation(
+        engine.plot_chat(
+            db=auth.db,
+            plot_id=plot.id,
+            thread_id=thread_id,
+            user_id=auth.user_id,
+            message=data.message,
+        ),
         plot_id=plot.id,
     )
 
-    parts = ["I've updated the plot:"]
-    if diff["added_count"] > 0:
-        parts.append(f"- Added {diff['added_count']} task{'s' if diff['added_count'] > 1 else ''}")
-    if diff["modified_count"] > 0:
-        parts.append(f"- Modified {diff['modified_count']} task{'s' if diff['modified_count'] > 1 else ''}")
-    if diff["removed_count"] > 0:
-        parts.append(f"- Removed {diff['removed_count']} task{'s' if diff['removed_count'] > 1 else ''}")
-    response_text = "\n".join(parts)
+    response_type = chat_result["response_type"]
+    content = chat_result["content"]
 
+    # Build extra_data for the assistant message
+    extra_data = {
+        "response_type": response_type,
+    }
+
+    if response_type == "proposal" and chat_result.get("proposal"):
+        extra_data["proposal"] = chat_result["proposal"]
+
+    if response_type == "clarification" and chat_result.get("clarification"):
+        extra_data["clarification"] = chat_result["clarification"]
+
+    # Save assistant message
     assistant_msg = Message(
         thread_id=thread_id,
         role=MessageRole.ASSISTANT,
-        content=response_text,
-        extra_data={
-            "task_changes": {
-                "added": diff.get("added_tasks", []),
-                "modified": diff.get("modified_tasks", []),
-                "removed": diff.get("removed_tasks", []),
-            },
-            "change_type": diff.get("change_type"),
-        },
+        content=content,
+        extra_data=extra_data,
     )
     auth.db.add(assistant_msg)
+    await auth.db.flush()
+    await auth.db.refresh(assistant_msg)
+
+    # For proposals, store proposal_id (= message ID) in extra_data
+    if response_type == "proposal":
+        extra_data["proposal_id"] = str(assistant_msg.id)
+        from sqlalchemy.orm.attributes import flag_modified
+        assistant_msg.extra_data = extra_data
+        flag_modified(assistant_msg, "extra_data")
+
     await auth.db.commit()
     await auth.db.refresh(assistant_msg)
 
+    # Generate thread title from first message
     thread_title = None
     if not thread.title:
         try:
@@ -342,17 +368,85 @@ async def plot_chat(
             "created_at": assistant_msg.created_at.isoformat() if assistant_msg.created_at else None,
             "thread_title": thread_title,
         },
-        "update_result": {
-            "change_type": diff["change_type"],
-            "added_count": diff["added_count"],
-            "removed_count": diff["removed_count"],
-            "modified_count": diff["modified_count"],
-            "preserved_count": diff["preserved_count"],
-            "added_tasks": diff.get("added_tasks", []),
-            "modified_tasks": diff.get("modified_tasks", []),
-            "removed_tasks": diff.get("removed_tasks", []),
-        },
+        "response_type": response_type,
     }
+
+
+# =============================================================================
+# APPLY / REJECT CHANGES
+# =============================================================================
+
+@router.post("/ai/plots/{plot_id}/apply-changes", response_model=UpdateResult)
+async def apply_changes(
+    plot: PlotWriteDep,
+    data: ApplyChangesRequest,
+    auth: AuthContext = Depends(require_auth),
+):
+    """Apply a previously proposed set of changes to the plot."""
+    # Load the proposal message
+    msg_id = UUID(data.proposal_id) if isinstance(data.proposal_id, str) else data.proposal_id
+    msg = await auth.db.get(Message, msg_id)
+    if not msg:
+        raise HTTPException(status_code=404, detail="Proposal message not found")
+
+    extra = msg.extra_data or {}
+    if extra.get("response_type") != "proposal":
+        raise HTTPException(status_code=400, detail="Message is not a proposal")
+    if extra.get("applied"):
+        raise HTTPException(status_code=400, detail="Proposal already applied")
+    if extra.get("rejected"):
+        raise HTTPException(status_code=400, detail="Proposal was rejected")
+
+    proposal = extra.get("proposal")
+    if not proposal:
+        raise HTTPException(status_code=400, detail="No proposal data found")
+
+    # Apply the changes
+    diff = await _run_ai_operation(
+        engine.apply_proposal(
+            db=auth.db,
+            plot_id=plot.id,
+            proposal=proposal,
+            accepted_indices=data.accepted_indices,
+        ),
+        plot_id=plot.id,
+    )
+
+    # Mark proposal as applied
+    extra["applied"] = True
+    msg.extra_data = extra
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(msg, "extra_data")
+    await auth.db.commit()
+
+    return UpdateResult(**diff)
+
+
+@router.post("/ai/plots/{plot_id}/reject-changes")
+async def reject_changes(
+    plot: PlotWriteDep,
+    data: RejectChangesRequest,
+    auth: AuthContext = Depends(require_auth),
+):
+    """Reject a previously proposed set of changes."""
+    msg_id = UUID(data.proposal_id) if isinstance(data.proposal_id, str) else data.proposal_id
+    msg = await auth.db.get(Message, msg_id)
+    if not msg:
+        raise HTTPException(status_code=404, detail="Proposal message not found")
+
+    extra = msg.extra_data or {}
+    if extra.get("response_type") != "proposal":
+        raise HTTPException(status_code=400, detail="Message is not a proposal")
+    if extra.get("applied"):
+        raise HTTPException(status_code=400, detail="Proposal already applied")
+
+    extra["rejected"] = True
+    msg.extra_data = extra
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(msg, "extra_data")
+    await auth.db.commit()
+
+    return {"status": "rejected"}
 
 
 # =============================================================================

@@ -88,6 +88,11 @@ class Settings(BaseSettings):
     ANTHROPIC_API_KEY: Optional[str] = None
     ANTHROPIC_MODEL: str = "claude-3-opus-20240229"
 
+    # Fast model for lightweight tasks (intent routing, etc.)
+    # Provider-agnostic — e.g. "claude-3-5-haiku-20241022" or "gpt-4o-mini"
+    # When None, falls back to the default model.
+    LLM_FAST_MODEL: Optional[str] = None
+
     # Storage
     STORAGE_BACKEND: str = "local"  # local, s3
     STORAGE_PATH: str = "./uploads"

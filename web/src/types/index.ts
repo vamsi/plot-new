@@ -164,6 +164,7 @@ export interface Task {
   assigned_to_id?: string
   parent_task_id?: string
   is_done: boolean
+  trashed_at?: string | null
   dependency_ids: string[]
   attachment_count?: number
   properties: Record<string, PropertyValueData>
@@ -426,24 +427,58 @@ export interface AIChatResponse {
   actions?: Array<{ action: string; [key: string]: unknown }>
 }
 
+export interface ProposalData {
+  summary: string
+  change_type: string
+  removed_titles: string[]
+  modified_tasks: Array<{
+    original_title: string
+    title: string
+    description: string
+    phase_slug: string
+    tags: string[]
+  }>
+  new_tasks: Array<{
+    title: string
+    description: string
+    phase_slug: string
+    status: string
+    priority: string
+    estimate_hours: number
+  }>
+}
+
+export interface ClarificationData {
+  question: string
+  options: Array<{ label: string; value: string }>
+  context: string
+}
+
 export interface AIPlotChatResponse {
   message: {
     id: string
     role: 'assistant'
     content: string
     extra_data?: {
+      response_type?: 'read' | 'proposal' | 'clarification'
+      proposal_id?: string
+      proposal?: ProposalData
+      clarification?: ClarificationData
+      // Legacy fields for backward compatibility
       task_changes?: {
         added: TaskChange[]
         modified: TaskChange[]
         removed: TaskChange[]
       }
       change_type?: string
+      applied?: boolean
+      rejected?: boolean
     }
     thread_id: string
     created_at?: string
     thread_title?: string
   }
-  update_result: AIUpdatePlotResponse
+  response_type: string
 }
 
 export interface AIProgress {

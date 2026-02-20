@@ -654,6 +654,18 @@ class ApiClient {
     })
   }
 
+  async getTrashedTasks(plotId: string): Promise<Task[]> {
+    return this.request<Task[]>(`/plots/${plotId}/tasks/trash`)
+  }
+
+  async trashTask(taskId: string): Promise<Task> {
+    return this.request<Task>(`/tasks/${taskId}/trash`, { method: 'POST' })
+  }
+
+  async restoreTask(taskId: string): Promise<Task> {
+    return this.request<Task>(`/tasks/${taskId}/restore`, { method: 'POST' })
+  }
+
   // ---------------------------------------------------------------------------
   // Threads
   // ---------------------------------------------------------------------------
@@ -1113,6 +1125,26 @@ class ApiClient {
     return this.request<AIPlotChatResponse>(`/ai/plots/${plotId}/chat`, {
       method: 'POST',
       body: JSON.stringify({ thread_id: threadId, message }),
+    })
+  }
+
+  async applyPlotChanges(
+    plotId: string,
+    data: { proposal_id: string; accepted_indices?: number[] }
+  ): Promise<AIUpdatePlotResponse> {
+    return this.request<AIUpdatePlotResponse>(`/ai/plots/${plotId}/apply-changes`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  }
+
+  async rejectPlotChanges(
+    plotId: string,
+    data: { proposal_id: string }
+  ): Promise<{ status: string }> {
+    return this.request<{ status: string }>(`/ai/plots/${plotId}/reject-changes`, {
+      method: 'POST',
+      body: JSON.stringify(data),
     })
   }
 

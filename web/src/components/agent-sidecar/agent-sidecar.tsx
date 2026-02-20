@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { useAIGenerationStore } from '@/stores/ai-generation-store'
+import { useActivePlotStore } from '@/stores/active-plot-store'
 import {
   Logo,
   SendIcon,
@@ -53,6 +54,7 @@ export function AgentSidecar({
 }: AgentSidecarProps) {
   const plotChatAI = useAIGenerationStore((state) => state.plotChatAI)
   const isTaskContext = !!agentContext.taskId
+  const [proposalLoading, setProposalLoading] = useState(false)
 
   // Messages
   const [messages, setMessages] = useState<SidecarMessage[]>([])
@@ -161,20 +163,58 @@ export function AgentSidecar({
         const msgs = await api.getMessages(activeThread.id)
         setMessages(msgs.map((m: APIMessage) => {
           const meta = m.metadata || {}
+          const responseType = meta.response_type as 'read' | 'proposal' | 'clarification' | undefined
           const taskChanges = meta.task_changes as { added?: TaskChange[]; modified?: TaskChange[]; removed?: TaskChange[] } | undefined
-          return {
+
+          const sidecarMsg: SidecarMessage = {
             id: m.id,
             role: m.role as 'user' | 'assistant',
             content: m.content,
             created_at: m.created_at,
             attachment_ids: m.attachment_ids,
             tokens_used: m.tokens_used || undefined,
-            taskChanges: taskChanges ? {
+            responseType,
+          }
+
+          // Populate proposal data from metadata
+          if (responseType === 'proposal' && meta.proposal) {
+            const p = meta.proposal as Record<string, unknown>
+            sidecarMsg.proposal = {
+              proposalId: (meta.proposal_id as string) || m.id,
+              summary: p.summary as string,
+              changeType: p.change_type as string,
+              removedTitles: (p.removed_titles as string[]) || [],
+              modifiedTasks: ((p.modified_tasks as Array<Record<string, unknown>>) || []).map(mod => ({
+                originalTitle: mod.original_title as string,
+                title: mod.title as string,
+                description: mod.description as string,
+                phaseSlug: mod.phase_slug as string,
+              })),
+              newTasks: ((p.new_tasks as Array<Record<string, unknown>>) || []).map(nt => ({
+                title: nt.title as string,
+                description: nt.description as string,
+                phaseSlug: nt.phase_slug as string,
+                estimateHours: nt.estimate_hours as number,
+              })),
+              applied: meta.applied as boolean | undefined,
+              rejected: meta.rejected as boolean | undefined,
+            }
+          } else if (responseType === 'clarification' && meta.clarification) {
+            const c = meta.clarification as Record<string, unknown>
+            sidecarMsg.clarification = {
+              question: c.question as string,
+              options: c.options as Array<{ label: string; value: string }>,
+            }
+          } else if (taskChanges) {
+            // Legacy backward compat
+            sidecarMsg.taskChanges = {
               added: taskChanges.added || [],
               modified: taskChanges.modified || [],
               removed: taskChanges.removed || [],
-            } : undefined,
+            }
           }
+
+          return sidecarMsg
         }))
       } catch {
         toast.error('Failed to load messages')
@@ -242,18 +282,54 @@ export function AgentSidecar({
         const result = await plotChatAI(agentContext.plotId, thread.id, content)
         if (result) {
           const msg = result.message
-          const changes = msg.extra_data?.task_changes
-          setMessages(prev => [...prev, {
+          const extraData = msg.extra_data
+          const responseType = extraData?.response_type
+
+          // Build SidecarMessage based on response_type
+          const sidecarMsg: SidecarMessage = {
             id: msg.id,
             role: 'assistant',
             content: msg.content,
             created_at: msg.created_at || new Date().toISOString(),
-            taskChanges: changes ? {
+            responseType,
+          }
+
+          if (responseType === 'proposal' && extraData?.proposal) {
+            const p = extraData.proposal
+            sidecarMsg.proposal = {
+              proposalId: extraData.proposal_id || msg.id,
+              summary: p.summary,
+              changeType: p.change_type,
+              removedTitles: p.removed_titles || [],
+              modifiedTasks: (p.modified_tasks || []).map((m: Record<string, unknown>) => ({
+                originalTitle: m.original_title as string,
+                title: m.title as string,
+                description: m.description as string,
+                phaseSlug: m.phase_slug as string,
+              })),
+              newTasks: (p.new_tasks || []).map((n: Record<string, unknown>) => ({
+                title: n.title as string,
+                description: n.description as string,
+                phaseSlug: n.phase_slug as string,
+                estimateHours: n.estimate_hours as number,
+              })),
+            }
+          } else if (responseType === 'clarification' && extraData?.clarification) {
+            sidecarMsg.clarification = {
+              question: extraData.clarification.question,
+              options: extraData.clarification.options,
+            }
+          } else if (extraData?.task_changes) {
+            // Legacy backward compat
+            const changes = extraData.task_changes
+            sidecarMsg.taskChanges = {
               added: changes.added || [],
               modified: changes.modified || [],
               removed: changes.removed || [],
-            } : undefined,
-          }])
+            }
+          }
+
+          setMessages(prev => [...prev, sidecarMsg])
           if (msg.thread_title) {
             updateThreadTitle(thread.id, msg.thread_title)
           }
@@ -261,7 +337,7 @@ export function AgentSidecar({
           setMessages(prev => [...prev, {
             id: `error-${Date.now()}`,
             role: 'assistant',
-            content: 'Failed to update the plot. Please try again.',
+            content: 'Failed to process your message. Please try again.',
             created_at: new Date().toISOString(),
           }])
         }
@@ -278,6 +354,72 @@ export function AgentSidecar({
       setIsTyping(false)
     }
   }, [input, isTyping, isTaskContext, activeThread, agentContext.plotId, agentContext.taskId, plotChatAI])
+
+  const refreshPlotData = useCallback(async () => {
+    const active = useActivePlotStore.getState()
+    if (active.currentPlot?.id === agentContext.plotId) {
+      const [plot, tasks] = await Promise.all([
+        api.getPlot(agentContext.plotId),
+        api.getTasks(agentContext.plotId),
+      ])
+      const activeNow = useActivePlotStore.getState()
+      activeNow.setCurrentPlot(plot)
+      activeNow.setTasks(tasks)
+    }
+  }, [agentContext.plotId])
+
+  const handleAcceptProposal = useCallback(async (proposalId: string) => {
+    setProposalLoading(true)
+    try {
+      await api.applyPlotChanges(agentContext.plotId, { proposal_id: proposalId })
+      setMessages(prev => prev.map(m =>
+        m.proposal?.proposalId === proposalId
+          ? { ...m, proposal: { ...m.proposal!, applied: true } }
+          : m
+      ))
+      await refreshPlotData()
+      toast.success('Changes applied')
+    } catch {
+      toast.error('Failed to apply changes')
+    } finally {
+      setProposalLoading(false)
+    }
+  }, [agentContext.plotId, refreshPlotData])
+
+  const handleAcceptProposalSelected = useCallback(async (proposalId: string, indices: number[]) => {
+    setProposalLoading(true)
+    try {
+      await api.applyPlotChanges(agentContext.plotId, { proposal_id: proposalId, accepted_indices: indices })
+      setMessages(prev => prev.map(m =>
+        m.proposal?.proposalId === proposalId
+          ? { ...m, proposal: { ...m.proposal!, applied: true } }
+          : m
+      ))
+      await refreshPlotData()
+      toast.success('Selected changes applied')
+    } catch {
+      toast.error('Failed to apply changes')
+    } finally {
+      setProposalLoading(false)
+    }
+  }, [agentContext.plotId, refreshPlotData])
+
+  const handleRejectProposal = useCallback(async (proposalId: string) => {
+    try {
+      await api.rejectPlotChanges(agentContext.plotId, { proposal_id: proposalId })
+      setMessages(prev => prev.map(m =>
+        m.proposal?.proposalId === proposalId
+          ? { ...m, proposal: { ...m.proposal!, rejected: true } }
+          : m
+      ))
+    } catch {
+      toast.error('Failed to reject changes')
+    }
+  }, [agentContext.plotId])
+
+  const handleClarificationSelect = useCallback((value: string) => {
+    sendMessage(value)
+  }, [sendMessage])
 
   const handleToggleTask = (taskId: string) => {
     setTasks(prev => prev.map(t => t.id === taskId ? { ...t, completed: !t.completed } : t))
@@ -324,7 +466,7 @@ export function AgentSidecar({
 
   const placeholderText = isTaskContext
     ? 'Ask about this task...'
-    : 'Tell me how to modify the plot...'
+    : 'Ask a question or request changes...'
 
   return (
     <div className="h-full flex flex-col bg-background border-r border-border overflow-hidden">
@@ -391,7 +533,7 @@ export function AgentSidecar({
               <p className="text-xs text-muted-foreground/60">
                 {isTaskContext
                   ? 'Get help with details, descriptions, or strategy'
-                  : 'Modify tasks, add phases, or refine scope'}
+                  : 'Ask questions, modify tasks, or refine scope'}
               </p>
             </div>
           ) : (
@@ -408,6 +550,11 @@ export function AgentSidecar({
                   onAttachmentClick={onAttachmentClick}
                   onTaskUpdated={onTaskUpdated}
                   onAttachmentCreated={onAttachmentCreated}
+                  onSendMessage={handleClarificationSelect}
+                  onAcceptProposal={handleAcceptProposal}
+                  onAcceptProposalSelected={handleAcceptProposalSelected}
+                  onRejectProposal={handleRejectProposal}
+                  proposalLoading={proposalLoading}
                 />
               ))}
               {isTyping && <TypingIndicator />}

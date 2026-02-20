@@ -13,6 +13,9 @@ import type { Attachment } from '@/types'
 import { MessageActions } from './message-actions'
 import { TaskChangeChip } from './task-change-chip'
 import { ActionChips } from './action-chips'
+import { ClarificationCard } from './clarification-card'
+import { ProposalCard } from './proposal-card'
+import type { ProposalChange } from './proposal-card'
 import { formatTime, capitalize } from './types'
 import type { SidecarMessage } from './types'
 
@@ -26,6 +29,26 @@ interface MessageBubbleProps {
   onAttachmentClick?: (id: string) => void
   onTaskUpdated?: () => void
   onAttachmentCreated?: () => void
+  onSendMessage?: (text: string) => void
+  onAcceptProposal?: (proposalId: string) => void
+  onAcceptProposalSelected?: (proposalId: string, indices: number[]) => void
+  onRejectProposal?: (proposalId: string) => void
+  proposalLoading?: boolean
+}
+
+function buildChangeList(proposal: NonNullable<SidecarMessage['proposal']>): ProposalChange[] {
+  const changes: ProposalChange[] = []
+  let idx = 0
+  for (const title of proposal.removedTitles) {
+    changes.push({ type: 'remove', title, index: idx++ })
+  }
+  for (const mod of proposal.modifiedTasks) {
+    changes.push({ type: 'modify', title: mod.title, index: idx++ })
+  }
+  for (const nt of proposal.newTasks) {
+    changes.push({ type: 'add', title: nt.title, index: idx++ })
+  }
+  return changes
 }
 
 export function MessageBubble({
@@ -38,6 +61,11 @@ export function MessageBubble({
   onAttachmentClick,
   onTaskUpdated,
   onAttachmentCreated,
+  onSendMessage,
+  onAcceptProposal,
+  onAcceptProposalSelected,
+  onRejectProposal,
+  proposalLoading,
 }: MessageBubbleProps) {
   const isUser = message.role === 'user'
   const [expanded, setExpanded] = useState(false)
@@ -71,7 +99,7 @@ export function MessageBubble({
             )}
           </div>
 
-          {/* Task change chips */}
+          {/* Task change chips (legacy) */}
           {hasChanges && message.taskChanges && (
             <div className="mt-2 space-y-0.5 min-w-0">
               {message.taskChanges.added.map(task => (
@@ -84,6 +112,30 @@ export function MessageBubble({
                 <TaskChangeChip key={task.id} task={task} type="removed" onHover={onHighlightTask || (() => {})} onClick={onTaskClick || (() => {})} />
               ))}
             </div>
+          )}
+
+          {/* Clarification card */}
+          {message.clarification && onSendMessage && (
+            <ClarificationCard
+              question={message.clarification.question}
+              options={message.clarification.options}
+              onSelect={onSendMessage}
+            />
+          )}
+
+          {/* Proposal card */}
+          {message.proposal && onAcceptProposal && onAcceptProposalSelected && onRejectProposal && (
+            <ProposalCard
+              proposalId={message.proposal.proposalId}
+              summary={message.proposal.summary}
+              changes={buildChangeList(message.proposal)}
+              applied={message.proposal.applied}
+              rejected={message.proposal.rejected}
+              onAcceptAll={onAcceptProposal}
+              onAcceptSelected={onAcceptProposalSelected}
+              onReject={onRejectProposal}
+              loading={proposalLoading}
+            />
           )}
 
           {/* Action chips (from task-level chat actions) */}

@@ -4,6 +4,7 @@ Task Endpoints
 All task operations. Plot-first architecture.
 """
 
+from datetime import datetime, timezone
 from typing import List, Optional
 from uuid import UUID
 
@@ -116,6 +117,7 @@ def task_to_response(task: Task) -> TaskResponse:
         ai_suggestions=task.ai_suggestions or {},
         tags=task.tags or [],
         is_done=task.is_done or False,
+        trashed_at=task.trashed_at,
         plot_id=task.plot_id,
         assigned_to_id=task.assigned_to_id,
         parent_task_id=task.parent_task_id,
@@ -137,6 +139,7 @@ def task_to_list_response(task: Task, attachment_count: int = 0) -> TaskListResp
         budget=task.budget,
         due_date=task.due_date,
         is_done=task.is_done or False,
+        trashed_at=task.trashed_at,
         ai_suggestions=task.ai_suggestions or {},
         assigned_to_id=task.assigned_to_id,
         dependency_count=len(task.dependencies) if task.dependencies else 0,
@@ -176,7 +179,7 @@ async def list_tasks(
             selectinload(Task.property_values).selectinload(PropertyValue.option),
             selectinload(Task.multi_select_values).selectinload(MultiSelectValue.option),
         )
-        .where(Task.plot_id == plot.id)
+        .where(Task.plot_id == plot.id, Task.trashed_at.is_(None))
     )
     if status_filter:
         query = query.where(Task.status == status_filter)
@@ -371,12 +374,13 @@ async def delete_task(
     task: TaskWriteDep,
     auth: AuthContext = Depends(require_auth),
 ):
-    """Delete a task."""
+    """Permanently delete a task."""
     plot = await auth.db.get(Plot, task.plot_id)
     task_info = {"id": str(task.id), "title": task.title, "status": str(task.status)}
     plot_info = {"id": str(task.plot_id), "name": plot.name if plot else ""}
 
-    if plot:
+    # Only decrement counters if task is NOT already trashed (counters already decremented on trash)
+    if not task.trashed_at and plot:
         plot.total_tasks = max(0, (plot.total_tasks or 0) - 1)
         if task.is_done:
             plot.completed_tasks = max(0, (plot.completed_tasks or 0) - 1)
@@ -390,6 +394,98 @@ async def delete_task(
         payload={"task": task_info, "plot": plot_info},
     )
 
+
+# =============================================================================
+# TRASH / RESTORE
+# =============================================================================
+
+@router.get("/plots/{plot_id}/tasks/trash", response_model=List[TaskListResponse])
+async def list_trashed_tasks(
+    plot: PlotDep,
+    auth: AuthContext = Depends(require_auth),
+):
+    """List trashed tasks in a plot."""
+    attachment_count_subq = (
+        select(func.count(Attachment.id))
+        .where(Attachment.task_id == Task.id)
+        .correlate(Task)
+        .scalar_subquery()
+        .label("attachment_count")
+    )
+
+    query = (
+        select(Task, attachment_count_subq)
+        .options(
+            selectinload(Task.dependencies),
+            selectinload(Task.property_values).selectinload(PropertyValue.option),
+            selectinload(Task.multi_select_values).selectinload(MultiSelectValue.option),
+        )
+        .where(Task.plot_id == plot.id, Task.trashed_at.isnot(None))
+        .order_by(Task.trashed_at.desc())
+    )
+    result = await auth.db.execute(query)
+    rows = result.all()
+
+    return [task_to_list_response(row[0], attachment_count=row[1]) for row in rows]
+
+
+@router.post("/tasks/{task_id}/trash", response_model=TaskResponse)
+async def trash_task(
+    task: TaskWriteDep,
+    auth: AuthContext = Depends(require_auth),
+):
+    """Soft-delete a task by setting trashed_at."""
+    task.trashed_at = datetime.now(timezone.utc)
+
+    # Decrement plot counters
+    plot = await auth.db.get(Plot, task.plot_id)
+    if plot:
+        plot.total_tasks = max(0, (plot.total_tasks or 0) - 1)
+        if task.is_done:
+            plot.completed_tasks = max(0, (plot.completed_tasks or 0) - 1)
+
+    await auth.db.commit()
+    await auth.db.refresh(task)
+
+    await emit_event(
+        db=auth.db, event_type="task.trashed", plot_id=task.plot_id,
+        task_id=task.id, user_id=auth.user_id,
+        payload={"task": {"id": str(task.id), "title": task.title}},
+    )
+
+    return task_to_response(task)
+
+
+@router.post("/tasks/{task_id}/restore", response_model=TaskResponse)
+async def restore_task(
+    task: TaskWriteDep,
+    auth: AuthContext = Depends(require_auth),
+):
+    """Restore a trashed task."""
+    task.trashed_at = None
+
+    # Re-increment plot counters
+    plot = await auth.db.get(Plot, task.plot_id)
+    if plot:
+        plot.total_tasks = (plot.total_tasks or 0) + 1
+        if task.is_done:
+            plot.completed_tasks = (plot.completed_tasks or 0) + 1
+
+    await auth.db.commit()
+    await auth.db.refresh(task)
+
+    await emit_event(
+        db=auth.db, event_type="task.restored", plot_id=task.plot_id,
+        task_id=task.id, user_id=auth.user_id,
+        payload={"task": {"id": str(task.id), "title": task.title}},
+    )
+
+    return task_to_response(task)
+
+
+# =============================================================================
+# ACTIVITIES
+# =============================================================================
 
 @router.get("/tasks/{task_id}/activities", response_model=List[TaskActivityResponse])
 async def list_task_activities(

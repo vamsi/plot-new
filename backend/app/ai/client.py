@@ -609,5 +609,6 @@ class LLMClient:
         return resolved
 
 
-# Module-level singleton
+# Module-level singletons
 llm = LLMClient()
+fast_llm = LLMClient(model=settings.LLM_FAST_MODEL) if settings.LLM_FAST_MODEL else llm

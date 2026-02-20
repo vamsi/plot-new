@@ -9,7 +9,7 @@ import asyncio
 import logging
 from datetime import date
 
-from app.ai.client import LLMClient, llm
+from app.ai.client import LLMClient, llm, fast_llm
 from app.ai.schemas import (
     Classification,
     ArchitectOutput,
@@ -21,6 +21,8 @@ from app.ai.schemas import (
     SurgeonAssessmentOutput,
     SurgeonUpdateOutput,
     ChatResponse,
+    PlotChatIntent,
+    UnifiedSurgeonOutput,
     ATTACHMENT_TYPE_MODELS,
 )
 from app.ai.prompts import (
@@ -35,6 +37,9 @@ from app.ai.prompts import (
     ATTACHMENT_TYPE_INSTRUCTIONS,
     _DEFAULT_TYPE_INSTRUCTIONS,
     CHAT_SYSTEM,
+    PLOT_INTENT_ROUTER_SYSTEM,
+    PLOT_READ_SYSTEM,
+    UNIFIED_SURGEON_SYSTEM,
 )
 from app.ai.domains import get_intent_adapter
 from app.ai.graph import build_dag, topological_schedule, critical_path, validate_dag, add_workdays
@@ -172,10 +177,8 @@ class EnricherAgent:
     BATCH_SIZE = ENRICHER_BATCH_SIZE
     MAX_CONCURRENT = ENRICHER_MAX_CONCURRENT
 
-    def __init__(self, client: LLMClient | None = None, fast_model: str | None = None):
+    def __init__(self, client: LLMClient | None = None):
         self.llm = client or llm
-        # Optional faster model for enrichment (e.g., claude-3-5-haiku)
-        self.fast_model = fast_model
 
     async def run(
         self,
@@ -266,10 +269,8 @@ class EnricherAgent:
             + f"\n\nProject: {prompt}"
         )
 
-        # Use fast model if configured
-        client = self.llm
-        if self.fast_model:
-            client = LLMClient(model=self.fast_model)
+        # Use fast model for enrichment batches
+        client = fast_llm
 
         result = await client.generate_structured(
             system=system,
@@ -1031,3 +1032,128 @@ class ChatAgent:
             "message": result.message,
             "actions": [a.model_dump() for a in result.actions],
         }
+
+
+# =============================================================================
+# PLOT CHAT: INTENT ROUTER
+# =============================================================================
+
+class PlotIntentRouter:
+    """Fast intent classification for plot-level chat messages."""
+
+    def __init__(self, client: LLMClient | None = None):
+        self.llm = client or fast_llm
+
+    async def run(
+        self,
+        plot_title: str,
+        total_tasks: int,
+        phase_names: list[str],
+        user_message: str,
+    ) -> PlotChatIntent:
+        system = PLOT_INTENT_ROUTER_SYSTEM.format(
+            plot_title=plot_title,
+            total_tasks=total_tasks,
+            phase_names=", ".join(phase_names),
+        )
+        result = await self.llm.generate_structured(
+            system=system,
+            user=user_message,
+            output_model=PlotChatIntent,
+            max_tokens=256,
+            temperature=TEMP_CLASSIFICATION,
+        )
+        logger.info(
+            f"[IntentRouter] intent={result.intent} confidence={result.confidence:.2f} "
+            f"reasoning={result.reasoning[:80]}"
+        )
+        return result
+
+
+# =============================================================================
+# PLOT CHAT: READ AGENT
+# =============================================================================
+
+class PlotReadAgent:
+    """Answers questions about a plot using pre-computed context."""
+
+    def __init__(self, client: LLMClient | None = None):
+        self.llm = client or llm
+
+    async def run(
+        self,
+        plot_title: str,
+        plot_description: str,
+        statistics_block: str,
+        phases_block: str,
+        tasks_block: str,
+        conversation_history: list[dict],
+        user_message: str,
+    ) -> str:
+        system = PLOT_READ_SYSTEM.format(
+            plot_title=plot_title,
+            plot_description=plot_description or "No description",
+            statistics_block=statistics_block,
+            phases_block=phases_block,
+            tasks_block=tasks_block,
+        )
+        messages = []
+        for msg in conversation_history[-20:]:
+            messages.append({
+                "role": msg["role"],
+                "content": msg["content"],
+            })
+        messages.append({"role": "user", "content": user_message})
+
+        result = await self.llm.generate_chat(
+            system=system,
+            messages=messages,
+            max_tokens=2048,
+            temperature=TEMP_CREATIVE,
+        )
+        logger.info(f"[ReadAgent] Response generated ({len(result)} chars)")
+        return result
+
+
+# =============================================================================
+# PLOT CHAT: UNIFIED SURGEON
+# =============================================================================
+
+class UnifiedSurgeonAgent:
+    """Single-pass surgeon: classify + assess + update in one LLM call."""
+
+    def __init__(self, client: LLMClient | None = None):
+        self.llm = client or llm
+
+    async def run(
+        self,
+        plot_title: str,
+        total_tasks: int,
+        phase_map: str,
+        phase_slugs: list[str],
+        task_list: str,
+        instruction: str,
+        max_order: int,
+    ) -> UnifiedSurgeonOutput:
+        system = UNIFIED_SURGEON_SYSTEM.format(
+            plot_title=plot_title,
+            total_tasks=total_tasks,
+            phase_map=phase_map,
+            phase_slugs=", ".join(phase_slugs),
+            task_list=task_list,
+            instruction=instruction,
+            max_order=max_order,
+        )
+        result = await self.llm.generate_structured(
+            system=system,
+            user=f"Apply change: {instruction}",
+            output_model=UnifiedSurgeonOutput,
+            max_tokens=8192,
+            temperature=TEMP_MODIFICATION,
+        )
+        logger.info(
+            f"[UnifiedSurgeon] change_type={result.change_type} "
+            f"removed={len(result.removed_titles)} modified={len(result.modified_tasks)} "
+            f"new={len(result.new_tasks)}"
+        )
+        return result

@@ -183,10 +183,10 @@ async def get_shared_plot(
             detail="Share not found"
         )
 
-    # Get tasks for the plot
+    # Get tasks for the plot (exclude trashed)
     result = await db.execute(
         select(Task)
-        .where(Task.plot_id == plot.id)
+        .where(Task.plot_id == plot.id, Task.trashed_at.is_(None))
         .order_by(Task.phase_id, Task.order)
     )
     tasks = result.scalars().all()
@@ -266,11 +266,11 @@ async def get_shared_attachments(
             detail="Share not found"
         )
 
-    # Get attachments for all tasks in the plot
+    # Get attachments for all tasks in the plot (exclude trashed tasks)
     result = await db.execute(
         select(Attachment)
         .join(Task, Attachment.task_id == Task.id)
-        .where(Task.plot_id == share.plot_id)
+        .where(Task.plot_id == share.plot_id, Task.trashed_at.is_(None))
         .order_by(Attachment.created_at)
     )
     attachments = result.scalars().all()
@@ -306,10 +306,10 @@ async def get_shared_task_attachments(
             detail="Share not found"
         )
 
-    # Verify the task belongs to the shared plot
+    # Verify the task belongs to the shared plot and is not trashed
     result = await db.execute(
         select(Task)
-        .where(Task.id == task_id, Task.plot_id == share.plot_id)
+        .where(Task.id == task_id, Task.plot_id == share.plot_id, Task.trashed_at.is_(None))
     )
     task = result.scalar_one_or_none()
 
@@ -468,10 +468,10 @@ async def fork_shared_plot(
     if not plot or plot.status in ("generating", "failed"):
         raise HTTPException(status_code=404, detail="Share not found")
 
-    # Load tasks
+    # Load tasks (exclude trashed)
     result = await auth.db.execute(
         select(Task)
-        .where(Task.plot_id == plot.id)
+        .where(Task.plot_id == plot.id, Task.trashed_at.is_(None))
         .order_by(Task.phase_id, Task.order)
     )
     tasks = result.scalars().all()

@@ -231,6 +231,13 @@ class ChangeClassification(BaseModel):
     description: str = ""
 
 
+class PlotChatIntent(BaseModel):
+    """Fast intent classification for plot-level chat."""
+    intent: str = Field(description="One of: READ, MODIFY, AMBIGUOUS")
+    confidence: float = Field(description="0.0 to 1.0")
+    reasoning: str = Field(description="Brief explanation")
+
+
 class TaskAssessment(BaseModel):
     """Surgeon step 2: assessment per task."""
     title: str
@@ -277,6 +284,15 @@ class NewTask(BaseModel):
 
 class SurgeonUpdateOutput(BaseModel):
     """Surgeon step 3: modifications + new tasks."""
+    modified_tasks: list[ModifiedTask] = Field(default_factory=list)
+    new_tasks: list[NewTask] = Field(default_factory=list)
+
+
+class UnifiedSurgeonOutput(BaseModel):
+    """Single-pass surgeon: classify + assess + update in one call."""
+    summary: str = Field(description="Human-readable 1-3 sentence explanation for the user")
+    change_type: str = Field(description="SCOPE_ADD|SCOPE_REMOVE|PARAMETER_CHANGE|TIMELINE_CHANGE|DETAIL_EXPAND|CONSTRAINT_CHANGE|REORDER")
+    removed_titles: list[str] = Field(default_factory=list, description="Exact titles to remove")
     modified_tasks: list[ModifiedTask] = Field(default_factory=list)
     new_tasks: list[NewTask] = Field(default_factory=list)
 

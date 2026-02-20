@@ -196,19 +196,9 @@ export const useAIGenerationStore = create<AIGenerationState & AIGenerationActio
 
       try {
         const result = await api.plotChatAI(plotId, threadId, message)
-
-        // Refresh the current plot and tasks silently
-        const active = useActivePlotStore.getState()
-        if (active.currentPlot?.id === plotId) {
-          const [plot, tasks] = await Promise.all([
-            api.getPlot(plotId),
-            api.getTasks(plotId),
-          ])
-          const activeNow = useActivePlotStore.getState()
-          activeNow.setCurrentPlot(plot)
-          activeNow.setTasks(tasks)
-        }
-
+        // No auto-refresh here — refresh happens in the accept handler
+        // (agent-sidecar.tsx) only when the user accepts a proposal.
+        // For READ responses, nothing changed so no refresh is needed.
         return result
       } catch (err) {
         const message = err instanceof ApiError ? err.message : 'AI plot chat failed'

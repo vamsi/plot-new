@@ -7,6 +7,7 @@ export { InsightsPanel } from './insights-panel'
 export { PlotHeader } from './plot-header'
 export { PlotSettingsDialog } from '@/components/plot-settings'
 export { ShareDialog } from './share-dialog'
+export { TrashDrawer } from './trash-drawer'
 export { ViewTabs } from './view-tabs'
 export {
   ViewToolbar,

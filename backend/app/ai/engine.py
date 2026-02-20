@@ -7,7 +7,7 @@ using your existing SQLAlchemy models.
 
 import logging
 import uuid
-from datetime import date
+from datetime import date, datetime, timezone
 
 from sqlalchemy import select, delete
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,6 +33,9 @@ from app.ai.agents import (
     SurgeonAgent,
     AttachmentGenAgent,
     ChatAgent,
+    PlotIntentRouter,
+    PlotReadAgent,
+    UnifiedSurgeonAgent,
 )
 from app.ai.schemas import Classification
 from app.ai.shapes import get_shape_spec, infer_output_shape
@@ -144,6 +147,9 @@ class DecompositionEngine:
         self.surgeon = SurgeonAgent()
         self.attachment_gen = AttachmentGenAgent()
         self.chat_agent = ChatAgent()
+        self.intent_router = PlotIntentRouter()
+        self.read_agent = PlotReadAgent()
+        self.unified_surgeon = UnifiedSurgeonAgent()
 
     # =========================================================================
     # GENERATE PLOT
@@ -333,7 +339,7 @@ class DecompositionEngine:
         slug_to_phase_id = {p.slug: p.id for p in plot_phases}
 
         result = await db.execute(
-            select(Task).where(Task.plot_id == plot_id).order_by(Task.order)
+            select(Task).where(Task.plot_id == plot_id, Task.trashed_at.is_(None)).order_by(Task.order)
         )
         tasks = result.scalars().all()
 
@@ -369,13 +375,13 @@ class DecompositionEngine:
         modified_tasks = []
         removed_tasks = []
 
-        # Remove tasks
+        # Remove tasks (soft-delete)
         removed_count = 0
         for title in surgeon_result["removed_titles"]:
             task = title_to_task.get(title.lower().strip())
             if task:
                 removed_tasks.append({"id": str(task.id), "title": task.title})
-                await db.delete(task)
+                task.trashed_at = datetime.now(timezone.utc)
                 removed_count += 1
 
         # Modify tasks
@@ -483,7 +489,7 @@ class DecompositionEngine:
         plot = await db.get(Plot, task.plot_id)
 
         # Get neighboring tasks for context (same phase)
-        neighbor_filter = [Task.plot_id == task.plot_id, Task.id != task_id]
+        neighbor_filter = [Task.plot_id == task.plot_id, Task.id != task_id, Task.trashed_at.is_(None)]
         if task.phase_id:
             neighbor_filter.append(Task.phase_id == task.phase_id)
         result = await db.execute(
@@ -619,7 +625,7 @@ class DecompositionEngine:
         # Get related tasks
         related = []
         if task:
-            related_filter = [Task.plot_id == task.plot_id, Task.id != task.id]
+            related_filter = [Task.plot_id == task.plot_id, Task.id != task.id, Task.trashed_at.is_(None)]
             if task.phase_id:
                 related_filter.append(Task.phase_id == task.phase_id)
             result = await db.execute(
@@ -948,6 +954,397 @@ class DecompositionEngine:
             "action_key": action_key,
             "params": params,
             "status": "triggered",
+        }
+
+    # =========================================================================
+    # PLOT CHAT (Read / Clarify / Propose flow)
+    # =========================================================================
+
+    async def plot_chat(
+        self,
+        db: AsyncSession,
+        plot_id,
+        thread_id,
+        user_id,
+        message: str,
+    ) -> dict:
+        """
+        Orchestrate plot-level chat: intent route → read / propose / clarify.
+
+        Returns:
+            {
+                "response_type": "read" | "proposal" | "clarification",
+                "content": str,
+                "proposal": dict | None,
+                "clarification": dict | None,
+            }
+        """
+        from collections import Counter
+        from difflib import SequenceMatcher
+
+        # Load plot, phases, tasks, conversation history
+        plot = await db.get(Plot, plot_id)
+        if not plot:
+            raise ValueError(f"Plot {plot_id} not found")
+
+        result = await db.execute(
+            select(Phase).where(Phase.plot_id == plot_id).order_by(Phase.order)
+        )
+        plot_phases = result.scalars().all()
+        phase_id_to_slug = {p.id: p.slug for p in plot_phases}
+        phase_id_to_name = {p.id: p.name for p in plot_phases}
+        slug_to_phase_id = {p.slug: p.id for p in plot_phases}
+        phase_slugs = [p.slug for p in plot_phases]
+
+        result = await db.execute(
+            select(Task).where(Task.plot_id == plot_id, Task.trashed_at.is_(None)).order_by(Task.order)
+        )
+        tasks = result.scalars().all()
+
+        # Load conversation history
+        result = await db.execute(
+            select(Message)
+            .where(Message.thread_id == thread_id)
+            .order_by(Message.created_at)
+        )
+        existing_messages = result.scalars().all()
+        history = [
+            {"role": m.role.value if hasattr(m.role, 'value') else m.role, "content": m.content}
+            for m in existing_messages
+        ]
+
+        # Step 1: Intent classification
+        phase_names = [p.name for p in plot_phases]
+        intent_result = await self.intent_router.run(
+            plot_title=plot.name,
+            total_tasks=len(tasks),
+            phase_names=phase_names,
+            user_message=message,
+        )
+
+        # Step 2: Route based on intent
+        if intent_result.intent == "AMBIGUOUS" or intent_result.confidence < 0.7:
+            return self._handle_clarification(intent_result, message)
+
+        if intent_result.intent == "READ":
+            content = await self._handle_read(
+                plot, plot_phases, tasks, phase_id_to_slug, phase_id_to_name,
+                history, message,
+            )
+            return {
+                "response_type": "read",
+                "content": content,
+                "proposal": None,
+                "clarification": None,
+            }
+
+        # MODIFY
+        proposal = await self._handle_modify(
+            plot, plot_phases, tasks, phase_id_to_slug, phase_id_to_name,
+            phase_slugs, slug_to_phase_id, message,
+        )
+        return {
+            "response_type": "proposal",
+            "content": proposal["summary"],
+            "proposal": proposal,
+            "clarification": None,
+        }
+
+    async def _handle_read(
+        self, plot, phases, tasks, phase_id_to_slug, phase_id_to_name,
+        history, message,
+    ) -> str:
+        """Build pre-computed context and call PlotReadAgent."""
+        from collections import Counter
+
+        # Pre-computed statistics
+        status_counts = Counter(
+            t.status.value if hasattr(t.status, 'value') else t.status
+            for t in tasks
+        )
+        priority_counts = Counter(
+            t.priority.value if hasattr(t.priority, 'value') else t.priority
+            for t in tasks if t.priority
+        )
+        phase_task_counts = Counter(
+            phase_id_to_name.get(t.phase_id, "Unassigned")
+            for t in tasks
+        )
+        total_hours = sum(
+            (t.ai_suggestions or {}).get("estimate_hours", 0) for t in tasks
+        )
+        done_count = status_counts.get("done", 0)
+        completion_pct = round(done_count / len(tasks) * 100) if tasks else 0
+
+        overdue = [
+            t for t in tasks
+            if t.due_date and t.due_date < date.today()
+            and (t.status.value if hasattr(t.status, 'value') else t.status) != "done"
+        ]
+        blocked = [
+            t for t in tasks
+            if (t.status.value if hasattr(t.status, 'value') else t.status) == "blocked"
+        ]
+
+        # Build statistics block
+        status_parts = ", ".join(f"{count} {s}" for s, count in status_counts.items())
+        priority_parts = ", ".join(f"{count} {p}" for p, count in priority_counts.items())
+        phase_parts = ", ".join(f"{name} ({count})" for name, count in phase_task_counts.items())
+
+        statistics_block = f"""STATISTICS:
+- Total: {len(tasks)} tasks ({status_parts})
+- Completion: {completion_pct}%
+- By phase: {phase_parts}
+- By priority: {priority_parts}
+- Estimated hours: {round(total_hours)}h total
+- Overdue: {len(overdue)} task{'s' if len(overdue) != 1 else ''}{' (' + ', '.join(t.title for t in overdue[:5]) + ')' if overdue else ''}
+- Blocked: {len(blocked)} task{'s' if len(blocked) != 1 else ''}{' (' + ', '.join(t.title for t in blocked[:5]) + ')' if blocked else ''}"""
+
+        # Build phases block
+        phases_lines = []
+        for p in phases:
+            count = phase_task_counts.get(p.name, 0)
+            phases_lines.append(f"- {p.name} ({count} tasks): {p.description or 'No description'}")
+        phases_block = "PHASES:\n" + "\n".join(phases_lines)
+
+        # Build tasks block (compact)
+        tasks_lines = []
+        for t in tasks:
+            phase_name = phase_id_to_name.get(t.phase_id, "Unassigned")
+            status = t.status.value if hasattr(t.status, 'value') else t.status
+            priority = t.priority.value if hasattr(t.priority, 'value') else (t.priority or "medium")
+            tasks_lines.append(f"- [{phase_name}] {t.title} ({status}, {priority})")
+        tasks_block = "TASKS (compact):\n" + "\n".join(tasks_lines)
+
+        return await self.read_agent.run(
+            plot_title=plot.name,
+            plot_description=plot.description or "",
+            statistics_block=statistics_block,
+            phases_block=phases_block,
+            tasks_block=tasks_block,
+            conversation_history=history,
+            user_message=message,
+        )
+
+    async def _handle_modify(
+        self, plot, phases, tasks, phase_id_to_slug, phase_id_to_name,
+        phase_slugs, slug_to_phase_id, instruction,
+    ) -> dict:
+        """Call UnifiedSurgeonAgent and return proposal dict."""
+        from difflib import SequenceMatcher
+
+        # Build phase map string
+        phase_map = ", ".join(f"{p.slug} → {p.name}" for p in phases)
+
+        # Build task list
+        task_lines = []
+        for t in tasks:
+            slug = phase_id_to_slug.get(t.phase_id, "unknown")
+            desc = (t.description or "")[:80]
+            task_lines.append(f"- [{slug}] {t.title}: {desc}")
+        task_list = "\n".join(task_lines)
+
+        max_order = max((t.order or 0 for t in tasks), default=0)
+
+        result = await self.unified_surgeon.run(
+            plot_title=plot.name,
+            total_tasks=len(tasks),
+            phase_map=phase_map,
+            phase_slugs=phase_slugs,
+            task_list=task_list,
+            instruction=instruction,
+            max_order=max_order,
+        )
+
+        # Post-generation deduplication
+        existing_lower = {t.title.lower().strip() for t in tasks}
+
+        def _is_duplicate(new_title: str) -> bool:
+            nl = new_title.lower().strip()
+            if nl in existing_lower:
+                return True
+            return any(
+                SequenceMatcher(None, nl, et).ratio() > 0.85
+                for et in existing_lower
+            )
+
+        result.new_tasks = [nt for nt in result.new_tasks if not _is_duplicate(nt.title)]
+
+        return result.model_dump(mode="json")
+
+    def _handle_clarification(self, intent_result, original_message: str) -> dict:
+        """Build clarification response from ambiguous intent."""
+        return {
+            "response_type": "clarification",
+            "content": f"I'm not sure what you'd like to do. Could you clarify?",
+            "proposal": None,
+            "clarification": {
+                "question": f"What would you like to do with \"{original_message}\"?",
+                "options": [
+                    {
+                        "label": "I want information",
+                        "value": f"Tell me about {original_message}",
+                    },
+                    {
+                        "label": "I want to make changes",
+                        "value": f"Make changes related to {original_message}",
+                    },
+                ],
+                "context": intent_result.reasoning,
+            },
+        }
+
+    # =========================================================================
+    # APPLY / REJECT PROPOSAL
+    # =========================================================================
+
+    async def apply_proposal(
+        self,
+        db: AsyncSession,
+        plot_id,
+        proposal: dict,
+        accepted_indices: list[int] | None = None,
+    ) -> dict:
+        """
+        Apply a proposal to the database.
+
+        accepted_indices: indices into the unified change list
+          [removed_0..N, modified_0..M, new_0..K]
+          None = accept all.
+
+        Returns diff dict.
+        """
+        # Load plot + phases + tasks
+        plot = await db.get(Plot, plot_id)
+        if not plot:
+            raise ValueError(f"Plot {plot_id} not found")
+
+        result = await db.execute(
+            select(Phase).where(Phase.plot_id == plot_id).order_by(Phase.order)
+        )
+        plot_phases = result.scalars().all()
+        slug_to_phase_id = {p.slug: p.id for p in plot_phases}
+        first_phase_id = slug_to_phase_id[next(iter(slug_to_phase_id))] if slug_to_phase_id else None
+
+        result = await db.execute(
+            select(Task).where(Task.plot_id == plot_id, Task.trashed_at.is_(None)).order_by(Task.order)
+        )
+        tasks = result.scalars().all()
+        title_to_task = {t.title.lower().strip(): t for t in tasks}
+
+        # Parse proposal
+        removed_titles = proposal.get("removed_titles", [])
+        modified_tasks_data = proposal.get("modified_tasks", [])
+        new_tasks_data = proposal.get("new_tasks", [])
+
+        # Build unified index: [removed_0..N, modified_0..M, new_0..K]
+        total_changes = len(removed_titles) + len(modified_tasks_data) + len(new_tasks_data)
+
+        if accepted_indices is not None:
+            accepted_set = set(accepted_indices)
+        else:
+            accepted_set = set(range(total_changes))
+
+        # Apply removals (soft-delete)
+        removed_count = 0
+        removed_tasks_result = []
+        for i, title in enumerate(removed_titles):
+            if i not in accepted_set:
+                continue
+            task = title_to_task.get(title.lower().strip())
+            if task:
+                removed_tasks_result.append({"id": str(task.id), "title": task.title})
+                task.trashed_at = datetime.now(timezone.utc)
+                removed_count += 1
+
+        # Apply modifications
+        modified_count = 0
+        modified_tasks_result = []
+        offset = len(removed_titles)
+        for i, mod in enumerate(modified_tasks_data):
+            if (offset + i) not in accepted_set:
+                continue
+            task = title_to_task.get(mod["original_title"].lower().strip())
+            if task:
+                task.title = mod["title"]
+                task.description = mod["description"]
+                mod_phase_id = slug_to_phase_id.get(mod["phase_slug"])
+                if mod_phase_id is None and first_phase_id is not None:
+                    mod_phase_id = first_phase_id
+                task.phase_id = mod_phase_id
+                task.tags = mod.get("tags", [])
+                suggestions = task.ai_suggestions or {}
+                if mod.get("checklist"):
+                    suggestions["checklist"] = mod["checklist"]
+                if mod.get("acceptance_criteria"):
+                    suggestions["acceptance_criteria"] = mod["acceptance_criteria"]
+                task.ai_suggestions = suggestions
+                from sqlalchemy.orm.attributes import flag_modified
+                flag_modified(task, "ai_suggestions")
+                modified_tasks_result.append({"id": str(task.id), "title": task.title})
+                modified_count += 1
+
+        # Apply new tasks
+        added_count = 0
+        added_tasks = []
+        max_order = max((t.order or 0 for t in tasks), default=0)
+        offset = len(removed_titles) + len(modified_tasks_data)
+        for i, nc in enumerate(new_tasks_data):
+            if (offset + i) not in accepted_set:
+                continue
+            max_order += 1
+            nc_phase_id = slug_to_phase_id.get(nc["phase_slug"])
+            if nc_phase_id is None and first_phase_id is not None:
+                nc_phase_id = first_phase_id
+            new_task = Task(
+                title=nc["title"],
+                description=nc["description"],
+                status=_STATUS_MAP.get(nc.get("status", "todo"), TaskStatus.TODO),
+                priority=_PRIORITY_MAP.get(nc.get("priority", "medium"), TaskPriority.MEDIUM),
+                phase_id=nc_phase_id,
+                order=max_order,
+                tags=nc.get("tags", []),
+                ai_generated=True,
+                ai_suggestions={
+                    "checklist": nc.get("checklist", []),
+                    "acceptance_criteria": nc.get("acceptance_criteria", []),
+                    "role": nc.get("role"),
+                    "estimate_hours": nc.get("estimate_hours", 4.0),
+                    "attachment_hints": nc.get("attachment_hints", []),
+                },
+                plot_id=plot_id,
+                created_by_id=plot.created_by_id,
+            )
+            db.add(new_task)
+            added_tasks.append({"task": new_task, "title": nc["title"]})
+            added_count += 1
+
+        # Update plot task count
+        plot.total_tasks = (plot.total_tasks or 0) - removed_count + added_count
+
+        await db.flush()
+
+        added_tasks_result = [
+            {"id": str(item["task"].id), "title": item["title"]}
+            for item in added_tasks
+        ]
+
+        await db.commit()
+
+        logger.info(
+            f"[Engine] Proposal applied to plot '{plot.name}': "
+            f"+{added_count} ~{modified_count} -{removed_count}"
+        )
+
+        return {
+            "added_count": added_count,
+            "removed_count": removed_count,
+            "modified_count": modified_count,
+            "preserved_count": len(tasks) - removed_count,
+            "change_type": proposal.get("change_type", "UNKNOWN"),
+            "added_tasks": added_tasks_result,
+            "modified_tasks": modified_tasks_result,
+            "removed_tasks": removed_tasks_result,
         }
 
     # =========================================================================

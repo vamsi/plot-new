@@ -33,6 +33,21 @@ export interface SidecarMessage {
     modified: TaskChange[]
     removed: TaskChange[]
   }
+  responseType?: 'read' | 'proposal' | 'clarification'
+  proposal?: {
+    proposalId: string
+    summary: string
+    changeType: string
+    removedTitles: string[]
+    modifiedTasks: Array<{ originalTitle: string; title: string; description: string; phaseSlug: string }>
+    newTasks: Array<{ title: string; description: string; phaseSlug: string; estimateHours: number }>
+    applied?: boolean
+    rejected?: boolean
+  }
+  clarification?: {
+    question: string
+    options: Array<{ label: string; value: string }>
+  }
 }
 
 export interface AgentTask {

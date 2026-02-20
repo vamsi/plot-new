@@ -16,6 +16,7 @@ import {
   PlotHeader,
   PlotSettingsDialog,
   ShareDialog,
+  TrashDrawer,
   ViewTabs,
   ViewToolbar,
   InsightsPanel,
@@ -90,6 +91,7 @@ export function PlotPage() {
   const [showAgent, setShowAgent] = useState(true)
   const [showShareDialog, setShowShareDialog] = useState(false)
   const [showPlotSettings, setShowPlotSettings] = useState(false)
+  const [showTrash, setShowTrash] = useState(false)
   const [agentWidth, setAgentWidth] = useState<number>(AGENT_PANEL.DEFAULT_WIDTH)
   const [isResizing, setIsResizing] = useState(false)
   const [highlightedTaskId, setHighlightedTaskId] = useState<string | null>(null)
@@ -162,6 +164,16 @@ export function PlotPage() {
     tasks: plot?.tasks ?? [],
     enabled: notesEnabled && isOutlineActive,
   })
+
+  // Trash
+  const trashedTasks = useActivePlotStore((s) => s.trashedTasks)
+  const fetchTrashedTasks = useActivePlotStore((s) => s.fetchTrashedTasks)
+
+  useEffect(() => {
+    if (plotId) {
+      fetchTrashedTasks(plotId)
+    }
+  }, [plotId, fetchTrashedTasks])
 
   // Insights panel
   const showInsights = useActivePlotStore((s) => s.showInsights)
@@ -412,6 +424,8 @@ export function PlotPage() {
         onShare={() => setShowShareDialog(true)}
         onExportCSV={() => exportPlotAsCSV(plot, plot.tasks, plot.phases)}
         onExportMarkdown={() => exportPlotAsMarkdown(plot, plot.tasks, plot.phases)}
+        onTrash={() => setShowTrash(true)}
+        trashCount={trashedTasks.length}
       />
 
       {/* Share Dialog */}
@@ -429,6 +443,15 @@ export function PlotPage() {
         <PlotSettingsDialog
           open={showPlotSettings}
           onOpenChange={setShowPlotSettings}
+          plotId={plotId}
+        />
+      )}
+
+      {/* Trash Drawer */}
+      {plotId && (
+        <TrashDrawer
+          open={showTrash}
+          onOpenChange={setShowTrash}
           plotId={plotId}
         />
       )}

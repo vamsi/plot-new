@@ -1,5 +1,5 @@
 """Task model - a task/item within a plot."""
-from sqlalchemy import Column, Date, String, Text, Integer, Boolean, ForeignKey, Enum, Numeric, Index, UniqueConstraint
+from sqlalchemy import Column, Date, DateTime, String, Text, Integer, Boolean, ForeignKey, Enum, Numeric, Index, UniqueConstraint
 from sqlalchemy.orm import relationship
 
 from app.models.base import BaseModel, uuid_fk_type, json_type
@@ -41,6 +41,9 @@ class Task(BaseModel):
     # AI-generated content
     ai_generated = Column(Boolean, default=False)
     ai_suggestions = Column(json_type, default=lambda: {})
+
+    # Soft-delete
+    trashed_at = Column(DateTime(timezone=True), nullable=True, index=True)
 
     # Slate (quick notes scratchpad)
     slate = Column(Text, nullable=True)
