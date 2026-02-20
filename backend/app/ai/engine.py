@@ -16,12 +16,12 @@ from sqlalchemy.orm import selectinload
 from app.models.plot import Plot
 from app.models.phase import Phase
 from app.models.task import Task, TaskDependency
-from app.models.attachment import Attachment
+from app.models.artifact import Artifact
 from app.models.thread import Thread, Message
 from app.models.property_definition import PropertyDefinition
 from app.models.select_option import SelectOption
 from app.models.property_value import PropertyValue
-from app.models.enum import TaskStatus, TaskPriority, AttachmentType, MessageRole, PropertyType
+from app.models.enum import TaskStatus, TaskPriority, ArtifactType, MessageRole, PropertyType
 
 from app.ai.client import LLMClient, track_usage
 from app.models.llm import LLMUsage
@@ -31,7 +31,7 @@ from app.ai.agents import (
     SchedulerAgent,
     ValidatorAgent,
     SurgeonAgent,
-    AttachmentGenAgent,
+    ArtifactGenAgent,
     ChatAgent,
     PlotIntentRouter,
     PlotReadAgent,
@@ -64,21 +64,21 @@ _PRIORITY_MAP = {
     "low": TaskPriority.LOW,
 }
 
-_ATTACHMENT_TYPE_MAP = {
-    "spreadsheet": AttachmentType.SPREADSHEET,
-    "document": AttachmentType.DOCUMENT,
-    "checklist": AttachmentType.CHECKLIST,
-    "email": AttachmentType.EMAIL,
-    "visual": AttachmentType.VISUAL,
-    "code": AttachmentType.CODE,
-    "custom": AttachmentType.CUSTOM,
+_ARTIFACT_TYPE_MAP = {
+    "spreadsheet": ArtifactType.SPREADSHEET,
+    "document": ArtifactType.DOCUMENT,
+    "checklist": ArtifactType.CHECKLIST,
+    "email": ArtifactType.EMAIL,
+    "visual": ArtifactType.VISUAL,
+    "code": ArtifactType.CODE,
+    "custom": ArtifactType.CUSTOM,
 }
 
 
-def _build_preview(attachment_type: str, content: dict) -> dict | None:
-    """Extract lightweight preview data from full attachment content for grid display."""
+def _build_preview(artifact_type: str, content: dict) -> dict | None:
+    """Extract lightweight preview data from full artifact content for grid display."""
     try:
-        if attachment_type == "spreadsheet":
+        if artifact_type == "spreadsheet":
             headers = content.get("headers", [])
             rows = content.get("rows", [])
             return {
@@ -86,14 +86,14 @@ def _build_preview(attachment_type: str, content: dict) -> dict | None:
                 "rows": [r[:4] for r in rows[:3]],
                 "total_rows": len(rows),
             }
-        elif attachment_type == "checklist":
+        elif artifact_type == "checklist":
             items = content.get("items", [])
             return {
                 "items": items[:4],
                 "total_items": len(items),
                 "checked_count": sum(1 for i in items if i.get("checked")),
             }
-        elif attachment_type == "document":
+        elif artifact_type == "document":
             sections = content.get("sections", [])
             preview_sections = []
             for s in sections[:2]:
@@ -102,13 +102,13 @@ def _build_preview(attachment_type: str, content: dict) -> dict | None:
                     "content": (s.get("content", "") or "")[:200],
                 })
             return {"sections": preview_sections, "total_sections": len(sections)}
-        elif attachment_type == "email":
+        elif artifact_type == "email":
             return {
                 "subject": content.get("subject", ""),
                 "to": content.get("to", ""),
                 "body_preview": (content.get("body", "") or "")[:150],
             }
-        elif attachment_type == "code":
+        elif artifact_type == "code":
             code_content = content.get("content", "")
             lines = code_content.split("\n") if code_content else []
             return {
@@ -117,14 +117,14 @@ def _build_preview(attachment_type: str, content: dict) -> dict | None:
                 "preview_lines": lines[:5],
                 "total_lines": len(lines),
             }
-        elif attachment_type == "visual":
+        elif artifact_type == "visual":
             return {
                 "description": (content.get("description", "") or "")[:200],
                 "layout": content.get("layout", ""),
                 "element_count": len(content.get("elements", [])),
             }
     except Exception:
-        logger.debug("Failed to build attachment preview for type=%s", attachment_type)
+        logger.debug("Failed to build artifact preview for type=%s", artifact_type)
     return None
 
 
@@ -135,7 +135,7 @@ class DecompositionEngine:
     Methods:
         generate_plot()     → Full plot from prompt
         update_plot()       → Surgical update to existing plot
-        generate_attachment() → On-demand deliverable for a task
+        generate_artifact() → On-demand deliverable for a task
         chat()              → Contextual conversation on a task thread
     """
 
@@ -145,7 +145,7 @@ class DecompositionEngine:
         self.scheduler = SchedulerAgent()
         self.validator = ValidatorAgent()
         self.surgeon = SurgeonAgent()
-        self.attachment_gen = AttachmentGenAgent()
+        self.artifact_gen = ArtifactGenAgent()
         self.chat_agent = ChatAgent()
         self.intent_router = PlotIntentRouter()
         self.read_agent = PlotReadAgent()
@@ -232,7 +232,7 @@ class DecompositionEngine:
                 "checklist": [item.model_dump() for item in ec.checklist],
                 "acceptance_criteria": ec.acceptance_criteria,
                 "role": ec.role,
-                "attachment_hints": [h.model_dump() for h in ec.attachment_hints],
+                "artifact_hints": [h.model_dump() for h in ec.artifact_hints],
             })
 
         # ── Resolve dependencies (title → ID) ──
@@ -428,7 +428,7 @@ class DecompositionEngine:
                     "acceptance_criteria": nc.acceptance_criteria,
                     "role": nc.role,
                     "estimate_hours": nc.estimate_hours,
-                    "attachment_hints": [h.model_dump() for h in nc.attachment_hints],
+                    "artifact_hints": [h.model_dump() for h in nc.artifact_hints],
                 },
                 plot_id=plot_id,
                 created_by_id=plot.created_by_id,
@@ -469,18 +469,18 @@ class DecompositionEngine:
         }
 
     # =========================================================================
-    # GENERATE ATTACHMENT
+    # GENERATE ARTIFACT
     # =========================================================================
 
-    async def generate_attachment(
+    async def generate_artifact(
         self,
         db: AsyncSession,
         task_id,
         user_id,
-        attachment_type: str,
-        attachment_title: str,
-    ) -> Attachment:
-        """Generate an attachment for a task and save to DB."""
+        artifact_type: str,
+        artifact_title: str,
+    ) -> Artifact:
+        """Generate an artifact for a task and save to DB."""
         # Load task + plot
         task = await db.get(Task, task_id)
         if not task:
@@ -510,15 +510,15 @@ class DecompositionEngine:
 
         # Generate with token tracking
         with track_usage() as tracker:
-            content = await self.attachment_gen.run(
+            content = await self.artifact_gen.run(
                 plot_title=plot.name if plot else "Unknown Plot",
                 plot_description=plot.description if plot else "",
                 task_title=task.title,
                 task_description=task.description or "",
                 acceptance_criteria=suggestions.get("acceptance_criteria", []),
                 neighbor_tasks=neighbor_titles,
-                attachment_type=attachment_type,
-                attachment_title=attachment_title,
+                artifact_type=artifact_type,
+                artifact_title=artifact_title,
             )
 
         # Type label and color mapping
@@ -530,16 +530,16 @@ class DecompositionEngine:
             "visual": {"label": "Visual", "color": "#EC4899", "icon": "image"},
             "code": {"label": "Code", "color": "#6366F1", "icon": "code"},
         }
-        config = type_config.get(attachment_type, {"label": "Custom", "color": "#6B7280", "icon": "file"})
+        config = type_config.get(artifact_type, {"label": "Custom", "color": "#6B7280", "icon": "file"})
 
         # Build lightweight preview for grid display
-        preview = _build_preview(attachment_type, content)
+        preview = _build_preview(artifact_type, content)
 
         # Write to DB
-        attachment = Attachment(
-            title=attachment_title,
-            description=f"AI-generated {attachment_type} for: {task.title}",
-            attachment_type=_ATTACHMENT_TYPE_MAP.get(attachment_type, AttachmentType.CUSTOM),
+        artifact = Artifact(
+            title=artifact_title,
+            description=f"AI-generated {artifact_type} for: {task.title}",
+            artifact_type=_ARTIFACT_TYPE_MAP.get(artifact_type, ArtifactType.CUSTOM),
             content=content,
             preview_content=preview,
             type_label=config["label"],
@@ -550,17 +550,17 @@ class DecompositionEngine:
             task_id=task_id,
             created_by_id=user_id,
         )
-        db.add(attachment)
+        db.add(artifact)
 
         # Persist token usage record
         if tracker.total_tokens > 0:
             usage_record = LLMUsage(
-                model=self.attachment_gen.llm.model,
-                provider=self.attachment_gen.llm.provider,
+                model=self.artifact_gen.llm.model,
+                provider=self.artifact_gen.llm.provider,
                 input_tokens=tracker.total_input,
                 output_tokens=tracker.total_output,
                 total_tokens=tracker.total_tokens,
-                request_type="attachment",
+                request_type="artifact",
                 user_id=user_id,
                 extra_data={"task_id": str(task_id)},
             )
@@ -568,13 +568,13 @@ class DecompositionEngine:
 
         await db.flush()
         await db.commit()
-        await db.refresh(attachment)
+        await db.refresh(artifact)
 
         logger.info(
-            f"[Engine] Attachment '{attachment_title}' created for task '{task.title}' "
+            f"[Engine] Artifact '{artifact_title}' created for task '{task.title}' "
             f"({tracker.total_tokens} tokens)"
         )
-        return attachment
+        return artifact
 
     # =========================================================================
     # CHAT
@@ -641,13 +641,13 @@ class DecompositionEngine:
         # Phase already eager-loaded on task
         task_phase_name = task.phase.name if task and task.phase else ""
 
-        # Get existing attachments for context
-        attachment_titles = []
+        # Get existing artifacts for context
+        artifact_titles = []
         if task:
             att_result = await db.execute(
-                select(Attachment).where(Attachment.task_id == task.id).limit(10)
+                select(Artifact).where(Artifact.task_id == task.id).limit(10)
             )
-            attachment_titles = [a.title for a in att_result.scalars().all()]
+            artifact_titles = [a.title for a in att_result.scalars().all()]
 
         # Discover available integration tools for this plot
         integration_prompt_block = ""
@@ -683,14 +683,14 @@ class DecompositionEngine:
                 estimate_hours=suggestions.get("estimate_hours"),
                 role=suggestions.get("role", ""),
                 acceptance_criteria=suggestions.get("acceptance_criteria"),
-                attachments=attachment_titles,
+                artifacts=artifact_titles,
                 integration_prompt_block=integration_prompt_block,
             )
 
         response_text = chat_result["message"]
         actions = chat_result.get("actions", [])
 
-        # Execute actions on the task (may include generate_attachment which also tracks)
+        # Execute actions on the task (may include generate_artifact which also tracks)
         executed_actions = []
         if task and actions:
             for action_data in actions:
@@ -823,25 +823,25 @@ class DecompositionEngine:
             task.description = new_desc
             return {"action": "update_description"}
 
-        elif action == "generate_attachment":
-            att_type = params.get("attachment_type", "document")
+        elif action == "generate_artifact":
+            att_type = params.get("artifact_type", "document")
             att_title = params.get("title", "Generated Document")
             try:
-                attachment = await self.generate_attachment(
+                artifact = await self.generate_artifact(
                     db=db,
                     task_id=task.id,
                     user_id=user_id,
-                    attachment_type=att_type,
-                    attachment_title=att_title,
+                    artifact_type=att_type,
+                    artifact_title=att_title,
                 )
                 return {
-                    "action": "generate_attachment",
-                    "attachment_id": str(attachment.id),
+                    "action": "generate_artifact",
+                    "artifact_id": str(artifact.id),
                     "title": att_title,
                     "type": att_type,
                 }
             except Exception as e:
-                logger.warning(f"[Engine] Attachment generation failed in chat action: {e}")
+                logger.warning(f"[Engine] Artifact generation failed in chat action: {e}")
                 return None
 
         elif action == "update_due_date":
@@ -1310,7 +1310,7 @@ class DecompositionEngine:
                     "acceptance_criteria": nc.get("acceptance_criteria", []),
                     "role": nc.get("role"),
                     "estimate_hours": nc.get("estimate_hours", 4.0),
-                    "attachment_hints": nc.get("attachment_hints", []),
+                    "artifact_hints": nc.get("artifact_hints", []),
                 },
                 plot_id=plot_id,
                 created_by_id=plot.created_by_id,
@@ -1555,7 +1555,7 @@ class DecompositionEngine:
                     "acceptance_criteria": td.get("acceptance_criteria", []),
                     "role": td.get("role"),
                     "estimate_hours": td.get("estimate_hours"),
-                    "attachment_hints": td.get("attachment_hints", []),
+                    "artifact_hints": td.get("artifact_hints", []),
                 },
                 tags=td.get("tags", []),
                 plot_id=plot.id,

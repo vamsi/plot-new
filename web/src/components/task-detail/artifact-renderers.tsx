@@ -1,6 +1,6 @@
 // =============================================================================
-// ATTACHMENT RENDERERS
-// Type-specific renderers for structured attachment content.
+// ARTIFACT RENDERERS
+// Type-specific renderers for structured artifact content.
 // Used in the editor modal Preview tab and potentially in other views.
 // =============================================================================
 
@@ -329,12 +329,12 @@ function FallbackRenderer({ content }: { content: Record<string, unknown> }) {
 // MAIN RENDERER (type switch)
 // =============================================================================
 
-interface AttachmentRendererProps {
+interface ArtifactRendererProps {
   type: string
   content: Record<string, unknown> | null | undefined
 }
 
-export function AttachmentRenderer({ type, content }: AttachmentRendererProps) {
+export function ArtifactRenderer({ type, content }: ArtifactRendererProps) {
   if (!content) return <span className="text-muted-foreground italic text-sm">No content</span>
 
   // Check if content was overwritten by the editor (has {body: string} format)

@@ -2,7 +2,7 @@
 // PLOT COMPONENTS EXPORTS
 // =============================================================================
 
-export { AttachmentProgress } from './attachment-progress'
+export { ArtifactProgress } from './artifact-progress'
 export { InsightsPanel } from './insights-panel'
 export { PlotHeader } from './plot-header'
 export { PlotSettingsDialog } from '@/components/plot-settings'

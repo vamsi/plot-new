@@ -8,7 +8,7 @@ AI-powered project planning tool. Describe what you want to accomplish and Plot 
 - **Multiple Views** — Board (kanban), list, calendar, timeline (Gantt), and grid views with per-view filtering, sorting, and property visibility
 - **Custom Properties** — Define custom fields per plot (select, multi-select, text, number, date, checkbox, URL, person) with inline editing across all views
 - **AI Chat** — Conversational AI threads at the plot level and per-task for refinement, brainstorming, and content generation
-- **AI Attachments** — Generate documents, spreadsheets, checklists, emails, and visuals attached to tasks
+- **AI Artifacts** — Generate documents, spreadsheets, checklists, emails, and visuals attached to tasks
 - **Collaboration** — Invite collaborators with editor/viewer roles, real-time shared access
 - **Public Sharing** — Share plots via public links with optional view restrictions and an explore gallery
 - **Integrations** — Connect to Airtable, Notion, and other services via webhook-based event dispatch
@@ -97,7 +97,7 @@ plot/
 │   │   ├── bgtasks/            # Background task processing
 │   │   ├── middlewares/        # Rate limiting
 │   │   └── fixtures/           # Seed data (integration providers)
-│   ├── alembic/                # Database migrations (16 versions)
+│   ├── alembic/                # Database migrations
 │   └── tests/                  # pytest test suite
 │
 ├── web/
@@ -201,8 +201,8 @@ Plot
 │       ├── PropertyValue[]    # Custom field values
 │       ├── Thread[]           # AI conversation threads
 │       │   └── Message[]      # Chat messages
-│       └── Attachment[]       # Generated content (docs, spreadsheets, etc.)
-│           └── AttachmentVersion[]
+│       └── Artifact[]         # Generated content (docs, spreadsheets, etc.)
+│           └── ArtifactVersion[]
 ├── PropertyDefinition[]       # Custom field schemas
 │   └── SelectOption[]         # Options for select/multi-select fields
 ├── PlotCollaborator[]         # Invited users
@@ -214,7 +214,7 @@ Plot
 - **State Management** — Zustand stores split by domain (active plot, library, config, collaboration, AI generation)
 - **API Client** — Centralized `ApiClient` class in `lib/api.ts` with automatic token refresh, retry logic, and rate limiting. All HTTP goes through this — never raw `fetch()` in components.
 - **Views** — Each layout (board, list, calendar, timeline, grid) is a standalone component that receives filtered/sorted tasks from the `useViewManager` hook
-- **Rich Text** — TipTap editor with custom extensions for plot overviews, task descriptions, and attachment content
+- **Rich Text** — TipTap editor with custom extensions for plot overviews, task descriptions, and artifact content
 - **File Naming** — Strict kebab-case for all files (`plot-header.tsx`, `use-plot-data.ts`). Only exported symbols are PascalCase.
 
 ## Development

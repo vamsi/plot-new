@@ -1,11 +1,11 @@
 // =============================================================================
 // USE OUTLINE NOTES HOOK
-// Manages outline notes state: attachments fetching, debounced content save
+// Manages outline notes state: artifacts fetching, debounced content save
 // =============================================================================
 
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { api } from '@/lib/api'
-import type { Attachment, Task } from '@/types'
+import type { Artifact, Task } from '@/types'
 
 export interface OverviewData {
   blob: Record<string, unknown>
@@ -19,37 +19,37 @@ interface UseOutlineNotesOptions {
   enabled: boolean
 }
 
-interface AttachmentGroup {
+interface ArtifactGroup {
   taskId: string
   taskTitle: string
-  attachments: Attachment[]
+  artifacts: Artifact[]
 }
 
 export function useOutlineNotes({ plotId, tasks, enabled }: UseOutlineNotesOptions) {
-  const [attachments, setAttachments] = useState<Attachment[]>([])
-  const [isLoadingAttachments, setIsLoadingAttachments] = useState(false)
+  const [artifacts, setArtifacts] = useState<Artifact[]>([])
+  const [isLoadingArtifacts, setIsLoadingArtifacts] = useState(false)
 
   // Track pending content for debounced save
   const pendingContentRef = useRef<OverviewData | null>(null)
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  // Fetch plot attachments
+  // Fetch plot artifacts
   useEffect(() => {
     if (!enabled) return
 
-    setIsLoadingAttachments(true)
-    api.getPlotAttachments(plotId)
-      .then(setAttachments)
-      .catch(() => setAttachments([]))
-      .finally(() => setIsLoadingAttachments(false))
+    setIsLoadingArtifacts(true)
+    api.getPlotArtifacts(plotId)
+      .then(setArtifacts)
+      .catch(() => setArtifacts([]))
+      .finally(() => setIsLoadingArtifacts(false))
   }, [plotId, enabled])
 
-  // Group attachments by task
-  const attachmentsByTask = useMemo((): AttachmentGroup[] => {
+  // Group artifacts by task
+  const artifactsByTask = useMemo((): ArtifactGroup[] => {
     const taskMap = new Map(tasks.map(c => [c.id, c.title]))
-    const groups = new Map<string, Attachment[]>()
+    const groups = new Map<string, Artifact[]>()
 
-    for (const att of attachments) {
+    for (const att of artifacts) {
       const list = groups.get(att.task_id) ?? []
       list.push(att)
       groups.set(att.task_id, list)
@@ -58,9 +58,9 @@ export function useOutlineNotes({ plotId, tasks, enabled }: UseOutlineNotesOptio
     return Array.from(groups.entries()).map(([taskId, atts]) => ({
       taskId,
       taskTitle: taskMap.get(taskId) ?? 'Untitled Task',
-      attachments: atts,
+      artifacts: atts,
     }))
-  }, [attachments, tasks])
+  }, [artifacts, tasks])
 
   // Flush pending content to API
   const flushContent = useCallback(() => {
@@ -113,9 +113,9 @@ export function useOutlineNotes({ plotId, tasks, enabled }: UseOutlineNotesOptio
   }, [flushContent])
 
   return {
-    attachments,
-    attachmentsByTask,
-    isLoadingAttachments,
+    artifacts,
+    artifactsByTask,
+    isLoadingArtifacts,
     saveContent,
     flushContent,
   }

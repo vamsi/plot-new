@@ -38,8 +38,8 @@ import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { MarkdownMessage } from '@/components/task-detail/markdown-message'
-import { AttachmentGrid } from './attachment-grid'
-import type { TaskDetail, ChecklistItem as ChecklistItemType, Attachment, PhaseConfig, PropertyDefinition, PlotCollaborator, Task } from '@/types'
+import { ArtifactGrid } from './artifact-grid'
+import type { TaskDetail, ChecklistItem as ChecklistItemType, Artifact, PhaseConfig, PropertyDefinition, PlotCollaborator, Task } from '@/types'
 import { CustomPropertyEditor, AddPropertyPopover } from '@/components/plot-views/shared'
 
 // =============================================================================
@@ -50,9 +50,9 @@ interface TaskDetailsProps {
   task: TaskDetail
   onUpdate?: (updates: Partial<TaskDetail>) => void
   taskId?: string
-  attachments?: Attachment[]
+  artifacts?: Artifact[]
   phases?: PhaseConfig[]
-  onAttachmentGenerated?: () => void
+  onArtifactGenerated?: () => void
   propertyDefinitions?: PropertyDefinition[]
   onPropertyValueChange?: (taskId: string, propertyId: string, data: Record<string, unknown> | null) => void
   plotId?: string
@@ -620,7 +620,7 @@ function ChecklistSection({
 // MAIN COMPONENT
 // =============================================================================
 
-export function TaskDetails({ task, onUpdate, taskId, attachments, phases = [], onAttachmentGenerated, propertyDefinitions = [], onPropertyValueChange, plotId, collaborators, rawTask }: TaskDetailsProps) {
+export function TaskDetails({ task, onUpdate, taskId, artifacts, phases = [], onArtifactGenerated, propertyDefinitions = [], onPropertyValueChange, plotId, collaborators, rawTask }: TaskDetailsProps) {
   const [localTask, setLocalTask] = useState(task)
   const [generatingHint, setGeneratingHint] = useState<string | null>(null)
 
@@ -781,12 +781,12 @@ export function TaskDetails({ task, onUpdate, taskId, attachments, phases = [], 
           </div>
         </div>
 
-        {/* 4. ATTACHMENTS GRID + GENERATE */}
+        {/* 4. ARTIFACTS GRID + GENERATE */}
         <div className="mb-8">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2 text-sm font-medium text-foreground">
               <Logo size={16} />
-              Attachments
+              Artifacts
             </div>
             {taskId && (
               <Popover>
@@ -802,17 +802,17 @@ export function TaskDetails({ task, onUpdate, taskId, attachments, phases = [], 
                   </div>
                   <Separator />
                   <div className="p-1">
-                    {/* Quick options from attachment hints */}
-                    {localTask.attachmentHints?.map((hint, i) => (
+                    {/* Quick options from artifact hints */}
+                    {localTask.artifactHints?.map((hint, i) => (
                       <button
                         key={i}
                         disabled={generatingHint === hint.title}
                         onClick={async () => {
                           setGeneratingHint(hint.title)
                           try {
-                            await api.generateAttachmentAI(taskId, { attachment_type: hint.type as 'document' | 'spreadsheet' | 'checklist' | 'email' | 'code', title: hint.title })
+                            await api.generateArtifactAI(taskId, { artifact_type: hint.type as 'document' | 'spreadsheet' | 'checklist' | 'email' | 'code', title: hint.title })
                             toast.success(`Generated: ${hint.title}`)
-                            onAttachmentGenerated?.()
+                            onArtifactGenerated?.()
                           } catch {
                             toast.error('Failed to generate')
                           } finally {
@@ -826,7 +826,7 @@ export function TaskDetails({ task, onUpdate, taskId, attachments, phases = [], 
                         <Badge variant="secondary" className="text-[10px] ml-2">{hint.type}</Badge>
                       </button>
                     ))}
-                    {localTask.attachmentHints && localTask.attachmentHints.length > 0 && <Separator className="my-1" />}
+                    {localTask.artifactHints && localTask.artifactHints.length > 0 && <Separator className="my-1" />}
                     {/* Standard type options */}
                     {(['document', 'spreadsheet', 'checklist', 'email', 'code'] as const).map((type) => (
                       <button
@@ -836,9 +836,9 @@ export function TaskDetails({ task, onUpdate, taskId, attachments, phases = [], 
                           const title = `${localTask.title} - ${type.charAt(0).toUpperCase() + type.slice(1)}`
                           setGeneratingHint(title)
                           try {
-                            await api.generateAttachmentAI(taskId, { attachment_type: type, title })
+                            await api.generateArtifactAI(taskId, { artifact_type: type, title })
                             toast.success(`Generated: ${title}`)
-                            onAttachmentGenerated?.()
+                            onArtifactGenerated?.()
                           } catch {
                             toast.error('Failed to generate')
                           } finally {
@@ -855,13 +855,13 @@ export function TaskDetails({ task, onUpdate, taskId, attachments, phases = [], 
               </Popover>
             )}
           </div>
-          {attachments && attachments.length > 0 && (
+          {artifacts && artifacts.length > 0 && (
             <div className="pl-6">
-              <AttachmentGrid attachments={attachments} taskId={taskId!} />
+              <ArtifactGrid artifacts={artifacts} taskId={taskId!} />
             </div>
           )}
-          {(!attachments || attachments.length === 0) && !localTask.attachmentHints?.length && (
-            <p className="pl-6 text-sm text-muted-foreground/50 italic">No attachments yet</p>
+          {(!artifacts || artifacts.length === 0) && !localTask.artifactHints?.length && (
+            <p className="pl-6 text-sm text-muted-foreground/50 italic">No artifacts yet</p>
           )}
         </div>
 

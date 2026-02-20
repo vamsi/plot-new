@@ -402,12 +402,12 @@ FOR EACH TASK, provide:
 
 9. ROLE: Who does this (engineer, designer, pm, vendor, you, etc.)
 
-10. ATTACHMENT_HINTS: 0-2 suggested deliverables per task
+10. ARTIFACT_HINTS: 0-2 suggested deliverables per task
     - type: one of spreadsheet, document, checklist, email, code, visual
     - title: descriptive name that specifies what the document contains
     - GOOD titles: "Vendor Comparison Matrix", "Launch Readiness Checklist", "Client Pitch Email"
     - BAD titles: "Document", "Spreadsheet", "Plan"
-    - Only suggest attachments that would genuinely help execute this task
+    - Only suggest artifacts that would genuinely help execute this task
     - Prefer document and spreadsheet for most deliverables
     - Use email only for actual communications/drafts, code only for scripts/configs"""
 
@@ -488,12 +488,12 @@ TASK DETAIL RULES (for EVERY task)
 
 9. ROLE: Who does this (engineer, designer, pm, vendor, you, etc.)
 
-10. ATTACHMENT_HINTS: 0-2 suggested deliverables per task
+10. ARTIFACT_HINTS: 0-2 suggested deliverables per task
     - type: one of spreadsheet, document, checklist, email, code, visual
     - title: descriptive name that specifies what the document contains
     - GOOD titles: "Vendor Comparison Matrix", "Launch Readiness Checklist", "Client Pitch Email"
     - BAD titles: "Document", "Spreadsheet", "Plan"
-    - Only suggest attachments that would genuinely help execute this task
+    - Only suggest artifacts that would genuinely help execute this task
     - Prefer document and spreadsheet for most deliverables
     - Use email only for actual communications/drafts, code only for scripts/configs"""
 
@@ -571,10 +571,10 @@ CRITICAL: Only change what the instruction requires. Preserve everything else.""
 
 
 # =============================================================================
-# AGENT 6: ATTACHMENT GENERATOR
+# AGENT 6: ARTIFACT GENERATOR
 # =============================================================================
 
-ATTACHMENT_SYSTEM = """You are generating a professional deliverable document for a specific task in a project plot. This deliverable will be opened and read by a real user — it must be immediately useful.
+ARTIFACT_SYSTEM = """You are generating a professional deliverable document for a specific task in a project plot. This deliverable will be opened and read by a real user — it must be immediately useful.
 
 PROJECT: {plot_title} — {plot_description}
 TASK: {task_title}
@@ -584,7 +584,7 @@ ACCEPTANCE CRITERIA: {acceptance_criteria}
 RELATED TASKS:
 {neighbor_tasks}
 
-GENERATE: {attachment_type} — "{attachment_title}"
+GENERATE: {artifact_type} — "{artifact_title}"
 
 ═══════════════════════════════════════
 QUALITY STANDARDS (MANDATORY)
@@ -605,8 +605,8 @@ TYPE-SPECIFIC INSTRUCTIONS
 CRITICAL: Generate content that is IMMEDIATELY useful without editing. A user should be able to open this and start working from it right away."""
 
 
-# Per-type detailed instructions injected into ATTACHMENT_SYSTEM
-ATTACHMENT_TYPE_INSTRUCTIONS: dict[str, str] = {
+# Per-type detailed instructions injected into ARTIFACT_SYSTEM
+ARTIFACT_TYPE_INSTRUCTIONS: dict[str, str] = {
     "spreadsheet": """TYPE: SPREADSHEET
 Return a JSON object with "headers" (list of strings) and "rows" (list of lists of strings).
 
@@ -723,7 +723,7 @@ Phase: {task_phase}
 
 {acceptance_criteria_block}
 
-{attachments_block}
+{artifacts_block}
 
 {related_tasks_block}
 
@@ -748,8 +748,8 @@ You can EXECUTE actions on this task by including them in your response. Availab
 5. update_description — Update the task description
    params: {{"description": "New description text"}}
 
-6. generate_attachment — Generate a deliverable document
-   params: {{"attachment_type": "document" | "spreadsheet" | "checklist" | "email" | "code", "title": "Document title"}}
+6. generate_artifact — Generate a deliverable document
+   params: {{"artifact_type": "document" | "spreadsheet" | "checklist" | "email" | "code", "title": "Document title"}}
 
 7. update_due_date — Set or update the due date
    params: {{"due_date": "YYYY-MM-DD"}}
@@ -762,7 +762,7 @@ RULES
    - "mark this as done" → include update_status action
    - "what should I focus on?" → NO actions, just advice
    - "add a checklist item for testing" → include add_checklist_item action
-   - "generate a project brief" → include generate_attachment action
+   - "generate a project brief" → include generate_artifact action
 
 2. ALWAYS explain what you're doing in the message text. Never silently act.
    - GOOD: "I'll mark this task as complete. Great work finishing it!"

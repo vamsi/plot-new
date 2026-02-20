@@ -24,7 +24,7 @@ export interface PropertiesVisibility {
   phase: boolean
   priority: boolean
   due_date: boolean
-  attachments: boolean
+  artifacts: boolean
   assignee: boolean
   [propertyId: string]: boolean
 }
@@ -88,7 +88,7 @@ export const PROPERTY_LABELS: Record<string, string> = {
   phase: 'Phase',
   priority: 'Priority',
   due_date: 'Due date',
-  attachments: 'Attachments',
+  artifacts: 'Artifacts',
   assignee: 'Assignee',
 }
 
@@ -96,7 +96,7 @@ export const DEFAULT_PROPERTIES: PropertiesVisibility = {
   phase: true,
   priority: true,
   due_date: true,
-  attachments: true,
+  artifacts: true,
   assignee: true,
 }
 

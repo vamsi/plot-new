@@ -1,17 +1,17 @@
-"""Attachment schemas."""
+"""Artifact schemas."""
 from typing import Optional
 from uuid import UUID
 from pydantic import Field
 from app.schemas.base import BaseSchema, BaseResponseSchema
-from app.models.enum import AttachmentType
+from app.models.enum import ArtifactType
 
 
-class AttachmentCreate(BaseSchema):
-    """Schema for creating an attachment."""
+class ArtifactCreate(BaseSchema):
+    """Schema for creating an artifact."""
 
     title: str = Field(..., min_length=1, max_length=255)
     description: Optional[str] = None
-    attachment_type: AttachmentType
+    artifact_type: ArtifactType
     content: dict
     preview_content: Optional[dict] = None
     type_label: Optional[str] = None
@@ -21,8 +21,8 @@ class AttachmentCreate(BaseSchema):
     metadata: Optional[dict] = None
 
 
-class AttachmentUpdate(BaseSchema):
-    """Schema for updating an attachment."""
+class ArtifactUpdate(BaseSchema):
+    """Schema for updating an artifact."""
 
     title: Optional[str] = Field(None, min_length=1, max_length=255)
     description: Optional[str] = None
@@ -33,12 +33,12 @@ class AttachmentUpdate(BaseSchema):
     metadata: Optional[dict] = None
 
 
-class AttachmentResponse(BaseResponseSchema):
-    """Attachment response schema."""
+class ArtifactResponse(BaseResponseSchema):
+    """Artifact response schema."""
 
     title: str
     description: Optional[str]
-    attachment_type: AttachmentType
+    artifact_type: ArtifactType
     content: dict
     preview_content: Optional[dict]
     type_label: Optional[str]
@@ -52,12 +52,12 @@ class AttachmentResponse(BaseResponseSchema):
     generated_by_message_id: Optional[UUID]
 
 
-class AttachmentListResponse(BaseResponseSchema):
-    """Attachment list item response."""
+class ArtifactListResponse(BaseResponseSchema):
+    """Artifact list item response."""
 
     title: str
     description: Optional[str]
-    attachment_type: AttachmentType
+    artifact_type: ArtifactType
     preview_content: Optional[dict] = None
     type_label: Optional[str]
     type_color: Optional[str]
@@ -67,9 +67,9 @@ class AttachmentListResponse(BaseResponseSchema):
     task_id: UUID
 
 
-class AttachmentGenerateRequest(BaseSchema):
-    """Schema for AI attachment generation."""
+class ArtifactGenerateRequest(BaseSchema):
+    """Schema for AI artifact generation."""
 
-    attachment_type: AttachmentType
+    artifact_type: ArtifactType
     prompt: Optional[str] = None  # Additional instructions
     context: Optional[dict] = None  # Additional context

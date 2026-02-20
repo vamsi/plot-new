@@ -1,13 +1,13 @@
 // =============================================================================
-// ATTACHMENT GRID
-// Inline grid of attachment tiles with type-appropriate mini previews
+// ARTIFACT GRID
+// Inline grid of artifact tiles with type-appropriate mini previews
 // =============================================================================
 
 import { useState } from 'react'
-import { ATTACHMENT_ICONS } from '@/constants'
-import type { AttachmentIconType } from '@/constants'
-import { extractText, AttachmentEditorModal } from './attachment-editor-modal'
-import type { Attachment } from '@/types'
+import { ARTIFACT_ICONS } from '@/constants'
+import type { ArtifactIconType } from '@/constants'
+import { extractText, ArtifactEditorModal } from './artifact-editor-modal'
+import type { Artifact } from '@/types'
 
 // =============================================================================
 // MINI PREVIEWS
@@ -113,17 +113,17 @@ function CodePreview({ content }: { content: Record<string, unknown> | undefined
 }
 
 // =============================================================================
-// ATTACHMENT TILE
+// ARTIFACT TILE
 // =============================================================================
 
-function AttachmentTile({ attachment, onClick }: { attachment: Attachment; onClick: () => void }) {
-  const iconKey = (attachment.attachment_type.charAt(0).toUpperCase() + attachment.attachment_type.slice(1)) as AttachmentIconType
-  const Icon = ATTACHMENT_ICONS[iconKey] || ATTACHMENT_ICONS.Document
-  const previewContent = attachment.preview_content ?? attachment.content
+function ArtifactTile({ artifact, onClick }: { artifact: Artifact; onClick: () => void }) {
+  const iconKey = (artifact.artifact_type.charAt(0).toUpperCase() + artifact.artifact_type.slice(1)) as ArtifactIconType
+  const Icon = ARTIFACT_ICONS[iconKey] || ARTIFACT_ICONS.Document
+  const previewContent = artifact.preview_content ?? artifact.content
 
   // Use type-specific preview
   let Preview: React.ReactNode = null
-  switch (attachment.attachment_type) {
+  switch (artifact.artifact_type) {
     case 'checklist':
       if (previewContent && Array.isArray(previewContent.items)) {
         Preview = <ChecklistPreview content={previewContent} />
@@ -165,15 +165,15 @@ function AttachmentTile({ attachment, onClick }: { attachment: Attachment; onCli
     >
       {/* Top: icon + type */}
       <div className="flex items-center gap-1.5">
-        <Icon size={13} style={{ color: attachment.type_color || '#6B7280' }} className="flex-shrink-0" />
+        <Icon size={13} style={{ color: artifact.type_color || '#6B7280' }} className="flex-shrink-0" />
         <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider truncate">
-          {attachment.type_label || attachment.attachment_type}
+          {artifact.type_label || artifact.artifact_type}
         </span>
       </div>
 
       {/* Title — right below the type label, wraps up to 2 lines */}
       <div className="text-xs font-medium text-foreground line-clamp-2">
-        {attachment.title}
+        {artifact.title}
       </div>
 
       {/* Preview — fills remaining space */}
@@ -190,31 +190,31 @@ function AttachmentTile({ attachment, onClick }: { attachment: Attachment; onCli
 // COMPONENT
 // =============================================================================
 
-interface AttachmentGridProps {
-  attachments: Attachment[]
+interface ArtifactGridProps {
+  artifacts: Artifact[]
   taskId: string
 }
 
-export function AttachmentGrid({ attachments }: AttachmentGridProps) {
-  const [openAttachment, setOpenAttachment] = useState<Attachment | null>(null)
+export function ArtifactGrid({ artifacts }: ArtifactGridProps) {
+  const [openArtifact, setOpenArtifact] = useState<Artifact | null>(null)
 
   return (
     <>
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
-        {attachments.map((attachment) => (
-          <AttachmentTile
-            key={attachment.id}
-            attachment={attachment}
-            onClick={() => setOpenAttachment(attachment)}
+        {artifacts.map((artifact) => (
+          <ArtifactTile
+            key={artifact.id}
+            artifact={artifact}
+            onClick={() => setOpenArtifact(artifact)}
           />
         ))}
       </div>
 
-      {openAttachment && (
-        <AttachmentEditorModal
-          attachment={openAttachment}
-          open={!!openAttachment}
-          onClose={() => setOpenAttachment(null)}
+      {openArtifact && (
+        <ArtifactEditorModal
+          artifact={openArtifact}
+          open={!!openArtifact}
+          onClose={() => setOpenArtifact(null)}
         />
       )}
     </>

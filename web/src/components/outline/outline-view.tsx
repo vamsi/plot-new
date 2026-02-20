@@ -16,7 +16,7 @@ import { OutlineDeliverables } from './outline-deliverables'
 import { createEditorExtensions, createSlashCommand, BubbleToolbar, FixedToolbar } from '@/components/plot-views/editor'
 import { useOutlineEdits } from '@/hooks/use-outline-edits'
 import type { OverviewData } from '@/hooks/use-outline-notes'
-import type { Plot, Task, Attachment, SharedTask } from '@/types'
+import type { Plot, Task, Artifact, SharedTask } from '@/types'
 
 // =============================================================================
 // PROPS
@@ -26,7 +26,7 @@ interface OutlineViewProps {
   plotId: string
   plot: Plot
   tasks: Task[]
-  attachments?: Attachment[]
+  artifacts?: Artifact[]
   notesEnabled: boolean
   initialContent: string
   initialBlob?: Record<string, unknown>
@@ -42,7 +42,7 @@ export function OutlineView({
   plotId,
   plot,
   tasks,
-  attachments,
+  artifacts,
   notesEnabled,
   initialContent,
   initialBlob,
@@ -50,8 +50,8 @@ export function OutlineView({
   onTaskClick,
 }: OutlineViewProps) {
   const outline = useMemo(
-    () => buildOutlineData(plot, tasks, attachments),
-    [plot, tasks, attachments],
+    () => buildOutlineData(plot, tasks, artifacts),
+    [plot, tasks, artifacts],
   )
 
   const edits = useOutlineEdits({ plotId })

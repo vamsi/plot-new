@@ -6,14 +6,14 @@
 import { useMemo, useRef, useState, useEffect } from 'react'
 import type {
   SharedPlotWithTasks,
-  SharedAttachment,
+  SharedArtifact,
   SharedPhaseStats,
   SharedTask,
   PhaseConfig,
   Risk,
   Plot,
   Task,
-  Attachment,
+  Artifact,
 } from '@/types'
 
 // =============================================================================
@@ -63,7 +63,7 @@ export interface OutlineData {
   tags: string[]
 
   // Deliverables
-  topDeliverables: SharedAttachment[]
+  topDeliverables: SharedArtifact[]
   totalDeliverables: number
 }
 
@@ -90,19 +90,19 @@ function formatBudget(amount: number | undefined, currency: string): string {
 // SELECT TOP DELIVERABLES (shared logic)
 // =============================================================================
 
-function selectTopDeliverables(attachments: SharedAttachment[]): SharedAttachment[] {
+function selectTopDeliverables(artifacts: SharedArtifact[]): SharedArtifact[] {
   const typesSeen = new Set<string>()
-  const topDeliverables: SharedAttachment[] = []
+  const topDeliverables: SharedArtifact[] = []
   // First pass: pick one of each type
-  for (const a of attachments) {
+  for (const a of artifacts) {
     if (topDeliverables.length >= 6) break
-    if (!typesSeen.has(a.attachment_type)) {
-      typesSeen.add(a.attachment_type)
+    if (!typesSeen.has(a.artifact_type)) {
+      typesSeen.add(a.artifact_type)
       topDeliverables.push(a)
     }
   }
   // Second pass: fill remaining slots
-  for (const a of attachments) {
+  for (const a of artifacts) {
     if (topDeliverables.length >= 6) break
     if (!topDeliverables.find(d => d.id === a.id)) {
       topDeliverables.push(a)
@@ -118,7 +118,7 @@ function selectTopDeliverables(attachments: SharedAttachment[]): SharedAttachmen
 export function buildOutlineData(
   plot: Plot,
   tasks: Task[],
-  attachments?: Attachment[],
+  artifacts?: Artifact[],
 ): OutlineData {
   // Group tasks by phase
   const tasksByPhase = new Map<string, Task[]>()
@@ -170,12 +170,12 @@ export function buildOutlineData(
   const totalHours = (plot.ai_insights as Record<string, unknown>)?.total_hours as number || 0
   const completedTasks = tasks.filter(c => c.status === 'done').length
 
-  // Convert attachments to SharedAttachment shape for deliverables display
-  const sharedAttachments: SharedAttachment[] = (attachments || []).map(a => ({
+  // Convert artifacts to SharedArtifact shape for deliverables display
+  const sharedArtifacts: SharedArtifact[] = (artifacts || []).map(a => ({
     id: a.id,
     title: a.title,
     description: a.description,
-    attachment_type: a.attachment_type,
+    artifact_type: a.artifact_type,
     content: a.content,
     preview_content: a.preview_content,
     type_label: a.type_label,
@@ -186,7 +186,7 @@ export function buildOutlineData(
     updated_at: a.updated_at,
   }))
 
-  const topDeliverables = selectTopDeliverables(sharedAttachments)
+  const topDeliverables = selectTopDeliverables(sharedArtifacts)
 
   return {
     plotName: plot.name,
@@ -209,7 +209,7 @@ export function buildOutlineData(
     risks: plot.risks || [],
     tags: plot.tags || [],
     topDeliverables,
-    totalDeliverables: sharedAttachments.length,
+    totalDeliverables: sharedArtifacts.length,
   }
 }
 
@@ -219,7 +219,7 @@ export function buildOutlineData(
 
 export function useOutlineData(
   data: SharedPlotWithTasks,
-  attachments: SharedAttachment[],
+  artifacts: SharedArtifact[],
 ): OutlineData {
   return useMemo(() => {
     const { plot, tasks, phase_stats } = data
@@ -264,8 +264,8 @@ export function useOutlineData(
     // Total hours from AI insights
     const totalHours = plot.ai_insights?.total_hours || 0
 
-    // Select top 6 diverse attachments
-    const topDeliverables = selectTopDeliverables(attachments)
+    // Select top 6 diverse artifacts
+    const topDeliverables = selectTopDeliverables(artifacts)
 
     const completedTasks = tasks.filter(c => c.status === 'done').length
 
@@ -290,9 +290,9 @@ export function useOutlineData(
       risks: plot.risks || [],
       tags: plot.tags || [],
       topDeliverables,
-      totalDeliverables: attachments.length,
+      totalDeliverables: artifacts.length,
     }
-  }, [data, attachments])
+  }, [data, artifacts])
 }
 
 // =============================================================================

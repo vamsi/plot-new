@@ -8,7 +8,7 @@ from app.endpoints import (
     phases,
     tasks,
     threads,
-    attachments,
+    artifacts,
     collaborators,
     properties,
     public,
@@ -36,7 +36,7 @@ router.include_router(phases.router, tags=["phases"])
 router.include_router(properties.router, tags=["properties"])
 router.include_router(tasks.router, tags=["tasks"])
 router.include_router(threads.router, tags=["threads"])
-router.include_router(attachments.router, tags=["attachments"])
+router.include_router(artifacts.router, tags=["artifacts"])
 router.include_router(collaborators.router, tags=["collaborators"])
 router.include_router(usage.router, tags=["usage"])
 router.include_router(integrations.router, tags=["integrations"])

@@ -14,7 +14,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.auth_context import AuthContext, require_auth
 from app.models.task import Task, TaskActivity
-from app.models.attachment import Attachment
+from app.models.artifact import Artifact
 from app.models.plot import Plot
 from app.models.property_value import PropertyValue
 from app.models.property_definition import PropertyDefinition
@@ -128,7 +128,7 @@ def task_to_response(task: Task) -> TaskResponse:
     )
 
 
-def task_to_list_response(task: Task, attachment_count: int = 0) -> TaskListResponse:
+def task_to_list_response(task: Task, artifact_count: int = 0) -> TaskListResponse:
     return TaskListResponse(
         id=task.id,
         title=task.title,
@@ -143,7 +143,7 @@ def task_to_list_response(task: Task, attachment_count: int = 0) -> TaskListResp
         ai_suggestions=task.ai_suggestions or {},
         assigned_to_id=task.assigned_to_id,
         dependency_count=len(task.dependencies) if task.dependencies else 0,
-        attachment_count=attachment_count,
+        artifact_count=artifact_count,
         properties=_build_properties_dict(task),
         created_at=task.created_at,
         updated_at=task.updated_at,
@@ -164,16 +164,16 @@ async def list_tasks(
     offset: int = Query(0, ge=0),
 ):
     """List all tasks in a plot."""
-    attachment_count_subq = (
-        select(func.count(Attachment.id))
-        .where(Attachment.task_id == Task.id)
+    artifact_count_subq = (
+        select(func.count(Artifact.id))
+        .where(Artifact.task_id == Task.id)
         .correlate(Task)
         .scalar_subquery()
-        .label("attachment_count")
+        .label("artifact_count")
     )
 
     query = (
-        select(Task, attachment_count_subq)
+        select(Task, artifact_count_subq)
         .options(
             selectinload(Task.dependencies),
             selectinload(Task.property_values).selectinload(PropertyValue.option),
@@ -192,7 +192,7 @@ async def list_tasks(
     result = await auth.db.execute(query)
     rows = result.all()
 
-    return [task_to_list_response(row[0], attachment_count=row[1]) for row in rows]
+    return [task_to_list_response(row[0], artifact_count=row[1]) for row in rows]
 
 
 @router.post("/plots/{plot_id}/tasks", response_model=TaskResponse, status_code=201)
@@ -405,16 +405,16 @@ async def list_trashed_tasks(
     auth: AuthContext = Depends(require_auth),
 ):
     """List trashed tasks in a plot."""
-    attachment_count_subq = (
-        select(func.count(Attachment.id))
-        .where(Attachment.task_id == Task.id)
+    artifact_count_subq = (
+        select(func.count(Artifact.id))
+        .where(Artifact.task_id == Task.id)
         .correlate(Task)
         .scalar_subquery()
-        .label("attachment_count")
+        .label("artifact_count")
     )
 
     query = (
-        select(Task, attachment_count_subq)
+        select(Task, artifact_count_subq)
         .options(
             selectinload(Task.dependencies),
             selectinload(Task.property_values).selectinload(PropertyValue.option),
@@ -426,7 +426,7 @@ async def list_trashed_tasks(
     result = await auth.db.execute(query)
     rows = result.all()
 
-    return [task_to_list_response(row[0], attachment_count=row[1]) for row in rows]
+    return [task_to_list_response(row[0], artifact_count=row[1]) for row in rows]
 
 
 @router.post("/tasks/{task_id}/trash", response_model=TaskResponse)

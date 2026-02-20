@@ -9,23 +9,23 @@ import type {
   Task,
   Thread,
   Message,
-  Attachment,
+  Artifact,
   PhaseConfig,
   PropertyDefinition,
   SelectOption,
   AIGeneratePlotRequest,
   AIUpdatePlotRequest,
   AIUpdatePlotResponse,
-  AIGenerateAttachmentRequest,
+  AIGenerateArtifactRequest,
   AIChatRequest,
   AIChatResponse,
   AIPlotChatResponse,
   PlotShare,
   PlotCollaborator,
   SharedPlotWithTasks,
-  SharedAttachment,
-  BatchAttachmentStartResponse,
-  BatchAttachmentEvent,
+  SharedArtifact,
+  BatchArtifactStartResponse,
+  BatchArtifactEvent,
   UsageSummary,
   DetailedUsageData,
   ExplorePlot,
@@ -189,15 +189,15 @@ interface CreateThreadData {
   title?: string
 }
 
-interface GenerateAttachmentData {
-  attachment_type: string
+interface GenerateArtifactData {
+  artifact_type: string
   prompt?: string
 }
 
-interface CreateAttachmentData {
+interface CreateArtifactData {
   title: string
   description?: string
-  attachment_type: string
+  artifact_type: string
   content: Record<string, unknown>
   preview_content?: Record<string, unknown>
   type_label?: string
@@ -207,7 +207,7 @@ interface CreateAttachmentData {
   metadata?: Record<string, unknown>
 }
 
-interface UpdateAttachmentData {
+interface UpdateArtifactData {
   title?: string
   description?: string
   content?: Record<string, unknown>
@@ -219,7 +219,7 @@ interface UpdateAttachmentData {
 
 interface ChatResponse {
   message: Message
-  attachments?: Attachment[]
+  artifacts?: Artifact[]
 }
 
 // =============================================================================
@@ -722,44 +722,44 @@ class ApiClient {
   }
 
   // ---------------------------------------------------------------------------
-  // Attachments
+  // Artifacts
   // ---------------------------------------------------------------------------
 
-  async getAttachments(taskId: string): Promise<Attachment[]> {
-    return this.request<Attachment[]>(`/tasks/${taskId}/attachments`)
+  async getArtifacts(taskId: string): Promise<Artifact[]> {
+    return this.request<Artifact[]>(`/tasks/${taskId}/artifacts`)
   }
 
-  async getPlotAttachments(plotId: string): Promise<Attachment[]> {
-    return this.request<Attachment[]>(`/plots/${plotId}/attachments`)
+  async getPlotArtifacts(plotId: string): Promise<Artifact[]> {
+    return this.request<Artifact[]>(`/plots/${plotId}/artifacts`)
   }
 
-  async createAttachment(taskId: string, data: CreateAttachmentData): Promise<Attachment> {
-    return this.request<Attachment>(`/tasks/${taskId}/attachments`, {
+  async createArtifact(taskId: string, data: CreateArtifactData): Promise<Artifact> {
+    return this.request<Artifact>(`/tasks/${taskId}/artifacts`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
   }
 
-  async generateAttachment(taskId: string, data: GenerateAttachmentData): Promise<Attachment> {
-    return this.request<Attachment>(`/tasks/${taskId}/attachments/generate`, {
+  async generateArtifact(taskId: string, data: GenerateArtifactData): Promise<Artifact> {
+    return this.request<Artifact>(`/tasks/${taskId}/artifacts/generate`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
   }
 
-  async getAttachment(attachmentId: string): Promise<Attachment> {
-    return this.request<Attachment>(`/attachments/${attachmentId}`)
+  async getArtifact(artifactId: string): Promise<Artifact> {
+    return this.request<Artifact>(`/artifacts/${artifactId}`)
   }
 
-  async updateAttachment(attachmentId: string, data: UpdateAttachmentData): Promise<Attachment> {
-    return this.request<Attachment>(`/attachments/${attachmentId}`, {
+  async updateArtifact(artifactId: string, data: UpdateArtifactData): Promise<Artifact> {
+    return this.request<Artifact>(`/artifacts/${artifactId}`, {
       method: 'PATCH',
       body: JSON.stringify(data),
     })
   }
 
-  async deleteAttachment(attachmentId: string): Promise<void> {
-    return this.request<void>(`/attachments/${attachmentId}`, {
+  async deleteArtifact(artifactId: string): Promise<void> {
+    return this.request<void>(`/artifacts/${artifactId}`, {
       method: 'DELETE',
     })
   }
@@ -1097,11 +1097,11 @@ class ApiClient {
     })
   }
 
-  async generateAttachmentAI(
+  async generateArtifactAI(
     taskId: string,
-    data: AIGenerateAttachmentRequest
-  ): Promise<Attachment> {
-    return this.request<Attachment>(`/ai/tasks/${taskId}/attachment`, {
+    data: AIGenerateArtifactRequest
+  ): Promise<Artifact> {
+    return this.request<Artifact>(`/ai/tasks/${taskId}/artifact`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
@@ -1222,22 +1222,22 @@ class ApiClient {
   }
 
   /**
-   * Get all attachments for a shared plot (public endpoint - no auth required).
+   * Get all artifacts for a shared plot (public endpoint - no auth required).
    * @param token - Share token from the URL
-   * @returns List of attachments
+   * @returns List of artifacts
    */
-  async getSharedAttachments(token: string): Promise<SharedAttachment[]> {
-    return this.request<SharedAttachment[]>(`/public/share/${token}/attachments`)
+  async getSharedArtifacts(token: string): Promise<SharedArtifact[]> {
+    return this.request<SharedArtifact[]>(`/public/share/${token}/artifacts`)
   }
 
   /**
-   * Get attachments for a specific task in a shared plot (public endpoint - no auth required).
+   * Get artifacts for a specific task in a shared plot (public endpoint - no auth required).
    * @param token - Share token from the URL
    * @param taskId - Task ID
-   * @returns List of attachments for the task
+   * @returns List of artifacts for the task
    */
-  async getSharedTaskAttachments(token: string, taskId: string): Promise<SharedAttachment[]> {
-    return this.request<SharedAttachment[]>(`/public/share/${token}/tasks/${taskId}/attachments`)
+  async getSharedTaskArtifacts(token: string, taskId: string): Promise<SharedArtifact[]> {
+    return this.request<SharedArtifact[]>(`/public/share/${token}/tasks/${taskId}/artifacts`)
   }
 
   /**
@@ -1281,21 +1281,21 @@ class ApiClient {
   }
 
   // ===========================================================================
-  // BATCH ATTACHMENT GENERATION
+  // BATCH ARTIFACT GENERATION
   // ===========================================================================
 
-  async startBatchAttachments(plotId: string): Promise<BatchAttachmentStartResponse> {
-    return this.request<BatchAttachmentStartResponse>(
-      `/ai/plots/${plotId}/generate-attachments`,
+  async startBatchArtifacts(plotId: string): Promise<BatchArtifactStartResponse> {
+    return this.request<BatchArtifactStartResponse>(
+      `/ai/plots/${plotId}/generate-artifacts`,
       { method: 'POST' },
     )
   }
 
-  async streamBatchAttachments(
+  async streamBatchArtifacts(
     plotId: string,
-    onEvent: (event: BatchAttachmentEvent) => void,
+    onEvent: (event: BatchArtifactEvent) => void,
   ): Promise<void> {
-    const url = `${this.baseUrl}/ai/plots/${plotId}/generate-attachments/stream`
+    const url = `${this.baseUrl}/ai/plots/${plotId}/generate-artifacts/stream`
     const token = this.getTokenManager().getAccessToken()
 
     const response = await fetch(url, {
@@ -1329,7 +1329,7 @@ class ApiClient {
       for (const line of lines) {
         if (line.startsWith('data: ')) {
           try {
-            const event = JSON.parse(line.slice(6)) as BatchAttachmentEvent
+            const event = JSON.parse(line.slice(6)) as BatchArtifactEvent
             onEvent(event)
           } catch {
             // Ignore parse errors for partial data

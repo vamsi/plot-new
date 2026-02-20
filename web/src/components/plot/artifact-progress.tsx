@@ -1,6 +1,6 @@
 // =============================================================================
-// ATTACHMENT PROGRESS BANNER
-// Inline progress banner for batch attachment generation
+// ARTIFACT PROGRESS BANNER
+// Inline progress banner for batch artifact generation
 // Renders inside the agent sidecar (not floating)
 // =============================================================================
 
@@ -9,28 +9,28 @@ import { api } from '@/lib/api'
 import { SparkIcon, CheckIcon, XIcon } from '@/components/icons'
 import { Progress } from '@/components/ui/progress'
 import { cn } from '@/lib/utils'
-import type { BatchAttachmentEvent } from '@/types'
+import type { BatchArtifactEvent } from '@/types'
 
 interface CompletedItem {
   taskTitle: string
-  attachmentTitle: string
+  artifactTitle: string
   type: string
   typeLabel?: string
   typeColor?: string
   failed?: boolean
 }
 
-interface AttachmentProgressProps {
+interface ArtifactProgressProps {
   plotId: string
   onClose: () => void
   onComplete?: () => void
 }
 
-export function AttachmentProgress({ plotId, onClose, onComplete }: AttachmentProgressProps) {
+export function ArtifactProgress({ plotId, onClose, onComplete }: ArtifactProgressProps) {
   const [status, setStatus] = useState<'starting' | 'generating' | 'complete' | 'error'>('starting')
   const [current, setCurrent] = useState(0)
   const [total, setTotal] = useState(0)
-  const [currentItem, setCurrentItem] = useState<{ taskTitle: string; attachmentTitle: string } | null>(null)
+  const [currentItem, setCurrentItem] = useState<{ taskTitle: string; artifactTitle: string } | null>(null)
   const [completedItems, setCompletedItems] = useState<CompletedItem[]>([])
   const [totalGenerated, setTotalGenerated] = useState(0)
   const [totalFailed, setTotalFailed] = useState(0)
@@ -40,7 +40,7 @@ export function AttachmentProgress({ plotId, onClose, onComplete }: AttachmentPr
   const onCompleteRef = useRef(onComplete)
   onCompleteRef.current = onComplete
 
-  const handleEvent = useCallback((event: BatchAttachmentEvent) => {
+  const handleEvent = useCallback((event: BatchArtifactEvent) => {
     if (doneRef.current) return
 
     switch (event.type) {
@@ -54,25 +54,25 @@ export function AttachmentProgress({ plotId, onClose, onComplete }: AttachmentPr
         setTotal(event.data?.total || 0)
         setCurrentItem({
           taskTitle: event.data?.task_title || '',
-          attachmentTitle: event.data?.attachment_title || '',
+          artifactTitle: event.data?.artifact_title || '',
         })
         break
 
-      case 'attachment_complete':
+      case 'artifact_complete':
         setCompletedItems(prev => [...prev, {
           taskTitle: event.data?.task_title || '',
-          attachmentTitle: event.data?.attachment_title || '',
-          type: event.data?.attachment_type || '',
+          artifactTitle: event.data?.artifact_title || '',
+          type: event.data?.artifact_type || '',
           typeLabel: event.data?.type_label,
           typeColor: event.data?.type_color,
         }])
         break
 
-      case 'attachment_failed':
+      case 'artifact_failed':
         setCompletedItems(prev => [...prev, {
           taskTitle: event.data?.task_title || '',
-          attachmentTitle: event.data?.attachment_title || '',
-          type: event.data?.attachment_type || '',
+          artifactTitle: event.data?.artifact_title || '',
+          type: event.data?.artifact_type || '',
           failed: true,
         }])
         break
@@ -100,7 +100,7 @@ export function AttachmentProgress({ plotId, onClose, onComplete }: AttachmentPr
     if (streamingRef.current) return
     streamingRef.current = true
 
-    api.streamBatchAttachments(plotId, (event) => {
+    api.streamBatchArtifacts(plotId, (event) => {
       handleEventRef.current(event)
     }).catch((err) => {
       setStatus('error')
@@ -149,7 +149,7 @@ export function AttachmentProgress({ plotId, onClose, onComplete }: AttachmentPr
           <div className="flex items-center gap-2">
             <div className="h-2.5 w-2.5 rounded-full border-[1.5px] border-primary border-t-transparent animate-spin flex-shrink-0" />
             <div className="min-w-0">
-              <p className="text-[11px] font-medium text-foreground truncate">{currentItem.attachmentTitle}</p>
+              <p className="text-[11px] font-medium text-foreground truncate">{currentItem.artifactTitle}</p>
               <p className="text-[10px] text-muted-foreground truncate">for {currentItem.taskTitle}</p>
             </div>
           </div>
@@ -171,7 +171,7 @@ export function AttachmentProgress({ plotId, onClose, onComplete }: AttachmentPr
                   'text-[11px] truncate',
                   item.failed ? 'text-destructive' : 'text-muted-foreground',
                 )}>
-                  {item.attachmentTitle}
+                  {item.artifactTitle}
                 </span>
                 {item.typeLabel && !item.failed && (
                   <span

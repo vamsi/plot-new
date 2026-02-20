@@ -148,11 +148,11 @@ function TaskRow({ task, onClick, onUpdate, onDelete, isDragging, collaborators,
             />
           </div>
         )}
-        {/* Attachment count */}
-        {properties?.attachments !== false && (task.attachment_count ?? 0) > 0 && (
+        {/* Artifact count */}
+        {properties?.artifacts !== false && (task.artifact_count ?? 0) > 0 && (
           <div className="flex items-center gap-1 text-muted-foreground">
             <Paperclip className="w-3.5 h-3.5 opacity-60" />
-            <span className="text-xs">{task.attachment_count}</span>
+            <span className="text-xs">{task.artifact_count}</span>
           </div>
         )}
         {/* Custom property values */}

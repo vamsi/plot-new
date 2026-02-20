@@ -33,7 +33,7 @@ def _make_config(
     sort_dir = sort_dir or "asc"
 
     has_dates = scheduler_mode in ("dag", "slot")
-    show_attachments = layout == "grid"
+    show_artifacts = layout == "grid"
 
     return {
         "searchQuery": "",
@@ -47,7 +47,7 @@ def _make_config(
                 "phase": True,
                 "priority": True,
                 "due_date": has_dates,
-                "attachments": show_attachments,
+                "artifacts": show_artifacts,
                 "assignee": False,
             },
         },

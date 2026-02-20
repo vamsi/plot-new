@@ -109,9 +109,6 @@ function App() {
             <Route path="/plots/:plotId" element={<PlotPage />} />
             <Route path="/plots/:plotId/tasks/:taskId" element={<TaskDetailRedirect />} />
 
-            {/* Backward compat redirects from /plans/* → /plots/* */}
-            <Route path="/plans" element={<Navigate to="/plots" replace />} />
-            <Route path="/plans/:planId" element={<Navigate to="/plots" replace />} />
           </Route>
 
           {/* Fallback - redirect to home */}

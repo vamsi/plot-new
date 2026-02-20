@@ -85,7 +85,7 @@ async def get_detailed_usage(
     # ── Per-plot breakdown ──
     # Two paths to resolve plot_id:
     # 1. Thread-based: LLMUsage.thread_id → Thread.plot_id or Thread.task_id → Task.plot_id
-    # 2. extra_data-based: LLMUsage.extra_data->>'task_id' → Task.plot_id (for attachments)
+    # 2. extra_data-based: LLMUsage.extra_data->>'task_id' → Task.plot_id (for artifacts)
     # Path 1: Thread-linked records
     thread_subq = (
         select(
@@ -106,7 +106,7 @@ async def get_detailed_usage(
         )
     )
 
-    # Path 2: Task-linked records (attachments stored task_id in extra_data)
+    # Path 2: Task-linked records (artifacts stored task_id in extra_data)
     task_subq = (
         select(
             Task.plot_id.label("resolved_plot_id"),

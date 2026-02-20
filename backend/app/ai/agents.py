@@ -23,7 +23,7 @@ from app.ai.schemas import (
     ChatResponse,
     PlotChatIntent,
     UnifiedSurgeonOutput,
-    ATTACHMENT_TYPE_MODELS,
+    ARTIFACT_TYPE_MODELS,
 )
 from app.ai.prompts import (
     ROUTER_SYSTEM,
@@ -33,8 +33,8 @@ from app.ai.prompts import (
     SURGEON_CLASSIFY_SYSTEM,
     SURGEON_IDENTIFY_SYSTEM,
     SURGEON_UPDATE_SYSTEM,
-    ATTACHMENT_SYSTEM,
-    ATTACHMENT_TYPE_INSTRUCTIONS,
+    ARTIFACT_SYSTEM,
+    ARTIFACT_TYPE_INSTRUCTIONS,
     _DEFAULT_TYPE_INSTRUCTIONS,
     CHAT_SYSTEM,
     PLOT_INTENT_ROUTER_SYSTEM,
@@ -143,22 +143,22 @@ class ArchitectAgent:
         )
 
         # Validate: retry if too few tasks
-        if len(result.cards) < classification.task_target * 0.4:
+        if len(result.tasks) < classification.task_target * 0.4:
             logger.warning(
-                f"[Architect] Only {len(result.cards)} tasks, target {classification.task_target}. Retrying."
+                f"[Architect] Only {len(result.tasks)} tasks, target {classification.task_target}. Retrying."
             )
             result = await self.llm.generate_structured(
                 system=system,
                 user=(
                     f"Generate the plot structure for: {prompt}\n\n"
                     f"IMPORTANT: Generate at least {classification.task_target} tasks. "
-                    f"You only generated {len(result.cards)} last time."
+                    f"You only generated {len(result.tasks)} last time."
                 ),
                 output_model=ArchitectOutput,
                 temperature=TEMP_CREATIVE,
             )
 
-        logger.info(f"[Architect] {len(result.phases)} phases, {len(result.cards)} tasks")
+        logger.info(f"[Architect] {len(result.phases)} phases, {len(result.tasks)} tasks")
         return result
 
 
@@ -247,7 +247,7 @@ class EnricherAgent:
                 all_tasks.extend(result)
 
         logger.info(f"[Enricher] {len(all_tasks)} tasks enriched in parallel")
-        return EnricherOutput(cards=all_tasks)
+        return EnricherOutput(tasks=all_tasks)
 
     async def _enrich_single_batch(
         self,
@@ -280,8 +280,8 @@ class EnricherAgent:
             temperature=TEMP_DETAILS,
         )
 
-        logger.info(f"[Enricher] Batch {batch_idx + 1}: {len(result.cards)} tasks")
-        return result.cards
+        logger.info(f"[Enricher] Batch {batch_idx + 1}: {len(result.tasks)} tasks")
+        return result.tasks
 
 
 # =============================================================================
@@ -359,23 +359,23 @@ class PlannerAgent:
         )
 
         # Validate: retry if too few tasks
-        if len(result.cards) < classification.task_target * 0.4:
+        if len(result.tasks) < classification.task_target * 0.4:
             logger.warning(
-                f"[Planner] Only {len(result.cards)} tasks, target {classification.task_target}. Retrying."
+                f"[Planner] Only {len(result.tasks)} tasks, target {classification.task_target}. Retrying."
             )
             result = await self.llm.generate_structured(
                 system=system,
                 user=(
                     f"Generate the complete plot (phases + detailed tasks) for: {prompt}\n\n"
                     f"IMPORTANT: Generate at least {classification.task_target} tasks. "
-                    f"You only generated {len(result.cards)} last time."
+                    f"You only generated {len(result.tasks)} last time."
                 ),
                 output_model=PlannerOutput,
                 max_tokens=16384,
                 temperature=TEMP_CREATIVE,
             )
 
-        logger.info(f"[Planner] {len(result.phases)} phases, {len(result.cards)} tasks (single pass)")
+        logger.info(f"[Planner] {len(result.phases)} phases, {len(result.tasks)} tasks (single pass)")
         return result
 
     async def _run_parallel(
@@ -390,14 +390,14 @@ class PlannerAgent:
 
         # Step 2: Group skeletons by phase for parallel enrichment
         phase_groups: dict[str, list[dict]] = {}
-        for task in skeleton.cards:
+        for task in skeleton.tasks:
             phase_groups.setdefault(task.phase_slug, []).append(task.model_dump())
 
         adapter = get_intent_adapter(classification.intent)
         intent_block = adapter.to_prompt_block() if adapter else ""
-        all_titles = [s.title for s in skeleton.cards]
+        all_titles = [s.title for s in skeleton.tasks]
         all_skeleton_lines = "\n".join(
-            f"{s.order}. [{s.phase_slug}] {s.title}" for s in skeleton.cards
+            f"{s.order}. [{s.phase_slug}] {s.title}" for s in skeleton.tasks
         )
 
         shape_spec = get_shape_spec(classification.output_shape)
@@ -443,7 +443,7 @@ class PlannerAgent:
                     max_tokens=8192,
                     temperature=TEMP_DETAILS,
                 )
-                return result.cards
+                return result.tasks
 
         # Step 3: Run all phase enrichments in parallel
         tasks = [
@@ -461,7 +461,7 @@ class PlannerAgent:
                 all_tasks.extend(result)
 
         logger.info(f"[Planner] {len(skeleton.phases)} phases, {len(all_tasks)} tasks (parallel)")
-        return PlannerOutput(phases=skeleton.phases, cards=all_tasks)
+        return PlannerOutput(phases=skeleton.phases, tasks=all_tasks)
 
 
 # =============================================================================
@@ -750,7 +750,7 @@ class SurgeonAgent:
             {
                 "change_type": str,
                 "removed_titles": [str],
-                "modified": [ModifiedCard],
+                "modified": [ModifiedTask],
                 "new_tasks": [NewTask],
                 "preserved_titles": [str],
             }
@@ -848,10 +848,10 @@ class SurgeonAgent:
 
 
 # =============================================================================
-# AGENT 6: ATTACHMENT GENERATOR
+# AGENT 6: ARTIFACT GENERATOR
 # =============================================================================
 
-class AttachmentGenAgent:
+class ArtifactGenAgent:
     """Generate deliverables for individual tasks. On-demand.
 
     Uses generate_structured() with per-type Pydantic models for consistent output.
@@ -869,50 +869,50 @@ class AttachmentGenAgent:
         task_description: str,
         acceptance_criteria: list[str],
         neighbor_tasks: list[str],
-        attachment_type: str,
-        attachment_title: str,
+        artifact_type: str,
+        artifact_title: str,
     ) -> dict:
-        """Returns the attachment content as a parsed JSON dict."""
-        type_instructions = ATTACHMENT_TYPE_INSTRUCTIONS.get(
-            attachment_type, _DEFAULT_TYPE_INSTRUCTIONS
+        """Returns the artifact content as a parsed JSON dict."""
+        type_instructions = ARTIFACT_TYPE_INSTRUCTIONS.get(
+            artifact_type, _DEFAULT_TYPE_INSTRUCTIONS
         )
 
-        system = ATTACHMENT_SYSTEM.format(
+        system = ARTIFACT_SYSTEM.format(
             plot_title=plot_title,
             plot_description=plot_description or "",
             task_title=task_title,
             task_description=task_description or "",
             acceptance_criteria="\n".join(f"- {ac}" for ac in acceptance_criteria) or "None specified",
             neighbor_tasks="\n".join(f"- {n}" for n in neighbor_tasks[:10]) or "None",
-            attachment_type=attachment_type,
-            attachment_title=attachment_title,
+            artifact_type=artifact_type,
+            artifact_title=artifact_title,
             type_instructions=type_instructions,
         )
 
         # Use structured output when a schema exists for the type
-        output_model = ATTACHMENT_TYPE_MODELS.get(attachment_type)
+        output_model = ARTIFACT_TYPE_MODELS.get(artifact_type)
         if output_model:
             try:
                 result = await self.llm.generate_structured(
                     system=system,
-                    user=f"Generate the {attachment_type}: {attachment_title}",
+                    user=f"Generate the {artifact_type}: {artifact_title}",
                     output_model=output_model,
                     temperature=TEMP_STRUCTURE,
                     max_tokens=8192,
                 )
                 content = result.model_dump()
-                logger.info(f"[AttachmentGen] Generated {attachment_type} (structured): {attachment_title}")
+                logger.info(f"[ArtifactGen] Generated {artifact_type} (structured): {artifact_title}")
                 return content
             except Exception as e:
                 logger.warning(
-                    f"[AttachmentGen] Structured generation failed for {attachment_type}, "
+                    f"[ArtifactGen] Structured generation failed for {artifact_type}, "
                     f"falling back to raw: {e}"
                 )
 
         # Fallback: raw generate + JSON parse
         raw = await self.llm.generate(
             system=system,
-            user=f"Generate the {attachment_type}: {attachment_title}",
+            user=f"Generate the {artifact_type}: {artifact_title}",
             temperature=TEMP_STRUCTURE,
             max_tokens=8192,
         )
@@ -928,7 +928,7 @@ class AttachmentGenAgent:
         except (json.JSONDecodeError, IndexError):
             content = {"content": raw}
 
-        logger.info(f"[AttachmentGen] Generated {attachment_type} (raw): {attachment_title}")
+        logger.info(f"[ArtifactGen] Generated {artifact_type} (raw): {artifact_title}")
         return content
 
 
@@ -959,7 +959,7 @@ class ChatAgent:
         estimate_hours: float | None = None,
         role: str = "",
         acceptance_criteria: list[str] | None = None,
-        attachments: list[str] | None = None,
+        artifacts: list[str] | None = None,
         integration_prompt_block: str = "",
     ) -> dict:
         """Returns {"message": str, "actions": list[dict]}"""
@@ -984,8 +984,8 @@ class ChatAgent:
             ac_block = "ACCEPTANCE CRITERIA:\n" + "\n".join(f"- {ac}" for ac in acceptance_criteria)
 
         att_block = ""
-        if attachments:
-            att_block = "EXISTING ATTACHMENTS:\n" + "\n".join(f"- {a}" for a in attachments)
+        if artifacts:
+            att_block = "EXISTING ARTIFACTS:\n" + "\n".join(f"- {a}" for a in artifacts)
 
         system = CHAT_SYSTEM.format(
             plot_title=plot_title,
@@ -1000,7 +1000,7 @@ class ChatAgent:
             role_block=role_block,
             checklist_block=checklist_block,
             acceptance_criteria_block=ac_block,
-            attachments_block=att_block,
+            artifacts_block=att_block,
             related_tasks_block=related_block,
         )
 

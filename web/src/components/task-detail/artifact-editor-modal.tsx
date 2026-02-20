@@ -1,13 +1,13 @@
 // =============================================================================
-// ATTACHMENT EDITOR MODAL
-// Full-screen modal with Write/Preview tabs for editing attachment content.
+// ARTIFACT EDITOR MODAL
+// Full-screen modal with Write/Preview tabs for editing artifact content.
 // Preview tab: type-aware structured rendering (tables, checklists, emails, etc.)
 // Write tab: markdown editing via textarea
 // =============================================================================
 
 import { useState, useEffect, useRef } from 'react'
 import { CopyIcon } from '@/components/icons'
-import { AttachmentRenderer } from './attachment-renderers'
+import { ArtifactRenderer } from './artifact-renderers'
 import {
   Dialog,
   DialogContent,
@@ -16,7 +16,7 @@ import {
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
-import type { Attachment } from '@/types'
+import type { Artifact } from '@/types'
 
 // =============================================================================
 // HELPERS
@@ -45,7 +45,7 @@ function stripHtml(html: string): string {
     .trim()
 }
 
-/** Convert structured attachment content to a markdown string for editing. */
+/** Convert structured artifact content to a markdown string for editing. */
 export function extractText(content: Record<string, unknown> | undefined | null): string {
   if (!content) return ''
 
@@ -129,7 +129,7 @@ export function extractText(content: Record<string, unknown> | undefined | null)
 // COMPONENT
 // =============================================================================
 
-export function AttachmentEditorModal({ attachment, open, onClose }: { attachment: Attachment; open: boolean; onClose: () => void }) {
+export function ArtifactEditorModal({ artifact, open, onClose }: { artifact: Artifact; open: boolean; onClose: () => void }) {
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   // Raw structured content from the API (for type-aware preview)
@@ -142,20 +142,20 @@ export function AttachmentEditorModal({ attachment, open, onClose }: { attachmen
   const [editing, setEditing] = useState(false)
   const [copied, setCopied] = useState(false)
 
-  // Fetch full attachment content when modal opens
+  // Fetch full artifact content when modal opens
   useEffect(() => {
-    if (!open || !attachment.id) return
+    if (!open || !artifact.id) return
     setLoading(true)
     setEditing(false)
     setHasEdited(false)
-    api.getAttachment(attachment.id)
+    api.getArtifact(artifact.id)
       .then((full) => {
         setRawContent(full.content)
         setEditContent(extractText(full.content))
       })
-      .catch(() => toast.error('Failed to load attachment'))
+      .catch(() => toast.error('Failed to load artifact'))
       .finally(() => setLoading(false))
-  }, [attachment.id, open])
+  }, [artifact.id, open])
 
   useEffect(() => {
     return () => { if (saveTimer.current) clearTimeout(saveTimer.current) }
@@ -183,9 +183,9 @@ export function AttachmentEditorModal({ attachment, open, onClose }: { attachmen
     if (saveTimer.current) clearTimeout(saveTimer.current)
     saveTimer.current = setTimeout(() => {
       const newContent = { body: value }
-      api.updateAttachment(attachment.id, {
+      api.updateArtifact(artifact.id, {
         content: newContent,
-      }).catch(() => toast.error('Failed to save attachment'))
+      }).catch(() => toast.error('Failed to save artifact'))
       // Update raw content so preview reflects saved state
       setRawContent(newContent)
     }, 800)
@@ -204,16 +204,16 @@ export function AttachmentEditorModal({ attachment, open, onClose }: { attachmen
       <DialogContent className="sm:max-w-4xl h-[85vh] flex flex-col gap-0 p-0">
         {/* Title bar with type badge */}
         <div className="px-5 pt-5 pb-3 pr-10 flex items-center gap-3">
-          <DialogTitle className="text-base font-semibold">{attachment.title}</DialogTitle>
-          {attachment.type_label && (
+          <DialogTitle className="text-base font-semibold">{artifact.title}</DialogTitle>
+          {artifact.type_label && (
             <span
               className="text-[10px] font-medium px-2 py-0.5 rounded-full uppercase tracking-wider flex-shrink-0"
               style={{
-                color: attachment.type_color || '#6B7280',
-                backgroundColor: `${attachment.type_color || '#6B7280'}15`,
+                color: artifact.type_color || '#6B7280',
+                backgroundColor: `${artifact.type_color || '#6B7280'}15`,
               }}
             >
-              {attachment.type_label}
+              {artifact.type_label}
             </span>
           )}
         </div>
@@ -268,8 +268,8 @@ export function AttachmentEditorModal({ attachment, open, onClose }: { attachmen
           ) : (
             <div className="text-sm leading-relaxed min-h-[280px]">
               {rawContent ? (
-                <AttachmentRenderer
-                  type={attachment.attachment_type}
+                <ArtifactRenderer
+                  type={artifact.artifact_type}
                   content={hasEdited ? { body: editContent } : rawContent}
                 />
               ) : (

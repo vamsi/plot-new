@@ -1,7 +1,7 @@
 """
-Attachment Endpoints
+Artifact Endpoints
 ==================
-All attachment operations. Plot-first architecture.
+All artifact operations. Plot-first architecture.
 """
 
 from typing import List
@@ -11,16 +11,16 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy import select
 
 from app.core.auth_context import AuthContext, require_auth
-from app.models.attachment import Attachment
+from app.models.artifact import Artifact
 from app.models.task import Task
 from app.models.plot import Plot
-from app.endpoints.dependencies import TaskDep, TaskWriteDep, AttachmentDep, AttachmentWriteDep, PlotDep, _plot_write_filter
+from app.endpoints.dependencies import TaskDep, TaskWriteDep, ArtifactDep, ArtifactWriteDep, PlotDep, _plot_write_filter
 from app.schemas import (
-    AttachmentCreate,
-    AttachmentUpdate,
-    AttachmentResponse,
-    AttachmentListResponse,
-    AttachmentGenerateRequest,
+    ArtifactCreate,
+    ArtifactUpdate,
+    ArtifactResponse,
+    ArtifactListResponse,
+    ArtifactGenerateRequest,
 )
 
 router = APIRouter()
@@ -30,101 +30,101 @@ router = APIRouter()
 # RESPONSE CONVERTERS
 # =============================================================================
 
-def attachment_to_response(attachment: Attachment) -> AttachmentResponse:
-    return AttachmentResponse(
-        id=attachment.id,
-        task_id=attachment.task_id,
-        title=attachment.title,
-        description=attachment.description,
-        attachment_type=attachment.attachment_type,
-        content=attachment.content,
-        preview_content=attachment.preview_content,
-        type_label=attachment.type_label,
-        type_color=attachment.type_color,
-        icon=attachment.icon,
-        is_generated=attachment.is_generated,
-        is_suggested=attachment.is_suggested,
-        metadata=attachment.extra_data or {},
-        created_by_id=attachment.created_by_id,
-        generated_by_message_id=attachment.generated_by_message_id,
-        created_at=attachment.created_at,
-        updated_at=attachment.updated_at,
+def artifact_to_response(artifact: Artifact) -> ArtifactResponse:
+    return ArtifactResponse(
+        id=artifact.id,
+        task_id=artifact.task_id,
+        title=artifact.title,
+        description=artifact.description,
+        artifact_type=artifact.artifact_type,
+        content=artifact.content,
+        preview_content=artifact.preview_content,
+        type_label=artifact.type_label,
+        type_color=artifact.type_color,
+        icon=artifact.icon,
+        is_generated=artifact.is_generated,
+        is_suggested=artifact.is_suggested,
+        metadata=artifact.extra_data or {},
+        created_by_id=artifact.created_by_id,
+        generated_by_message_id=artifact.generated_by_message_id,
+        created_at=artifact.created_at,
+        updated_at=artifact.updated_at,
     )
 
 
-def attachment_to_list_response(attachment: Attachment) -> AttachmentListResponse:
-    return AttachmentListResponse(
-        id=attachment.id,
-        title=attachment.title,
-        description=attachment.description,
-        attachment_type=attachment.attachment_type,
-        preview_content=attachment.preview_content,
-        type_label=attachment.type_label,
-        type_color=attachment.type_color,
-        icon=attachment.icon,
-        is_generated=attachment.is_generated,
-        is_suggested=attachment.is_suggested,
-        task_id=attachment.task_id,
-        created_at=attachment.created_at,
-        updated_at=attachment.updated_at,
+def artifact_to_list_response(artifact: Artifact) -> ArtifactListResponse:
+    return ArtifactListResponse(
+        id=artifact.id,
+        title=artifact.title,
+        description=artifact.description,
+        artifact_type=artifact.artifact_type,
+        preview_content=artifact.preview_content,
+        type_label=artifact.type_label,
+        type_color=artifact.type_color,
+        icon=artifact.icon,
+        is_generated=artifact.is_generated,
+        is_suggested=artifact.is_suggested,
+        task_id=artifact.task_id,
+        created_at=artifact.created_at,
+        updated_at=artifact.updated_at,
     )
 
 
 # =============================================================================
-# LIST ALL PLOT ATTACHMENTS
+# LIST ALL PLOT ARTIFACTS
 # =============================================================================
 
-@router.get("/plots/{plot_id}/attachments", response_model=List[AttachmentListResponse])
-async def list_plot_attachments(
+@router.get("/plots/{plot_id}/artifacts", response_model=List[ArtifactListResponse])
+async def list_plot_artifacts(
     plot: PlotDep,
     auth: AuthContext = Depends(require_auth),
 ):
-    """List all attachments across all tasks in a plot."""
+    """List all artifacts across all tasks in a plot."""
     result = await auth.db.execute(
-        select(Attachment)
-        .join(Task, Attachment.task_id == Task.id)
+        select(Artifact)
+        .join(Task, Artifact.task_id == Task.id)
         .where(Task.plot_id == plot.id)
-        .order_by(Attachment.created_at.desc())
+        .order_by(Artifact.created_at.desc())
     )
-    return [attachment_to_list_response(a) for a in result.scalars().all()]
+    return [artifact_to_list_response(a) for a in result.scalars().all()]
 
 
 # =============================================================================
 # LIST / CREATE (under task)
 # =============================================================================
 
-@router.get("/tasks/{task_id}/attachments", response_model=List[AttachmentListResponse])
-async def list_attachments(
+@router.get("/tasks/{task_id}/artifacts", response_model=List[ArtifactListResponse])
+async def list_artifacts(
     task: TaskDep,
     auth: AuthContext = Depends(require_auth),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ):
-    """List all attachments for a task."""
+    """List all artifacts for a task."""
     result = await auth.db.execute(
-        select(Attachment)
-        .where(Attachment.task_id == task.id)
-        .order_by(Attachment.created_at.desc())
+        select(Artifact)
+        .where(Artifact.task_id == task.id)
+        .order_by(Artifact.created_at.desc())
         .offset(offset)
         .limit(limit)
     )
-    attachments = result.scalars().all()
+    artifacts = result.scalars().all()
 
-    return [attachment_to_list_response(a) for a in attachments]
+    return [artifact_to_list_response(a) for a in artifacts]
 
 
-@router.post("/tasks/{task_id}/attachments", response_model=AttachmentResponse, status_code=201)
-async def create_attachment(
-    data: AttachmentCreate,
+@router.post("/tasks/{task_id}/artifacts", response_model=ArtifactResponse, status_code=201)
+async def create_artifact(
+    data: ArtifactCreate,
     task: TaskWriteDep,
     auth: AuthContext = Depends(require_auth),
 ):
-    """Create a new attachment for the task."""
-    attachment = Attachment(
+    """Create a new artifact for the task."""
+    artifact = Artifact(
         task_id=task.id,
         title=data.title,
         description=data.description,
-        attachment_type=data.attachment_type,
+        artifact_type=data.artifact_type,
         content=data.content,
         preview_content=data.preview_content,
         type_label=data.type_label,
@@ -134,69 +134,69 @@ async def create_attachment(
         extra_data=data.metadata or {},
         created_by_id=auth.user_id,
     )
-    auth.db.add(attachment)
+    auth.db.add(artifact)
     await auth.db.flush()
     await auth.db.commit()
-    await auth.db.refresh(attachment)
+    await auth.db.refresh(artifact)
 
-    return attachment_to_response(attachment)
+    return artifact_to_response(artifact)
 
 
-@router.post("/tasks/{task_id}/attachments/generate", response_model=AttachmentResponse, status_code=201)
-async def generate_attachment(
-    data: AttachmentGenerateRequest,
+@router.post("/tasks/{task_id}/artifacts/generate", response_model=ArtifactResponse, status_code=201)
+async def generate_artifact(
+    data: ArtifactGenerateRequest,
     task: TaskWriteDep,
 ):
-    """Generate an attachment using AI."""
+    """Generate an artifact using AI."""
     raise HTTPException(
         status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail="AI attachment generation not implemented yet"
+        detail="AI artifact generation not implemented yet"
     )
 
 
 # =============================================================================
-# GET / UPDATE / DELETE (by attachment_id)
+# GET / UPDATE / DELETE (by artifact_id)
 # =============================================================================
 
-@router.get("/attachments/{attachment_id}", response_model=AttachmentResponse)
-async def get_attachment(attachment: AttachmentDep):
-    """Get attachment by ID."""
-    return attachment_to_response(attachment)
+@router.get("/artifacts/{artifact_id}", response_model=ArtifactResponse)
+async def get_artifact(artifact: ArtifactDep):
+    """Get artifact by ID."""
+    return artifact_to_response(artifact)
 
 
-@router.patch("/attachments/{attachment_id}", response_model=AttachmentResponse)
-async def update_attachment(
-    data: AttachmentUpdate,
-    attachment: AttachmentWriteDep,
+@router.patch("/artifacts/{artifact_id}", response_model=ArtifactResponse)
+async def update_artifact(
+    data: ArtifactUpdate,
+    artifact: ArtifactWriteDep,
     auth: AuthContext = Depends(require_auth),
 ):
-    """Update an attachment."""
+    """Update an artifact."""
     update_data = data.model_dump(exclude_unset=True)
     for field, value in update_data.items():
-        setattr(attachment, field, value)
+        setattr(artifact, field, value)
 
     await auth.db.commit()
-    await auth.db.refresh(attachment)
-    return attachment_to_response(attachment)
+    await auth.db.refresh(artifact)
+    return artifact_to_response(artifact)
 
 
-@router.delete("/attachments/{attachment_id}", status_code=204)
-async def delete_attachment(
-    attachment: AttachmentWriteDep,
+@router.delete("/artifacts/{artifact_id}", status_code=204)
+async def delete_artifact(
+    artifact: ArtifactWriteDep,
     auth: AuthContext = Depends(require_auth),
 ):
-    """Delete an attachment."""
-    await auth.db.delete(attachment)
+    """Delete an artifact."""
+    await auth.db.delete(artifact)
     await auth.db.commit()
 
 
-@router.post("/attachments/{attachment_id}/copy", response_model=AttachmentResponse, status_code=201)
-async def copy_attachment(
+@router.post("/artifacts/{artifact_id}/copy", response_model=ArtifactResponse, status_code=201)
+async def copy_artifact(
     target_task_id: UUID,
-    attachment: AttachmentWriteDep,
+    artifact: ArtifactWriteDep,
     auth: AuthContext = Depends(require_auth),
 ):
-    """Copy an attachment to another task the user has write access to."""
+    """Copy an artifact to another task the user has write access to."""
     result = await auth.db.execute(
         select(Task)
         .join(Plot, Task.plot_id == Plot.id)
@@ -209,19 +209,19 @@ async def copy_attachment(
     if not target_task:
         raise HTTPException(status_code=404, detail="Target task not found")
 
-    copy = Attachment(
+    copy = Artifact(
         task_id=target_task_id,
-        title=f"{attachment.title} (Copy)",
-        description=attachment.description,
-        attachment_type=attachment.attachment_type,
-        content=attachment.content,
-        preview_content=attachment.preview_content,
-        type_label=attachment.type_label,
-        type_color=attachment.type_color,
-        icon=attachment.icon,
-        is_generated=attachment.is_generated,
-        is_suggested=attachment.is_suggested,
-        extra_data=attachment.extra_data,
+        title=f"{artifact.title} (Copy)",
+        description=artifact.description,
+        artifact_type=artifact.artifact_type,
+        content=artifact.content,
+        preview_content=artifact.preview_content,
+        type_label=artifact.type_label,
+        type_color=artifact.type_color,
+        icon=artifact.icon,
+        is_generated=artifact.is_generated,
+        is_suggested=artifact.is_suggested,
+        extra_data=artifact.extra_data,
         created_by_id=auth.user_id,
     )
     auth.db.add(copy)
@@ -229,4 +229,4 @@ async def copy_attachment(
     await auth.db.commit()
     await auth.db.refresh(copy)
 
-    return attachment_to_response(copy)
+    return artifact_to_response(copy)

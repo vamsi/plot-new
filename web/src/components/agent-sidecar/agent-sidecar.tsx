@@ -14,8 +14,8 @@ import {
   CheckIcon,
   BoardIcon,
 } from '@/components/icons'
-import { AttachmentProgress } from '@/components/plot'
-import type { Thread, Message as APIMessage, TaskChange, Attachment } from '@/types'
+import { ArtifactProgress } from '@/components/plot'
+import type { Thread, Message as APIMessage, TaskChange, Artifact } from '@/types'
 import { MessageBubble } from './message-bubble'
 import { TypingIndicator } from './typing-indicator'
 import { TaskPanel } from './task-panel'
@@ -29,10 +29,10 @@ interface AgentSidecarProps {
   onHighlightTask?: (taskId: string | null) => void
   onTaskClick?: (taskId: string) => void
   onTaskUpdated?: () => void
-  onAttachmentCreated?: () => void
-  attachments?: Attachment[]
-  onAttachmentClick?: (id: string) => void
-  // Batch attachment progress
+  onArtifactCreated?: () => void
+  artifacts?: Artifact[]
+  onArtifactClick?: (id: string) => void
+  // Batch artifact progress
   showBatchProgress?: boolean
   onBatchClose?: () => void
   onBatchComplete?: () => void
@@ -45,9 +45,9 @@ export function AgentSidecar({
   onHighlightTask,
   onTaskClick,
   onTaskUpdated,
-  onAttachmentCreated,
-  attachments,
-  onAttachmentClick,
+  onArtifactCreated,
+  artifacts,
+  onArtifactClick,
   showBatchProgress,
   onBatchClose,
   onBatchComplete,
@@ -171,7 +171,7 @@ export function AgentSidecar({
             role: m.role as 'user' | 'assistant',
             content: m.content,
             created_at: m.created_at,
-            attachment_ids: m.attachment_ids,
+            artifact_ids: m.artifact_ids,
             tokens_used: m.tokens_used || undefined,
             responseType,
           }
@@ -271,11 +271,11 @@ export function AgentSidecar({
         if (response.thread_title) {
           updateThreadTitle(thread.id, response.thread_title)
         }
-        // Refresh task detail and attachments if actions were executed
+        // Refresh task detail and artifacts if actions were executed
         if (responseActions.length > 0) {
           onTaskUpdated?.()
-          if (responseActions.some(a => a.action === 'generate_attachment')) {
-            onAttachmentCreated?.()
+          if (responseActions.some(a => a.action === 'generate_artifact')) {
+            onArtifactCreated?.()
           }
         }
       } else {
@@ -507,9 +507,9 @@ export function AgentSidecar({
         </button>
       </header>
 
-      {/* Batch Attachment Progress Banner */}
+      {/* Batch Artifact Progress Banner */}
       {showBatchProgress && agentContext.plotId && (
-        <AttachmentProgress
+        <ArtifactProgress
           plotId={agentContext.plotId}
           onClose={() => onBatchClose?.()}
           onComplete={() => onBatchComplete?.()}
@@ -544,12 +544,12 @@ export function AgentSidecar({
                   message={message}
                   isTaskContext={isTaskContext}
                   taskId={agentContext.taskId}
-                  attachments={attachments}
+                  artifacts={artifacts}
                   onHighlightTask={onHighlightTask}
                   onTaskClick={onTaskClick}
-                  onAttachmentClick={onAttachmentClick}
+                  onArtifactClick={onArtifactClick}
                   onTaskUpdated={onTaskUpdated}
-                  onAttachmentCreated={onAttachmentCreated}
+                  onArtifactCreated={onArtifactCreated}
                   onSendMessage={handleClarificationSelect}
                   onAcceptProposal={handleAcceptProposal}
                   onAcceptProposalSelected={handleAcceptProposalSelected}

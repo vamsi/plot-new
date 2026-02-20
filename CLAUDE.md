@@ -43,7 +43,7 @@ A Plot represents:
 - Event planning documents
 - Any structured project with tasks
 
-Plots contain Tasks, which have Threads (AI conversations) and Attachments (generated content).
+Plots contain Tasks, which have Threads (AI conversations) and Artifacts (generated content).
 
 ## Architecture: Plot-First
 
@@ -88,9 +88,9 @@ All authenticated endpoints use flat paths — no workspace prefix. All IDs in U
 /api/threads/{thread_id}/messages      # Messages in thread
 /api/threads/{thread_id}/chat          # AI chat
 
-# Attachments
-/api/tasks/{task_id}/attachments       # List/Create
-/api/attachments/{attachment_id}       # Get/Update/Delete
+# Artifacts
+/api/tasks/{task_id}/artifacts         # List/Create
+/api/artifacts/{artifact_id}           # Get/Update/Delete
 
 # Collaborators & Sharing
 /api/plots/{plot_id}/collaborators     # List/Add/Remove
@@ -100,7 +100,7 @@ All authenticated endpoints use flat paths — no workspace prefix. All IDs in U
 /api/ai/generate                       # AI plot generation (SSE)
 /api/ai/plots/{plot_id}/update         # AI plot update
 /api/ai/plots/{plot_id}/chat           # AI plot chat
-/api/ai/tasks/{task_id}/generate-attachment  # AI attachment generation
+/api/ai/tasks/{task_id}/artifact             # AI artifact generation
 /api/ai/threads/{thread_id}/chat       # AI thread chat
 ```
 
@@ -111,12 +111,12 @@ Resources with globally unique UUIDs use two URL patterns:
 - **List/Create** → Nested under parent (need parent context)
   - `/plots/{plot_id}/tasks`
   - `/tasks/{task_id}/threads`
-  - `/tasks/{task_id}/attachments`
+  - `/tasks/{task_id}/artifacts`
 
 - **Get/Update/Delete** → Direct access by ID (UUID is unique)
   - `/tasks/{task_id}`
   - `/threads/{thread_id}`
-  - `/attachments/{attachment_id}`
+  - `/artifacts/{artifact_id}`
 
 ## Backend Patterns
 
@@ -131,7 +131,7 @@ app/endpoints/
 ├── plots.py
 ├── tasks.py
 ├── threads.py
-├── attachments.py
+├── artifacts.py
 ├── phases.py
 ├── collaborators.py
 ├── auth.py           # Public auth endpoints
@@ -188,7 +188,7 @@ PlotDep / PlotWriteDep        # Auto-validates user can access plot
 PhaseDep / PhaseWriteDep      # Auto-validates phase -> plot access
 TaskDep / TaskWriteDep        # Auto-validates task -> plot access
 ThreadDep / ThreadWriteDep    # Auto-validates thread -> task -> plot access
-AttachmentDep / AttachmentWriteDep # Auto-validates attachment -> task -> plot access
+ArtifactDep / ArtifactWriteDep     # Auto-validates artifact -> task -> plot access
 ```
 
 **Usage Pattern:**
@@ -229,7 +229,7 @@ async def create_thread(
 **Key Benefits:**
 - Impossible to forget access validation — enforced by the type system
 - Write permission automatically checked with `*WriteDep` variants
-- Join chain validates entire hierarchy (e.g., attachment -> task -> plot -> owner/collaborator check)
+- Join chain validates entire hierarchy (e.g., artifact -> task -> plot -> owner/collaborator check)
 - Returns 404 if resource doesn't exist or user doesn't have access
 
 ## Frontend Patterns
@@ -262,11 +262,11 @@ Components are grouped by feature domain with barrel `index.ts` files:
 ```
 components/
 ├── task-detail/          # Task detail feature
-│   ├── index.ts          # Barrel: exports TaskDetails, AttachmentGrid, InlineTaskDetail
+│   ├── index.ts          # Barrel: exports TaskDetails, ArtifactGrid, InlineTaskDetail
 │   ├── task-details.tsx
 │   ├── inline-task-detail.tsx
-│   ├── attachment-grid.tsx
-│   ├── attachment-editor-modal.tsx
+│   ├── artifact-grid.tsx
+│   ├── artifact-editor-modal.tsx
 │   └── markdown-message.tsx
 ├── plot-views/           # Plot layout views
 │   ├── index.ts          # Barrel: exports BoardView, ListView, etc.
@@ -308,8 +308,8 @@ components/
 |-----------|------|---------|
 | `AgentSidecar` | `agent-sidecar.tsx` | Left sidebar AI chat panel in PlotPage. Handles plot-level and task-level threads. |
 | `InlineTaskDetail` | `task-detail/inline-task-detail.tsx` | Task detail view rendered inline in PlotPage (replaces main view area). |
-| `TaskDetails` | `task-detail/task-details.tsx` | The actual task content: title, properties, description, attachments, checklist. |
-| `AttachmentGrid` | `task-detail/attachment-grid.tsx` | Grid of attachment tiles with mini previews and editor modal. |
+| `TaskDetails` | `task-detail/task-details.tsx` | The actual task content: title, properties, description, artifacts, checklist. |
+| `ArtifactGrid` | `task-detail/artifact-grid.tsx` | Grid of artifact tiles with mini previews and editor modal. |
 | `PlotPage` | `pages/plot-page.tsx` | Main plot workspace. Orchestrates agent sidebar, views, and inline task detail. |
 
 ### Adding New Components

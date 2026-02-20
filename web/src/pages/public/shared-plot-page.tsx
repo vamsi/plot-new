@@ -31,7 +31,7 @@ import {
   OutlineReadOnly,
   OutlineModeToggle,
 } from '@/components/outline'
-import type { SharedPlotWithTasks, SharedTask, SharedAttachment, SharedView } from '@/types'
+import type { SharedPlotWithTasks, SharedTask, SharedArtifact, SharedView } from '@/types'
 
 // =============================================================================
 // TASK FILTERING & SORTING FOR SHARED VIEWS
@@ -114,13 +114,13 @@ function sortSharedTasks(tasks: SharedTask[], view: SharedView, phases: Phase[])
 
 interface TaskDetailPanelProps {
   task: SharedTask
-  attachments: SharedAttachment[]
+  artifacts: SharedArtifact[]
   phaseName?: string
   onClose: () => void
 }
 
-function TaskDetailPanel({ task, attachments, phaseName, onClose }: TaskDetailPanelProps) {
-  const taskAttachments = attachments.filter(a => a.task_id === task.id)
+function TaskDetailPanel({ task, artifacts, phaseName, onClose }: TaskDetailPanelProps) {
+  const taskArtifacts = artifacts.filter(a => a.task_id === task.id)
 
   return (
     <div className="fixed inset-0 z-50">
@@ -185,29 +185,29 @@ function TaskDetailPanel({ task, attachments, phaseName, onClose }: TaskDetailPa
                 )}
               </div>
             </div>
-            {taskAttachments.length > 0 && (
+            {taskArtifacts.length > 0 && (
               <div>
-                <h3 className="text-sm font-medium text-muted-foreground mb-3">Attachments</h3>
+                <h3 className="text-sm font-medium text-muted-foreground mb-3">Artifacts</h3>
                 <div className="space-y-3">
-                  {taskAttachments.map(attachment => (
+                  {taskArtifacts.map(artifact => (
                     <div
-                      key={attachment.id}
+                      key={artifact.id}
                       className="p-4 border border-border rounded-lg bg-card"
                     >
                       <div className="flex items-start gap-3">
                         <div
                           className="w-8 h-8 rounded-lg flex items-center justify-center text-white text-sm font-medium flex-shrink-0"
-                          style={{ backgroundColor: attachment.type_color || '#6366F1' }}
+                          style={{ backgroundColor: artifact.type_color || '#6366F1' }}
                         >
-                          {attachment.icon || attachment.attachment_type.charAt(0).toUpperCase()}
+                          {artifact.icon || artifact.artifact_type.charAt(0).toUpperCase()}
                         </div>
                         <div className="flex-1 min-w-0">
-                          <h4 className="text-sm font-medium text-foreground">{attachment.title}</h4>
-                          {attachment.description && (
-                            <p className="text-xs text-muted-foreground mt-1">{attachment.description}</p>
+                          <h4 className="text-sm font-medium text-foreground">{artifact.title}</h4>
+                          {artifact.description && (
+                            <p className="text-xs text-muted-foreground mt-1">{artifact.description}</p>
                           )}
                           <Badge variant="outline" className="mt-2">
-                            {attachment.type_label || attachment.attachment_type}
+                            {artifact.type_label || artifact.artifact_type}
                           </Badge>
                         </div>
                       </div>
@@ -309,7 +309,7 @@ export function SharedPlotPage() {
   const navigate = useNavigate()
   const { isAuthenticated } = useAuthStore()
   const [data, setData] = useState<SharedPlotWithTasks | null>(null)
-  const [attachments, setAttachments] = useState<SharedAttachment[]>([])
+  const [artifacts, setArtifacts] = useState<SharedArtifact[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [selectedTask, setSelectedTask] = useState<SharedTask | null>(null)
@@ -336,9 +336,9 @@ export function SharedPlotPage() {
           setActiveViewId(plotData.views[0].id)
         }
 
-        // Fetch attachments
-        const attachmentsData = await api.getSharedAttachments(shareToken)
-        setAttachments(attachmentsData)
+        // Fetch artifacts
+        const artifactsData = await api.getSharedArtifacts(shareToken)
+        setArtifacts(artifactsData)
       } catch (err) {
         console.error('Failed to fetch shared plot:', err)
         setError('This shared plot does not exist or has been removed.')
@@ -580,7 +580,7 @@ export function SharedPlotPage() {
         {mode === 'outline' ? (
           <OutlineReadOnly
             data={data}
-            attachments={attachments}
+            artifacts={artifacts}
             overviewHtml={plot.overview_html}
             onTaskClick={handleTaskClick}
             onSwitchToViews={() => {
@@ -601,7 +601,7 @@ export function SharedPlotPage() {
       {selectedTask && (
         <TaskDetailPanel
           task={selectedTask}
-          attachments={attachments}
+          artifacts={artifacts}
           phaseName={selectedTask.phase_id ? phaseMap[selectedTask.phase_id] : undefined}
           onClose={() => setSelectedTask(null)}
         />

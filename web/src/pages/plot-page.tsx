@@ -31,7 +31,7 @@ import { usePlotConfigStore } from '@/stores/plot-config-store'
 import { api } from '@/lib/api'
 import { useOutlineNotes } from '@/hooks/use-outline-notes'
 import { exportPlotAsCSV, exportPlotAsMarkdown } from '@/lib/export'
-import type { Task, Attachment } from '@/types'
+import type { Task, Artifact } from '@/types'
 
 // =============================================================================
 // LAYOUT COMPONENTS MAP
@@ -105,26 +105,26 @@ export function PlotPage() {
   })
 
   // Task-level state for inline detail
-  const [taskAttachments, setTaskAttachments] = useState<Attachment[]>([])
+  const [taskArtifacts, setTaskArtifacts] = useState<Artifact[]>([])
   const [taskRefreshKey, setTaskRefreshKey] = useState(0)
 
-  // Batch attachment generation state
+  // Batch artifact generation state
   const [showBatchProgress, setShowBatchProgress] = useState(false)
 
-  const hasAttachmentHints = (plot?.tasks ?? []).some((c: Task) => {
+  const hasArtifactHints = (plot?.tasks ?? []).some((c: Task) => {
     const suggestions = c.ai_suggestions || {}
-    const hints = (suggestions as Record<string, unknown>).attachment_hints
+    const hints = (suggestions as Record<string, unknown>).artifact_hints
     return Array.isArray(hints) && hints.length > 0
   })
 
   const handleGenerateDeliverables = useCallback(async () => {
     if (!plotId) return
     try {
-      const result = await api.startBatchAttachments(plotId)
+      const result = await api.startBatchArtifacts(plotId)
       if (result.status === 'no_hints') return
       setShowBatchProgress(true)
     } catch (err) {
-      console.error('Failed to start batch attachment generation:', err)
+      console.error('Failed to start batch artifact generation:', err)
     }
   }, [plotId])
 
@@ -157,7 +157,7 @@ export function PlotPage() {
 
   // Outline notes hook
   const {
-    attachments: outlineAttachments,
+    artifacts: outlineArtifacts,
     saveContent: saveOutlineNotesContent,
   } = useOutlineNotes({
     plotId: plotId || '',
@@ -211,14 +211,14 @@ export function PlotPage() {
     }
   }, [plot?.tasks]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Load attachments when task context changes
+  // Load artifacts when task context changes
   useEffect(() => {
     if (agentContext.taskId) {
-      api.getAttachments(agentContext.taskId)
-        .then(setTaskAttachments)
-        .catch(() => setTaskAttachments([]))
+      api.getArtifacts(agentContext.taskId)
+        .then(setTaskArtifacts)
+        .catch(() => setTaskArtifacts([]))
     } else {
-      setTaskAttachments([])
+      setTaskArtifacts([])
     }
   }, [agentContext.taskId])
 
@@ -476,7 +476,7 @@ export function PlotPage() {
               onContextChange={handleContextChange}
               onHighlightTask={setHighlightedTaskId}
               onTaskClick={handleTaskClick}
-              attachments={taskAttachments}
+              artifacts={taskArtifacts}
               onTaskUpdated={() => {
                 setTaskRefreshKey(k => k + 1)
                 if (plotId) {
@@ -485,16 +485,16 @@ export function PlotPage() {
                     .catch(() => {})
                 }
               }}
-              onAttachmentCreated={() => {
+              onArtifactCreated={() => {
                 setTaskRefreshKey(k => k + 1)
                 if (agentContext.taskId) {
-                  api.getAttachments(agentContext.taskId)
-                    .then(setTaskAttachments)
+                  api.getArtifacts(agentContext.taskId)
+                    .then(setTaskArtifacts)
                     .catch(() => {})
                 }
               }}
-              onAttachmentClick={() => {
-                // Could open attachment in the inline task detail's attachments tray
+              onArtifactClick={() => {
+                // Could open artifact in the inline task detail's artifacts tray
               }}
               showBatchProgress={showBatchProgress}
               onBatchClose={() => setShowBatchProgress(false)}
@@ -531,10 +531,10 @@ export function PlotPage() {
                     .catch(() => {})
                 }
               }}
-              onAttachmentCreated={() => {
+              onArtifactCreated={() => {
                 if (agentContext.taskId) {
-                  api.getAttachments(agentContext.taskId)
-                    .then(setTaskAttachments)
+                  api.getArtifacts(agentContext.taskId)
+                    .then(setTaskArtifacts)
                     .catch(() => {})
                 }
               }}
@@ -579,7 +579,7 @@ export function PlotPage() {
                   </div>
                 )}
                 <div className="ml-auto flex-shrink-0 flex items-center gap-1">
-                  {hasAttachmentHints && !showBatchProgress && (
+                  {hasArtifactHints && !showBatchProgress && (
                     <button
                       onClick={handleGenerateDeliverables}
                       className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors"
@@ -610,7 +610,7 @@ export function PlotPage() {
                     plotId={plotId!}
                     plot={currentPlot!}
                     tasks={plot.tasks}
-                    attachments={outlineAttachments}
+                    artifacts={outlineArtifacts}
                     notesEnabled={notesEnabled}
                     initialContent={currentPlot?.overview_html || ''}
                     initialBlob={currentPlot?.overview_blob}

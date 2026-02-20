@@ -51,12 +51,12 @@ from app.schemas.thread import (
     ChatRequest,
     ChatResponse,
 )
-from app.schemas.attachment import (
-    AttachmentCreate,
-    AttachmentUpdate,
-    AttachmentResponse,
-    AttachmentListResponse,
-    AttachmentGenerateRequest,
+from app.schemas.artifact import (
+    ArtifactCreate,
+    ArtifactUpdate,
+    ArtifactResponse,
+    ArtifactListResponse,
+    ArtifactGenerateRequest,
 )
 from app.schemas.plot_collaborator import (
     CollaboratorAdd,
@@ -134,12 +134,12 @@ __all__ = [
     "MessageResponse",
     "ChatRequest",
     "ChatResponse",
-    # Attachment
-    "AttachmentCreate",
-    "AttachmentUpdate",
-    "AttachmentResponse",
-    "AttachmentListResponse",
-    "AttachmentGenerateRequest",
+    # Artifact
+    "ArtifactCreate",
+    "ArtifactUpdate",
+    "ArtifactResponse",
+    "ArtifactListResponse",
+    "ArtifactGenerateRequest",
     # Collaborator
     "CollaboratorAdd",
     "CollaboratorUpdate",

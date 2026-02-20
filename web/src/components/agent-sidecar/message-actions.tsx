@@ -8,10 +8,10 @@ interface MessageActionsProps {
   taskId: string
   onExpand?: () => void
   onTaskUpdated?: () => void
-  onAttachmentCreated?: () => void
+  onArtifactCreated?: () => void
 }
 
-export function MessageActions({ content, taskId, onExpand, onTaskUpdated, onAttachmentCreated }: MessageActionsProps) {
+export function MessageActions({ content, taskId, onExpand, onTaskUpdated, onArtifactCreated }: MessageActionsProps) {
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(content)
@@ -31,21 +31,21 @@ export function MessageActions({ content, taskId, onExpand, onTaskUpdated, onAtt
     }
   }
 
-  const handleSaveAsAttachment = async () => {
+  const handleSaveAsArtifact = async () => {
     const title = stripMarkdown(content.split('\n')[0]).slice(0, 80) || 'Untitled'
     try {
-      await api.createAttachment(taskId, {
+      await api.createArtifact(taskId, {
         title,
-        attachment_type: 'document',
+        artifact_type: 'document',
         content: { body: content },
         type_label: 'Document',
         type_color: '#3B82F6',
         icon: 'file-text',
       })
-      onAttachmentCreated?.()
-      toast.success('Saved as attachment')
+      onArtifactCreated?.()
+      toast.success('Saved as artifact')
     } catch {
-      toast.error('Failed to save attachment')
+      toast.error('Failed to save artifact')
     }
   }
 
@@ -73,9 +73,9 @@ export function MessageActions({ content, taskId, onExpand, onTaskUpdated, onAtt
         <TextIcon size={13} />
       </button>
       <button
-        onClick={handleSaveAsAttachment}
+        onClick={handleSaveAsArtifact}
         className="p-1 rounded hover:bg-muted/50 text-muted-foreground hover:text-foreground transition-colors"
-        aria-label="Save as attachment"
+        aria-label="Save as artifact"
       >
         <SaveIcon size={13} />
       </button>

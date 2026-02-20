@@ -11,7 +11,7 @@ import { OutlinePhaseTasks } from './outline-phase-tasks'
 import { OutlineRisks } from './outline-risks'
 import { OutlineDeliverables } from './outline-deliverables'
 import { OutlineFooter } from './outline-footer'
-import type { SharedPlotWithTasks, SharedAttachment, SharedTask } from '@/types'
+import type { SharedPlotWithTasks, SharedArtifact, SharedTask } from '@/types'
 
 // =============================================================================
 // PROPS
@@ -19,7 +19,7 @@ import type { SharedPlotWithTasks, SharedAttachment, SharedTask } from '@/types'
 
 interface OutlineReadOnlyProps {
   data: SharedPlotWithTasks
-  attachments: SharedAttachment[]
+  artifacts: SharedArtifact[]
   overviewHtml?: string
   onTaskClick: (task: SharedTask) => void
   onSwitchToViews: () => void
@@ -33,14 +33,14 @@ interface OutlineReadOnlyProps {
 
 export function OutlineReadOnly({
   data,
-  attachments,
+  artifacts,
   overviewHtml,
   onTaskClick,
   onSwitchToViews,
   onUseTemplate,
   isForking,
 }: OutlineReadOnlyProps) {
-  const outline = useOutlineData(data, attachments)
+  const outline = useOutlineData(data, artifacts)
 
   return (
     <div className="overflow-y-auto" id="plot-export-target">

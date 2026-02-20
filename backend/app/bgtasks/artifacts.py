@@ -1,12 +1,12 @@
 """
-Background Batch Attachment Generation
+Background Batch Artifact Generation
 =======================================
-Generates all suggested attachments (from ai_suggestions.attachment_hints)
+Generates all suggested artifacts (from ai_suggestions.artifact_hints)
 for every task in a plot as a background asyncio task with SSE progress
 streaming.
 
 Usage:
-    from app.bgtasks.attachments import start_batch, stream_events, get_task
+    from app.bgtasks.artifacts import start_batch, stream_events, get_task
 
     task = start_batch(plot_id=..., user_id=...)
     async for event_str in stream_events(str(plot_id)):
@@ -27,20 +27,20 @@ from sqlalchemy.orm import selectinload
 from app.core.database import async_session_maker
 from app.models.plot import Plot
 from app.models.task import Task
-from app.models.attachment import Attachment
+from app.models.artifact import Artifact
 
-logger = logging.getLogger("app.bgtasks.attachments")
+logger = logging.getLogger("app.bgtasks.artifacts")
 
 # In-memory registry of running/completed batch tasks.
 # Keyed by plot_id (str). Cleaned up after tasks are done for > 10 minutes.
-_tasks: dict[str, "AttachmentBatchTask"] = {}
+_tasks: dict[str, "ArtifactBatchTask"] = {}
 
 # How long (seconds) to keep completed tasks in memory before cleanup
 _CLEANUP_AGE_SECONDS = 600  # 10 minutes
 
 
 @dataclass
-class AttachmentBatchTask:
+class ArtifactBatchTask:
     plot_id: str
     events: list[dict] = field(default_factory=list)
     done: bool = False
@@ -54,18 +54,18 @@ class AttachmentBatchTask:
         self.events.append(event)
 
 
-def get_task(plot_id: str) -> AttachmentBatchTask | None:
+def get_task(plot_id: str) -> ArtifactBatchTask | None:
     return _tasks.get(plot_id)
 
 
 def start_batch(
     plot_id: str,
     user_id: UUID,
-) -> AttachmentBatchTask:
-    """Launch a background batch attachment generation task. Returns immediately."""
+) -> ArtifactBatchTask:
+    """Launch a background batch artifact generation task. Returns immediately."""
     _cleanup_old_tasks()
 
-    task = AttachmentBatchTask(plot_id=plot_id)
+    task = ArtifactBatchTask(plot_id=plot_id)
     _tasks[plot_id] = task
     task._asyncio_task = asyncio.create_task(
         _run_batch(task=task, user_id=user_id)
@@ -100,19 +100,19 @@ async def stream_events(plot_id: str) -> AsyncGenerator[str, None]:
         await asyncio.sleep(0.1)
 
 
-async def count_pending_attachments(plot_id: str, user_id: UUID) -> int:
-    """Count how many attachment hints exist for a plot that haven't been generated yet."""
+async def count_pending_artifacts(plot_id: str, user_id: UUID) -> int:
+    """Count how many artifact hints exist for a plot that haven't been generated yet."""
     async with async_session_maker() as db:
         result = await db.execute(
             select(Task).where(Task.plot_id == UUID(plot_id))
         )
         tasks = result.scalars().all()
 
-        # Build set of already-generated attachments: (task_id, title)
+        # Build set of already-generated artifacts: (task_id, title)
         task_ids = [t.id for t in tasks]
         att_result = await db.execute(
-            select(Attachment.task_id, Attachment.title).where(
-                Attachment.task_id.in_(task_ids)
+            select(Artifact.task_id, Artifact.title).where(
+                Artifact.task_id.in_(task_ids)
             )
         ) if task_ids else None
         existing_titles: set[tuple] = {
@@ -122,7 +122,7 @@ async def count_pending_attachments(plot_id: str, user_id: UUID) -> int:
         total = 0
         for t in tasks:
             suggestions = t.ai_suggestions or {}
-            hints = suggestions.get("attachment_hints", [])
+            hints = suggestions.get("artifact_hints", [])
             if isinstance(hints, list):
                 for hint in hints:
                     if isinstance(hint, dict) and hint.get("title"):
@@ -132,30 +132,30 @@ async def count_pending_attachments(plot_id: str, user_id: UUID) -> int:
 
 
 async def _run_batch(
-    task: AttachmentBatchTask,
+    task: ArtifactBatchTask,
     user_id: UUID,
 ):
     """
-    Background task that generates all suggested attachments for a plot.
+    Background task that generates all suggested artifacts for a plot.
 
-    Processes sequentially to avoid LLM rate limits. Each attachment generation
+    Processes sequentially to avoid LLM rate limits. Each artifact generation
     is independent — failures are logged and skipped, not fatal.
     """
     from app.ai import engine  # Import here to avoid circular imports
 
     try:
         async with async_session_maker() as db:
-            # Load all tasks with attachment hints
+            # Load all tasks with artifact hints
             result = await db.execute(
                 select(Task).where(Task.plot_id == UUID(task.plot_id))
             )
             tasks_list = result.scalars().all()
 
-            # Build set of already-generated attachments: (task_id, title)
+            # Build set of already-generated artifacts: (task_id, title)
             task_ids = [t.id for t in tasks_list]
             att_result = await db.execute(
-                select(Attachment.task_id, Attachment.title).where(
-                    Attachment.task_id.in_(task_ids)
+                select(Artifact.task_id, Artifact.title).where(
+                    Artifact.task_id.in_(task_ids)
                 )
             ) if task_ids else None
             existing_titles: set[tuple[UUID, str]] = {
@@ -163,12 +163,12 @@ async def _run_batch(
             } if att_result else set()
 
             # Build work queue: (task_id, task_title, hint_type, hint_title)
-            # Skip hints where an attachment with matching title already exists
+            # Skip hints where an artifact with matching title already exists
             queue: list[tuple[UUID, str, str, str]] = []
             skipped = 0
             for t in tasks_list:
                 suggestions = t.ai_suggestions or {}
-                hints = suggestions.get("attachment_hints", [])
+                hints = suggestions.get("artifact_hints", [])
                 if isinstance(hints, list):
                     for hint in hints:
                         if isinstance(hint, dict) and hint.get("type") and hint.get("title"):
@@ -183,14 +183,14 @@ async def _run_batch(
                             ))
 
             if skipped:
-                logger.info(f"[BatchAttach] Skipped {skipped} already-generated attachments")
+                logger.info(f"[BatchArtifact] Skipped {skipped} already-generated artifacts")
 
             task.total = len(queue)
 
             if task.total == 0:
                 task.emit({
                     "type": "complete",
-                    "data": {"total_generated": 0, "message": "No attachment hints found"},
+                    "data": {"total_generated": 0, "message": "No artifact hints found"},
                 })
                 return
 
@@ -199,7 +199,7 @@ async def _run_batch(
                 "data": {"total": task.total},
             })
 
-            # Process each attachment sequentially
+            # Process each artifact sequentially
             generated = 0
             failed = 0
 
@@ -210,8 +210,8 @@ async def _run_batch(
                         "current": i + 1,
                         "total": task.total,
                         "task_title": task_title,
-                        "attachment_title": hint_title,
-                        "attachment_type": hint_type,
+                        "artifact_title": hint_title,
+                        "artifact_type": hint_type,
                     },
                 })
 
@@ -219,27 +219,27 @@ async def _run_batch(
                     # Each generation gets its own DB session to avoid
                     # long-lived transactions
                     async with async_session_maker() as gen_db:
-                        attachment = await engine.generate_attachment(
+                        artifact = await engine.generate_artifact(
                             db=gen_db,
                             task_id=task_id,
                             user_id=user_id,
-                            attachment_type=hint_type,
-                            attachment_title=hint_title,
+                            artifact_type=hint_type,
+                            artifact_title=hint_title,
                         )
 
                     generated += 1
                     task.completed = generated
 
                     task.emit({
-                        "type": "attachment_complete",
+                        "type": "artifact_complete",
                         "data": {
                             "task_id": str(task_id),
                             "task_title": task_title,
-                            "attachment_id": str(attachment.id),
-                            "attachment_title": attachment.title,
-                            "attachment_type": hint_type,
-                            "type_label": attachment.type_label,
-                            "type_color": attachment.type_color,
+                            "artifact_id": str(artifact.id),
+                            "artifact_title": artifact.title,
+                            "artifact_type": hint_type,
+                            "type_label": artifact.type_label,
+                            "type_color": artifact.type_color,
                             "current": i + 1,
                             "total": task.total,
                         },
@@ -248,16 +248,16 @@ async def _run_batch(
                 except Exception as e:
                     failed += 1
                     logger.error(
-                        f"[BatchAttach] Failed to generate '{hint_title}' "
+                        f"[BatchArtifact] Failed to generate '{hint_title}' "
                         f"for task '{task_title}': {e}",
                         exc_info=True,
                     )
                     task.emit({
-                        "type": "attachment_failed",
+                        "type": "artifact_failed",
                         "data": {
                             "task_id": str(task_id),
                             "task_title": task_title,
-                            "attachment_title": hint_title,
+                            "artifact_title": hint_title,
                             "error": str(e),
                             "current": i + 1,
                             "total": task.total,
@@ -274,7 +274,7 @@ async def _run_batch(
             })
 
     except Exception as e:
-        logger.error(f"[BatchAttach] Batch generation failed for plot {task.plot_id}: {e}", exc_info=True)
+        logger.error(f"[BatchArtifact] Batch generation failed for plot {task.plot_id}: {e}", exc_info=True)
         task.emit({"type": "error", "message": str(e)})
         task.error = str(e)
     finally:

@@ -7,7 +7,7 @@ const ACTION_LABELS: Record<string, (a: ChatActionResult) => string> = {
   toggle_checklist_item: (a) => `${a.checked ? '\u2611' : '\u2610'} ${a.title || 'Checklist'}`,
   add_checklist_item: (a) => `+ ${a.title || 'Checklist item'}`,
   update_description: () => 'Description updated',
-  generate_attachment: (a) => `Generated: ${a.title || 'Attachment'}`,
+  generate_artifact: (a) => `Generated: ${a.title || 'Artifact'}`,
   update_due_date: (a) => `Due → ${a.new || '?'}`,
 }
 

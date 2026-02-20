@@ -11,7 +11,7 @@ import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { useActivePlotStore } from '@/stores/active-plot-store'
 import { Loader2, Trash2 } from 'lucide-react'
-import type { Task, Attachment, TaskDetail, PhaseConfig } from '@/types'
+import type { Task, Artifact, TaskDetail, PhaseConfig } from '@/types'
 
 // =============================================================================
 // HELPERS
@@ -22,7 +22,7 @@ function taskToTaskDetail(task: Task, phaseConfig?: { name: string; color: strin
   const aiChecklist = (suggestions.checklist as Array<{ title: string; checked: boolean }>) || []
   const estimateHours = suggestions.estimate_hours as number | undefined
   const acceptanceCriteria = (suggestions.acceptance_criteria as string[]) || []
-  const attachmentHints = (suggestions.attachment_hints as Array<{ type: string; title: string }>) || []
+  const artifactHints = (suggestions.artifact_hints as Array<{ type: string; title: string }>) || []
   const role = suggestions.role as string | undefined
 
   return {
@@ -42,7 +42,7 @@ function taskToTaskDetail(task: Task, phaseConfig?: { name: string; color: strin
     dependsOn: [],
     blocking: [],
     acceptanceCriteria: acceptanceCriteria.length > 0 ? acceptanceCriteria : undefined,
-    attachmentHints: attachmentHints.length > 0 ? attachmentHints : undefined,
+    artifactHints: artifactHints.length > 0 ? artifactHints : undefined,
     role: role || undefined,
   }
 }
@@ -56,7 +56,7 @@ interface InlineTaskDetailProps {
   refreshKey?: number
   onBack: () => void
   onTaskUpdated?: () => void
-  onAttachmentCreated?: () => void
+  onArtifactCreated?: () => void
   propertyDefinitions?: import('@/types').PropertyDefinition[]
   onPropertyValueChange?: (taskId: string, propertyId: string, data: Record<string, unknown> | null) => void
   plotId?: string
@@ -77,7 +77,7 @@ export function InlineTaskDetail({
   collaborators,
 }: InlineTaskDetailProps) {
   const [task, setTask] = useState<Task | null>(null)
-  const [attachments, setAttachments] = useState<Attachment[]>([])
+  const [artifacts, setArtifacts] = useState<Artifact[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const currentPlot = useActivePlotStore((s) => s.currentPlot)
@@ -95,13 +95,13 @@ export function InlineTaskDetail({
       setError(null)
 
       try {
-        const [taskData, attachmentsData] = await Promise.all([
+        const [taskData, artifactsData] = await Promise.all([
           api.getTask(taskId),
-          api.getAttachments(taskId),
+          api.getArtifacts(taskId),
         ])
 
         setTask(taskData)
-        setAttachments(attachmentsData)
+        setArtifacts(artifactsData)
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load task')
       } finally {
@@ -207,12 +207,12 @@ export function InlineTaskDetail({
         <TaskDetails
           task={taskDetail}
           taskId={taskId}
-          attachments={attachments}
+          artifacts={artifacts}
           phases={phases}
           onUpdate={handleUpdate}
-          onAttachmentGenerated={async () => {
-            const updated = await api.getAttachments(taskId)
-            setAttachments(updated)
+          onArtifactGenerated={async () => {
+            const updated = await api.getArtifacts(taskId)
+            setArtifacts(updated)
           }}
           propertyDefinitions={propertyDefinitions}
           onPropertyValueChange={onPropertyValueChange}

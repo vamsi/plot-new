@@ -1,7 +1,7 @@
 """
 AI Endpoints
 =============
-FastAPI routes for AI plot generation, updates, attachments, and chat.
+FastAPI routes for AI plot generation, updates, artifacts, and chat.
 Includes SSE streaming for real-time generation feedback.
 """
 
@@ -21,7 +21,7 @@ from sqlalchemy import select
 from app.core.auth_context import AuthContext, require_auth
 from app.models.plot import Plot
 from app.models.thread import Thread, Message
-from app.models.attachment import Attachment
+from app.models.artifact import Artifact
 from app.models.enum import MessageRole
 from app.ai import engine
 from app.endpoints.dependencies import PlotDep, PlotWriteDep, TaskWriteDep, ThreadWriteDep
@@ -51,8 +51,8 @@ class UpdatePlotRequest(BaseModel):
     instruction: str = Field(..., min_length=3, max_length=1000)
 
 
-class GenerateAttachmentRequest(BaseModel):
-    attachment_type: str = Field(..., description="One of: spreadsheet, document, checklist, email, visual, code")
+class GenerateArtifactRequest(BaseModel):
+    artifact_type: str = Field(..., description="One of: spreadsheet, document, checklist, email, visual, code")
     title: str = Field(..., min_length=1, max_length=255)
 
 
@@ -450,16 +450,16 @@ async def reject_changes(
 
 
 # =============================================================================
-# BATCH ATTACHMENT GENERATION
+# BATCH ARTIFACT GENERATION
 # =============================================================================
 
-@router.post("/ai/plots/{plot_id}/generate-attachments")
-async def start_batch_attachments(
+@router.post("/ai/plots/{plot_id}/generate-artifacts")
+async def start_batch_artifacts(
     plot: PlotWriteDep,
     auth: AuthContext = Depends(require_auth),
 ):
-    """Start background generation of all suggested attachments for a plot."""
-    from app.bgtasks.attachments import start_batch, get_task, count_pending_attachments
+    """Start background generation of all suggested artifacts for a plot."""
+    from app.bgtasks.artifacts import start_batch, get_task, count_pending_artifacts
 
     # Check if already running
     existing = get_task(str(plot.id))
@@ -471,7 +471,7 @@ async def start_batch_attachments(
         }
 
     # Count pending hints
-    total = await count_pending_attachments(str(plot.id), auth.user_id)
+    total = await count_pending_artifacts(str(plot.id), auth.user_id)
     if total == 0:
         return {
             "task_id": str(plot.id),
@@ -489,13 +489,13 @@ async def start_batch_attachments(
     }
 
 
-@router.get("/ai/plots/{plot_id}/generate-attachments/stream")
-async def stream_batch_attachments(
+@router.get("/ai/plots/{plot_id}/generate-artifacts/stream")
+async def stream_batch_artifacts(
     plot: PlotDep,
     auth: AuthContext = Depends(require_auth),
 ):
-    """Stream SSE events for batch attachment generation progress."""
-    from app.bgtasks.attachments import stream_events
+    """Stream SSE events for batch artifact generation progress."""
+    from app.bgtasks.artifacts import stream_events
 
     return StreamingResponse(
         stream_events(str(plot.id)),
@@ -509,31 +509,31 @@ async def stream_batch_attachments(
 
 
 # =============================================================================
-# ATTACHMENT GENERATION
+# ARTIFACT GENERATION
 # =============================================================================
 
-@router.post("/ai/tasks/{task_id}/attachment", status_code=201)
-async def generate_attachment(
+@router.post("/ai/tasks/{task_id}/artifact", status_code=201)
+async def generate_artifact(
     task: TaskWriteDep,
-    data: GenerateAttachmentRequest,
+    data: GenerateArtifactRequest,
     auth: AuthContext = Depends(require_auth),
 ):
-    """Generate an AI attachment for a task."""
-    attachment = await engine.generate_attachment(
+    """Generate an AI artifact for a task."""
+    artifact = await engine.generate_artifact(
         db=auth.db,
-        card_id=task.id,
+        task_id=task.id,
         user_id=auth.user_id,
-        attachment_type=data.attachment_type,
-        attachment_title=data.title,
+        artifact_type=data.artifact_type,
+        artifact_title=data.title,
     )
 
     return {
-        "id": str(attachment.id),
-        "title": attachment.title,
-        "attachment_type": attachment.attachment_type.value,
-        "content": attachment.content,
-        "type_label": attachment.type_label,
-        "type_color": attachment.type_color,
+        "id": str(artifact.id),
+        "title": artifact.title,
+        "artifact_type": artifact.artifact_type.value,
+        "content": artifact.content,
+        "type_label": artifact.type_label,
+        "type_color": artifact.type_color,
     }
 
 

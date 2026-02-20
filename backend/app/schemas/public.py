@@ -7,7 +7,7 @@ from pydantic import Field
 from app.schemas.base import BaseSchema
 from app.schemas.phase import PhaseResponse
 from app.schemas.property import PropertyDefinitionResponse
-from app.models.enum import TaskStatus, TaskPriority, AttachmentType
+from app.models.enum import TaskStatus, TaskPriority, ArtifactType
 
 
 class SharedPlotResponse(BaseSchema):
@@ -65,13 +65,13 @@ class SharedTaskResponse(BaseSchema):
     updated_at: datetime
 
 
-class SharedAttachmentResponse(BaseSchema):
-    """Public attachment response - excludes created_by_id and message references."""
+class SharedArtifactResponse(BaseSchema):
+    """Public artifact response - excludes created_by_id and message references."""
 
     id: UUID
     title: str
     description: Optional[str]
-    attachment_type: AttachmentType
+    artifact_type: ArtifactType
     content: dict
     preview_content: Optional[dict]
     type_label: Optional[str]

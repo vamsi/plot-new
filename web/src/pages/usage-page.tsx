@@ -63,7 +63,7 @@ function toLocalDateStr(d: Date): string {
 function requestTypeLabel(type: string): string {
   const labels: Record<string, string> = {
     chat: 'Chat',
-    attachment: 'Attachment',
+    artifact: 'Artifact',
     plan_generation: 'Plot Generation',
     plan_update: 'Plot Update',
     unknown: 'Other',
@@ -74,7 +74,7 @@ function requestTypeLabel(type: string): string {
 function requestTypeColor(type: string): string {
   const colors: Record<string, string> = {
     chat: 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300',
-    attachment: 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300',
+    artifact: 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300',
     plan_generation: 'bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300',
     plan_update: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
   }

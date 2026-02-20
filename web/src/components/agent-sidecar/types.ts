@@ -25,7 +25,7 @@ export interface SidecarMessage {
   role: 'user' | 'assistant'
   content: string
   created_at?: string
-  attachment_ids?: string[]
+  artifact_ids?: string[]
   actions?: ChatActionResult[]
   tokens_used?: { input: number; output: number; total?: number }
   taskChanges?: {

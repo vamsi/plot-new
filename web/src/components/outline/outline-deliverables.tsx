@@ -1,12 +1,12 @@
 // =============================================================================
 // OUTLINE DELIVERABLES
-// Beautiful grid of AI-generated attachment previews
+// Beautiful grid of AI-generated artifact previews
 // =============================================================================
 
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { useScrollReveal } from './use-outline-data'
-import type { SharedAttachment } from '@/types'
+import type { SharedArtifact } from '@/types'
 
 // =============================================================================
 // TYPE ICONS (simple emoji-style indicators)
@@ -23,7 +23,7 @@ const TYPE_ICONS: Record<string, string> = {
 }
 
 // =============================================================================
-// ATTACHMENT PREVIEW RENDERERS
+// ARTIFACT PREVIEW RENDERERS
 // =============================================================================
 
 function SpreadsheetPreview({ content }: { content: Record<string, unknown> }) {
@@ -129,10 +129,10 @@ function EmailPreview({ content }: { content: Record<string, unknown> }) {
   )
 }
 
-function AttachmentPreview({ attachment }: { attachment: SharedAttachment }) {
-  const content = attachment.preview_content || attachment.content || {}
+function ArtifactPreview({ artifact }: { artifact: SharedArtifact }) {
+  const content = artifact.preview_content || artifact.content || {}
 
-  switch (attachment.attachment_type) {
+  switch (artifact.artifact_type) {
     case 'spreadsheet':
       return <SpreadsheetPreview content={content} />
     case 'checklist':
@@ -153,7 +153,7 @@ function AttachmentPreview({ attachment }: { attachment: SharedAttachment }) {
 // =============================================================================
 
 interface OutlineDeliverablesProps {
-  deliverables: SharedAttachment[]
+  deliverables: SharedArtifact[]
   totalCount: number
   onSwitchToViews?: () => void
   animated?: boolean
@@ -193,31 +193,31 @@ export function OutlineDeliverables({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {deliverables.map(attachment => (
+          {deliverables.map(artifact => (
             <div
-              key={attachment.id}
+              key={artifact.id}
               className="border border-border rounded-xl p-4 bg-card hover:border-border-hover hover:shadow-xs transition-all"
             >
               {/* Type badge */}
               <div className="flex items-start gap-3 mb-1">
                 <div
                   className="w-8 h-8 rounded-lg flex items-center justify-center text-white text-xs font-bold flex-shrink-0"
-                  style={{ backgroundColor: attachment.type_color || '#6366F1' }}
+                  style={{ backgroundColor: artifact.type_color || '#6366F1' }}
                 >
-                  {TYPE_ICONS[attachment.attachment_type] || '*'}
+                  {TYPE_ICONS[artifact.artifact_type] || '*'}
                 </div>
                 <div className="flex-1 min-w-0">
                   <h4 className="text-sm font-medium text-foreground truncate">
-                    {attachment.title}
+                    {artifact.title}
                   </h4>
                   <Badge variant="outline" className="text-[10px] mt-1">
-                    {attachment.type_label || attachment.attachment_type}
+                    {artifact.type_label || artifact.artifact_type}
                   </Badge>
                 </div>
               </div>
 
               {/* Type-specific preview */}
-              <AttachmentPreview attachment={attachment} />
+              <ArtifactPreview artifact={artifact} />
             </div>
           ))}
         </div>

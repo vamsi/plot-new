@@ -4,7 +4,7 @@ from app.models.enum import (
     TaskStatus,
     TaskPriority,
     ActivityType,
-    AttachmentType,
+    ArtifactType,
     MessageRole,
     CollaboratorRole,
     PropertyType,
@@ -20,7 +20,7 @@ from app.models.property_value import PropertyValue
 from app.models.multi_select_value import MultiSelectValue
 from app.models.task import Task, TaskDependency, TaskActivity
 from app.models.thread import Thread, Message
-from app.models.attachment import Attachment, AttachmentVersion
+from app.models.artifact import Artifact, ArtifactVersion
 from app.models.asset import Asset
 from app.models.llm import LLMUsage, LLMPromptTemplate
 from app.models.integration_provider import IntegrationProvider
@@ -37,7 +37,7 @@ __all__ = [
     "TaskStatus",
     "TaskPriority",
     "ActivityType",
-    "AttachmentType",
+    "ArtifactType",
     "MessageRole",
     "CollaboratorRole",
     "PropertyType",
@@ -57,8 +57,8 @@ __all__ = [
     "TaskActivity",
     "Thread",
     "Message",
-    "Attachment",
-    "AttachmentVersion",
+    "Artifact",
+    "ArtifactVersion",
     "Asset",
     # LLM
     "LLMUsage",

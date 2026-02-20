@@ -52,7 +52,7 @@ class MessageResponse(BaseResponseSchema):
     role: MessageRole
     model: Optional[str]
     tokens_used: Optional[dict]
-    attachment_ids: List[UUID]
+    artifact_ids: List[UUID]
     metadata: dict
     thread_id: UUID
     user_id: Optional[UUID]
@@ -62,13 +62,13 @@ class ChatRequest(BaseSchema):
     """Schema for chat completion request."""
 
     message: str = Field(..., min_length=1)
-    generate_attachments: bool = True
-    attachment_types: Optional[List[str]] = None  # Specific attachment types to generate
+    generate_artifacts: bool = True
+    artifact_types: Optional[List[str]] = None  # Specific artifact types to generate
 
 
 class ChatResponse(BaseSchema):
     """Schema for chat completion response."""
 
     message: MessageResponse
-    attachments: List[dict] = []  # Generated attachments
+    artifacts: List[dict] = []  # Generated artifacts
     suggestions: List[str] = []  # Follow-up suggestions

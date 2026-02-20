@@ -90,7 +90,7 @@ class TaskListResponse(BaseResponseSchema):
     ai_suggestions: dict = {}
     assigned_to_id: Optional[UUID]
     dependency_count: int = 0
-    attachment_count: int = 0
+    artifact_count: int = 0
     properties: dict = {}
 
 

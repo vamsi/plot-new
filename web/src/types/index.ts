@@ -6,7 +6,7 @@
 
 export type TaskStatus = 'todo' | 'in_progress' | 'done' | 'blocked' | 'cancelled'
 export type TaskPriority = 'critical' | 'high' | 'medium' | 'low'
-export type AttachmentType = 'spreadsheet' | 'document' | 'checklist' | 'email' | 'visual' | 'code' | 'custom'
+export type ArtifactType = 'spreadsheet' | 'document' | 'checklist' | 'email' | 'visual' | 'code' | 'custom'
 export type MessageRole = 'user' | 'assistant' | 'system'
 export type PlotIntent = 'build' | 'launch' | 'campaign' | 'pipeline' | 'roadmap' | 'ops' | 'event' | 'create' | 'learn' | 'personal'
 
@@ -166,7 +166,7 @@ export interface Task {
   is_done: boolean
   trashed_at?: string | null
   dependency_ids: string[]
-  attachment_count?: number
+  artifact_count?: number
   properties: Record<string, PropertyValueData>
   created_at: string
   updated_at: string
@@ -192,18 +192,18 @@ export interface Message {
   role: MessageRole
   model?: string
   tokens_used?: { input: number; output: number }
-  attachment_ids: string[]
+  artifact_ids: string[]
   metadata: Record<string, unknown>
   thread_id: string
   user_id?: string
   created_at: string
 }
 
-export interface Attachment {
+export interface Artifact {
   id: string
   title: string
   description?: string
-  attachment_type: AttachmentType
+  artifact_type: ArtifactType
   content: Record<string, unknown>
   preview_content?: Record<string, unknown>
   type_label?: string
@@ -274,7 +274,7 @@ export interface TaskDetail {
   dependsOn: Dependency[]
   blocking: Dependency[]
   acceptanceCriteria?: string[]
-  attachmentHints?: Array<{ type: string; title: string }>
+  artifactHints?: Array<{ type: string; title: string }>
   role?: string
 }
 
@@ -408,8 +408,8 @@ export interface AIUpdatePlotResponse {
   removed_tasks: TaskChange[]
 }
 
-export interface AIGenerateAttachmentRequest {
-  attachment_type: AttachmentType
+export interface AIGenerateArtifactRequest {
+  artifact_type: ArtifactType
   title: string
 }
 
@@ -616,12 +616,12 @@ export interface SharedTask {
   updated_at: string
 }
 
-/** Public attachment response - excludes created_by_id */
-export interface SharedAttachment {
+/** Public artifact response - excludes created_by_id */
+export interface SharedArtifact {
   id: string
   title: string
   description?: string
-  attachment_type: AttachmentType
+  artifact_type: ArtifactType
   content: Record<string, unknown>
   preview_content?: Record<string, unknown>
   type_label?: string
@@ -658,17 +658,17 @@ export interface SharedPlotWithTasks {
 }
 
 // =============================================================================
-// BATCH ATTACHMENT GENERATION
+// BATCH ARTIFACT GENERATION
 // =============================================================================
 
-export interface BatchAttachmentStartResponse {
+export interface BatchArtifactStartResponse {
   task_id: string
   total: number
   status: 'started' | 'already_running' | 'no_hints'
 }
 
-export interface BatchAttachmentEvent {
-  type: 'started' | 'progress' | 'attachment_complete' | 'attachment_failed' | 'complete' | 'error'
+export interface BatchArtifactEvent {
+  type: 'started' | 'progress' | 'artifact_complete' | 'artifact_failed' | 'complete' | 'error'
   data?: {
     current?: number
     total?: number
@@ -676,9 +676,9 @@ export interface BatchAttachmentEvent {
     total_failed?: number
     task_id?: string
     task_title?: string
-    attachment_id?: string
-    attachment_title?: string
-    attachment_type?: string
+    artifact_id?: string
+    artifact_title?: string
+    artifact_type?: string
     type_label?: string
     type_color?: string
     error?: string

@@ -29,7 +29,7 @@ from app.models.plot import Plot
 from app.models.phase import Phase
 from app.models.task import Task
 from app.models.thread import Thread
-from app.models.attachment import Attachment
+from app.models.artifact import Artifact
 from app.models.plot_collaborator import PlotCollaborator
 from app.models.property_definition import PropertyDefinition
 from app.models.property_value import PropertyValue
@@ -279,51 +279,51 @@ ThreadWriteDep = Annotated[Thread, Depends(_get_thread_write)]
 
 
 # =============================================================================
-# ATTACHMENT DEPENDENCIES
+# ARTIFACT DEPENDENCIES
 # =============================================================================
 
-async def _get_attachment(
-    attachment_id: UUID = Path(...),
+async def _get_artifact(
+    artifact_id: UUID = Path(...),
     auth: AuthContext = Depends(require_auth),
-) -> Attachment:
-    """Validate attachment belongs to an accessible plot."""
+) -> Artifact:
+    """Validate artifact belongs to an accessible plot."""
     result = await auth.db.execute(
-        select(Attachment)
-        .join(Task, Attachment.task_id == Task.id)
+        select(Artifact)
+        .join(Task, Artifact.task_id == Task.id)
         .join(Plot, Task.plot_id == Plot.id)
         .where(
-            Attachment.id == attachment_id,
+            Artifact.id == artifact_id,
             *_plot_access_filter(auth.user_id),
         )
     )
-    attachment = result.scalar_one_or_none()
-    if not attachment:
-        raise HTTPException(status_code=404, detail="Attachment not found")
-    return attachment
+    artifact = result.scalar_one_or_none()
+    if not artifact:
+        raise HTTPException(status_code=404, detail="Artifact not found")
+    return artifact
 
 
-async def _get_attachment_write(
-    attachment_id: UUID = Path(...),
+async def _get_artifact_write(
+    artifact_id: UUID = Path(...),
     auth: AuthContext = Depends(require_auth),
-) -> Attachment:
-    """Validate attachment belongs to writable plot."""
+) -> Artifact:
+    """Validate artifact belongs to writable plot."""
     result = await auth.db.execute(
-        select(Attachment)
-        .join(Task, Attachment.task_id == Task.id)
+        select(Artifact)
+        .join(Task, Artifact.task_id == Task.id)
         .join(Plot, Task.plot_id == Plot.id)
         .where(
-            Attachment.id == attachment_id,
+            Artifact.id == artifact_id,
             *_plot_write_filter(auth.user_id),
         )
     )
-    attachment = result.scalar_one_or_none()
-    if not attachment:
-        raise HTTPException(status_code=404, detail="Attachment not found")
-    return attachment
+    artifact = result.scalar_one_or_none()
+    if not artifact:
+        raise HTTPException(status_code=404, detail="Artifact not found")
+    return artifact
 
 
-AttachmentDep = Annotated[Attachment, Depends(_get_attachment)]
-AttachmentWriteDep = Annotated[Attachment, Depends(_get_attachment_write)]
+ArtifactDep = Annotated[Artifact, Depends(_get_artifact)]
+ArtifactWriteDep = Annotated[Artifact, Depends(_get_artifact_write)]
 
 
 # =============================================================================

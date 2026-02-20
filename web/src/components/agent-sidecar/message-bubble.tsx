@@ -7,9 +7,9 @@ import {
 import { cn } from '@/lib/utils'
 import { Logo, ExternalIcon } from '@/components/icons'
 import { MarkdownMessage } from '@/components/task-detail/markdown-message'
-import { ATTACHMENT_ICONS } from '@/constants'
-import type { AttachmentIconType } from '@/constants'
-import type { Attachment } from '@/types'
+import { ARTIFACT_ICONS } from '@/constants'
+import type { ArtifactIconType } from '@/constants'
+import type { Artifact } from '@/types'
 import { MessageActions } from './message-actions'
 import { TaskChangeChip } from './task-change-chip'
 import { ActionChips } from './action-chips'
@@ -23,12 +23,12 @@ interface MessageBubbleProps {
   message: SidecarMessage
   isTaskContext: boolean
   taskId?: string | null
-  attachments?: Attachment[]
+  artifacts?: Artifact[]
   onHighlightTask?: (taskId: string | null) => void
   onTaskClick?: (taskId: string) => void
-  onAttachmentClick?: (id: string) => void
+  onArtifactClick?: (id: string) => void
   onTaskUpdated?: () => void
-  onAttachmentCreated?: () => void
+  onArtifactCreated?: () => void
   onSendMessage?: (text: string) => void
   onAcceptProposal?: (proposalId: string) => void
   onAcceptProposalSelected?: (proposalId: string, indices: number[]) => void
@@ -55,12 +55,12 @@ export function MessageBubble({
   message,
   isTaskContext,
   taskId,
-  attachments,
+  artifacts,
   onHighlightTask,
   onTaskClick,
-  onAttachmentClick,
+  onArtifactClick,
   onTaskUpdated,
-  onAttachmentCreated,
+  onArtifactCreated,
   onSendMessage,
   onAcceptProposal,
   onAcceptProposalSelected,
@@ -143,22 +143,22 @@ export function MessageBubble({
             <ActionChips actions={message.actions} />
           )}
 
-          {/* Attachment chips */}
-          {message.attachment_ids && message.attachment_ids.length > 0 && attachments && (
+          {/* Artifact chips */}
+          {message.artifact_ids && message.artifact_ids.length > 0 && artifacts && (
             <div className={cn('flex gap-1.5 mt-2 flex-wrap', isUser && 'justify-end')}>
-              {message.attachment_ids.map((aid) => {
-                const attachment = attachments.find((x) => x.id === aid)
-                if (!attachment) return null
-                const iconKey = capitalize(attachment.attachment_type) as AttachmentIconType
-                const Icon = ATTACHMENT_ICONS[iconKey] || ATTACHMENT_ICONS.Document
+              {message.artifact_ids.map((aid) => {
+                const artifact = artifacts.find((x) => x.id === aid)
+                if (!artifact) return null
+                const iconKey = capitalize(artifact.artifact_type) as ArtifactIconType
+                const Icon = ARTIFACT_ICONS[iconKey] || ARTIFACT_ICONS.Document
                 return (
                   <button
                     key={aid}
-                    onClick={() => onAttachmentClick?.(aid)}
+                    onClick={() => onArtifactClick?.(aid)}
                     className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-card border border-border hover:border-border-hover text-xs transition-colors"
                   >
-                    <Icon size={11} style={{ color: attachment.type_color || '#6B7280' }} />
-                    <span className="font-medium">{attachment.title}</span>
+                    <Icon size={11} style={{ color: artifact.type_color || '#6B7280' }} />
+                    <span className="font-medium">{artifact.title}</span>
                     <ExternalIcon size={9} className="text-muted-foreground" />
                   </button>
                 )
@@ -182,7 +182,7 @@ export function MessageBubble({
                 taskId={taskId}
                 onExpand={() => setExpanded(true)}
                 onTaskUpdated={onTaskUpdated}
-                onAttachmentCreated={onAttachmentCreated}
+                onArtifactCreated={onArtifactCreated}
               />
             )}
           </div>

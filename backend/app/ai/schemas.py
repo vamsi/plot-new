@@ -79,7 +79,7 @@ class TaskSkeleton(BaseModel):
 class ArchitectOutput(BaseModel):
     """Agent 1 output: plot structure."""
     phases: list[PhaseDef]
-    cards: list[TaskSkeleton]
+    tasks: list[TaskSkeleton]
 
 
 class PhaseProposalOutput(BaseModel):
@@ -139,7 +139,7 @@ class ClassificationWithPhases(BaseModel):
 
 class TaskSkeletonOutput(BaseModel):
     """Tasks-only output for a single phase. Used in parallel per-phase generation."""
-    cards: list[TaskSkeleton]
+    tasks: list[TaskSkeleton]
 
 
 # =============================================================================
@@ -163,7 +163,7 @@ class ChecklistItem(BaseModel):
 ChecklistItemInput = Annotated[ChecklistItem, BeforeValidator(_coerce_checklist_item)]
 
 
-class AttachmentHint(BaseModel):
+class ArtifactHint(BaseModel):
     type: str = Field(description="One of: spreadsheet, document, checklist, email, visual, code")
     title: str = Field(description="Descriptive title like 'Venue Comparison Matrix'")
 
@@ -188,18 +188,18 @@ class EnrichedTask(BaseModel):
         default=None,
         description="Who does this: engineer, designer, pm, vendor, you, etc."
     )
-    attachment_hints: list[AttachmentHint] = Field(default_factory=list)
+    artifact_hints: list[ArtifactHint] = Field(default_factory=list)
 
 
 class EnricherOutput(BaseModel):
     """Agent 2 output: all enriched tasks."""
-    cards: list[EnrichedTask]
+    tasks: list[EnrichedTask]
 
 
 class PlannerOutput(BaseModel):
     """Single-pass output: phases + fully-detailed tasks."""
     phases: list[PhaseDef]
-    cards: list[EnrichedTask]
+    tasks: list[EnrichedTask]
 
 
 # =============================================================================
@@ -279,7 +279,7 @@ class NewTask(BaseModel):
     checklist: list[ChecklistItemInput] = Field(default_factory=list)
     acceptance_criteria: list[str] = Field(default_factory=list)
     role: str | None = None
-    attachment_hints: list[AttachmentHint] = Field(default_factory=list)
+    artifact_hints: list[ArtifactHint] = Field(default_factory=list)
 
 
 class SurgeonUpdateOutput(BaseModel):
@@ -302,7 +302,7 @@ class UnifiedSurgeonOutput(BaseModel):
 # =============================================================================
 
 # =============================================================================
-# ATTACHMENT CONTENT SCHEMAS (per-type structured output)
+# ARTIFACT CONTENT SCHEMAS (per-type structured output)
 # =============================================================================
 
 class DocumentSection(BaseModel):
@@ -312,13 +312,13 @@ class DocumentSection(BaseModel):
 
 
 class SpreadsheetContent(BaseModel):
-    """Structured content for spreadsheet attachments."""
+    """Structured content for spreadsheet artifacts."""
     headers: list[str] = Field(description="Column headers")
     rows: list[list[str]] = Field(description="Data rows, each row matches headers length")
 
 
 class DocumentContent(BaseModel):
-    """Structured content for document attachments."""
+    """Structured content for document artifacts."""
     sections: list[DocumentSection] = Field(description="Document sections with heading + content")
 
 
@@ -330,33 +330,33 @@ class ChecklistContentItem(BaseModel):
 
 
 class ChecklistContent(BaseModel):
-    """Structured content for checklist attachments."""
+    """Structured content for checklist artifacts."""
     items: list[ChecklistContentItem] = Field(description="Checklist items")
 
 
 class EmailContent(BaseModel):
-    """Structured content for email draft attachments."""
+    """Structured content for email draft artifacts."""
     subject: str = Field(description="Email subject line")
     to: str = Field(default="recipient@example.com", description="Recipient email")
     body: str = Field(description="Email body in markdown")
 
 
 class CodeContent(BaseModel):
-    """Structured content for code attachments."""
+    """Structured content for code artifacts."""
     filename: str = Field(description="Suggested filename (e.g., 'script.py')")
     language: str = Field(description="Programming language (e.g., 'python', 'javascript')")
     content: str = Field(description="The code content")
 
 
 class VisualContent(BaseModel):
-    """Structured content for visual/diagram attachments."""
+    """Structured content for visual/diagram artifacts."""
     description: str = Field(description="Description of the visual")
     layout: str = Field(description="Layout type (e.g., 'flowchart', 'grid', 'hierarchy')")
     elements: list[dict] = Field(default_factory=list, description="Visual elements")
 
 
-# Map attachment type → Pydantic model
-ATTACHMENT_TYPE_MODELS: dict[str, type[BaseModel]] = {
+# Map artifact type → Pydantic model
+ARTIFACT_TYPE_MODELS: dict[str, type[BaseModel]] = {
     "spreadsheet": SpreadsheetContent,
     "document": DocumentContent,
     "checklist": ChecklistContent,
@@ -370,7 +370,7 @@ class ChatAction(BaseModel):
     """A single action the AI wants to perform on the task."""
     action: str = Field(
         description="One of: update_status, update_priority, toggle_checklist_item, "
-                    "add_checklist_item, update_description, generate_attachment, update_due_date"
+                    "add_checklist_item, update_description, generate_artifact, update_due_date"
     )
     params: dict = Field(
         default_factory=dict,

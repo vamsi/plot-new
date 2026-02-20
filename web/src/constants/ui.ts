@@ -133,10 +133,10 @@ export const PRIORITY_ORDER: Record<string, number> = {
 } as const
 
 // =============================================================================
-// ATTACHMENT ICONS
+// ARTIFACT ICONS
 // =============================================================================
 
-export const ATTACHMENT_ICONS = {
+export const ARTIFACT_ICONS = {
   Spreadsheet: TableIcon,
   Email: MailIcon,
   Checklist: ChecklistIcon,
@@ -145,4 +145,4 @@ export const ATTACHMENT_ICONS = {
   Visual: ImageIcon,
 } as const
 
-export type AttachmentIconType = keyof typeof ATTACHMENT_ICONS
+export type ArtifactIconType = keyof typeof ARTIFACT_ICONS

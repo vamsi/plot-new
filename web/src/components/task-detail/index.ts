@@ -3,6 +3,6 @@
 // =============================================================================
 
 export { TaskDetails } from './task-details'
-export { AttachmentGrid } from './attachment-grid'
-export { AttachmentRenderer } from './attachment-renderers'
+export { ArtifactGrid } from './artifact-grid'
+export { ArtifactRenderer } from './artifact-renderers'
 export { InlineTaskDetail } from './inline-task-detail'

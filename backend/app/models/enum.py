@@ -25,13 +25,13 @@ class ActivityType(str, enum.Enum):
     UPDATED = "updated"
     STATUS_CHANGED = "status_changed"
     COMMENT_ADDED = "comment_added"
-    ATTACHMENT_ADDED = "attachment_added"
+    ARTIFACT_ADDED = "artifact_added"
     DEPENDENCY_ADDED = "dependency_added"
     ASSIGNED = "assigned"
 
 
-class AttachmentType(str, enum.Enum):
-    """Types of attachments that can be attached to tasks."""
+class ArtifactType(str, enum.Enum):
+    """Types of artifacts that can be generated for tasks."""
     SPREADSHEET = "spreadsheet"
     DOCUMENT = "document"
     CHECKLIST = "checklist"

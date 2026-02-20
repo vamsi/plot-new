@@ -87,7 +87,7 @@ HOURS_PER_WORKDAY = 6.0
 TEMP_CLASSIFICATION = 0.3   # Router, Surgeon classify/identify, thread title
 TEMP_MODIFICATION = 0.4     # Surgeon update, combined router+phases
 TEMP_DETAILS = 0.5          # Enricher — balanced detail generation
-TEMP_STRUCTURE = 0.6        # Architect, Planner, Phase proposer, Task skeletons, Attachment
+TEMP_STRUCTURE = 0.6        # Architect, Planner, Phase proposer, Task skeletons, Artifact
 TEMP_CREATIVE = 0.7         # Chat, retries (bumped from base to encourage diversity)
 
 

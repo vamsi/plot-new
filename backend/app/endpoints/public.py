@@ -26,11 +26,11 @@ from app.endpoints.phases import phase_to_response as _phase_response
 from app.endpoints.properties import propdef_to_response as _propdef_response
 from app.models.plot_share import PlotShare
 from app.models.task import Task
-from app.models.attachment import Attachment
+from app.models.artifact import Artifact
 from app.schemas.public import (
     SharedPlotResponse,
     SharedTaskResponse,
-    SharedAttachmentResponse,
+    SharedArtifactResponse,
     SharedPlotWithTasksResponse,
     SharedPhaseStats,
     ExplorePlotResponse,
@@ -122,21 +122,21 @@ def _shared_task_response(task: Task) -> SharedTaskResponse:
     )
 
 
-def _shared_attachment_response(attachment: Attachment) -> SharedAttachmentResponse:
-    """Convert Attachment to public response - excludes created_by_id."""
-    return SharedAttachmentResponse(
-        id=attachment.id,
-        title=attachment.title,
-        description=attachment.description,
-        attachment_type=attachment.attachment_type,
-        content=attachment.content,
-        preview_content=attachment.preview_content,
-        type_label=attachment.type_label,
-        type_color=attachment.type_color,
-        icon=attachment.icon,
-        task_id=attachment.task_id,
-        created_at=attachment.created_at,
-        updated_at=attachment.updated_at,
+def _shared_artifact_response(artifact: Artifact) -> SharedArtifactResponse:
+    """Convert Artifact to public response - excludes created_by_id."""
+    return SharedArtifactResponse(
+        id=artifact.id,
+        title=artifact.title,
+        description=artifact.description,
+        artifact_type=artifact.artifact_type,
+        content=artifact.content,
+        preview_content=artifact.preview_content,
+        type_label=artifact.type_label,
+        type_color=artifact.type_color,
+        icon=artifact.icon,
+        task_id=artifact.task_id,
+        created_at=artifact.created_at,
+        updated_at=artifact.updated_at,
     )
 
 
@@ -241,17 +241,17 @@ async def get_shared_plot(
     )
 
 
-@router.get("/share/{token}/attachments", response_model=List[SharedAttachmentResponse])
-async def get_shared_attachments(
+@router.get("/share/{token}/artifacts", response_model=List[SharedArtifactResponse])
+async def get_shared_artifacts(
     token: str,
     response: Response,
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Get all attachments for a shared plot.
+    Get all artifacts for a shared plot.
 
     This endpoint is public - no authentication required.
-    Returns attachments for all tasks in the plot.
+    Returns artifacts for all tasks in the plot.
     """
     # Find the share by token
     result = await db.execute(
@@ -266,30 +266,30 @@ async def get_shared_attachments(
             detail="Share not found"
         )
 
-    # Get attachments for all tasks in the plot (exclude trashed tasks)
+    # Get artifacts for all tasks in the plot (exclude trashed tasks)
     result = await db.execute(
-        select(Attachment)
-        .join(Task, Attachment.task_id == Task.id)
+        select(Artifact)
+        .join(Task, Artifact.task_id == Task.id)
         .where(Task.plot_id == share.plot_id, Task.trashed_at.is_(None))
-        .order_by(Attachment.created_at)
+        .order_by(Artifact.created_at)
     )
-    attachments = result.scalars().all()
+    artifacts = result.scalars().all()
 
     # Set caching headers
     response.headers["Cache-Control"] = "public, max-age=60"
 
-    return [_shared_attachment_response(a) for a in attachments]
+    return [_shared_artifact_response(a) for a in artifacts]
 
 
-@router.get("/share/{token}/tasks/{task_id}/attachments", response_model=List[SharedAttachmentResponse])
-async def get_shared_task_attachments(
+@router.get("/share/{token}/tasks/{task_id}/artifacts", response_model=List[SharedArtifactResponse])
+async def get_shared_task_artifacts(
     token: str,
     task_id: str,
     response: Response,
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Get attachments for a specific task in a shared plot.
+    Get artifacts for a specific task in a shared plot.
 
     This endpoint is public - no authentication required.
     """
@@ -319,18 +319,18 @@ async def get_shared_task_attachments(
             detail="Task not found"
         )
 
-    # Get attachments for the task
+    # Get artifacts for the task
     result = await db.execute(
-        select(Attachment)
-        .where(Attachment.task_id == task_id)
-        .order_by(Attachment.created_at)
+        select(Artifact)
+        .where(Artifact.task_id == task_id)
+        .order_by(Artifact.created_at)
     )
-    attachments = result.scalars().all()
+    artifacts = result.scalars().all()
 
     # Set caching headers
     response.headers["Cache-Control"] = "public, max-age=60"
 
-    return [_shared_attachment_response(a) for a in attachments]
+    return [_shared_artifact_response(a) for a in artifacts]
 
 
 @router.get("/share/{token}/meta")

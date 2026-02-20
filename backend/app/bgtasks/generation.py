@@ -483,7 +483,7 @@ async def _run_generation(
                     # Force correct phase_slug on all tasks (defensive)
                     from app.ai.schemas import TaskSkeleton
                     tasks = []
-                    for t in result.cards:
+                    for t in result.tasks:
                         tasks.append(TaskSkeleton(
                             title=t.title,
                             phase_slug=phase.slug,
@@ -568,15 +568,15 @@ async def _run_generation(
                     fallback_order += 1
 
             # Build ArchitectOutput for downstream compatibility
-            skeleton = ArchitectOutput(phases=proposed_phases, cards=all_skeleton_tasks)
+            skeleton = ArchitectOutput(phases=proposed_phases, tasks=all_skeleton_tasks)
 
             logger.info(
-                f"[BG]   Total: {len(skeleton.cards)} task skeletons across {num_phases} phases"
+                f"[BG]   Total: {len(skeleton.tasks)} task skeletons across {num_phases} phases"
             )
             logger.info(f"[BG]   Duration: {time.monotonic() - step_start:.1f}s")
 
             # Emit skeleton tasks — titles appear on the board
-            for skel_task in skeleton.cards:
+            for skel_task in skeleton.tasks:
                 task.emit({
                     "type": "task",
                     "data": {
@@ -626,7 +626,7 @@ async def _run_generation(
 
                 adapter = get_intent_adapter(classification.intent)
                 intent_block = adapter.to_prompt_block() if adapter else ""
-                skeletons_list = [s.model_dump() for s in skeleton.cards]
+                skeletons_list = [s.model_dump() for s in skeleton.tasks]
                 skeleton_list_str = "\n".join(
                     f"{s['order']}. [{s['phase_slug']}] {s['title']}" for s in skeletons_list
                 )
@@ -684,9 +684,9 @@ async def _run_generation(
                 for batch_tasks in results:
                     all_enriched.extend(batch_tasks)
 
-                enricher_result = EnricherOutput(cards=all_enriched)
+                enricher_result = EnricherOutput(tasks=all_enriched)
                 logger.info(
-                    f"[BG]   Enricher returned {len(enricher_result.cards)}/{len(skeleton.cards)} tasks"
+                    f"[BG]   Enricher returned {len(enricher_result.tasks)}/{len(skeleton.tasks)} tasks"
                 )
                 logger.info(f"[BG]   Duration: {time.monotonic() - step_start:.1f}s")
             finally:
@@ -700,14 +700,14 @@ async def _run_generation(
             # Use enriched tasks for the rest of the pipeline.
             # If enrichment failed (partially or fully), fill gaps from skeletons
             # so the plot still saves with at least titles and phases.
-            enriched_tasks = enricher_result.cards
+            enriched_tasks = enricher_result.tasks
 
             # After enrichment, coerce phase_slugs back to skeleton ground truth
             title_to_skeleton_slug = {
-                s.title.lower().strip(): s.phase_slug for s in skeleton.cards
+                s.title.lower().strip(): s.phase_slug for s in skeleton.tasks
             }
             order_to_skeleton_slug = {
-                s.order: s.phase_slug for s in skeleton.cards
+                s.order: s.phase_slug for s in skeleton.tasks
             }
             valid_slugs = set(slug_to_phase_id.keys())
 
@@ -725,14 +725,14 @@ async def _run_generation(
                         logger.warning(f"[BG] Unknown slug '{et.phase_slug}' for task '{et.title}', assigning to first phase")
                         et.phase_slug = proposed_phases[0].slug
 
-            if len(enriched_tasks) < len(skeleton.cards):
+            if len(enriched_tasks) < len(skeleton.tasks):
                 from app.ai.config import FALLBACK_ESTIMATE_HOURS
                 fallback_hours = FALLBACK_ESTIMATE_HOURS.get(classification.complexity, 4.0)
-                fallback_count = len(skeleton.cards) - len(enriched_tasks)
+                fallback_count = len(skeleton.tasks) - len(enriched_tasks)
                 logger.warning(f"[BG]   {fallback_count} tasks missing enrichment — filling from skeletons (estimate={fallback_hours}h)")
                 enriched_titles = {t.title.lower().strip() for t in enriched_tasks}
                 enriched_orders = {t.order for t in enriched_tasks}
-                for skel in skeleton.cards:
+                for skel in skeleton.tasks:
                     if skel.title.lower().strip() not in enriched_titles and skel.order not in enriched_orders:
                         logger.warning(f"[BG] Enrichment missing task '{skel.title}' (order={skel.order}), using skeleton fallback")
                         enriched_tasks.append(EnrichedTask(
@@ -748,7 +748,7 @@ async def _run_generation(
                             checklist=[],
                             acceptance_criteria=[],
                             role=None,
-                            attachment_hints=[],
+                            artifact_hints=[],
                         ))
 
             # Final validation: ensure every phase has at least 1 enriched task
@@ -771,7 +771,7 @@ async def _run_generation(
                         checklist=[],
                         acceptance_criteria=[],
                         role=None,
-                        attachment_hints=[],
+                        artifact_hints=[],
                     ))
 
             # ── Step 3: Schedule ──
@@ -798,7 +798,7 @@ async def _run_generation(
                     "checklist": [i.model_dump() for i in et.checklist],
                     "acceptance_criteria": et.acceptance_criteria,
                     "role": et.role,
-                    "attachment_hints": [h.model_dump() for h in et.attachment_hints],
+                    "artifact_hints": [h.model_dump() for h in et.artifact_hints],
                 })
 
             dependencies: list[tuple[str, str]] = []
