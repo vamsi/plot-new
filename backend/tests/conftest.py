@@ -176,3 +176,158 @@ def auth_headers(user: User) -> dict:
     """Create Authorization headers with a valid JWT for the given user."""
     token = create_access_token({"sub": str(user.id), "email": user.email})
     return {"Authorization": f"Bearer {token}"}
+
+
+# ---------------------------------------------------------------------------
+# New fixtures for expanded test coverage
+# ---------------------------------------------------------------------------
+
+from app.models.phase import Phase
+from app.models.task import Task
+from app.models.thread import Thread
+from app.models.artifact import Artifact
+from app.models.plot_share import PlotShare
+from app.models.property_definition import PropertyDefinition
+from app.models.property_value import PropertyValue
+from app.models.select_option import SelectOption
+from app.models.enum import TaskStatus, TaskPriority, ArtifactType, PropertyType, MessageRole
+
+
+@pytest_asyncio.fixture
+async def viewer_collaborator(db: AsyncSession, test_plot: Plot, other_user: User) -> PlotCollaborator:
+    """Add other_user as a VIEWER collaborator on test_plot."""
+    collab = PlotCollaborator(
+        id=uuid.uuid4(),
+        plot_id=test_plot.id,
+        user_id=other_user.id,
+        email=other_user.email,
+        role=CollaboratorRole.VIEWER,
+    )
+    db.add(collab)
+    await db.commit()
+    await db.refresh(collab)
+    return collab
+
+
+@pytest_asyncio.fixture
+async def test_phase(db: AsyncSession, test_plot: Plot) -> Phase:
+    """Create a phase in test_plot."""
+    phase = Phase(
+        id=uuid.uuid4(),
+        name="Phase 1",
+        slug="phase-1",
+        color="#3B82F6",
+        order=0,
+        plot_id=test_plot.id,
+    )
+    db.add(phase)
+    await db.commit()
+    await db.refresh(phase)
+    return phase
+
+
+@pytest_asyncio.fixture
+async def test_task(db: AsyncSession, test_plot: Plot) -> Task:
+    """Create a task in test_plot."""
+    task = Task(
+        id=uuid.uuid4(),
+        title="Test Task",
+        description="A test task",
+        status=TaskStatus.TODO,
+        priority=TaskPriority.MEDIUM,
+        order=0,
+        plot_id=test_plot.id,
+    )
+    db.add(task)
+    await db.commit()
+    await db.refresh(task)
+    return task
+
+
+@pytest_asyncio.fixture
+async def test_task_with_phase(db: AsyncSession, test_plot: Plot, test_phase: Phase) -> Task:
+    """Create a task assigned to test_phase."""
+    task = Task(
+        id=uuid.uuid4(),
+        title="Phased Task",
+        description="Task in a phase",
+        status=TaskStatus.TODO,
+        priority=TaskPriority.HIGH,
+        order=0,
+        plot_id=test_plot.id,
+        phase_id=test_phase.id,
+    )
+    db.add(task)
+    await db.commit()
+    await db.refresh(task)
+    return task
+
+
+@pytest_asyncio.fixture
+async def test_thread(db: AsyncSession, test_task: Task, test_user: User) -> Thread:
+    """Create a thread on test_task."""
+    thread = Thread(
+        id=uuid.uuid4(),
+        task_id=test_task.id,
+        created_by_id=test_user.id,
+        is_active=True,
+        is_primary=False,
+        model="claude-sonnet",
+    )
+    db.add(thread)
+    await db.commit()
+    await db.refresh(thread)
+    return thread
+
+
+@pytest_asyncio.fixture
+async def test_artifact(db: AsyncSession, test_task: Task, test_user: User) -> Artifact:
+    """Create an artifact on test_task."""
+    artifact = Artifact(
+        id=uuid.uuid4(),
+        title="Test Artifact",
+        description="A test artifact",
+        artifact_type=ArtifactType.DOCUMENT,
+        content={"text": "Test content"},
+        task_id=test_task.id,
+        created_by_id=test_user.id,
+    )
+    db.add(artifact)
+    await db.commit()
+    await db.refresh(artifact)
+    return artifact
+
+
+@pytest_asyncio.fixture
+async def test_share(db: AsyncSession, test_plot: Plot, test_user: User) -> PlotShare:
+    """Create a share link for test_plot."""
+    share = PlotShare(
+        id=uuid.uuid4(),
+        plot_id=test_plot.id,
+        token=str(uuid.uuid4()),
+        is_active=True,
+        is_listed=False,
+        allowed_views=[],
+        created_by_id=test_user.id,
+    )
+    db.add(share)
+    await db.commit()
+    await db.refresh(share)
+    return share
+
+
+@pytest_asyncio.fixture
+async def third_user(db: AsyncSession) -> User:
+    """Create a third user for multi-user access control tests."""
+    user = User(
+        id=uuid.uuid4(),
+        email=f"third-{uuid.uuid4().hex[:8]}@example.com",
+        username=f"thirduser-{uuid.uuid4().hex[:8]}",
+        full_name="Third User",
+        is_active=True,
+        is_verified=True,
+    )
+    db.add(user)
+    await db.commit()
+    await db.refresh(user)
+    return user

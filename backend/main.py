@@ -152,9 +152,13 @@ def create_app() -> FastAPI:
     # Include API routes (removed /v1 prefix as requested)
     app.include_router(api_router, prefix="/api")
 
+    # Health check endpoints (outside /api prefix for simpler probe config)
+    from app.endpoints.health import router as health_router
+    app.include_router(health_router)
+
     @app.get("/health")
     async def health_check():
-        """Health check endpoint."""
+        """Simple health/liveness probe."""
         return {"status": "healthy", "version": settings.APP_VERSION}
 
     return app
