@@ -1,7 +1,6 @@
 """Plot schemas."""
 from datetime import date
 from typing import Optional, List
-from decimal import Decimal
 from uuid import UUID
 from pydantic import Field
 from app.schemas.base import BaseSchema, BaseResponseSchema
@@ -36,8 +35,6 @@ class PlotCreate(BaseSchema):
     description: Optional[str] = None
     goal: Optional[str] = None  # AI generation prompt
     intent: Optional[str] = None
-    total_budget: Optional[Decimal] = None
-    currency: str = "USD"
     start_date: Optional[date] = None
     end_date: Optional[date] = None
     phases: Optional[List[PhaseConfig]] = None
@@ -51,8 +48,6 @@ class PlotGenerateRequest(BaseSchema):
     """Schema for AI plot generation."""
 
     goal: str = Field(..., min_length=10, max_length=2000)
-    budget: Optional[Decimal] = None
-    currency: str = "USD"
     duration_hint: Optional[str] = None  # e.g., "6 months", "1 year"
 
 
@@ -63,7 +58,6 @@ class PlotUpdate(BaseSchema):
     icon: Optional[str] = None
     description: Optional[str] = None
     intent: Optional[str] = None
-    total_budget: Optional[Decimal] = None
     start_date: Optional[date] = None
     end_date: Optional[date] = None
     phases: Optional[List[PhaseConfig]] = None
@@ -88,8 +82,6 @@ class PlotResponse(BaseResponseSchema):
     status: str
     cover_image_url: Optional[str]
     icon: Optional[str] = None
-    total_budget: Optional[Decimal]
-    currency: str
     start_date: Optional[date]
     end_date: Optional[date]
     duration_days: Optional[int]
@@ -124,7 +116,6 @@ class PlotListResponse(BaseResponseSchema):
     status: str
     cover_image_url: Optional[str]
     icon: Optional[str] = None
-    total_budget: Optional[Decimal]
     plot_score: Optional[int]
     lifecycle: str
     is_public: bool

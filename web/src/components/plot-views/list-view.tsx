@@ -44,9 +44,6 @@ import {
   groupTasks,
   getProgressColorClass,
   getStatusConfig,
-  AssigneeEditor,
-  DueDateEditor,
-  PriorityEditor,
   DoneCheckbox,
   CustomPropertyEditor,
   EmptyGroupState,
@@ -119,35 +116,21 @@ function TaskRow({ task, onClick, onUpdate, onDelete, isDragging, collaborators,
 
       {/* Properties */}
       <div className="flex items-center gap-4 flex-shrink-0">
-        {properties?.assignee !== false && (
-          <div className="w-24 flex-shrink-0">
-            <AssigneeEditor
+        {/* Unified property loop — system + custom (excluding phase and status shown in row) */}
+        {propertyDefinitions
+          ?.filter(pd => pd.system_key !== 'phase' && pd.system_key !== 'status' && properties?.[pd.id] !== false)
+          .map(pd => (
+            <CustomPropertyEditor
+              key={pd.id}
               variant="compact"
-              assignedToId={task.assigned_to_id}
-              onSelect={id => onUpdate({ assigned_to_id: id ?? undefined })}
+              definition={pd}
+              task={task}
+              onTaskUpdate={updates => onUpdate(updates)}
+              value={task.properties?.[pd.id]}
+              onValueChange={data => onPropertyValueChange?.(task.id, pd.id, data)}
               collaborators={collaborators}
             />
-          </div>
-        )}
-        {properties?.due_date !== false && (
-          <div className="w-20 flex-shrink-0">
-            <DueDateEditor
-              variant="compact"
-              dueDate={task.due_date}
-              status={task.status}
-              onSelect={date => onUpdate({ due_date: date ?? undefined })}
-            />
-          </div>
-        )}
-        {properties?.priority !== false && (
-          <div className="w-20 flex-shrink-0">
-            <PriorityEditor
-              variant="compact"
-              priority={task.priority}
-              onSelect={priority => onUpdate({ priority: priority as Task['priority'] })}
-            />
-          </div>
-        )}
+          ))}
         {/* Artifact count */}
         {properties?.artifacts !== false && (task.artifact_count ?? 0) > 0 && (
           <div className="flex items-center gap-1 text-muted-foreground">
@@ -155,20 +138,6 @@ function TaskRow({ task, onClick, onUpdate, onDelete, isDragging, collaborators,
             <span className="text-xs">{task.artifact_count}</span>
           </div>
         )}
-        {/* Custom property values */}
-        {propertyDefinitions && propertyDefinitions
-          .filter(pd => !pd.is_system && properties?.[pd.id] !== false && task.properties?.[pd.id]?.value !== undefined)
-          .slice(0, 3)
-          .map(pd => (
-            <CustomPropertyEditor
-              key={pd.id}
-              variant="compact"
-              definition={pd}
-              value={task.properties?.[pd.id]}
-              onValueChange={data => onPropertyValueChange?.(task.id, pd.id, data)}
-              collaborators={collaborators}
-            />
-          ))}
         {/* Delete Menu */}
         {onDelete && (
           <DropdownMenu onOpenChange={(open) => { if (!open) setConfirmDelete(false) }}>

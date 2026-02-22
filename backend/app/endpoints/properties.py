@@ -386,11 +386,17 @@ async def set_property_value(
         )
         auth.db.add(pv)
 
-    # Dual-write: if this is the "phase" system property, sync task.phase_id
+    # Dual-write: sync system properties to task columns
     if prop_def.system_key == "phase" and data.value_option_id is not None:
         task.phase_id = data.value_option_id
     elif prop_def.system_key == "phase" and data.value_option_id is None:
         task.phase_id = None
+    elif prop_def.system_key in ("status", "priority", "due_date", "assigned_to"):
+        from app.services.system_properties import sync_property_to_task_column
+        await sync_property_to_task_column(
+            db=auth.db, task=task, prop_def=prop_def,
+            value_data=fields,
+        )
 
     await auth.db.commit()
     await auth.db.refresh(pv)
@@ -424,9 +430,18 @@ async def clear_property_value(
     if pv:
         await auth.db.delete(pv)
 
-    # Dual-write: if this is the phase system property, clear task.phase_id
+    # Dual-write: if this is a system property, clear the task column
     if prop_def.system_key == "phase":
         task.phase_id = None
+    elif prop_def.system_key == "status":
+        task.status = "todo"
+        task.is_done = False
+    elif prop_def.system_key == "priority":
+        task.priority = "medium"
+    elif prop_def.system_key == "due_date":
+        task.due_date = None
+    elif prop_def.system_key == "assigned_to":
+        task.assigned_to_id = None
 
     # Also clear any multi-select values for this property
     await auth.db.execute(

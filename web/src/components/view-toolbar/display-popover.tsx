@@ -31,6 +31,18 @@ export function DisplayPopover({
   const properties = settings.properties ?? DEFAULT_PROPERTIES
   const customDefs = propertyDefinitions.filter(pd => !pd.is_system)
 
+  // Build system property label map: use PropertyDefinition.name if available
+  const systemLabelMap: Record<string, string> = { ...PROPERTY_LABELS }
+  for (const pd of propertyDefinitions) {
+    if (pd.is_system && pd.system_key) {
+      // Map system_key to the PROPERTY_LABELS key convention
+      const key = pd.system_key === 'assigned_to' ? 'assignee' : pd.system_key
+      if (key in systemLabelMap) {
+        systemLabelMap[key] = pd.name
+      }
+    }
+  }
+
   const toggleProperty = (key: string) => {
     onSettingsChange({
       ...settings,
@@ -84,7 +96,7 @@ export function DisplayPopover({
                       : 'bg-secondary text-muted-foreground hover:text-foreground'
                   )}
                 >
-                  {PROPERTY_LABELS[key]}
+                  {systemLabelMap[key]}
                 </button>
               )
             })}

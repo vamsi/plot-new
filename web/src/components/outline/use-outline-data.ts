@@ -30,7 +30,6 @@ export interface OutlinePhase {
   taskCount: number
   completedCount: number
   progressPct: number
-  budget?: number
   tasks: SharedTask[]
 }
 
@@ -48,10 +47,8 @@ export interface OutlineData {
   totalTasks: number
   completedTasks: number
   completionPct: number
-  totalBudgetFormatted: string
   totalHours: number
   riskCount: number
-  currency: string
 
   // Phases
   phases: OutlinePhase[]
@@ -76,14 +73,6 @@ function formatDuration(days: number | undefined): string {
   if (days <= 14) return `${days} days`
   if (days <= 60) return `${Math.round(days / 7)} weeks`
   return `${Math.round(days / 30)} months`
-}
-
-function formatBudget(amount: number | undefined, currency: string): string {
-  if (!amount) return ''
-  const symbol = currency === 'USD' ? '$' : currency
-  if (amount >= 1000000) return `${symbol}${(amount / 1000000).toFixed(1)}M`
-  if (amount >= 1000) return `${symbol}${(amount / 1000).toFixed(0)}K`
-  return `${symbol}${amount.toLocaleString()}`
 }
 
 // =============================================================================
@@ -144,7 +133,6 @@ export function buildOutlineData(
         taskCount: phaseTasks.length,
         completedCount: completed,
         progressPct: phaseTasks.length > 0 ? Math.round((completed / phaseTasks.length) * 100) : 0,
-        budget: undefined,
         tasks: phaseTasks.map(c => ({
           id: c.id,
           title: c.title,
@@ -153,12 +141,8 @@ export function buildOutlineData(
           priority: c.priority,
           phase_id: c.phase_id,
           order: c.order,
-          start_day: c.start_day,
-          end_day: c.end_day,
           due_date: c.due_date,
-          budget: c.budget,
           is_done: c.status === 'done',
-          tags: c.tags || [],
           plot_id: c.plot_id,
           parent_task_id: c.parent_task_id,
           created_at: c.created_at,
@@ -200,10 +184,8 @@ export function buildOutlineData(
     totalTasks: tasks.length,
     completedTasks,
     completionPct: tasks.length > 0 ? Math.round((completedTasks / tasks.length) * 100) : 0,
-    totalBudgetFormatted: formatBudget(plot.total_budget, plot.currency),
     totalHours,
     riskCount: (plot.risks || []).length,
-    currency: plot.currency,
 
     phases,
     risks: plot.risks || [],
@@ -256,7 +238,6 @@ export function useOutlineData(
           taskCount: total,
           completedCount: completed,
           progressPct: total > 0 ? Math.round((completed / total) * 100) : 0,
-          budget: stats?.total_budget,
           tasks: phaseTasks.sort((a, b) => a.order - b.order),
         }
       })
@@ -281,10 +262,8 @@ export function useOutlineData(
       totalTasks: tasks.length,
       completedTasks,
       completionPct: tasks.length > 0 ? Math.round((completedTasks / tasks.length) * 100) : 0,
-      totalBudgetFormatted: formatBudget(plot.total_budget, plot.currency),
       totalHours,
       riskCount: (plot.risks || []).length,
-      currency: plot.currency,
 
       phases,
       risks: plot.risks || [],

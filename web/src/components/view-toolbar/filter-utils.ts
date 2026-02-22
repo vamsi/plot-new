@@ -90,9 +90,16 @@ export function sortTasks(tasks: Task[], sort: SortState, phases: Phase[], prope
           comparison = aDate - bDate
           break
         }
-        case 'budget':
-          comparison = (a.budget || 0) - (b.budget || 0)
+        case 'assigned_to': {
+          const aName = a.assigned_to_id || ''
+          const bName = b.assigned_to_id || ''
+          // Tasks without assignees sort last
+          if (!aName && !bName) comparison = 0
+          else if (!aName) comparison = 1
+          else if (!bName) comparison = -1
+          else comparison = aName.localeCompare(bName)
           break
+        }
         case 'phase': {
           const aIdx = phases.findIndex((p) => p.id === a.phase_id)
           const bIdx = phases.findIndex((p) => p.id === b.phase_id)

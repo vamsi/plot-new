@@ -84,19 +84,14 @@ function PlotCard({ plot }: { plot: ExplorePlot }) {
           )}
         </div>
 
-        {/* Tags row */}
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {plot.intent && (
+        {/* Intent badge */}
+        {plot.intent && (
+          <div className="flex items-center gap-1.5 flex-wrap">
             <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full capitalize ${INTENT_COLORS[plot.intent] || 'bg-muted text-muted-foreground'}`}>
               {plot.intent}
             </span>
-          )}
-          {plot.tags.slice(0, 2).map(tag => (
-            <span key={tag} className="text-[10px] px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground">
-              {tag}
-            </span>
-          ))}
-        </div>
+          </div>
+        )}
 
         {/* Stats row */}
         <div className="flex items-center gap-3 text-[11px] text-muted-foreground">

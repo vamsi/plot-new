@@ -7,7 +7,6 @@ Also includes fork (requires auth) and explore gallery (no auth).
 
 import uuid
 from collections import defaultdict
-from decimal import Decimal
 from html import escape as html_escape
 from typing import List, Optional
 
@@ -75,8 +74,6 @@ def _shared_plot_response(plot: Plot, include_overview: bool = True) -> SharedPl
         description=plot.description,
         cover_image_url=plot.cover_image_url,
         icon=plot.icon,
-        total_budget=plot.total_budget,
-        currency=plot.currency or "USD",
         start_date=plot.start_date,
         end_date=plot.end_date,
         duration_days=plot.duration_days,
@@ -110,11 +107,7 @@ def _shared_task_response(task: Task) -> SharedTaskResponse:
         priority=task.priority,
         phase_id=task.phase_id,
         order=task.order,
-        start_day=task.start_day,
-        end_day=task.end_day,
         due_date=task.due_date,
-        budget=task.budget,
-        tags=task.tags or [],
         plot_id=task.plot_id,
         parent_task_id=task.parent_task_id,
         created_at=task.created_at,
@@ -214,21 +207,18 @@ async def get_shared_plot(
     include_overview = not allowed_ids or "__overview__" in allowed_ids
 
     # Compute per-phase statistics from tasks
-    stats_map: dict[str, dict] = defaultdict(lambda: {"total": 0, "done": 0, "budget": Decimal(0)})
+    stats_map: dict[str, dict] = defaultdict(lambda: {"total": 0, "done": 0})
     for task in tasks:
         if task.phase_id:
             stats_map[str(task.phase_id)]["total"] += 1
             if task.status and task.status.value == "done":
                 stats_map[str(task.phase_id)]["done"] += 1
-            if task.budget:
-                stats_map[str(task.phase_id)]["budget"] += task.budget
 
     phase_stats = [
         SharedPhaseStats(
             phase_id=pid,
             total_tasks=s["total"],
             completed_tasks=s["done"],
-            total_budget=s["budget"] if s["budget"] > 0 else None,
         )
         for pid, s in stats_map.items()
     ]
@@ -483,8 +473,6 @@ async def fork_shared_plot(
         description=plot.description,
         goal=plot.goal,
         intent=plot.intent,
-        total_budget=plot.total_budget,
-        currency=plot.currency,
         start_date=plot.start_date,
         end_date=plot.end_date,
         duration_days=plot.duration_days,
@@ -513,7 +501,6 @@ async def fork_shared_plot(
             color=orig_phase.color,
             order=orig_phase.order,
             description=orig_phase.description,
-            phase_type=orig_phase.phase_type,
             weeks_label=orig_phase.weeks_label,
             icon=orig_phase.icon,
             plot_id=forked.id,
@@ -533,11 +520,7 @@ async def fork_shared_plot(
             priority=task.priority,
             phase_id=new_phase_id,
             order=task.order,
-            start_day=task.start_day,
-            end_day=task.end_day,
             due_date=task.due_date,
-            budget=task.budget,
-            tags=task.tags,
             ai_suggestions=task.ai_suggestions,
             plot_id=forked.id,
             created_by_id=auth.user_id,

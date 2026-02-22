@@ -97,7 +97,6 @@ interface OutlineHeroProps {
   durationLabel: string
   totalTasks: number
   completedTasks: number
-  totalBudgetFormatted: string
   createdByName?: string
   tags: string[]
   animated?: boolean
@@ -121,7 +120,6 @@ export function OutlineHero({
   durationLabel,
   totalTasks,
   completedTasks,
-  totalBudgetFormatted,
   createdByName,
   tags,
   animated = true,
@@ -137,8 +135,6 @@ export function OutlineHero({
   const metaParts: string[] = []
   if (durationLabel) metaParts.push(durationLabel)
   metaParts.push(`${completedTasks}/${totalTasks} tasks`)
-  if (totalBudgetFormatted) metaParts.push(totalBudgetFormatted)
-
   return (
     <div
       ref={ref}

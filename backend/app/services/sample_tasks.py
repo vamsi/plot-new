@@ -26,15 +26,6 @@ def _random_priority() -> str:
     return random.choices(PRIORITIES, weights=PRIORITY_WEIGHTS)[0]
 
 
-def _random_budget() -> int | None:
-    """Generate a random budget or None."""
-    if random.random() < 0.3:  # 30% chance of no budget
-        return None
-    # Random budget between $50 and $5000, rounded to nice numbers
-    base = random.randint(5, 500) * 10
-    return base
-
-
 def _random_status() -> str:
     """Mostly todo, occasionally in_progress."""
     return STATUS_IN_PROGRESS if random.random() < 0.15 else STATUS_TODO
@@ -90,14 +81,6 @@ def generate_sample_tasks(goal: str, plot_id: UUID, user_id: UUID, slug_to_phase
         t["order"] = phase_orders[phase_slug]
         phase_orders[phase_slug] += 1
 
-    # Randomize start/end days to create variety in timeline
-    current_day = 0
-    for t in sorted(tasks, key=lambda c: (["planning", "preparation", "execution", "review"].index(c["phase"]), c["order"])):
-        duration = random.randint(2, 7)
-        t["start_day"] = current_day
-        t["end_day"] = current_day + duration
-        current_day += random.randint(1, 4)  # Some overlap allowed
-
     # Convert phase slug → phase_id
     for t in tasks:
         phase_slug = t.pop("phase")
@@ -128,9 +111,6 @@ def _get_planning_tasks(goal: str, plot_id: UUID, user_id: UUID) -> List[dict]:
             "status": _random_status(),
             "priority": _random_priority(),
             "order": 0,
-            "start_day": 0,
-            "end_day": 3,
-            "budget": _random_budget(),
             "plot_id": plot_id,
             "created_by_id": user_id,
             "ai_generated": True,
@@ -160,9 +140,6 @@ def _get_preparation_tasks(goal: str, plot_id: UUID, user_id: UUID) -> List[dict
             "status": _random_status(),
             "priority": _random_priority(),
             "order": 0,
-            "start_day": 10,
-            "end_day": 15,
-            "budget": _random_budget(),
             "plot_id": plot_id,
             "created_by_id": user_id,
             "ai_generated": True,
@@ -192,9 +169,6 @@ def _get_execution_tasks(goal: str, plot_id: UUID, user_id: UUID) -> List[dict]:
             "status": STATUS_TODO,
             "priority": _random_priority(),
             "order": 0,
-            "start_day": 20,
-            "end_day": 40,
-            "budget": _random_budget(),
             "plot_id": plot_id,
             "created_by_id": user_id,
             "ai_generated": True,
@@ -222,9 +196,6 @@ def _get_review_tasks(goal: str, plot_id: UUID, user_id: UUID) -> List[dict]:
             "status": STATUS_TODO,
             "priority": _random_priority(),
             "order": 0,
-            "start_day": 45,
-            "end_day": 50,
-            "budget": _random_budget(),
             "plot_id": plot_id,
             "created_by_id": user_id,
             "ai_generated": True,
@@ -256,9 +227,6 @@ def _wedding_tasks(plot_id: UUID, user_id: UUID) -> List[dict]:
             "status": _random_status(),
             "priority": priority,
             "order": 0,
-            "start_day": random.randint(5, 20),
-            "end_day": random.randint(25, 45),
-            "budget": _random_budget(),
             "plot_id": plot_id,
             "created_by_id": user_id,
             "ai_generated": True,
@@ -290,9 +258,6 @@ def _software_tasks(plot_id: UUID, user_id: UUID) -> List[dict]:
             "status": _random_status(),
             "priority": priority,
             "order": 0,
-            "start_day": random.randint(5, 15),
-            "end_day": random.randint(20, 40),
-            "budget": _random_budget(),
             "plot_id": plot_id,
             "created_by_id": user_id,
             "ai_generated": True,
@@ -322,9 +287,6 @@ def _event_tasks(plot_id: UUID, user_id: UUID) -> List[dict]:
             "status": _random_status(),
             "priority": priority,
             "order": 0,
-            "start_day": random.randint(3, 15),
-            "end_day": random.randint(20, 35),
-            "budget": _random_budget(),
             "plot_id": plot_id,
             "created_by_id": user_id,
             "ai_generated": True,
@@ -355,9 +317,6 @@ def _moving_tasks(plot_id: UUID, user_id: UUID) -> List[dict]:
             "status": _random_status(),
             "priority": priority,
             "order": 0,
-            "start_day": random.randint(2, 12),
-            "end_day": random.randint(15, 30),
-            "budget": _random_budget(),
             "plot_id": plot_id,
             "created_by_id": user_id,
             "ai_generated": True,

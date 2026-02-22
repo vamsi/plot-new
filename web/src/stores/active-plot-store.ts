@@ -16,8 +16,6 @@ export interface CreatePlotInput {
   name: string
   description?: string
   goal?: string
-  total_budget?: number
-  currency?: string
   start_date?: string
   end_date?: string
   is_public?: boolean
@@ -36,7 +34,6 @@ export interface CreateTaskInput {
   priority?: Task['priority']
   status?: Task['status']
   due_date?: string
-  budget?: number
 }
 
 interface ActivePlotState {

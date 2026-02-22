@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import { SparkIcon, AlertIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
-import type { Task, Phase, BudgetItem, Risk } from '@/types'
+import type { Task, Phase, Risk } from '@/types'
 
 // =============================================================================
 // PROPS
@@ -17,9 +17,7 @@ import type { Task, Phase, BudgetItem, Risk } from '@/types'
 interface InsightsPanelProps {
   phases: Phase[]
   tasks: Task[]
-  budgetItems: BudgetItem[]
   risks: Risk[]
-  totalBudget: number
   score?: number
 }
 
@@ -30,14 +28,11 @@ interface InsightsPanelProps {
 export function InsightsPanel({
   phases,
   tasks,
-  budgetItems,
   risks,
-  totalBudget,
   score = 91,
 }: InsightsPanelProps) {
   const tasksComplete = tasks.filter((c) => c.is_done).length
   const totalTasks = tasks.length
-  const spentBudget = budgetItems.reduce((sum, b) => sum + b.amount, 0)
 
   return (
     <ScrollArea className="h-full">
@@ -71,26 +66,6 @@ export function InsightsPanel({
                 <div className="color-dot-lg" style={{ backgroundColor: phase.color }} />
                 <span className="text-sm text-muted-foreground flex-1 truncate">{phase.name}</span>
                 <span className="text-sm font-medium text-foreground">{phase.progress}%</span>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* Budget */}
-        <section className="border border-border rounded-xl p-4 mb-4">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs text-muted-foreground uppercase tracking-wide font-medium">Budget</span>
-            <span className="text-sm text-muted-foreground">
-              ${(spentBudget / 1000).toFixed(0)}K / ${(totalBudget / 1000).toFixed(0)}K
-            </span>
-          </div>
-          <Progress value={totalBudget > 0 ? (spentBudget / totalBudget) * 100 : 0} className="h-1.5 mb-4" />
-          <div className="space-y-2.5">
-            {budgetItems.map((item) => (
-              <div key={item.category} className="flex items-center gap-3">
-                <div className="color-dot-lg" style={{ backgroundColor: item.color }} />
-                <span className="text-sm text-muted-foreground flex-1">{item.category}</span>
-                <span className="text-sm font-mono text-foreground">${(item.amount / 1000).toFixed(1)}K</span>
               </div>
             ))}
           </div>

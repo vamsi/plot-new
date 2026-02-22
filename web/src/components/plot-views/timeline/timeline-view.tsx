@@ -4,8 +4,8 @@
 // panel, grab-to-pan scrolling, and zoom levels (week/month/quarter/year).
 //
 // All coordinate math uses integer day arithmetic (DST-proof).
-// Task positions are derived from `taskToDayRange()` which handles both
-// start_day/end_day tasks and due_date-only tasks consistently.
+// Task positions are derived from `taskToDayRange()` which uses due_date
+// to compute bar positions consistently.
 // =============================================================================
 
 import { useState, useMemo, useRef, useCallback, useEffect } from 'react'

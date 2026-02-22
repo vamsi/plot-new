@@ -44,9 +44,6 @@ import {
   type TaskGroup,
   groupTasks,
   getProgressColorClass,
-  AssigneeEditor,
-  DueDateEditor,
-  PriorityEditor,
   DoneCheckbox,
   CustomPropertyEditor,
   EmptyGroupState,
@@ -134,46 +131,27 @@ function TaskCard({ task, onClick, onUpdate, onDelete, isDragging, isHighlighted
       {/* Properties (hidden in compact mode) */}
       {!compactMode && (
         <div className="space-y-1">
-          {properties?.assignee !== false && (
-            <AssigneeEditor
-              assignedToId={task.assigned_to_id}
-              onSelect={id => onUpdate({ assigned_to_id: id ?? undefined })}
-              collaborators={collaborators}
-            />
-          )}
-          {properties?.due_date !== false && (
-            <DueDateEditor
-              dueDate={task.due_date}
-              status={task.status}
-              onSelect={date => onUpdate({ due_date: date ?? undefined })}
-            />
-          )}
-          {properties?.priority !== false && (
-            <PriorityEditor
-              priority={task.priority}
-              onSelect={priority => onUpdate({ priority: priority as Task['priority'] })}
-            />
-          )}
+          {/* Unified property loop — system + custom */}
+          {propertyDefinitions
+            ?.filter(pd => pd.system_key !== 'phase' && pd.system_key !== 'status' && properties?.[pd.id] !== false)
+            .map(pd => (
+              <CustomPropertyEditor
+                key={pd.id}
+                variant="compact"
+                definition={pd}
+                task={task}
+                onTaskUpdate={updates => onUpdate(updates)}
+                value={task.properties?.[pd.id]}
+                onValueChange={data => onPropertyValueChange?.(task.id, pd.id, data)}
+                collaborators={collaborators}
+              />
+            ))}
           {properties?.artifacts !== false && (task.artifact_count ?? 0) > 0 && (
             <div className="flex items-center gap-1.5 text-muted-foreground py-0.5">
               <Paperclip className="w-3.5 h-3.5 opacity-60" />
               <span className="text-xs">{task.artifact_count}</span>
             </div>
           )}
-          {/* Custom property values (max 3) */}
-          {propertyDefinitions && propertyDefinitions
-            .filter(pd => !pd.is_system && properties?.[pd.id] !== false && task.properties?.[pd.id]?.value !== undefined)
-            .slice(0, 3)
-            .map(pd => (
-              <CustomPropertyEditor
-                key={pd.id}
-                variant="compact"
-                definition={pd}
-                value={task.properties?.[pd.id]}
-                onValueChange={data => onPropertyValueChange?.(task.id, pd.id, data)}
-                collaborators={collaborators}
-              />
-            ))}
         </div>
       )}
     </div>

@@ -187,11 +187,16 @@ export function ReadOnlyCalendarView({ tasks, onTaskClick }: ReadOnlyViewProps) 
 // =============================================================================
 
 export function ReadOnlyTimelineView({ phases, tasks, onTaskClick }: ReadOnlyViewProps) {
+  // Compute timeline span from due_date only
   const maxDay = useMemo(() => {
     let max = 30
     tasks.forEach(c => {
-      if (c.end_day && c.end_day > max) max = c.end_day
-      if (c.start_day && c.start_day > max) max = c.start_day
+      if (c.due_date) {
+        const d = new Date(c.due_date)
+        const today = new Date()
+        const dayDiff = Math.ceil((d.getTime() - today.getTime()) / 86_400_000)
+        if (dayDiff > max) max = dayDiff
+      }
     })
     return max + 5
   }, [tasks])
@@ -229,9 +234,16 @@ export function ReadOnlyTimelineView({ phases, tasks, onTaskClick }: ReadOnlyVie
                 <span className="text-xs font-medium text-foreground w-44 truncate">{phase.name}</span>
               </div>
               {phaseTasks.map(task => {
-                const start = (task.start_day || 1) - 1
-                const end = (task.end_day || (task.start_day || 1) + 3) - 1
-                const width = Math.max(end - start, 1)
+                // Position based on due_date relative to today
+                const today = new Date()
+                let start = 0
+                let width = 3
+                if (task.due_date) {
+                  const due = new Date(task.due_date)
+                  const dayDiff = Math.ceil((due.getTime() - today.getTime()) / 86_400_000)
+                  start = Math.max(0, dayDiff - 3)
+                  width = 3
+                }
                 return (
                   <div key={task.id} className="flex items-center mb-1">
                     <div className="w-48 pr-2">
@@ -284,7 +296,6 @@ export function ReadOnlyGridView({ phases, tasks, onTaskClick }: ReadOnlyViewPro
               <th className="text-left py-2 px-3 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Status</th>
               <th className="text-left py-2 px-3 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Priority</th>
               <th className="text-left py-2 px-3 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Due</th>
-              <th className="text-right py-2 px-3 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Budget</th>
             </tr>
           </thead>
           <tbody>
@@ -320,9 +331,6 @@ export function ReadOnlyGridView({ phases, tasks, onTaskClick }: ReadOnlyViewPro
                   </td>
                   <td className="py-2 px-3 text-xs text-muted-foreground">
                     {task.due_date ? new Date(task.due_date).toLocaleDateString() : ''}
-                  </td>
-                  <td className="py-2 px-3 text-xs text-muted-foreground text-right">
-                    {task.budget ? `$${task.budget.toLocaleString()}` : ''}
                   </td>
                 </tr>
               )

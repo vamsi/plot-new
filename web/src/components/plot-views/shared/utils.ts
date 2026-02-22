@@ -4,21 +4,7 @@
 
 import type { Task, Phase, PropertyDefinition, PropertyValueData, PropertyType } from '@/types'
 import type { TaskGroup } from './types'
-import { STATUS_OPTIONS, PRIORITY_OPTIONS } from './constants'
-
-/**
- * Formats a budget amount as a compact currency string.
- * @example formatBudget(1500) => "$1.5k"
- * @example formatBudget(500) => "$500"
- */
-export function formatBudget(amount: number): string {
-  if (amount >= 1000) {
-    const thousands = amount / 1000
-    // Show decimal only if not a whole number
-    return `$${thousands % 1 === 0 ? thousands.toFixed(0) : thousands.toFixed(1)}k`
-  }
-  return `$${amount}`
-}
+import { getStatusOptions, getPriorityOptions } from './constants'
 
 /**
  * Formats a date string to a short display format.
@@ -222,11 +208,11 @@ export function groupTasks({ tasks, groupBy, phases, propertyDefinitions }: Grou
   }
 
   if (groupBy === 'status') {
-    return groupByStatus(tasks)
+    return groupByStatus(tasks, propertyDefinitions)
   }
 
   if (groupBy === 'priority') {
-    return groupByPriority(tasks)
+    return groupByPriority(tasks, propertyDefinitions)
   }
 
   // Custom property: `prop:{id}`
@@ -301,9 +287,10 @@ function groupByPhase(tasks: Task[], phases: Phase[]): TaskGroup[] {
   return groups
 }
 
-function groupByStatus(tasks: Task[]): TaskGroup[] {
+function groupByStatus(tasks: Task[], propertyDefinitions?: PropertyDefinition[]): TaskGroup[] {
+  const resolvedOptions = getStatusOptions(propertyDefinitions)
   const tasksByStatus = new Map<string, Task[]>()
-  for (const opt of STATUS_OPTIONS) {
+  for (const opt of resolvedOptions) {
     tasksByStatus.set(opt.value, [])
   }
 
@@ -313,11 +300,11 @@ function groupByStatus(tasks: Task[]): TaskGroup[] {
       bucket.push(task)
     } else {
       // Unknown status — put in first bucket
-      tasksByStatus.get(STATUS_OPTIONS[0].value)!.push(task)
+      tasksByStatus.get(resolvedOptions[0].value)!.push(task)
     }
   }
 
-  return STATUS_OPTIONS.map(opt => {
+  return resolvedOptions.map(opt => {
     const groupTasks = tasksByStatus.get(opt.value) ?? []
     return {
       id: opt.value,
@@ -332,9 +319,10 @@ function groupByStatus(tasks: Task[]): TaskGroup[] {
   })
 }
 
-function groupByPriority(tasks: Task[]): TaskGroup[] {
+function groupByPriority(tasks: Task[], propertyDefinitions?: PropertyDefinition[]): TaskGroup[] {
+  const resolvedOptions = getPriorityOptions(propertyDefinitions)
   const tasksByPriority = new Map<string, Task[]>()
-  for (const opt of PRIORITY_OPTIONS) {
+  for (const opt of resolvedOptions) {
     tasksByPriority.set(opt.value, [])
   }
 
@@ -343,11 +331,11 @@ function groupByPriority(tasks: Task[]): TaskGroup[] {
     if (bucket) {
       bucket.push(task)
     } else {
-      tasksByPriority.get(PRIORITY_OPTIONS[2].value)!.push(task)
+      tasksByPriority.get(resolvedOptions[2]?.value ?? resolvedOptions[0].value)!.push(task)
     }
   }
 
-  return PRIORITY_OPTIONS.map(opt => {
+  return resolvedOptions.map(opt => {
     const groupTasks = tasksByPriority.get(opt.value) ?? []
     return {
       id: opt.value,

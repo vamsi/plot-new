@@ -12,7 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import type { Phase, TaskPriority, TaskStatus, PropertyDefinition, PlotCollaborator } from '@/types'
+import type { Phase, PropertyDefinition, PlotCollaborator } from '@/types'
 import { CustomPropertyEditor } from './shared/custom-property-editor'
 import { PROPERTY_TYPE_CONFIG } from './shared/constants'
 
@@ -39,10 +39,9 @@ export interface CreateTaskFormData {
   title: string
   description?: string
   phase_id?: string
-  priority?: TaskPriority
-  status?: TaskStatus
+  priority?: string
+  status?: string
   due_date?: string
-  budget?: number
   customPropertyValues?: Record<string, Record<string, unknown>>
 }
 
@@ -85,7 +84,6 @@ export function CreateTaskDialog({
   const [priority, setPriority] = useState<string>(defaults?.priority ?? 'medium')
   const [status, setStatus] = useState<string>(defaults?.status ?? 'todo')
   const [dueDate, setDueDate] = useState('')
-  const [budget, setBudget] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [customValues, setCustomValues] = useState<Record<string, Record<string, unknown>>>({})
 
@@ -99,7 +97,6 @@ export function CreateTaskDialog({
     setPriority(defaults?.priority ?? 'medium')
     setStatus(defaults?.status ?? 'todo')
     setDueDate('')
-    setBudget('')
     setCustomValues(defaults?.customPropertyValues ?? {})
   }
 
@@ -118,10 +115,9 @@ export function CreateTaskDialog({
         title: trimmedTitle,
         description: description.trim() || undefined,
         phase_id: phase || undefined,
-        priority: priority as TaskPriority,
-        status: status as TaskStatus,
+        priority,
+        status,
         due_date: dueDate || undefined,
-        budget: budget ? parseFloat(budget) : undefined,
         customPropertyValues: Object.keys(customValues).length > 0 ? customValues : undefined,
       })
       onOpenChange(false)
@@ -220,20 +216,6 @@ export function CreateTaskDialog({
                 className="w-full px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/50 focus:border-primary"
               />
             </div>
-          </div>
-
-          {/* Budget */}
-          <div>
-            <label className="text-sm font-medium text-foreground mb-1.5 block">Budget</label>
-            <input
-              type="number"
-              value={budget}
-              onChange={(e) => setBudget(e.target.value)}
-              placeholder="0.00"
-              min="0"
-              step="0.01"
-              className="w-full px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/50 focus:border-primary"
-            />
           </div>
 
           {/* Custom Properties */}

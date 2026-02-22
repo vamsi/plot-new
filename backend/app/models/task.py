@@ -1,9 +1,9 @@
 """Task model - a task/item within a plot."""
-from sqlalchemy import Column, Date, DateTime, String, Text, Integer, Boolean, ForeignKey, Enum, Numeric, Index, UniqueConstraint
+from sqlalchemy import Column, Date, DateTime, String, Text, Integer, Boolean, ForeignKey, Enum, Index, UniqueConstraint  # noqa: F401 - Enum still used by TaskActivity
 from sqlalchemy.orm import relationship
 
 from app.models.base import BaseModel, uuid_fk_type, json_type
-from app.models.enum import TaskStatus, TaskPriority, ActivityType
+from app.models.enum import ActivityType
 
 
 class Task(BaseModel):
@@ -19,21 +19,15 @@ class Task(BaseModel):
     description = Column(Text, nullable=True)
 
     # Status and priority
-    status = Column(Enum(TaskStatus), default=TaskStatus.TODO, nullable=False)
-    priority = Column(Enum(TaskPriority), default=TaskPriority.MEDIUM, nullable=False)
+    status = Column(String(30), default="todo", nullable=False)
+    priority = Column(String(20), default="medium", nullable=False)
 
     # Phase and ordering
     phase_id = Column(uuid_fk_type, ForeignKey("phases.id", ondelete="SET NULL"), nullable=True, index=True)
     order = Column(Integer, default=0)
 
     # Timeline
-    start_day = Column(Integer, nullable=True)  # Day offset from plot start
-    end_day = Column(Integer, nullable=True)
     due_date = Column(Date, nullable=True)
-
-    # Budget
-    budget = Column(Numeric(12, 2), nullable=True)
-    actual_cost = Column(Numeric(12, 2), nullable=True)
 
     # Done toggle
     is_done = Column(Boolean, default=False, nullable=False, index=True)
@@ -45,12 +39,8 @@ class Task(BaseModel):
     # Soft-delete
     trashed_at = Column(DateTime(timezone=True), nullable=True, index=True)
 
-    # Slate (quick notes scratchpad)
-    slate = Column(Text, nullable=True)
-
     # Settings
     settings = Column(json_type, default=lambda: {})
-    tags = Column(json_type, default=lambda: [])
 
     # Foreign keys (all indexed for query performance)
     plot_id = Column(uuid_fk_type, ForeignKey("plots.id", ondelete="CASCADE"), nullable=False, index=True)

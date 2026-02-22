@@ -17,10 +17,7 @@ from app.models.task import Task, TaskActivity
 from app.models.artifact import Artifact
 from app.models.plot import Plot
 from app.models.property_value import PropertyValue
-from app.models.property_definition import PropertyDefinition
-from app.models.select_option import SelectOption
 from app.models.multi_select_value import MultiSelectValue
-from app.models.enum import TaskStatus, PropertyType
 from app.endpoints.dependencies import PlotDep, PlotWriteDep, TaskDep, TaskWriteDep
 from app.schemas import (
     TaskCreate,
@@ -107,15 +104,9 @@ def task_to_response(task: Task) -> TaskResponse:
         priority=task.priority,
         phase_id=task.phase_id,
         order=task.order,
-        start_day=task.start_day,
-        end_day=task.end_day,
         due_date=task.due_date,
-        budget=task.budget,
-        actual_cost=task.actual_cost,
-        slate=task.slate,
         ai_generated=task.ai_generated or False,
         ai_suggestions=task.ai_suggestions or {},
-        tags=task.tags or [],
         is_done=task.is_done or False,
         trashed_at=task.trashed_at,
         plot_id=task.plot_id,
@@ -136,7 +127,6 @@ def task_to_list_response(task: Task, artifact_count: int = 0) -> TaskListRespon
         priority=task.priority,
         phase_id=task.phase_id,
         order=task.order,
-        budget=task.budget,
         due_date=task.due_date,
         is_done=task.is_done or False,
         trashed_at=task.trashed_at,
@@ -158,7 +148,7 @@ def task_to_list_response(task: Task, artifact_count: int = 0) -> TaskListRespon
 async def list_tasks(
     plot: PlotDep,
     auth: AuthContext = Depends(require_auth),
-    status_filter: Optional[TaskStatus] = Query(None, alias="status"),
+    status_filter: Optional[str] = Query(None, alias="status"),
     phase_id: Optional[str] = Query(None),
     limit: Optional[int] = Query(None, ge=1),
     offset: int = Query(0, ge=0),
@@ -209,11 +199,7 @@ async def create_task(
         priority=data.priority or "medium",
         phase_id=data.phase_id,
         order=data.order or 0,
-        start_day=data.start_day,
-        end_day=data.end_day,
         due_date=data.due_date,
-        budget=data.budget,
-        tags=data.tags or [],
         plot_id=plot.id,
         assigned_to_id=data.assigned_to_id,
         parent_task_id=data.parent_task_id,
@@ -224,22 +210,16 @@ async def create_task(
     auth.db.add(task)
     await auth.db.flush()
 
-    # Dual-write: if phase_id is set, also create a PropertyValue
+    # Dual-write: sync all system properties
+    from app.services.system_properties import sync_task_columns_to_properties
+    changed = {"status", "priority"}
     if data.phase_id:
-        result = await auth.db.execute(
-            select(PropertyDefinition).where(
-                PropertyDefinition.plot_id == plot.id,
-                PropertyDefinition.system_key == "phase",
-            )
-        )
-        phase_prop = result.scalar_one_or_none()
-        if phase_prop:
-            pv = PropertyValue(
-                task_id=task.id,
-                property_id=phase_prop.id,
-                value_option_id=data.phase_id,
-            )
-            auth.db.add(pv)
+        changed.add("phase_id")
+    if data.due_date:
+        changed.add("due_date")
+    if data.assigned_to_id:
+        changed.add("assigned_to_id")
+    await sync_task_columns_to_properties(db=auth.db, task=task, plot_id=plot.id, changed_fields=changed)
 
     # Increment plot.total_tasks
     plot.total_tasks = (plot.total_tasks or 0) + 1
@@ -292,15 +272,11 @@ async def update_task(
     # Sync is_done <-> status
     if "is_done" in update_data:
         if update_data["is_done"]:
-            update_data["status"] = TaskStatus.DONE
-        elif task.status == TaskStatus.DONE:
-            update_data["status"] = TaskStatus.TODO
+            update_data["status"] = "done"
+        elif task.status == "done":
+            update_data["status"] = "todo"
     elif "status" in update_data:
-        update_data["is_done"] = (update_data["status"] == TaskStatus.DONE)
-
-    # Track phase_id change for dual-write
-    phase_id_changed = "phase_id" in update_data
-    new_phase_id = update_data.get("phase_id")
+        update_data["is_done"] = (update_data["status"] == "done")
 
     for field, value in update_data.items():
         setattr(task, field, value)
@@ -311,36 +287,12 @@ async def update_task(
         if plot:
             plot.completed_tasks = max(0, (plot.completed_tasks or 0) + (1 if task.is_done else -1))
 
-    # Dual-write: sync phase_id change to PropertyValue
-    if phase_id_changed:
-        result = await auth.db.execute(
-            select(PropertyDefinition).where(
-                PropertyDefinition.plot_id == task.plot_id,
-                PropertyDefinition.system_key == "phase",
-            )
-        )
-        phase_prop = result.scalar_one_or_none()
-        if phase_prop:
-            result = await auth.db.execute(
-                select(PropertyValue).where(
-                    PropertyValue.task_id == task.id,
-                    PropertyValue.property_id == phase_prop.id,
-                )
-            )
-            pv = result.scalar_one_or_none()
-            if new_phase_id:
-                if pv:
-                    pv.value_option_id = new_phase_id
-                else:
-                    pv = PropertyValue(
-                        task_id=task.id,
-                        property_id=phase_prop.id,
-                        value_option_id=new_phase_id,
-                    )
-                    auth.db.add(pv)
-            else:
-                if pv:
-                    await auth.db.delete(pv)
+    # Dual-write: sync changed fields to system properties
+    from app.services.system_properties import sync_task_columns_to_properties
+    await sync_task_columns_to_properties(
+        db=auth.db, task=task, plot_id=task.plot_id,
+        changed_fields=set(update_data.keys()),
+    )
 
     # Detect status change for conditional event
     status_changed = "status" in update_data

@@ -14,6 +14,10 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { FilterIcon } from '@/components/icons'
 import type { Phase, PropertyDefinition } from '@/types'
+import {
+  getStatusOptions,
+  getPriorityOptions,
+} from '@/components/plot-views/shared/constants'
 import { STATUS_OPTIONS, PRIORITY_OPTIONS } from './types'
 import type { FilterState } from './types'
 
@@ -28,6 +32,14 @@ export function FilterDropdown({
   onChange: (filters: FilterState) => void
   propertyDefinitions?: PropertyDefinition[]
 }) {
+  // Resolve status/priority options from property definitions (supports custom options)
+  const resolvedStatusOptions = propertyDefinitions.length > 0
+    ? getStatusOptions(propertyDefinitions)
+    : STATUS_OPTIONS
+  const resolvedPriorityOptions = propertyDefinitions.length > 0
+    ? getPriorityOptions(propertyDefinitions)
+    : PRIORITY_OPTIONS
+
   const customCounts = Object.values(filters.customProperties || {}).reduce((sum, arr) => sum + arr.length, 0)
   const activeCount = filters.status.length + filters.priority.length + filters.phase.length + customCounts
 
@@ -86,7 +98,7 @@ export function FilterDropdown({
 
         {/* Status */}
         <DropdownMenuLabel className="text-xs text-muted-foreground">Status</DropdownMenuLabel>
-        {STATUS_OPTIONS.map((option) => (
+        {resolvedStatusOptions.map((option) => (
           <DropdownMenuCheckboxItem
             key={option.value}
             className="pl-6"
@@ -101,7 +113,7 @@ export function FilterDropdown({
 
         {/* Priority */}
         <DropdownMenuLabel className="text-xs text-muted-foreground">Priority</DropdownMenuLabel>
-        {PRIORITY_OPTIONS.map((option) => (
+        {resolvedPriorityOptions.map((option) => (
           <DropdownMenuCheckboxItem
             key={option.value}
             className="pl-6"

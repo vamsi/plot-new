@@ -51,7 +51,6 @@ export function OutlineReadOnly({
         durationLabel={outline.durationLabel}
         totalTasks={outline.totalTasks}
         completedTasks={outline.completedTasks}
-        totalBudgetFormatted={outline.totalBudgetFormatted}
         createdByName={outline.createdByName}
         tags={outline.tags}
         icon={data.plot.icon}
@@ -64,7 +63,6 @@ export function OutlineReadOnly({
         durationLabel={outline.durationLabel}
         totalHours={outline.totalHours}
         riskCount={outline.riskCount}
-        totalBudgetFormatted={outline.totalBudgetFormatted}
       />
 
       <OutlinePhaseTimeline phases={outline.phases} />

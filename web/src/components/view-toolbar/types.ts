@@ -21,6 +21,7 @@ export interface SortState {
 }
 
 export interface PropertiesVisibility {
+  status: boolean
   phase: boolean
   priority: boolean
   due_date: boolean
@@ -80,11 +81,12 @@ export const SORT_OPTIONS = [
   { value: 'status', label: 'Status' },
   { value: 'priority', label: 'Priority' },
   { value: 'due_date', label: 'Due Date' },
-  { value: 'budget', label: 'Budget' },
+  { value: 'assigned_to', label: 'Assignee' },
   { value: 'phase', label: 'Phase' },
 ] as const
 
 export const PROPERTY_LABELS: Record<string, string> = {
+  status: 'Status',
   phase: 'Phase',
   priority: 'Priority',
   due_date: 'Due date',
@@ -93,6 +95,7 @@ export const PROPERTY_LABELS: Record<string, string> = {
 }
 
 export const DEFAULT_PROPERTIES: PropertiesVisibility = {
+  status: true,
   phase: true,
   priority: true,
   due_date: true,

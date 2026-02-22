@@ -1,7 +1,7 @@
 """Phase model - a phase/stage within a plot."""
 from sqlalchemy import (
-    Column, Date, String, Text, Integer, Boolean, Float, ForeignKey,
-    Index, Numeric, UniqueConstraint,
+    Column, String, Text, Integer, Float, ForeignKey,
+    Index, UniqueConstraint,
 )
 from sqlalchemy.orm import relationship
 
@@ -23,7 +23,6 @@ class Phase(BaseModel):
 
     # Core fields
     description = Column(Text, nullable=True)
-    phase_type = Column(String(30), nullable=True)  # e.g. "sprint", "milestone", "module"
     order = Column(Integer, default=0, nullable=False)
 
     # Visual
@@ -31,31 +30,11 @@ class Phase(BaseModel):
     icon = Column(String(50), nullable=True)
 
     # Temporal
-    start_date = Column(Date, nullable=True)
-    end_date = Column(Date, nullable=True)
-    duration_days = Column(Integer, nullable=True)
     weeks_label = Column(String(50), nullable=True)  # e.g. "Month 12-10"
-
-    # Budget
-    budget = Column(Numeric(12, 2), nullable=True)
-    currency = Column(String(3), nullable=True)
 
     # Status / progress
     status = Column(String(20), default="active", nullable=False)
     progress_pct = Column(Float, nullable=True)
-
-    # Location
-    location = Column(String(255), nullable=True)
-    location_lat = Column(Float, nullable=True)
-    location_lng = Column(Float, nullable=True)
-
-    # Routine
-    recurrence = Column(String(50), nullable=True)  # e.g. "daily", "weekly"
-    time_of_day = Column(String(20), nullable=True)  # e.g. "morning", "09:00"
-
-    # Curriculum
-    skill_level = Column(String(20), nullable=True)  # e.g. "beginner", "intermediate"
-    learning_outcomes = Column(json_type, nullable=True)
 
     # Metadata JSONB (flexible key-value store)
     meta = Column(json_type, nullable=True)
@@ -75,8 +54,7 @@ class Phase(BaseModel):
 
     @property
     def completed_task_count(self) -> int:
-        from app.models.enum import TaskStatus
-        return self.tasks.filter_by(status=TaskStatus.DONE).count() if self.tasks else 0
+        return self.tasks.filter_by(status="done").count() if self.tasks else 0
 
     @property
     def completion_pct(self) -> float:
@@ -85,16 +63,3 @@ class Phase(BaseModel):
             return 0.0
         return round(self.completed_task_count / total * 100, 1)
 
-    @property
-    def budget_remaining(self):
-        if self.budget is None:
-            return None
-        used = sum(c.budget or 0 for c in self.tasks.all())
-        return self.budget - used
-
-    @property
-    def budget_utilization_pct(self) -> float | None:
-        if self.budget is None or self.budget == 0:
-            return None
-        used = sum(c.budget or 0 for c in self.tasks.all())
-        return round(float(used / self.budget * 100), 1)

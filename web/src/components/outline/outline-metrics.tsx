@@ -55,69 +55,6 @@ function EditableValue({ children }: { children: React.ReactNode }) {
 }
 
 // =============================================================================
-// BUDGET EDITOR POPOVER
-// =============================================================================
-
-function BudgetEditor({
-  totalBudget,
-  currency,
-  totalBudgetFormatted,
-  onBudgetChange,
-}: {
-  totalBudget: number | null
-  currency: string
-  totalBudgetFormatted: string
-  onBudgetChange: (budget: number) => void
-}) {
-  const [open, setOpen] = useState(false)
-  const [draft, setDraft] = useState('')
-
-  const handleOpen = (o: boolean) => {
-    if (o) setDraft(String(totalBudget ?? ''))
-    setOpen(o)
-  }
-
-  const save = () => {
-    const num = parseFloat(draft)
-    if (!isNaN(num) && num >= 0) {
-      onBudgetChange(num)
-    }
-    setOpen(false)
-  }
-
-  return (
-    <Popover open={open} onOpenChange={handleOpen}>
-      <PopoverTrigger asChild>
-        <button className="text-left cursor-pointer group">
-          <EditableValue>
-            {totalBudget != null ? totalBudgetFormatted : 'Set budget'}
-          </EditableValue>
-        </button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-48 p-3">
-        <label className="text-xs text-muted-foreground mb-1.5 block">Budget ({currency})</label>
-        <input
-          type="number"
-          min="0"
-          step="100"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); save() } }}
-          className="w-full h-8 px-2 text-sm bg-secondary rounded border-none outline-hidden focus:ring-2 focus:ring-primary/50"
-          autoFocus
-        />
-        <button
-          onClick={save}
-          className="mt-2 w-full h-7 text-xs font-medium bg-primary text-primary-foreground rounded hover:bg-primary/90 transition-colors"
-        >
-          Save
-        </button>
-      </PopoverContent>
-    </Popover>
-  )
-}
-
-// =============================================================================
 // DATE EDITOR POPOVER
 // =============================================================================
 
@@ -178,14 +115,10 @@ interface OutlineMetricsProps {
   durationLabel: string
   totalHours: number
   riskCount: number
-  totalBudgetFormatted: string
   animated?: boolean
   // Edit props (optional — absent means read-only)
-  totalBudget?: number | null
-  currency?: string
   startDate?: string | null
   endDate?: string | null
-  onBudgetChange?: (budget: number) => void
   onStartDateChange?: (date: string) => void
   onEndDateChange?: (date: string) => void
 }
@@ -201,13 +134,9 @@ export function OutlineMetrics({
   durationLabel,
   totalHours,
   riskCount,
-  totalBudgetFormatted,
   animated = true,
-  totalBudget,
-  currency = 'USD',
   startDate,
   endDate,
-  onBudgetChange,
   onStartDateChange,
   onEndDateChange,
 }: OutlineMetricsProps) {
@@ -250,20 +179,9 @@ export function OutlineMetrics({
             )}
           </MetricCard>
 
-          {/* Budget — editable via popover when callback provided */}
-          {onBudgetChange ? (
-            <MetricCard label="Budget" value={totalBudgetFormatted}>
-              <BudgetEditor
-                totalBudget={totalBudget ?? null}
-                currency={currency}
-                totalBudgetFormatted={totalBudgetFormatted}
-                onBudgetChange={onBudgetChange}
-              />
-            </MetricCard>
-          ) : totalHours > 0 ? (
+          {/* Est. Hours or Tasks fallback */}
+          {totalHours > 0 ? (
             <MetricCard label="Est. Hours" value={`${Math.round(totalHours)}`} />
-          ) : totalBudgetFormatted ? (
-            <MetricCard label="Budget" value={totalBudgetFormatted} />
           ) : (
             <MetricCard
               label="Tasks"

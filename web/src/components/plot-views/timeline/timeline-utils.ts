@@ -64,14 +64,9 @@ export function resolveAnchor(plotStartDate?: string, tasks?: Task[]): Date {
 
 /**
  * Converts a task to its day range (integer offsets from anchor).
- * Handles both start_day/end_day tasks and due_date-only tasks.
- * Returns null for tasks with no date info (no bar rendered).
+ * Uses due_date to compute a span. Returns null for tasks with no date info.
  */
 export function taskToDayRange(task: Task, anchor: Date): DayRange | null {
-  if (task.start_day != null && task.end_day != null) {
-    return { startDay: task.start_day, endDay: task.end_day }
-  }
-
   if (task.due_date) {
     const due = parseDateLocal(task.due_date)
     const endDay = daysBetween(anchor, due)

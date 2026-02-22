@@ -1,5 +1,5 @@
 """Plot model - a user's project."""
-from sqlalchemy import Column, Date, DateTime, String, Text, Integer, Boolean, ForeignKey, Index, Numeric
+from sqlalchemy import Column, Date, DateTime, String, Text, Integer, Boolean, ForeignKey, Index
 from sqlalchemy.orm import relationship
 
 from app.models.base import BaseModel, uuid_fk_type, json_type, array_type
@@ -21,8 +21,6 @@ class Plot(BaseModel):
     icon = Column(String(10), nullable=True)  # Unicode emoji character
 
     # Plot metadata
-    total_budget = Column(Numeric(12, 2), nullable=True)
-    currency = Column(String(3), default="USD")
     start_date = Column(Date, nullable=True)
     end_date = Column(Date, nullable=True)
     duration_days = Column(Integer, nullable=True)

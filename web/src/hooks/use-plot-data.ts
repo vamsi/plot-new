@@ -80,9 +80,7 @@ export function usePlotData({ plotId }: UsePlotDataOptions) {
         }
       }),
       tasks: tasks,
-      budgetItems: [],
       risks: currentPlot.risks || [],
-      totalBudget: currentPlot.total_budget ?? 0,
     }
   }, [currentPlot, tasks])
 

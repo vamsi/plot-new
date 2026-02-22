@@ -1,13 +1,11 @@
 """Public share schemas - restricted data exposure for public access."""
 from typing import Any, Optional, List
-from decimal import Decimal
 from uuid import UUID
 from datetime import date, datetime
-from pydantic import Field
 from app.schemas.base import BaseSchema
 from app.schemas.phase import PhaseResponse
 from app.schemas.property import PropertyDefinitionResponse
-from app.models.enum import TaskStatus, TaskPriority, ArtifactType
+from app.models.enum import ArtifactType
 
 
 class SharedPlotResponse(BaseSchema):
@@ -19,8 +17,6 @@ class SharedPlotResponse(BaseSchema):
     description: Optional[str]
     cover_image_url: Optional[str]
     icon: Optional[str] = None
-    total_budget: Optional[Decimal]
-    currency: str
     start_date: Optional[date]
     end_date: Optional[date]
     duration_days: Optional[int]
@@ -50,15 +46,11 @@ class SharedTaskResponse(BaseSchema):
     id: UUID
     title: str
     description: Optional[str]
-    status: TaskStatus
-    priority: TaskPriority
+    status: str
+    priority: str
     phase_id: Optional[UUID]
     order: int
-    start_day: Optional[int]
-    end_day: Optional[int]
     due_date: Optional[date]
-    budget: Optional[Decimal]
-    tags: List[str]
     plot_id: UUID
     parent_task_id: Optional[UUID]
     created_at: datetime
@@ -88,7 +80,6 @@ class SharedPhaseStats(BaseSchema):
     phase_id: UUID
     total_tasks: int
     completed_tasks: int
-    total_budget: Optional[Decimal] = None
 
 
 class SharedPlotWithTasksResponse(BaseSchema):
@@ -137,7 +128,6 @@ class ExplorePlotResponse(BaseSchema):
     total_tasks: int
     completed_tasks: int
     duration_days: Optional[int]
-    tags: List[str] = []
     cover_image_url: Optional[str]
     icon: Optional[str] = None
     created_by_name: Optional[str]

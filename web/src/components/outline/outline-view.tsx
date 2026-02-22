@@ -109,7 +109,6 @@ export function OutlineView({
         durationLabel={outline.durationLabel}
         totalTasks={outline.totalTasks}
         completedTasks={outline.completedTasks}
-        totalBudgetFormatted={outline.totalBudgetFormatted}
         createdByName={outline.createdByName}
         tags={outline.tags}
         icon={plot.icon}
@@ -128,13 +127,9 @@ export function OutlineView({
         durationLabel={outline.durationLabel}
         totalHours={outline.totalHours}
         riskCount={outline.riskCount}
-        totalBudgetFormatted={outline.totalBudgetFormatted}
         animated={false}
-        totalBudget={plot.total_budget}
-        currency={plot.currency}
         startDate={plot.start_date}
         endDate={plot.end_date}
-        onBudgetChange={(budget) => edits.savePlotField('total_budget', budget)}
         onStartDateChange={(date) => edits.savePlotField('start_date', date)}
         onEndDateChange={(date) => edits.savePlotField('end_date', date)}
       />

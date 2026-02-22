@@ -26,7 +26,7 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area'
-import { ChevronDownIcon, ChevronUpIcon, GripIcon, DollarIcon, ChevronRightIcon } from '@/components/icons'
+import { ChevronDownIcon, ChevronUpIcon, GripIcon, ChevronRightIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { PRIORITY_ORDER, STATUS_ORDER } from '@/constants'
 import { usePlotConfigStore } from '@/stores/plot-config-store'
@@ -37,14 +37,9 @@ import {
   type TaskGroup,
   groupTasks,
   getProgressColorClass,
-  formatBudget,
   getStatusConfig,
   getPriorityConfig,
   PROPERTY_TYPE_CONFIG,
-  AssigneeEditor,
-  DueDateEditor,
-  PriorityEditor,
-  StatusEditor,
   DoneCheckbox,
   CustomPropertyEditor,
   PropertyColumnHeader,
@@ -67,14 +62,17 @@ interface ColumnDef {
   propertyDef?: PropertyDefinition
 }
 
-const SYSTEM_COLUMNS: ColumnDef[] = [
-  { id: 'title', label: 'Task', width: 'min-w-[200px] flex-1', align: 'left' },
-  { id: 'phase', label: 'Phase', width: 'w-44 flex-shrink-0', align: 'left' },
-  { id: 'status', label: 'Status', width: 'w-28 flex-shrink-0', align: 'center' },
-  { id: 'priority', label: 'Priority', width: 'w-24 flex-shrink-0', align: 'center' },
-  { id: 'due_date', label: 'Due', width: 'w-28 flex-shrink-0', align: 'center' },
-  { id: 'budget', label: 'Budget', width: 'w-20 flex-shrink-0', align: 'right' },
-]
+/** The title column is always first and structural — not driven by propertyDefinitions */
+const TITLE_COLUMN: ColumnDef = { id: 'title', label: 'Task', width: 'min-w-[200px] flex-1', align: 'left' }
+
+/** Width/alignment config for system property columns in the grid */
+const SYSTEM_COLUMN_CONFIG: Record<string, { width: string; align: 'left' | 'center' | 'right' }> = {
+  phase: { width: 'w-44 flex-shrink-0', align: 'left' },
+  status: { width: 'w-28 flex-shrink-0', align: 'center' },
+  priority: { width: 'w-24 flex-shrink-0', align: 'center' },
+  due_date: { width: 'w-28 flex-shrink-0', align: 'center' },
+  assigned_to: { width: 'w-28 flex-shrink-0', align: 'center' },
+}
 
 // =============================================================================
 // SORT ICON
@@ -105,11 +103,12 @@ interface RowProps {
   onUpdate: (updates: Partial<Task>) => void
   isEven: boolean
   collaborators?: PlotCollaborator[]
-  customColumns: ColumnDef[]
+  /** All property columns (system + custom), derived from propertyDefinitions */
+  propertyColumns: ColumnDef[]
   onPropertyValueChange?: (taskId: string, propertyId: string, data: Record<string, unknown> | null) => void
 }
 
-function SortableRow({ task, phase, onClick, onUpdate, isEven, collaborators, customColumns, onPropertyValueChange }: RowProps) {
+function SortableRow({ task, phase, onClick, onUpdate, isEven, collaborators, propertyColumns, onPropertyValueChange }: RowProps) {
   const {
     attributes,
     listeners,
@@ -165,17 +164,11 @@ function SortableRow({ task, phase, onClick, onUpdate, isEven, collaborators, cu
         />
       </div>
 
-      {/* Title + Assignee */}
+      {/* Title */}
       <div
-        className={cn('px-3 flex items-center gap-2 h-full cursor-pointer', SYSTEM_COLUMNS[0].width)}
+        className={cn('px-3 flex items-center gap-2 h-full cursor-pointer', TITLE_COLUMN.width)}
         onClick={onClick}
       >
-        <AssigneeEditor
-          variant="avatar"
-          assignedToId={task.assigned_to_id}
-          onSelect={(id) => onUpdate({ assigned_to_id: id ?? undefined })}
-          collaborators={collaborators}
-        />
         <span className={cn(
           'task-title truncate',
           isDone && 'task-title-done'
@@ -184,71 +177,41 @@ function SortableRow({ task, phase, onClick, onUpdate, isEven, collaborators, cu
         </span>
       </div>
 
-      {/* Phase */}
-      <div className={cn('px-3 h-full flex items-center cursor-pointer', SYSTEM_COLUMNS[1].width)} onClick={onClick}>
-        {phase ? (
-          <div className="flex items-center gap-1.5">
-            <div className="color-dot" style={{ backgroundColor: phase.color }} />
-            <span className="text-xs text-muted-foreground truncate">{phase.name}</span>
+      {/* Property columns — unified loop over system + custom */}
+      {propertyColumns.map(col => {
+        // Phase is special — render with color dot + name
+        if (col.propertyDef?.system_key === 'phase') {
+          return (
+            <div key={col.id} className={cn('px-3 h-full flex items-center cursor-pointer', col.width)} onClick={onClick}>
+              {phase ? (
+                <div className="flex items-center gap-1.5">
+                  <div className="color-dot" style={{ backgroundColor: phase.color }} />
+                  <span className="text-xs text-muted-foreground truncate">{phase.name}</span>
+                </div>
+              ) : (
+                <span className="text-xs text-muted-foreground">—</span>
+              )}
+            </div>
+          )
+        }
+
+        // All other properties — system and custom — via CustomPropertyEditor
+        return (
+          <div key={col.id} className={cn('px-3 h-full flex items-center', col.width, col.align === 'center' && 'justify-center')}>
+            {col.propertyDef && (
+              <CustomPropertyEditor
+                variant="cell"
+                definition={col.propertyDef}
+                task={task}
+                onTaskUpdate={updates => onUpdate(updates)}
+                value={task.properties?.[col.propertyDef.id]}
+                onValueChange={data => onPropertyValueChange?.(task.id, col.propertyDef!.id, data)}
+                collaborators={collaborators}
+              />
+            )}
           </div>
-        ) : (
-          <span className="text-xs text-muted-foreground">—</span>
-        )}
-      </div>
-
-      {/* Status */}
-      <div className={cn('px-3 h-full flex items-center justify-center', SYSTEM_COLUMNS[2].width)}>
-        <StatusEditor
-          status={task.status}
-          onSelect={(status) => onUpdate({ status: status as Task['status'] })}
-        />
-      </div>
-
-      {/* Priority */}
-      <div className={cn('px-3 h-full flex items-center justify-center', SYSTEM_COLUMNS[3].width)}>
-        <PriorityEditor
-          variant="compact"
-          priority={task.priority}
-          onSelect={(priority) => onUpdate({ priority: priority as Task['priority'] })}
-        />
-      </div>
-
-      {/* Due Date */}
-      <div className={cn('px-3 h-full flex items-center justify-center', SYSTEM_COLUMNS[4].width)}>
-        <DueDateEditor
-          variant="compact"
-          dueDate={task.due_date}
-          status={task.status}
-          onSelect={(date) => onUpdate({ due_date: date ?? undefined })}
-        />
-      </div>
-
-      {/* Budget */}
-      <div className={cn('px-3 h-full flex items-center justify-end cursor-pointer', SYSTEM_COLUMNS[5].width)} onClick={onClick}>
-        {task.budget ? (
-          <span className="text-xs font-mono text-muted-foreground flex items-center gap-1">
-            <DollarIcon size={10} className="opacity-50" />
-            {formatBudget(task.budget)}
-          </span>
-        ) : (
-          <span className="text-xs text-muted-foreground/50">—</span>
-        )}
-      </div>
-
-      {/* Custom property cells */}
-      {customColumns.map(col => (
-        <div key={col.id} className={cn('px-3 h-full flex items-center', col.width, col.align === 'center' && 'justify-center')}>
-          {col.propertyDef && (
-            <CustomPropertyEditor
-              variant="cell"
-              definition={col.propertyDef}
-              value={task.properties?.[col.propertyDef.id]}
-              onValueChange={data => onPropertyValueChange?.(task.id, col.propertyDef!.id, data)}
-              collaborators={collaborators}
-            />
-          )}
-        </div>
-      ))}
+        )
+      })}
     </div>
   )
 }
@@ -257,7 +220,7 @@ function SortableRow({ task, phase, onClick, onUpdate, isEven, collaborators, cu
 // ROW OVERLAY (drag preview)
 // =============================================================================
 
-function RowOverlay({ task, phase }: { task: Task; phase?: Phase }) {
+function RowOverlay({ task, phase, propertyColumns }: { task: Task; phase?: Phase; propertyColumns: ColumnDef[] }) {
   const status = getStatusConfig(task.status)
   const priority = getPriorityConfig(task.priority)
 
@@ -269,33 +232,66 @@ function RowOverlay({ task, phase }: { task: Task; phase?: Phase }) {
       <div className={CHECKBOX_W}>
         <DoneCheckbox size="compact" isDone={task.is_done} onToggle={() => {}} />
       </div>
-      <div className={cn('px-3 flex items-center gap-2', SYSTEM_COLUMNS[0].width)}>
+      <div className={cn('px-3 flex items-center gap-2', TITLE_COLUMN.width)}>
         <span className="task-title truncate">{task.title}</span>
       </div>
-      <div className={cn('px-3', SYSTEM_COLUMNS[1].width)}>
-        {phase && (
-          <div className="flex items-center gap-1.5">
-            <div className="color-dot" style={{ backgroundColor: phase.color }} />
-            <span className="text-xs text-muted-foreground">{phase.name}</span>
+      {propertyColumns.map(col => {
+        const sysKey = col.propertyDef?.system_key
+        if (sysKey === 'phase') {
+          return (
+            <div key={col.id} className={cn('px-3', col.width)}>
+              {phase && (
+                <div className="flex items-center gap-1.5">
+                  <div className="color-dot" style={{ backgroundColor: phase.color }} />
+                  <span className="text-xs text-muted-foreground">{phase.name}</span>
+                </div>
+              )}
+            </div>
+          )
+        }
+        if (sysKey === 'status') {
+          return (
+            <div key={col.id} className={cn('px-3 flex justify-center', col.width)}>
+              <span className={cn('status-badge', status.badgeClass)}>{status.label}</span>
+            </div>
+          )
+        }
+        if (sysKey === 'priority') {
+          return (
+            <div key={col.id} className={cn('px-3 flex justify-center', col.width)}>
+              <span className={cn('text-xs', priority.className)}>{priority.label}</span>
+            </div>
+          )
+        }
+        if (sysKey === 'due_date') {
+          return (
+            <div key={col.id} className={cn('px-3 flex justify-center', col.width)}>
+              {task.due_date && (
+                <span className="text-xs text-muted-foreground">
+                  {new Date(task.due_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                </span>
+              )}
+            </div>
+          )
+        }
+        if (sysKey === 'assigned_to') {
+          return (
+            <div key={col.id} className={cn('px-3 flex justify-center', col.width)}>
+              {/* Assignee shown as placeholder in drag overlay */}
+            </div>
+          )
+        }
+        // Custom properties — just show the value text in overlay
+        return (
+          <div key={col.id} className={cn('px-3', col.width)}>
+            {col.propertyDef && task.properties?.[col.propertyDef.id]?.value !== undefined && (
+              <span className="text-xs text-muted-foreground truncate">
+                {String(task.properties[col.propertyDef.id].value)}
+              </span>
+            )}
           </div>
-        )}
-      </div>
-      <div className={cn('px-3 flex justify-center', SYSTEM_COLUMNS[2].width)}>
-        <span className={cn('status-badge', status.badgeClass)}>{status.label}</span>
-      </div>
-      <div className={cn('px-3 flex justify-center', SYSTEM_COLUMNS[3].width)}>
-        <span className={cn('text-xs', priority.className)}>{priority.label}</span>
-      </div>
-      <div className={cn('px-3 flex justify-center', SYSTEM_COLUMNS[4].width)}>
-        {task.due_date && (
-          <span className="text-xs text-muted-foreground">
-            {new Date(task.due_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-          </span>
-        )}
-      </div>
-      <div className={cn('px-3 text-right', SYSTEM_COLUMNS[5].width)}>
-        {task.budget && <span className="text-xs font-mono text-muted-foreground">{formatBudget(task.budget)}</span>}
-      </div>
+        )
+      })}
     </div>
   )
 }
@@ -359,19 +355,22 @@ export function GridView({ plotId, phases, tasks, onTaskClick, onTaskUpdate: onT
     setLocalTasks(tasks)
   }, [tasks])
 
-  // Build dynamic columns from property definitions
-  const customColumns = useMemo<ColumnDef[]>(() => {
+  // Build ALL property columns (system + custom) from propertyDefinitions
+  const propertyColumns = useMemo<ColumnDef[]>(() => {
     if (!propertyDefinitions) return []
     return propertyDefinitions
-      .filter(pd => !pd.is_system && properties?.[pd.id] !== false)
+      .filter(pd => properties?.[pd.id] !== false)
       .sort((a, b) => a.order - b.order)
-      .map(pd => ({
-        id: `prop:${pd.id}`,
-        label: pd.name,
-        width: (PROPERTY_TYPE_CONFIG[pd.property_type]?.width || 'w-32') + ' flex-shrink-0',
-        align: 'left' as const,
-        propertyDef: pd,
-      }))
+      .map(pd => {
+        const sysConfig = pd.system_key ? SYSTEM_COLUMN_CONFIG[pd.system_key] : undefined
+        return {
+          id: pd.system_key ? pd.system_key : `prop:${pd.id}`,
+          label: pd.name,
+          width: sysConfig?.width ?? (PROPERTY_TYPE_CONFIG[pd.property_type]?.width || 'w-32') + ' flex-shrink-0',
+          align: sysConfig?.align ?? 'left' as const,
+          propertyDef: pd,
+        }
+      })
   }, [propertyDefinitions, properties])
 
   // Compute groups
@@ -421,9 +420,6 @@ export function GridView({ plotId, phases, tasks, onTaskClick, onTaskUpdate: onT
         case 'priority':
           cmp = (PRIORITY_ORDER[a.priority] ?? 99) - (PRIORITY_ORDER[b.priority] ?? 99)
           break
-        case 'budget':
-          cmp = (a.budget || 0) - (b.budget || 0)
-          break
         case 'due_date':
           cmp = (a.due_date ? new Date(a.due_date).getTime() : Infinity) -
                 (b.due_date ? new Date(b.due_date).getTime() : Infinity)
@@ -439,7 +435,6 @@ export function GridView({ plotId, phases, tasks, onTaskClick, onTaskUpdate: onT
   const activeTask = activeId ? localTasks.find(c => c.id === activeId) : null
 
   const stats = useMemo(() => ({
-    total: tasks.reduce((sum, c) => sum + (c.budget || 0), 0),
     done: tasks.filter(c => c.is_done).length,
   }), [tasks])
 
@@ -491,7 +486,7 @@ export function GridView({ plotId, phases, tasks, onTaskClick, onTaskUpdate: onT
   }
 
   // Total column count for group header span
-  const totalColumns = SYSTEM_COLUMNS.length + customColumns.length + 2 // +2 for drag handle and checkbox
+  const totalColumns = 1 + propertyColumns.length + 2 // 1 title + property cols + drag handle + checkbox
 
   // Virtualization for flat list
   const tableRefCallback = useCallback((node: HTMLDivElement | null) => {
@@ -528,7 +523,6 @@ export function GridView({ plotId, phases, tasks, onTaskClick, onTaskUpdate: onT
           <span className="text-xs text-muted-foreground">{tasks.length} tasks</span>
           <span className="text-xs text-muted-foreground">·</span>
           <span className="text-xs text-status-done">{stats.done} done</span>
-          <span className="ml-auto text-xs font-mono text-muted-foreground">{formatBudget(stats.total)} total</span>
         </div>
 
         {/* Table */}
@@ -538,39 +532,57 @@ export function GridView({ plotId, phases, tasks, onTaskClick, onTaskUpdate: onT
             <div className="flex items-center h-9 bg-card border-b border-border sticky top-0 z-10">
               <div className="w-8 flex-shrink-0" />
               <div className={CHECKBOX_W} />
-              {/* System columns */}
-              {SYSTEM_COLUMNS.map(col => (
-                <button
-                  key={col.id}
-                  onClick={() => handleSort(col.id)}
-                  className={cn(
-                    'group px-3 h-full flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider',
-                    'text-muted-foreground hover:text-foreground transition-colors',
-                    col.width,
-                    col.align === 'right' && 'justify-end',
-                    col.align === 'center' && 'justify-center',
-                    sortField === col.id && 'text-foreground'
-                  )}
-                >
-                  {col.label}
-                  <SortIcon active={sortField === col.id} dir={sortDir} />
-                </button>
-              ))}
-              {/* Custom property columns */}
-              {customColumns.map(col => (
-                <div key={col.id} className={cn('h-full', col.width)}>
-                  <PropertyColumnHeader
-                    definition={col.propertyDef!}
-                    sortField={sortField}
-                    onSort={handleCustomSort}
-                    onRename={name => updateProperty(col.propertyDef!.id, { name })}
-                    onHide={() => {
-                      // Hiding is handled by view toolbar PropertiesVisibility; no-op here
-                    }}
-                    onDelete={() => deleteProperty(col.propertyDef!.id)}
-                  />
-                </div>
-              ))}
+              {/* Title column header */}
+              <button
+                onClick={() => handleSort('title')}
+                className={cn(
+                  'group px-3 h-full flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider',
+                  'text-muted-foreground hover:text-foreground transition-colors',
+                  TITLE_COLUMN.width,
+                  sortField === 'title' && 'text-foreground'
+                )}
+              >
+                {TITLE_COLUMN.label}
+                <SortIcon active={sortField === 'title'} dir={sortDir} />
+              </button>
+              {/* Property column headers — system + custom */}
+              {propertyColumns.map(col => {
+                // System property columns with known sort keys use simple sort buttons
+                if (col.propertyDef?.is_system) {
+                  return (
+                    <button
+                      key={col.id}
+                      onClick={() => handleSort(col.id)}
+                      className={cn(
+                        'group px-3 h-full flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider',
+                        'text-muted-foreground hover:text-foreground transition-colors',
+                        col.width,
+                        col.align === 'right' && 'justify-end',
+                        col.align === 'center' && 'justify-center',
+                        sortField === col.id && 'text-foreground'
+                      )}
+                    >
+                      {col.label}
+                      <SortIcon active={sortField === col.id} dir={sortDir} />
+                    </button>
+                  )
+                }
+                // Custom property columns use PropertyColumnHeader (rename/delete)
+                return (
+                  <div key={col.id} className={cn('h-full', col.width)}>
+                    <PropertyColumnHeader
+                      definition={col.propertyDef!}
+                      sortField={sortField}
+                      onSort={handleCustomSort}
+                      onRename={name => updateProperty(col.propertyDef!.id, { name })}
+                      onHide={() => {
+                        // Hiding is handled by view toolbar PropertiesVisibility; no-op here
+                      }}
+                      onDelete={() => deleteProperty(col.propertyDef!.id)}
+                    />
+                  </div>
+                )
+              })}
               {/* Add property "+" button */}
               {plotId && (
                 <div className="w-10 flex-shrink-0 h-full flex items-center justify-center">
@@ -610,7 +622,7 @@ export function GridView({ plotId, phases, tasks, onTaskClick, onTaskUpdate: onT
                           onUpdate={updates => handleUpdate(task.id, updates)}
                           isEven={vItem.index % 2 === 0}
                           collaborators={collaborators}
-                          customColumns={customColumns}
+                          propertyColumns={propertyColumns}
                           onPropertyValueChange={onPropertyValueChange}
                         />
                       </div>
@@ -646,7 +658,7 @@ export function GridView({ plotId, phases, tasks, onTaskClick, onTaskUpdate: onT
                               onUpdate={updates => handleUpdate(task.id, updates)}
                               isEven={i % 2 === 0}
                               collaborators={collaborators}
-                              customColumns={customColumns}
+                              propertyColumns={propertyColumns}
                               onPropertyValueChange={onPropertyValueChange}
                             />
                           ))}
@@ -662,20 +674,22 @@ export function GridView({ plotId, phases, tasks, onTaskClick, onTaskUpdate: onT
             <div className="flex items-center h-9 bg-card border-t border-border sticky bottom-0">
               <div className="w-8 flex-shrink-0" />
               <div className={CHECKBOX_W} />
-              <div className={cn('px-3 text-xs font-medium text-foreground', SYSTEM_COLUMNS[0].width)}>{tasks.length} tasks</div>
-              <div className={cn('px-3 text-xs text-muted-foreground', SYSTEM_COLUMNS[1].width)}>{phases.length} phases</div>
-              <div className={cn('px-3 flex justify-center text-xs text-muted-foreground', SYSTEM_COLUMNS[2].width)}>
-                {stats.done}/{tasks.length}
-              </div>
-              <div className={cn('px-3', SYSTEM_COLUMNS[3].width)} />
-              <div className={cn('px-3', SYSTEM_COLUMNS[4].width)} />
-              <div className={cn('px-3 text-right text-xs font-mono text-muted-foreground', SYSTEM_COLUMNS[5].width)}>
-                {formatBudget(stats.total)}
-              </div>
-              {/* Span custom columns in footer */}
-              {customColumns.map(col => (
-                <div key={col.id} className={cn('px-3', col.width)} />
-              ))}
+              <div className={cn('px-3 text-xs font-medium text-foreground', TITLE_COLUMN.width)}>{tasks.length} tasks</div>
+              {/* Footer cells for property columns */}
+              {propertyColumns.map(col => {
+                const sysKey = col.propertyDef?.system_key
+                if (sysKey === 'phase') {
+                  return <div key={col.id} className={cn('px-3 text-xs text-muted-foreground', col.width)}>{phases.length} phases</div>
+                }
+                if (sysKey === 'status') {
+                  return (
+                    <div key={col.id} className={cn('px-3 flex justify-center text-xs text-muted-foreground', col.width)}>
+                      {stats.done}/{tasks.length}
+                    </div>
+                  )
+                }
+                return <div key={col.id} className={cn('px-3', col.width)} />
+              })}
               {plotId && <div className="w-10 flex-shrink-0" />}
             </div>
           </div>
@@ -685,7 +699,7 @@ export function GridView({ plotId, phases, tasks, onTaskClick, onTaskUpdate: onT
 
       {/* Drag Overlay */}
       <DragOverlay>
-        {activeTask && <RowOverlay task={activeTask} phase={getPhase(activeTask.phase_id)} />}
+        {activeTask && <RowOverlay task={activeTask} phase={getPhase(activeTask.phase_id)} propertyColumns={propertyColumns} />}
       </DragOverlay>
     </DndContext>
   )

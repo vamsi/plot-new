@@ -39,8 +39,6 @@ class GeneratePlotRequest(BaseModel):
     prompt: str = Field(..., min_length=3, max_length=50000)
     team_size: Optional[int] = Field(None, ge=1, le=100)
     target_date: Optional[str] = None
-    budget: Optional[float] = None
-    currency: str = "USD"
     stream: bool = Field(default=True, description="If true, stream SSE events")
     complexity: Optional[str] = Field(None, description="Pre-selected complexity: simple, medium, complex, massive")
     intent: Optional[str] = Field(None, description="Pre-selected intent: build, launch, campaign, pipeline, roadmap, ops, event, create, learn, personal")
@@ -120,8 +118,6 @@ async def generate_plot(
                 prompt=data.prompt,
                 team_size=data.team_size,
                 target_date=data.target_date,
-                budget=data.budget,
-                currency=data.currency,
                 complexity=data.complexity,
                 intent=data.intent,
                 task_target=data.task_target,
@@ -140,8 +136,6 @@ async def generate_plot(
             prompt=data.prompt,
             team_size=data.team_size,
             target_date=data.target_date,
-            budget=data.budget,
-            currency=data.currency,
             complexity=data.complexity,
             intent=data.intent,
             task_target=data.task_target,
@@ -154,8 +148,6 @@ async def _stream_generation(
     prompt: str,
     team_size: int | None,
     target_date: str | None,
-    budget: float | None,
-    currency: str,
     complexity: str | None = None,
     intent: str | None = None,
     task_target: int | None = None,
@@ -193,8 +185,6 @@ async def _stream_generation(
             prompt=prompt,
             team_size=team_size,
             target_date=target_date,
-            budget=budget,
-            currency=currency,
             complexity=complexity,
             intent=intent,
             task_target=task_target,

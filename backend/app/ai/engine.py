@@ -21,7 +21,7 @@ from app.models.thread import Thread, Message
 from app.models.property_definition import PropertyDefinition
 from app.models.select_option import SelectOption
 from app.models.property_value import PropertyValue
-from app.models.enum import TaskStatus, TaskPriority, ArtifactType, MessageRole, PropertyType
+from app.models.enum import ArtifactType, MessageRole
 
 from app.ai.client import LLMClient, track_usage
 from app.models.llm import LLMUsage
@@ -50,18 +50,18 @@ logger = logging.getLogger("app.ai.engine")
 # =============================================================================
 
 _STATUS_MAP = {
-    "todo": TaskStatus.TODO,
-    "in_progress": TaskStatus.IN_PROGRESS,
-    "done": TaskStatus.DONE,
-    "blocked": TaskStatus.BLOCKED,
-    "cancelled": TaskStatus.CANCELLED,
+    "todo": "todo",
+    "in_progress": "in_progress",
+    "done": "done",
+    "blocked": "blocked",
+    "cancelled": "cancelled",
 }
 
 _PRIORITY_MAP = {
-    "critical": TaskPriority.CRITICAL,
-    "high": TaskPriority.HIGH,
-    "medium": TaskPriority.MEDIUM,
-    "low": TaskPriority.LOW,
+    "critical": "critical",
+    "high": "high",
+    "medium": "medium",
+    "low": "low",
 }
 
 _ARTIFACT_TYPE_MAP = {
@@ -162,8 +162,6 @@ class DecompositionEngine:
         prompt: str,
         team_size: int | None = None,
         target_date: str | None = None,
-        budget: float | None = None,
-        currency: str = "USD",
         complexity: str | None = None,
         intent: str | None = None,
         task_target: int | None = None,
@@ -226,7 +224,6 @@ class DecompositionEngine:
                 "order": ec.order,
                 "status": ec.status,
                 "priority": ec.priority,
-                "tags": ec.tags,
                 "estimate_hours": ec.estimate_hours,
                 "blocked_by_titles": ec.blocked_by_titles,
                 "checklist": [item.model_dump() for item in ec.checklist],
@@ -263,16 +260,7 @@ class DecompositionEngine:
         # Apply schedule to task data
         for td in task_data_list:
             sched = sched_result["schedule"].get(td["id"], {})
-            td["start_day"] = sched.get("start_day")
-            td["end_day"] = sched.get("end_day")
             td["due_date"] = sched.get("due_date")
-
-        # Mark critical path
-        cp_set = set(sched_result["critical_path"])
-        for td in task_data_list:
-            if td["id"] in cp_set:
-                if "critical-path" not in td["tags"]:
-                    td["tags"].append("critical-path")
 
         # ── Step 3: Validate ──
         validation = await self.validator.run(
@@ -294,8 +282,6 @@ class DecompositionEngine:
             dependencies=dependencies,
             sched_result=sched_result,
             validation=validation,
-            budget=budget,
-            currency=currency,
         )
 
         logger.info(
@@ -352,9 +338,8 @@ class DecompositionEngine:
                 "title": c.title,
                 "description": c.description,
                 "phase": phase_id_to_slug.get(c.phase_id) if c.phase_id else None,
-                "tags": c.tags or [],
-                "status": c.status.value if c.status else "todo",
-                "priority": c.priority.value if c.priority else "medium",
+                "status": c.status or "todo",
+                "priority": c.priority or "medium",
             })
 
         phase_names = [p.slug for p in plot_phases]
@@ -397,7 +382,6 @@ class DecompositionEngine:
                     logger.warning(f"Modified task '{mod.title}' had unknown phase slug '{mod.phase_slug}', assigned to first phase")
                     mod_phase_id = first_phase_id
                 task.phase_id = mod_phase_id
-                task.tags = mod.tags
                 suggestions = task.ai_suggestions or {}
                 suggestions["checklist"] = [item.model_dump() for item in mod.checklist]
                 suggestions["acceptance_criteria"] = mod.acceptance_criteria
@@ -417,11 +401,10 @@ class DecompositionEngine:
             new_task = Task(
                 title=nc.title,
                 description=nc.description,
-                status=_STATUS_MAP.get(nc.status, TaskStatus.TODO),
-                priority=_PRIORITY_MAP.get(nc.priority, TaskPriority.MEDIUM),
+                status=_STATUS_MAP.get(nc.status, "todo"),
+                priority=_PRIORITY_MAP.get(nc.priority, "medium"),
                 phase_id=nc_phase_id,
                 order=max_order,
-                tags=nc.tags,
                 ai_generated=True,
                 ai_suggestions={
                     "checklist": [item.model_dump() for item in nc.checklist],
@@ -634,7 +617,7 @@ class DecompositionEngine:
                 .order_by(Task.order)
                 .limit(8)
             )
-            related = [f"{r.title} ({r.status.value})" for r in result.scalars().all()]
+            related = [f"{r.title} ({r.status})" for r in result.scalars().all()]
 
         suggestions = task.ai_suggestions or {} if task else {}
 
@@ -672,8 +655,8 @@ class DecompositionEngine:
                 plot_description=plot.description if plot else "",
                 task_title=task.title if task else "Unknown",
                 task_description=task.description if task else "",
-                task_status=task.status.value if task and task.status else "todo",
-                task_priority=task.priority.value if task and task.priority else "medium",
+                task_status=task.status if task else "todo",
+                task_priority=task.priority if task else "medium",
                 task_phase=task_phase_name,
                 checklist=suggestions.get("checklist", []),
                 related_tasks=related,
@@ -764,9 +747,9 @@ class DecompositionEngine:
             new_status = _STATUS_MAP.get(new_status_str)
             if not new_status:
                 return None
-            old_status = task.status.value
+            old_status = task.status
             task.status = new_status
-            task.is_done = new_status == TaskStatus.DONE
+            task.is_done = (new_status == "done")
             # Update plot completed_tasks count
             if plot and task.is_done and old_status != "done":
                 plot.completed_tasks = (plot.completed_tasks or 0) + 1
@@ -779,7 +762,7 @@ class DecompositionEngine:
             new_priority = _PRIORITY_MAP.get(new_priority_str)
             if not new_priority:
                 return None
-            old_priority = task.priority.value
+            old_priority = task.priority
             task.priority = new_priority
             return {"action": "update_priority", "old": old_priority, "new": new_priority_str}
 
@@ -1058,14 +1041,8 @@ class DecompositionEngine:
         from collections import Counter
 
         # Pre-computed statistics
-        status_counts = Counter(
-            t.status.value if hasattr(t.status, 'value') else t.status
-            for t in tasks
-        )
-        priority_counts = Counter(
-            t.priority.value if hasattr(t.priority, 'value') else t.priority
-            for t in tasks if t.priority
-        )
+        status_counts = Counter(t.status for t in tasks)
+        priority_counts = Counter(t.priority for t in tasks if t.priority)
         phase_task_counts = Counter(
             phase_id_to_name.get(t.phase_id, "Unassigned")
             for t in tasks
@@ -1079,11 +1056,11 @@ class DecompositionEngine:
         overdue = [
             t for t in tasks
             if t.due_date and t.due_date < date.today()
-            and (t.status.value if hasattr(t.status, 'value') else t.status) != "done"
+            and t.status != "done"
         ]
         blocked = [
             t for t in tasks
-            if (t.status.value if hasattr(t.status, 'value') else t.status) == "blocked"
+            if t.status == "blocked"
         ]
 
         # Build statistics block
@@ -1111,8 +1088,8 @@ class DecompositionEngine:
         tasks_lines = []
         for t in tasks:
             phase_name = phase_id_to_name.get(t.phase_id, "Unassigned")
-            status = t.status.value if hasattr(t.status, 'value') else t.status
-            priority = t.priority.value if hasattr(t.priority, 'value') else (t.priority or "medium")
+            status = t.status
+            priority = t.priority or "medium"
             tasks_lines.append(f"- [{phase_name}] {t.title} ({status}, {priority})")
         tasks_block = "TASKS (compact):\n" + "\n".join(tasks_lines)
 
@@ -1272,7 +1249,6 @@ class DecompositionEngine:
                 if mod_phase_id is None and first_phase_id is not None:
                     mod_phase_id = first_phase_id
                 task.phase_id = mod_phase_id
-                task.tags = mod.get("tags", [])
                 suggestions = task.ai_suggestions or {}
                 if mod.get("checklist"):
                     suggestions["checklist"] = mod["checklist"]
@@ -1299,11 +1275,10 @@ class DecompositionEngine:
             new_task = Task(
                 title=nc["title"],
                 description=nc["description"],
-                status=_STATUS_MAP.get(nc.get("status", "todo"), TaskStatus.TODO),
-                priority=_PRIORITY_MAP.get(nc.get("priority", "medium"), TaskPriority.MEDIUM),
+                status=_STATUS_MAP.get(nc.get("status", "todo"), "todo"),
+                priority=_PRIORITY_MAP.get(nc.get("priority", "medium"), "medium"),
                 phase_id=nc_phase_id,
                 order=max_order,
-                tags=nc.get("tags", []),
                 ai_generated=True,
                 ai_suggestions={
                     "checklist": nc.get("checklist", []),
@@ -1396,8 +1371,6 @@ class DecompositionEngine:
         dependencies: list[tuple[str, str]],
         sched_result: dict,
         validation,
-        budget: float | None,
-        currency: str,
         existing_plot_id=None,
         phase_id_map: dict[str, object] | None = None,
     ) -> Plot:
@@ -1432,8 +1405,6 @@ class DecompositionEngine:
             plot.goal = prompt
             plot.intent = classification.intent
             plot.status = "active"
-            plot.total_budget = budget
-            plot.currency = currency
             plot.start_date = sched_result.get("start_date")
             plot.end_date = sched_result.get("end_date")
             plot.duration_days = sched_result.get("duration_days")
@@ -1455,8 +1426,6 @@ class DecompositionEngine:
                 goal=prompt,
                 intent=classification.intent,
                 status="active",
-                total_budget=budget,
-                currency=currency,
                 start_date=sched_result.get("start_date"),
                 end_date=sched_result.get("end_date"),
                 duration_days=sched_result.get("duration_days"),
@@ -1501,18 +1470,10 @@ class DecompositionEngine:
             await db.flush()  # Single round-trip for all phases
             slug_to_phase_id = {p.slug: p.id for p in phase_objects}
 
-        # Dual-write: create Phase PropertyDefinition + SelectOptions
-        phase_prop = PropertyDefinition(
-            plot_id=plot.id,
-            name="Phase",
-            slug="phase",
-            property_type=PropertyType.SELECT,
-            is_system=True,
-            system_key="phase",
-            order=0,
-        )
-        db.add(phase_prop)
-        await db.flush()
+        # Create all system properties (phase, status, priority, etc.)
+        from app.services.system_properties import ensure_system_properties
+        sys_props = await ensure_system_properties(db, plot.id)
+        phase_prop = sys_props["phase"]
 
         for i, phase_def in enumerate(phases):
             opt_id = slug_to_phase_id.get(phase_def.slug)
@@ -1541,14 +1502,11 @@ class DecompositionEngine:
             task = Task(
                 title=td["title"],
                 description=td["description"],
-                status=_STATUS_MAP.get(td.get("status", "todo"), TaskStatus.TODO),
-                priority=_PRIORITY_MAP.get(td.get("priority", "medium"), TaskPriority.MEDIUM),
+                status=_STATUS_MAP.get(td.get("status", "todo"), "todo"),
+                priority=_PRIORITY_MAP.get(td.get("priority", "medium"), "medium"),
                 phase_id=phase_id,
                 order=td.get("order", 0),
-                start_day=td.get("start_day"),
-                end_day=td.get("end_day"),
                 due_date=td.get("due_date"),
-                budget=None,
                 ai_generated=True,
                 ai_suggestions={
                     "checklist": td.get("checklist", []),
@@ -1557,7 +1515,6 @@ class DecompositionEngine:
                     "estimate_hours": td.get("estimate_hours"),
                     "artifact_hints": td.get("artifact_hints", []),
                 },
-                tags=td.get("tags", []),
                 plot_id=plot.id,
                 created_by_id=user_id,
             )
@@ -1567,7 +1524,12 @@ class DecompositionEngine:
         await db.flush()  # Single round-trip for all tasks
         id_map: dict[str, object] = {tid: t.id for tid, t in temp_to_task}
 
-        # Dual-write: create PropertyValue per task for phase assignment
+        # Dual-write: create PropertyValues for phase, status, and priority per task
+        status_prop = sys_props.get("status")
+        priority_prop = sys_props.get("priority")
+
+        from app.services.system_properties import _find_option_by_value
+
         for td_id, task_obj in temp_to_task:
             if task_obj.phase_id:
                 pv = PropertyValue(
@@ -1576,6 +1538,16 @@ class DecompositionEngine:
                     value_option_id=task_obj.phase_id,
                 )
                 db.add(pv)
+
+            if status_prop and task_obj.status:
+                opt_id = await _find_option_by_value(db, status_prop.id, task_obj.status)
+                if opt_id:
+                    db.add(PropertyValue(task_id=task_obj.id, property_id=status_prop.id, value_option_id=opt_id))
+
+            if priority_prop and task_obj.priority:
+                opt_id = await _find_option_by_value(db, priority_prop.id, task_obj.priority)
+                if opt_id:
+                    db.add(PropertyValue(task_id=task_obj.id, property_id=priority_prop.id, value_option_id=opt_id))
 
         # Create TaskDependency records
         for task_temp_id, depends_on_temp_id in dependencies:

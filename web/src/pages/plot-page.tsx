@@ -297,7 +297,7 @@ export function PlotPage() {
   }, [plotId])
 
   // Handle full task creation (modal with all fields)
-  const handleTaskCreateFull = useCallback(async (data: { title: string; description?: string; phase_id?: string; priority?: Task['priority']; status?: Task['status']; due_date?: string; budget?: number }) => {
+  const handleTaskCreateFull = useCallback(async (data: { title: string; description?: string; phase_id?: string; priority?: Task['priority']; status?: Task['status']; due_date?: string }) => {
     if (!plotId) return
     await useActivePlotStore.getState().createTask(plotId, data)
   }, [plotId])
@@ -633,9 +633,7 @@ export function PlotPage() {
             <InsightsPanel
               phases={plot.phases}
               tasks={plot.tasks}
-              budgetItems={plot.budgetItems}
               risks={plot.risks}
-              totalBudget={plot.totalBudget}
               score={currentPlot?.plot_score ?? undefined}
             />
           </aside>

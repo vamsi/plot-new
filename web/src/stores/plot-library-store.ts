@@ -31,7 +31,7 @@ interface PlotLibraryActions {
   fetchPlots: (options?: { limit?: number; lifecycle?: string }) => Promise<void>
   loadMorePlots: (options?: { lifecycle?: string }) => Promise<void>
   createPlot: (data: CreatePlotInput) => Promise<Plot | null>
-  generatePlot: (goal: string, budget?: number) => Promise<Plot | null>
+  generatePlot: (goal: string) => Promise<Plot | null>
   deletePlot: (plotId: string) => Promise<boolean>
   duplicatePlot: (plotId: string, newName?: string) => Promise<Plot | null>
   completePlot: (plotId: string) => Promise<boolean>
@@ -122,9 +122,9 @@ export const usePlotLibraryStore = create<PlotLibraryState & PlotLibraryActions>
       }
     },
 
-    generatePlot: async (goal: string, budget?: number) => {
+    generatePlot: async (goal: string) => {
       try {
-        const plot = await api.generatePlot({ goal, budget })
+        const plot = await api.generatePlot({ goal })
         set((state) => ({
           plots: [plot, ...state.plots],
         }))

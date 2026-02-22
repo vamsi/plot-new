@@ -387,22 +387,20 @@ FOR EACH TASK, provide:
    - medium: Important but flexible
    - low: Nice to have
 
-4. TAGS: 1-4 domain-relevant tags as strings
-
-5. ESTIMATE_HOURS: Realistic hours (0.5-80). Include buffer.
+4. ESTIMATE_HOURS: Realistic hours (0.5-80). Include buffer.
    - Research: 2-8h, Design: 4-24h, Build: 4-40h, Review: 1-4h, Setup: 2-16h
 
-6. BLOCKED_BY_TITLES: EXACT titles from the skeleton list above.
+5. BLOCKED_BY_TITLES: EXACT titles from the skeleton list above.
    - Only real dependencies. Ratio: ~0.5-0.8 deps per task.
    - Think: "Can this START before the other FINISHES?" If yes → NOT a dependency.
 
-7. CHECKLIST: 2-6 concrete sub-steps (specific actions, not vague)
+6. CHECKLIST: 2-6 concrete sub-steps (specific actions, not vague)
 
-8. ACCEPTANCE_CRITERIA: 2-4 "done when" conditions
+7. ACCEPTANCE_CRITERIA: 2-4 "done when" conditions
 
-9. ROLE: Who does this (engineer, designer, pm, vendor, you, etc.)
+8. ROLE: Who does this (engineer, designer, pm, vendor, you, etc.)
 
-10. ARTIFACT_HINTS: 0-2 suggested deliverables per task
+9. ARTIFACT_HINTS: 0-2 suggested deliverables per task
     - type: one of spreadsheet, document, checklist, email, code, visual
     - title: descriptive name that specifies what the document contains
     - GOOD titles: "Vendor Comparison Matrix", "Launch Readiness Checklist", "Client Pitch Email"
@@ -473,22 +471,20 @@ TASK DETAIL RULES (for EVERY task)
    - medium: Important but flexible
    - low: Nice to have
 
-4. TAGS: 1-4 domain-relevant tags as strings
-
-5. ESTIMATE_HOURS: Realistic hours (0.5-80). Include buffer.
+4. ESTIMATE_HOURS: Realistic hours (0.5-80). Include buffer.
    - Research: 2-8h, Design: 4-24h, Build: 4-40h, Review: 1-4h, Setup: 2-16h
 
-6. BLOCKED_BY_TITLES: EXACT titles of other tasks in this plot.
+5. BLOCKED_BY_TITLES: EXACT titles of other tasks in this plot.
    - Only real dependencies. Ratio: ~0.5-0.8 deps per task.
    - Think: "Can this START before the other FINISHES?" If yes → NOT a dependency.
 
-7. CHECKLIST: 2-6 concrete sub-steps (specific actions, not vague)
+6. CHECKLIST: 2-6 concrete sub-steps (specific actions, not vague)
 
-8. ACCEPTANCE_CRITERIA: 2-4 "done when" conditions
+7. ACCEPTANCE_CRITERIA: 2-4 "done when" conditions
 
-9. ROLE: Who does this (engineer, designer, pm, vendor, you, etc.)
+8. ROLE: Who does this (engineer, designer, pm, vendor, you, etc.)
 
-10. ARTIFACT_HINTS: 0-2 suggested deliverables per task
+9. ARTIFACT_HINTS: 0-2 suggested deliverables per task
     - type: one of spreadsheet, document, checklist, email, code, visual
     - title: descriptive name that specifies what the document contains
     - GOOD titles: "Vendor Comparison Matrix", "Launch Readiness Checklist", "Client Pitch Email"
@@ -564,7 +560,7 @@ PRESERVED TASKS (context only — do NOT modify):
 
 {new_tasks_instruction}
 
-For MODIFIED tasks: return updated title, description, phase_slug, tags, checklist, acceptance_criteria.
+For MODIFIED tasks: return updated title, description, phase_slug, checklist, acceptance_criteria.
 For NEW tasks: return complete task data including estimate_hours, blocked_by_titles, role, etc.
 
 CRITICAL: Only change what the instruction requires. Preserve everything else."""

@@ -91,9 +91,6 @@ function sortSharedTasks(tasks: SharedTask[], view: SharedView, phases: Phase[])
         comparison = aD - bD
         break
       }
-      case 'budget':
-        comparison = (a.budget || 0) - (b.budget || 0)
-        break
       case 'phase': {
         const aIdx = phases.findIndex(p => p.id === a.phase_id)
         const bIdx = phases.findIndex(p => p.id === b.phase_id)
@@ -167,20 +164,6 @@ function TaskDetailPanel({ task, artifacts, phaseName, onClose }: TaskDetailPane
                   <div className="flex items-center gap-2">
                     <span className="text-muted-foreground">Due:</span>
                     <span>{new Date(task.due_date).toLocaleDateString()}</span>
-                  </div>
-                )}
-                {task.budget && (
-                  <div className="flex items-center gap-2">
-                    <span className="text-muted-foreground">Budget:</span>
-                    <span>${task.budget.toLocaleString()}</span>
-                  </div>
-                )}
-                {task.tags.length > 0 && (
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-muted-foreground">Tags:</span>
-                    {task.tags.map(tag => (
-                      <Badge key={tag} variant="secondary">{tag}</Badge>
-                    ))}
                   </div>
                 )}
               </div>
@@ -428,7 +411,6 @@ export function SharedPlotPage() {
       status: c.status,
       priority: c.priority,
       due_date: c.due_date,
-      budget: c.budget,
       description: c.description,
     }))
     exportPlotAsCSV(plotLike as any, tasksLike as any, phases as any)

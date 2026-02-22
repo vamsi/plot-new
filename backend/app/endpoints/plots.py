@@ -25,7 +25,6 @@ from app.models.task import Task
 from app.models.property_definition import PropertyDefinition
 from app.models.select_option import SelectOption
 from app.models.property_value import PropertyValue
-from app.models.enum import PropertyType
 from app.endpoints.dependencies import PlotDep, PlotWriteDep, _plot_access_filter
 from app.services.sample_tasks import generate_sample_tasks
 from app.services.title_generator import generate_plot_title, generate_plot_description
@@ -224,8 +223,6 @@ async def create_plot(
         description=data.description,
         goal=data.goal,
         intent=data.intent,
-        total_budget=data.total_budget,
-        currency=data.currency or "USD",
         start_date=data.start_date,
         end_date=data.end_date,
         is_public=data.is_public or False,
@@ -236,17 +233,8 @@ async def create_plot(
     await auth.db.flush()
     cache.invalidate(f"plots:user:{auth.user_id}:*")
 
-    # Auto-create Phase system property definition
-    phase_prop = PropertyDefinition(
-        plot_id=plot.id,
-        name="Phase",
-        slug="phase",
-        property_type=PropertyType.SELECT,
-        is_system=True,
-        system_key="phase",
-        order=0,
-    )
-    auth.db.add(phase_prop)
+    from app.services.system_properties import ensure_system_properties
+    await ensure_system_properties(auth.db, plot.id)
 
     await auth.db.commit()
     plot = await _reload_plot(auth.db, plot.id)
@@ -268,8 +256,6 @@ async def generate_plot(
         slug=str(uuid.uuid4()),
         description=description,
         goal=data.goal,
-        total_budget=data.budget,
-        currency=data.currency or "USD",
         is_public=False,
         is_template=False,
         created_by_id=auth.user_id,
@@ -296,18 +282,10 @@ async def generate_plot(
     await auth.db.flush()
     slug_to_phase_id = {p.slug: p.id for p in phases_to_add}
 
-    # Dual-write: create Phase PropertyDefinition + SelectOptions
-    phase_prop = PropertyDefinition(
-        plot_id=plot.id,
-        name="Phase",
-        slug="phase",
-        property_type=PropertyType.SELECT,
-        is_system=True,
-        system_key="phase",
-        order=0,
-    )
-    auth.db.add(phase_prop)
-    await auth.db.flush()
+    # Create all system properties (phase, status, priority, etc.)
+    from app.services.system_properties import ensure_system_properties
+    sys_props = await ensure_system_properties(auth.db, plot.id)
+    phase_prop = sys_props.get("phase")
 
     for pname, pslug, pcolor, porder in phase_defs:
         opt = SelectOption(
@@ -476,8 +454,6 @@ async def duplicate_plot(
         description=original.description,
         goal=original.goal,
         intent=original.intent,
-        total_budget=original.total_budget,
-        currency=original.currency,
         start_date=original.start_date,
         end_date=original.end_date,
         duration_days=original.duration_days,
@@ -506,7 +482,6 @@ async def duplicate_plot(
             color=orig_phase.color,
             order=orig_phase.order,
             description=orig_phase.description,
-            phase_type=orig_phase.phase_type,
             weeks_label=orig_phase.weeks_label,
             icon=orig_phase.icon,
             plot_id=duplicate.id,
@@ -571,11 +546,7 @@ async def duplicate_plot(
             priority=task.priority,
             phase_id=new_phase_id,
             order=task.order,
-            start_day=task.start_day,
-            end_day=task.end_day,
             due_date=task.due_date,
-            budget=task.budget,
-            tags=task.tags,
             ai_suggestions=task.ai_suggestions,
             plot_id=duplicate.id,
             created_by_id=auth.user_id,
@@ -806,7 +777,6 @@ def plot_to_list_response(plot: Plot) -> PlotListResponse:
         status=plot.status or "active",
         cover_image_url=plot.cover_image_url,
         icon=plot.icon,
-        total_budget=plot.total_budget,
         plot_score=plot.plot_score,
         lifecycle=plot.lifecycle or "active",
         is_public=plot.is_public,
@@ -844,8 +814,6 @@ def plot_to_response(plot: Plot) -> PlotResponse:
         status=plot.status or "active",
         cover_image_url=plot.cover_image_url,
         icon=plot.icon,
-        total_budget=plot.total_budget,
-        currency=plot.currency or "USD",
         start_date=plot.start_date,
         end_date=plot.end_date,
         duration_days=plot.duration_days,

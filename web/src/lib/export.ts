@@ -28,7 +28,6 @@ interface ExportTask {
   status: string
   priority: string
   due_date?: string | null
-  budget?: number | null
   description?: string | null
 }
 
@@ -47,7 +46,7 @@ export function exportPlotAsCSV(
   phases: ExportPhase[],
 ): void {
   const phaseMap = Object.fromEntries(phases.map(p => [p.id, p.name]))
-  const headers = ['Title', 'Phase', 'Status', 'Priority', 'Due Date', 'Budget', 'Description']
+  const headers = ['Title', 'Phase', 'Status', 'Priority', 'Due Date', 'Description']
 
   const rows = tasks.map(task => [
     task.title,
@@ -55,7 +54,6 @@ export function exportPlotAsCSV(
     task.status,
     task.priority,
     task.due_date || '',
-    task.budget != null ? task.budget.toString() : '',
     (task.description || '').replace(/\n/g, ' '),
   ])
 

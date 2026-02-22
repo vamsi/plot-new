@@ -10,7 +10,6 @@ export function PropertiesSection({ plotId }: { plotId: string }) {
   const { updateProperty, deleteProperty } = usePlotConfigStore()
 
   const properties = [...(currentPlot?.property_definitions || [])]
-    .filter(pd => !pd.is_system)
     .sort((a, b) => a.order - b.order)
 
   return (
@@ -18,7 +17,7 @@ export function PropertiesSection({ plotId }: { plotId: string }) {
       <div>
         <h3 className="text-lg font-semibold">Properties</h3>
         <p className="text-sm text-muted-foreground mt-0.5">
-          Manage custom properties for tasks in this plot.
+          Manage properties for tasks in this plot.
         </p>
       </div>
 
@@ -38,8 +37,8 @@ export function PropertiesSection({ plotId }: { plotId: string }) {
         </div>
       ) : (
         <div className="rounded-lg border border-dashed border-border py-8 text-center">
-          <p className="text-sm text-muted-foreground">No custom properties yet</p>
-          <p className="text-xs text-muted-foreground mt-1">Add a property to track custom data on tasks</p>
+          <p className="text-sm text-muted-foreground">No properties yet</p>
+          <p className="text-xs text-muted-foreground mt-1">Add a property to track data on tasks</p>
         </div>
       )}
 

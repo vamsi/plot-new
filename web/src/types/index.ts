@@ -113,8 +113,6 @@ export interface Plot {
   lifecycle: PlotLifecycle
   cover_image_url?: string
   icon?: string
-  total_budget?: number
-  currency: string
   start_date?: string
   end_date?: string
   duration_days?: number
@@ -147,19 +145,13 @@ export interface Task {
   id: string
   title: string
   description?: string
-  status: TaskStatus
-  priority: TaskPriority
+  status: string
+  priority: string
   phase_id?: string
   order: number
-  start_day?: number
-  end_day?: number
   due_date?: string
-  budget?: number
-  actual_cost?: number
-  slate?: string
   ai_generated: boolean
   ai_suggestions: Record<string, unknown>
-  tags: string[]
   plot_id: string
   assigned_to_id?: string
   parent_task_id?: string
@@ -233,12 +225,6 @@ export interface Phase {
   progress: number
 }
 
-export interface BudgetItem {
-  category: string
-  amount: number
-  color: string
-}
-
 export interface Label {
   id: string
   name: string
@@ -265,7 +251,6 @@ export interface TaskDetail {
   phaseColor: string
   status: string
   priority: string
-  budget: number
   dueDate: string
   estimatedTime: string
   description: string
@@ -292,8 +277,6 @@ export interface AIGeneratePlotRequest {
   prompt: string
   team_size?: number
   target_date?: string
-  budget?: number
-  currency?: string
   stream?: boolean
   // Optional pre-selected values to skip Router agent
   complexity?: 'simple' | 'medium' | 'complex' | 'massive'
@@ -321,8 +304,8 @@ export interface AIPhase {
 export interface AITask {
   title: string
   phase_id: string
-  priority: TaskPriority
-  status: TaskStatus
+  priority: string
+  status: string
   estimate_hours: number
   tags: string[]
 }
@@ -557,8 +540,6 @@ export interface SharedPlot {
   description?: string
   cover_image_url?: string
   icon?: string
-  total_budget?: number
-  currency: string
   start_date?: string
   end_date?: string
   duration_days?: number
@@ -592,7 +573,6 @@ export interface SharedPhaseStats {
   phase_id: string
   total_tasks: number
   completed_tasks: number
-  total_budget?: number
 }
 
 /** Public task response - excludes ai_suggestions */
@@ -600,16 +580,12 @@ export interface SharedTask {
   id: string
   title: string
   description?: string
-  status: TaskStatus
-  priority: TaskPriority
+  status: string
+  priority: string
   phase_id?: string
   order: number
-  start_day?: number
-  end_day?: number
   due_date?: string
-  budget?: number
   is_done: boolean
-  tags: string[]
   plot_id: string
   parent_task_id?: string
   created_at: string

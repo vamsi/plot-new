@@ -17,14 +17,13 @@ import {
 } from '@dnd-kit/core'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Button } from '@/components/ui/button'
-import { ChevronLeftIcon, ChevronRightIcon, FlagIcon, DollarIcon } from '@/components/icons'
+import { ChevronLeftIcon, ChevronRightIcon, FlagIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { CALENDAR, DAYS_SHORT, MONTHS } from '@/constants'
 import type { Task, Phase } from '@/types'
 
 import {
   type LayoutProps,
-  formatBudget,
   formatDateKey,
   toISODateString,
   getStatusConfig,
@@ -280,12 +279,6 @@ function SelectedDatePanel({ date, tasks, phases, onTaskClick, onClose }: DatePa
                     <FlagIcon size={12} className={cn('opacity-60', priority.className)} />
                     <span className={cn('text-xs', priority.className)}>{priority.label}</span>
                   </div>
-                  {task.budget && (
-                    <div className="flex items-center gap-1 text-muted-foreground">
-                      <DollarIcon size={12} className="opacity-60" />
-                      <span className="text-xs font-mono">{formatBudget(task.budget)}</span>
-                    </div>
-                  )}
                 </div>
               </div>
             )

@@ -92,8 +92,6 @@ def start_generation(
     prompt: str,
     team_size: int | None = None,
     target_date: str | None = None,
-    budget: float | None = None,
-    currency: str = "USD",
     complexity: str | None = None,
     intent: str | None = None,
     task_target: int | None = None,
@@ -110,8 +108,6 @@ def start_generation(
             prompt=prompt,
             team_size=team_size,
             target_date=target_date,
-            budget=budget,
-            currency=currency,
             complexity=complexity,
             intent=intent,
             task_target=task_target,
@@ -152,8 +148,6 @@ async def _run_generation(
     prompt: str,
     team_size: int | None,
     target_date: str | None,
-    budget: float | None,
-    currency: str,
     complexity: str | None,
     intent: str | None,
     task_target: int | None,
@@ -585,7 +579,6 @@ async def _run_generation(
                         "priority": None,
                         "status": None,
                         "estimate_hours": None,
-                        "tags": [],
                     },
                 })
 
@@ -742,7 +735,6 @@ async def _run_generation(
                             order=skel.order,
                             status="todo",
                             priority="medium",
-                            tags=["needs-detail"],
                             estimate_hours=fallback_hours,
                             blocked_by_titles=[],
                             checklist=[],
@@ -765,7 +757,6 @@ async def _run_generation(
                         order=len(enriched_tasks) + 1,
                         status="todo",
                         priority="medium",
-                        tags=["needs-detail"],
                         estimate_hours=_fb_hours,
                         blocked_by_titles=[],
                         checklist=[],
@@ -792,7 +783,6 @@ async def _run_generation(
                     "order": et.order,
                     "status": et.status,
                     "priority": et.priority,
-                    "tags": et.tags,
                     "estimate_hours": et.estimate_hours,
                     "blocked_by_titles": et.blocked_by_titles,
                     "checklist": [i.model_dump() for i in et.checklist],
@@ -828,14 +818,7 @@ async def _run_generation(
 
             for td in task_data_list:
                 sched = sched_result["schedule"].get(td["id"], {})
-                td["start_day"] = sched.get("start_day")
-                td["end_day"] = sched.get("end_day")
                 td["due_date"] = sched.get("due_date")
-
-            cp_set = set(sched_result["critical_path"])
-            for td in task_data_list:
-                if td["id"] in cp_set and "critical-path" not in td["tags"]:
-                    td["tags"].append("critical-path")
 
             # ── Step 4: Validate ──
             logger.info("[BG] ══ Step 4: Validate ══")
@@ -870,8 +853,6 @@ async def _run_generation(
                 dependencies=dependencies,
                 sched_result=sched_result,
                 validation=validation,
-                budget=budget,
-                currency=currency,
                 existing_plot_id=plot_id_uuid,
                 phase_id_map=phase_id_map,
             )

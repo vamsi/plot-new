@@ -13,6 +13,7 @@ import {
   User,
   type LucideIcon,
 } from 'lucide-react'
+import type { PropertyDefinition } from '@/types'
 
 /**
  * Configuration map for custom property types.
@@ -103,4 +104,42 @@ export function getStatusConfig(status: string) {
  */
 export function getPriorityConfig(priority: string) {
   return PRIORITY_OPTIONS.find(o => o.value === priority) ?? PRIORITY_OPTIONS[2]
+}
+
+/**
+ * Resolve status options from system property definitions, falling back to hardcoded defaults.
+ * When a plot has a "status" system property with custom options, those are used instead.
+ */
+export function getStatusOptions(propertyDefs?: PropertyDefinition[]): typeof STATUS_OPTIONS {
+  if (!propertyDefs) return STATUS_OPTIONS
+  const statusDef = propertyDefs.find(pd => pd.system_key === 'status')
+  if (!statusDef?.options?.length) return STATUS_OPTIONS
+  return statusDef.options.map(opt => {
+    const fallback = STATUS_OPTIONS.find(s => s.value === opt.value)
+    return {
+      value: opt.value,
+      label: opt.label,
+      badgeClass: fallback?.badgeClass || 'bg-muted text-muted-foreground',
+      textClass: fallback?.textClass || 'text-muted-foreground',
+      dotClass: fallback?.dotClass || 'bg-muted-foreground/40',
+    }
+  }) as unknown as typeof STATUS_OPTIONS
+}
+
+/**
+ * Resolve priority options from system property definitions, falling back to hardcoded defaults.
+ * When a plot has a "priority" system property with custom options, those are used instead.
+ */
+export function getPriorityOptions(propertyDefs?: PropertyDefinition[]): typeof PRIORITY_OPTIONS {
+  if (!propertyDefs) return PRIORITY_OPTIONS
+  const priorityDef = propertyDefs.find(pd => pd.system_key === 'priority')
+  if (!priorityDef?.options?.length) return PRIORITY_OPTIONS
+  return priorityDef.options.map(opt => {
+    const fallback = PRIORITY_OPTIONS.find(p => p.value === opt.value)
+    return {
+      value: opt.value,
+      label: opt.label,
+      className: fallback?.className || 'text-muted-foreground',
+    }
+  }) as unknown as typeof PRIORITY_OPTIONS
 }

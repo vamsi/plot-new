@@ -276,10 +276,13 @@ interface PriorityEditorProps {
   onSelect: (priority: string) => void
   /** Display mode: 'full' shows icon + label, 'compact' shows smaller */
   variant?: 'full' | 'compact'
+  /** Custom priority options (from system property). Falls back to PRIORITY_OPTIONS. */
+  options?: typeof PRIORITY_OPTIONS
 }
 
-export function PriorityEditor({ priority, onSelect, variant = 'full' }: PriorityEditorProps) {
-  const config = getPriorityConfig(priority)
+export function PriorityEditor({ priority, onSelect, variant = 'full', options }: PriorityEditorProps) {
+  const resolvedOptions = options || PRIORITY_OPTIONS
+  const config = resolvedOptions.find(o => o.value === priority) ?? getPriorityConfig(priority)
 
   const renderTrigger = () => {
     if (variant === 'compact') {
@@ -312,7 +315,7 @@ export function PriorityEditor({ priority, onSelect, variant = 'full' }: Priorit
       <DropdownMenuContent align="start" className="w-36">
         <DropdownMenuLabel className="text-xs">Set priority</DropdownMenuLabel>
         <DropdownMenuSeparator />
-        {PRIORITY_OPTIONS.map(option => (
+        {resolvedOptions.map(option => (
           <DropdownMenuItem
             key={option.value}
             onClick={e => { e.stopPropagation(); onSelect(option.value) }}
@@ -370,10 +373,13 @@ export function DoneCheckbox({ isDone, onToggle, size = 'default' }: DoneCheckbo
 interface StatusEditorProps {
   status: string
   onSelect: (status: string) => void
+  /** Custom status options (from system property). Falls back to STATUS_OPTIONS. */
+  options?: typeof STATUS_OPTIONS
 }
 
-export function StatusEditor({ status, onSelect }: StatusEditorProps) {
-  const config = getStatusConfig(status)
+export function StatusEditor({ status, onSelect, options }: StatusEditorProps) {
+  const resolvedOptions = options || STATUS_OPTIONS
+  const config = resolvedOptions.find(o => o.value === status) ?? getStatusConfig(status)
 
   return (
     <DropdownMenu>
@@ -388,7 +394,7 @@ export function StatusEditor({ status, onSelect }: StatusEditorProps) {
       <DropdownMenuContent align="center" className="w-36">
         <DropdownMenuLabel className="text-xs">Set status</DropdownMenuLabel>
         <DropdownMenuSeparator />
-        {STATUS_OPTIONS.map(option => (
+        {resolvedOptions.map(option => (
           <DropdownMenuItem
             key={option.value}
             onClick={e => { e.stopPropagation(); onSelect(option.value) }}

@@ -151,8 +151,6 @@ interface CreatePlotData {
   description?: string
   goal?: string
   intent?: string
-  total_budget?: number
-  currency?: string
   start_date?: string
   end_date?: string
   settings?: Record<string, unknown>
@@ -163,7 +161,6 @@ interface CreatePlotData {
 
 interface GeneratePlotData {
   goal: string
-  budget?: number
 }
 
 interface CreateTaskData {
@@ -173,15 +170,11 @@ interface CreateTaskData {
   priority?: Task['priority']
   status?: Task['status']
   due_date?: string
-  budget?: number
-  start_day?: number
-  end_day?: number
 }
 
 interface UpdateTaskData extends Partial<CreateTaskData> {
   order?: number
   dependency_ids?: string[]
-  slate?: string
   is_done?: boolean
 }
 

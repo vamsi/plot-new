@@ -25,7 +25,7 @@ import { GenerationSidecar } from '@/components/generation-sidecar'
 import type { GenSidecarMessage, CompletionData, GenStage } from '@/components/generation-sidecar'
 import { cn } from '@/lib/utils'
 import { TASK, AGENT_PANEL } from '@/constants'
-import type { AIGeneratePlotRequest, AIProposedPhase, Task, TaskStatus, TaskPriority, Phase } from '@/types'
+import type { AIGeneratePlotRequest, AIProposedPhase, Task, Phase } from '@/types'
 
 // =============================================================================
 // TYPES
@@ -46,7 +46,6 @@ interface GenerationState {
 
 interface GenerationParams {
   prompt: string
-  budget?: number
   complexity?: string
   intent?: string
   taskTarget?: number
@@ -467,7 +466,6 @@ export function GeneratingPage() {
     if (location.state?.prompt) {
       const params: GenerationParams = {
         prompt: location.state.prompt,
-        budget: location.state.budget,
         complexity: location.state.complexity,
         intent: location.state.intent,
         taskTarget: location.state.taskTarget,
@@ -557,7 +555,6 @@ export function GeneratingPage() {
 
     const request: AIGeneratePlotRequest = {
       prompt: params.prompt,
-      budget: params.budget,
       stream: true,
       complexity: params.complexity as AIGeneratePlotRequest['complexity'],
       intent: params.intent as AIGeneratePlotRequest['intent'],
@@ -700,8 +697,8 @@ export function GeneratingPage() {
                   id: crypto.randomUUID(),
                   title: data?.title as string,
                   phase_id: resolvedPhaseId,
-                  priority: ((data?.priority as string) || 'medium') as TaskPriority,
-                  status: ((data?.status as string) || 'todo') as TaskStatus,
+                  priority: ((data?.priority as string) || 'medium'),
+                  status: ((data?.status as string) || 'todo'),
                   order: prev.tasks.length,
                   tags: (data?.tags as string[]) || [],
                   plot_id: prev.plotId || '',

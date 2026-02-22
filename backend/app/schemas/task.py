@@ -1,11 +1,10 @@
 """Task schemas."""
 from datetime import date, datetime
 from typing import Optional, List
-from decimal import Decimal
 from uuid import UUID
 from pydantic import Field
 from app.schemas.base import BaseSchema, BaseResponseSchema
-from app.models.enum import TaskStatus, TaskPriority, ActivityType
+from app.models.enum import ActivityType
 
 
 class TaskCreate(BaseSchema):
@@ -13,15 +12,11 @@ class TaskCreate(BaseSchema):
 
     title: str = Field(..., min_length=1, max_length=500)
     description: Optional[str] = None
-    status: TaskStatus = TaskStatus.TODO
-    priority: TaskPriority = TaskPriority.MEDIUM
+    status: str = "todo"
+    priority: str = "medium"
     phase_id: Optional[UUID] = None
     order: int = 0
-    start_day: Optional[int] = None
-    end_day: Optional[int] = None
     due_date: Optional[date] = None
-    budget: Optional[Decimal] = None
-    tags: Optional[List[str]] = None
     assigned_to_id: Optional[UUID] = None
     parent_task_id: Optional[UUID] = None
     dependency_ids: Optional[List[UUID]] = None
@@ -32,19 +27,13 @@ class TaskUpdate(BaseSchema):
 
     title: Optional[str] = Field(None, min_length=1, max_length=500)
     description: Optional[str] = None
-    status: Optional[TaskStatus] = None
-    priority: Optional[TaskPriority] = None
+    status: Optional[str] = None
+    priority: Optional[str] = None
     phase_id: Optional[UUID] = None
     order: Optional[int] = None
-    start_day: Optional[int] = None
-    end_day: Optional[int] = None
     due_date: Optional[date] = None
-    budget: Optional[Decimal] = None
-    actual_cost: Optional[Decimal] = None
-    tags: Optional[List[str]] = None
     assigned_to_id: Optional[UUID] = None
     settings: Optional[dict] = None
-    slate: Optional[str] = None
     is_done: Optional[bool] = None
 
 
@@ -53,19 +42,13 @@ class TaskResponse(BaseResponseSchema):
 
     title: str
     description: Optional[str]
-    status: TaskStatus
-    priority: TaskPriority
+    status: str
+    priority: str
     phase_id: Optional[UUID]
     order: int
-    start_day: Optional[int]
-    end_day: Optional[int]
     due_date: Optional[date]
-    budget: Optional[Decimal]
-    actual_cost: Optional[Decimal]
-    slate: Optional[str]
     ai_generated: bool
     ai_suggestions: dict
-    tags: List[str]
     is_done: bool
     trashed_at: Optional[datetime] = None
     plot_id: UUID
@@ -79,11 +62,10 @@ class TaskListResponse(BaseResponseSchema):
     """Task list item response."""
 
     title: str
-    status: TaskStatus
-    priority: TaskPriority
+    status: str
+    priority: str
     phase_id: Optional[UUID]
     order: int
-    budget: Optional[Decimal]
     due_date: Optional[date]
     is_done: bool
     trashed_at: Optional[datetime] = None

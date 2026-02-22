@@ -18,6 +18,7 @@ export function PropertyRow({
   onDelete: (id: string) => Promise<boolean>
   isLast: boolean
 }) {
+  const isSystem = property.is_system
   const [editingName, setEditingName] = useState(property.name)
   const [isEditing, setIsEditing] = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState(false)
@@ -67,7 +68,7 @@ export function PropertyRow({
         </div>
 
         {/* Name */}
-        {isEditing ? (
+        {isEditing && !isSystem ? (
           <Input
             ref={inputRef}
             value={editingName}
@@ -83,13 +84,19 @@ export function PropertyRow({
         ) : (
           <button
             onClick={() => {
-              setIsEditing(true)
-              setTimeout(() => inputRef.current?.focus(), 0)
+              if (!isSystem) {
+                setIsEditing(true)
+                setTimeout(() => inputRef.current?.focus(), 0)
+              }
             }}
-            className="text-sm text-foreground flex-1 text-left truncate"
-            title="Click to edit"
+            className={cn(
+              'text-sm text-foreground flex-1 text-left truncate',
+              isSystem && 'cursor-default',
+            )}
+            title={isSystem ? 'System property' : 'Click to edit'}
           >
             {property.name}
+            {isSystem && <span className="ml-1.5 text-[10px] text-muted-foreground font-normal">(system)</span>}
           </button>
         )}
 
@@ -109,20 +116,22 @@ export function PropertyRow({
             </Button>
           )}
 
-          {deleteConfirm ? (
-            <Button variant="destructive" size="xs" onClick={handleDelete} className="ml-0.5">
-              Confirm
-            </Button>
-          ) : (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              onClick={handleDelete}
-              className="text-muted-foreground hover:text-destructive"
-              aria-label="Delete property"
-            >
-              <Trash2 className="size-3.5" />
-            </Button>
+          {!isSystem && (
+            deleteConfirm ? (
+              <Button variant="destructive" size="xs" onClick={handleDelete} className="ml-0.5">
+                Confirm
+              </Button>
+            ) : (
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                onClick={handleDelete}
+                className="text-muted-foreground hover:text-destructive"
+                aria-label="Delete property"
+              >
+                <Trash2 className="size-3.5" />
+              </Button>
+            )
           )}
         </div>
       </div>

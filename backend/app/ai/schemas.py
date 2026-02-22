@@ -176,7 +176,6 @@ class EnrichedTask(BaseModel):
     order: int = Field(default=0, description="Task order within phase")
     status: str = Field(description="One of: todo, in_progress, done, blocked, cancelled")
     priority: str = Field(description="One of: critical, high, medium, low")
-    tags: list[str] = Field(default_factory=list)
     estimate_hours: float = Field(description="Realistic hours estimate, 0.5-80")
     blocked_by_titles: list[str] = Field(
         default_factory=list,
@@ -260,7 +259,6 @@ class ModifiedTask(BaseModel):
     title: str
     description: str
     phase_slug: str
-    tags: list[str] = Field(default_factory=list)
     checklist: list[ChecklistItemInput] = Field(default_factory=list)
     acceptance_criteria: list[str] = Field(default_factory=list)
 
@@ -273,7 +271,6 @@ class NewTask(BaseModel):
     order: int
     status: str = "todo"
     priority: str = "medium"
-    tags: list[str] = Field(default_factory=list)
     estimate_hours: float = 4.0
     blocked_by_titles: list[str] = Field(default_factory=list)
     checklist: list[ChecklistItemInput] = Field(default_factory=list)
