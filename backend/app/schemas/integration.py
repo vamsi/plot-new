@@ -40,11 +40,13 @@ class IntegrationProviderListResponse(BaseResponseSchema):
 class IntegrationInstanceCreate(BaseSchema):
     provider_slug: str
     plot_id: Optional[UUID] = None  # NULL = user-level default
+    name: Optional[str] = None
     config: dict = Field(default_factory=dict)
     is_active: bool = True
 
 
 class IntegrationInstanceUpdate(BaseSchema):
+    name: Optional[str] = None
     config: Optional[dict] = None
     is_active: Optional[bool] = None
 
@@ -53,6 +55,7 @@ class IntegrationInstanceResponse(BaseResponseSchema):
     provider_id: UUID
     provider_slug: Optional[str] = None
     provider_name: Optional[str] = None
+    name: Optional[str] = None
     user_id: UUID
     plot_id: Optional[UUID] = None
     config: dict = Field(default_factory=dict)
@@ -60,20 +63,6 @@ class IntegrationInstanceResponse(BaseResponseSchema):
     last_triggered_at: Optional[datetime] = None
     error_count: int = 0
     last_error: Optional[str] = None
-    has_credential: bool = False
-    credential_auth_type: Optional[str] = None
-
-
-# =============================================================================
-# CREDENTIAL
-# =============================================================================
-
-class ApiKeyStore(BaseSchema):
-    api_key: str
-
-
-class OAuthInitResponse(BaseSchema):
-    authorization_url: str
 
 
 # =============================================================================

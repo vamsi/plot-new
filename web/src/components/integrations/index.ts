@@ -1,5 +1,2 @@
-export { IntegrationGallery } from './integration-gallery'
-export { IntegrationInstanceSettings } from './integration-instance-settings'
+export { WebhookSettings } from './webhook-settings'
 export { IntegrationActivityLog } from './integration-activity-log'
-export { IntegrationActionCard } from './integration-action-card'
-export { ConfigFormRenderer } from './config-form-renderer'

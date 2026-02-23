@@ -1,5 +1,4 @@
 """Integration dispatcher — finds matching instances, resolves templates, executes HTTP calls."""
-import asyncio
 import hashlib
 import hmac
 import json
@@ -11,20 +10,15 @@ from typing import Optional
 from uuid import UUID
 
 import httpx
-from sqlalchemy import select, or_, and_
-from sqlalchemy.orm import selectinload
+from sqlalchemy import select, or_
 
 from app.core.database import async_session_maker
 from app.models.domain_event import DomainEvent
 from app.models.integration_instance import IntegrationInstance
 from app.models.integration_provider import IntegrationProvider
-from app.models.integration_credential import IntegrationCredential
 from app.models.webhook_delivery import WebhookDelivery
 from app.models.plot import Plot
 from app.models.plot_collaborator import PlotCollaborator
-
-from app.services.integration_crypto import decrypt_credential
-from app.services.integration_rate_limiter import check_rate_limit
 
 logger = logging.getLogger(__name__)
 
@@ -91,7 +85,6 @@ async def _find_matching_instances(
     result = await db.execute(
         select(IntegrationInstance, IntegrationProvider)
         .join(IntegrationProvider, IntegrationInstance.provider_id == IntegrationProvider.id)
-        .options(selectinload(IntegrationInstance.credential))
         .where(
             IntegrationInstance.user_id.in_(user_ids),
             IntegrationInstance.is_active == True,
@@ -116,9 +109,20 @@ async def _find_matching_instances(
             if instance.plot_id is not None and existing[0].plot_id is None:
                 best[key] = (instance, provider)
 
-    # Filter by trigger matching
+    # Filter by trigger matching + user's event selection
     matched = []
     for (instance, provider) in best.values():
+        # If user configured specific events, respect that filter
+        user_events = (instance.config or {}).get("events")
+        if isinstance(user_events, list) and len(user_events) > 0:
+            if event_type not in user_events:
+                continue
+
+        # Skip if no webhook URL configured
+        webhook_url = (instance.config or {}).get("webhook_url")
+        if not webhook_url:
+            continue
+
         manifest = provider.manifest or {}
         actions = manifest.get("actions", [])
         for action in actions:
@@ -139,13 +143,6 @@ async def _execute_instance_action(
     """Resolve manifest templates and execute the HTTP call for matching actions."""
     manifest = provider.manifest or {}
     actions = manifest.get("actions", [])
-
-    # Check rate limits from manifest
-    rate_per_min = manifest.get("rate_limit_per_minute", 60)
-    rate_per_hour = manifest.get("rate_limit_per_hour", 600)
-    if not check_rate_limit(instance.id, per_minute=rate_per_min, per_hour=rate_per_hour):
-        logger.warning("Rate limited: instance %s", instance.id)
-        return
 
     # Build template context
     context = _build_template_context(event, instance, provider)
@@ -253,6 +250,7 @@ def _build_template_context(
             "summary": _event_summary(event),
         },
         "config": instance.config or {},
+        "credential": {},
     }
 
     # Flatten payload into context
@@ -260,17 +258,6 @@ def _build_template_context(
     for key in ("task", "plot"):
         if key in payload:
             context[key] = payload[key]
-
-    # Decrypt credential if available
-    if instance.credential and instance.credential.encrypted_data:
-        try:
-            cred_data = decrypt_credential(instance.credential.encrypted_data)
-            context["credential"] = cred_data
-        except Exception:
-            logger.warning("Failed to decrypt credential for instance %s", instance.id)
-            context["credential"] = {}
-    else:
-        context["credential"] = {}
 
     # Compute HMAC signature if webhook secret is in config
     webhook_secret = (instance.config or {}).get("webhook_secret")
@@ -326,19 +313,42 @@ def _resolve_body_template(template: dict, context: dict) -> dict:
     result = {}
     for key, val in template.items():
         if isinstance(val, str):
-            result[key] = _resolve_template(val, context)
+            result[key] = _resolve_body_value(val, context)
         elif isinstance(val, dict):
             result[key] = _resolve_body_template(val, context)
         elif isinstance(val, list):
             result[key] = [
                 _resolve_body_template(item, context) if isinstance(item, dict)
-                else _resolve_template(item, context) if isinstance(item, str)
+                else _resolve_body_value(item, context) if isinstance(item, str)
                 else item
                 for item in val
             ]
         else:
             result[key] = val
     return result
+
+
+def _resolve_body_value(template: str, context: dict):
+    """Resolve a template string for a JSON body value.
+
+    If the entire value is a single ``{{path}}`` placeholder that resolves to
+    a dict or list, return the object directly (not stringified).  Otherwise
+    fall back to normal string interpolation.
+    """
+    m = re.fullmatch(r"\{\{([\w.]+)\}\}", template.strip())
+    if m:
+        parts = m.group(1).split(".")
+        val = context
+        for part in parts:
+            if isinstance(val, dict):
+                val = val.get(part, "")
+            else:
+                return ""
+        # Return dicts/lists as-is so they stay native JSON
+        if isinstance(val, (dict, list)):
+            return val
+        return val if val is not None else ""
+    return _resolve_template(template, context)
 
 
 def _matches_filter(payload: dict, filter_def: dict) -> bool:
@@ -348,84 +358,3 @@ def _matches_filter(payload: dict, filter_def: dict) -> bool:
         if actual != expected:
             return False
     return True
-
-
-async def execute_integration_action(
-    db,
-    instance: IntegrationInstance,
-    provider: IntegrationProvider,
-    action_key: str,
-    params: dict,
-    event: Optional[DomainEvent] = None,
-) -> Optional[WebhookDelivery]:
-    """Execute a specific integration action (used by AI bridge).
-
-    Returns the WebhookDelivery if successful, None otherwise.
-    """
-    manifest = provider.manifest or {}
-    actions = manifest.get("actions", [])
-
-    action = None
-    for a in actions:
-        if a.get("key") == action_key:
-            action = a
-            break
-
-    if not action:
-        return None
-
-    # Build context from params and instance config
-    context = {
-        "config": instance.config or {},
-        "credential": {},
-        "params": params,
-    }
-
-    if instance.credential and instance.credential.encrypted_data:
-        try:
-            context["credential"] = decrypt_credential(instance.credential.encrypted_data)
-        except Exception:
-            pass
-
-    if event:
-        context["event"] = {
-            "event_type": event.event_type,
-            "timestamp": event.created_at.isoformat() if event.created_at else "",
-            "summary": _event_summary(event),
-        }
-        payload = event.payload or {}
-        for key in ("task", "plot"):
-            if key in payload:
-                context[key] = payload[key]
-
-    # Merge AI params into context for template resolution
-    for k, v in params.items():
-        context.setdefault("params", {})[k] = v
-
-    url = _resolve_template(action.get("url", ""), context)
-    method = action.get("method", "POST").upper()
-    headers = {
-        k: _resolve_template(v, context)
-        for k, v in action.get("headers", {}).items()
-    }
-    body_template = action.get("body_template")
-    body = _resolve_body_template(body_template, context) if body_template else params
-
-    if event:
-        await _send_webhook(db, event, instance, url, method, headers, body)
-    else:
-        # Create a minimal delivery record without an event
-        delivery = WebhookDelivery(
-            event_id=None,
-            instance_id=instance.id,
-            url=url,
-            method=method,
-            request_body=body,
-            status="pending",
-        )
-        # For AI-triggered actions without a domain event, we still want to log
-        # but event_id is required — skip delivery creation for now
-        # The caller should create a DomainEvent first
-        pass
-
-    return None

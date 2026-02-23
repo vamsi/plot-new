@@ -32,7 +32,6 @@ import type {
   UsageSummary,
   DetailedUsageData,
   ExplorePlot,
-  IntegrationProvider,
   IntegrationInstance,
   IntegrationInstanceCreate,
   IntegrationInstanceUpdate,
@@ -1374,15 +1373,6 @@ class ApiClient {
   // INTEGRATIONS
   // ===========================================================================
 
-  async getIntegrationProviders(category?: string): Promise<IntegrationProvider[]> {
-    const params = category ? `?category=${category}` : ''
-    return this.request<IntegrationProvider[]>(`/integrations/providers${params}`)
-  }
-
-  async getIntegrationProvider(slug: string): Promise<IntegrationProvider> {
-    return this.request<IntegrationProvider>(`/integrations/providers/${slug}`)
-  }
-
   async getIntegrationInstances(params?: { plot_id?: string; scope?: string }): Promise<IntegrationInstance[]> {
     const query = new URLSearchParams()
     if (params?.plot_id) query.set('plot_id', params.plot_id)
@@ -1412,19 +1402,6 @@ class ApiClient {
   async uninstallIntegration(instanceId: string): Promise<void> {
     return this.request<void>(`/integrations/instances/${instanceId}`, {
       method: 'DELETE',
-    })
-  }
-
-  async initiateOAuth(instanceId: string): Promise<{ authorization_url: string }> {
-    return this.request<{ authorization_url: string }>(`/integrations/instances/${instanceId}/oauth`, {
-      method: 'POST',
-    })
-  }
-
-  async storeApiKey(instanceId: string, apiKey: string): Promise<void> {
-    return this.request<void>(`/integrations/instances/${instanceId}/api-key`, {
-      method: 'PUT',
-      body: JSON.stringify({ api_key: apiKey }),
     })
   }
 

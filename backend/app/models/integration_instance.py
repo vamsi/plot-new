@@ -10,7 +10,6 @@ class IntegrationInstance(BaseModel):
 
     __tablename__ = "integration_instances"
     __table_args__ = (
-        UniqueConstraint("user_id", "provider_id", "plot_id", name="uq_instance_user_provider_plot"),
         Index("ix_instance_user_active", "user_id", "is_active"),
         Index("ix_instance_plot_active", "plot_id", "is_active"),
     )
@@ -18,6 +17,7 @@ class IntegrationInstance(BaseModel):
     provider_id = Column(uuid_fk_type, ForeignKey("integration_providers.id", ondelete="CASCADE"), nullable=False, index=True)
     user_id = Column(uuid_fk_type, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     plot_id = Column(uuid_fk_type, ForeignKey("plots.id", ondelete="CASCADE"), nullable=True, index=True)  # NULL = user-level default
+    name = Column(String(150), nullable=True)  # User-friendly label
 
     config = Column(json_type, nullable=False, default=lambda: {})  # User-provided config values
     is_active = Column(Boolean, default=True, nullable=False)
@@ -29,5 +29,4 @@ class IntegrationInstance(BaseModel):
     provider = relationship("IntegrationProvider", back_populates="instances")
     user = relationship("User")
     plot = relationship("Plot")
-    credential = relationship("IntegrationCredential", back_populates="instance", uselist=False, cascade="all, delete-orphan")
     deliveries = relationship("WebhookDelivery", back_populates="instance", lazy="dynamic", cascade="all, delete-orphan")

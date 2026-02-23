@@ -72,8 +72,6 @@ from app.schemas.integration import (
     IntegrationInstanceCreate,
     IntegrationInstanceUpdate,
     IntegrationInstanceResponse,
-    ApiKeyStore,
-    OAuthInitResponse,
     WebhookDeliveryResponse,
     TestEventRequest,
 )
@@ -165,8 +163,6 @@ __all__ = [
     "IntegrationInstanceCreate",
     "IntegrationInstanceUpdate",
     "IntegrationInstanceResponse",
-    "ApiKeyStore",
-    "OAuthInitResponse",
     "WebhookDeliveryResponse",
     "TestEventRequest",
 ]

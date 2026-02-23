@@ -4,7 +4,7 @@
 
 import { useState, useEffect, createContext, useContext } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Monitor, Sun, Moon, LogOut, User, Plug } from 'lucide-react'
+import { Monitor, Sun, Moon, LogOut, User, Webhook, Plus } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -17,9 +17,9 @@ import { Separator } from '@/components/ui/separator'
 import { useAuthStore } from '@/stores/auth-store'
 import { useThemeStore } from '@/stores/theme-store'
 import { useIntegrationStore } from '@/stores/integration-store'
-import { IntegrationGallery, IntegrationInstanceSettings } from '@/components/integrations'
+import { WebhookSettings } from '@/components/integrations'
 import { cn } from '@/lib/utils'
-import type { IntegrationProvider as IProvider, IntegrationInstance as IInstance } from '@/types'
+import type { IntegrationInstance } from '@/types'
 
 // =============================================================================
 // CONTEXT + PROVIDER + HOOK
@@ -55,12 +55,12 @@ export function useSettingsModal() {
 // SETTINGS MODAL
 // =============================================================================
 
-type SettingsSection = 'account' | 'appearance' | 'integrations'
+type SettingsSection = 'account' | 'appearance' | 'webhooks'
 
 const NAV_ITEMS: { id: SettingsSection; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'account', label: 'Account', icon: User },
   { id: 'appearance', label: 'Appearance', icon: Monitor },
-  { id: 'integrations', label: 'Integrations', icon: Plug },
+  { id: 'webhooks', label: 'Webhooks', icon: Webhook },
 ]
 
 export function SettingsModal({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
@@ -100,7 +100,7 @@ export function SettingsModal({ open, onOpenChange }: { open: boolean; onOpenCha
         <div className="flex-1 overflow-y-auto p-6">
           {section === 'account' && <AccountSection onClose={() => onOpenChange(false)} />}
           {section === 'appearance' && <AppearanceSection />}
-          {section === 'integrations' && <IntegrationsSection />}
+          {section === 'webhooks' && <WebhooksSection />}
         </div>
       </DialogContent>
     </Dialog>
@@ -240,67 +240,89 @@ function AppearanceSection() {
 }
 
 // =============================================================================
-// INTEGRATIONS SECTION
+// WEBHOOKS SECTION
 // =============================================================================
 
-function IntegrationsSection() {
-  const [view, setView] = useState<'gallery' | 'settings'>('gallery')
-  const [selectedProvider, setSelectedProvider] = useState<IProvider | null>(null)
-  const [selectedInstance, setSelectedInstance] = useState<IInstance | null>(null)
-  const { instances, fetchInstances, installIntegration, fetchProvider } = useIntegrationStore()
+function WebhooksSection() {
+  const [selectedInstance, setSelectedInstance] = useState<IntegrationInstance | null>(null)
+  const { instances, instancesLoading, fetchInstances, installIntegration } = useIntegrationStore()
 
   useEffect(() => {
     fetchInstances({ scope: 'user' })
   }, [fetchInstances])
 
-  const installedProviderIds = new Set(instances.map((i) => i.provider_id))
-
-  const handleSelectProvider = async (provider: IProvider) => {
-    // Check if already installed
-    const existing = instances.find((i) => i.provider_id === provider.id && !i.plot_id)
-    if (existing) {
-      const fullProvider = await fetchProvider(provider.slug)
-      setSelectedProvider(fullProvider)
-      setSelectedInstance(existing)
-      setView('settings')
-    } else {
-      try {
-        const fullProvider = await fetchProvider(provider.slug)
-        const instance = await installIntegration({ provider_slug: provider.slug })
-        setSelectedProvider(fullProvider)
-        setSelectedInstance(instance)
-        setView('settings')
-      } catch {
-        // Error handled in store
-      }
+  const handleAdd = async () => {
+    try {
+      const instance = await installIntegration({ provider_slug: 'webhook', name: 'New Webhook' })
+      setSelectedInstance(instance)
+    } catch {
+      // Error handled in store
     }
   }
 
-  if (view === 'settings' && selectedInstance && selectedProvider) {
+  const goBack = () => {
+    setSelectedInstance(null)
+    fetchInstances({ scope: 'user' })
+  }
+
+  if (selectedInstance) {
     return (
-      <IntegrationInstanceSettings
+      <WebhookSettings
         instance={selectedInstance}
-        provider={selectedProvider}
-        onBack={() => {
-          setView('gallery')
-          setSelectedInstance(null)
-          setSelectedProvider(null)
-          fetchInstances({ scope: 'user' })
-        }}
-        onUninstall={() => {
-          setView('gallery')
-          setSelectedInstance(null)
-          setSelectedProvider(null)
-          fetchInstances({ scope: 'user' })
-        }}
+        onBack={goBack}
+        onDelete={goBack}
       />
     )
   }
 
   return (
-    <IntegrationGallery
-      onSelectProvider={handleSelectProvider}
-      installedProviderIds={installedProviderIds}
-    />
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h3 className="text-lg font-semibold">Webhooks</h3>
+          <p className="text-sm text-muted-foreground">Send events to external services</p>
+        </div>
+        <Button size="sm" onClick={handleAdd}>
+          <Plus className="w-4 h-4 mr-1.5" />
+          Add webhook
+        </Button>
+      </div>
+
+      {instancesLoading ? (
+        <div className="py-8 text-center text-sm text-muted-foreground">Loading...</div>
+      ) : instances.length === 0 ? (
+        <div className="py-8 text-center text-sm text-muted-foreground">No webhooks yet</div>
+      ) : (
+        <div className="space-y-1">
+          {instances.map((inst) => (
+            <button
+              key={inst.id}
+              onClick={() => setSelectedInstance(inst)}
+              className="flex items-center gap-3 w-full px-3 py-2.5 rounded-md border border-border hover:bg-accent/50 transition-colors text-left"
+            >
+              <span
+                className={cn(
+                  'w-2 h-2 rounded-full shrink-0',
+                  inst.is_active ? 'bg-green-500' : 'bg-muted-foreground/40'
+                )}
+              />
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-medium truncate">
+                  {inst.name || (inst.config?.webhook_url as string) || 'Untitled webhook'}
+                </div>
+                {inst.name && !!inst.config?.webhook_url && (
+                  <div className="text-xs text-muted-foreground truncate">
+                    {String(inst.config.webhook_url)}
+                  </div>
+                )}
+              </div>
+              <span className="text-xs text-muted-foreground shrink-0">
+                {inst.is_active ? 'Active' : 'Paused'}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }

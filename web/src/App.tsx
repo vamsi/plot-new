@@ -36,7 +36,6 @@ const FaqPage = lazy(() => import('@/pages/public/faq-page').then(m => ({ defaul
 const BlogPage = lazy(() => import('@/pages/public/blog-page').then(m => ({ default: m.BlogPage })))
 const SharedPlotPage = lazy(() => import('@/pages/public/shared-plot-page').then(m => ({ default: m.SharedPlotPage })))
 const PlanBriefPage = lazy(() => import('@/pages/public/plan-brief-page').then(m => ({ default: m.PlanBriefPage })))
-const ExecutionOsPage = lazy(() => import('@/pages/public/execution-os-page').then(m => ({ default: m.ExecutionOsPage })))
 const ExplorePage = lazy(() => import('@/pages/public/explore-page').then(m => ({ default: m.ExplorePage })))
 
 // =============================================================================
@@ -96,7 +95,6 @@ function App() {
           <Route path="/blog" element={<BlogPage />} />
           <Route path="/share/:shareToken" element={<SharedPlotPage />} />
           <Route path="/brief/:shareToken" element={<PlanBriefPage />} />
-          <Route path="/execution-os" element={<ExecutionOsPage />} />
           <Route path="/explore" element={<ExplorePage />} />
 
           {/* Onboarding (auth required but not onboarded) */}

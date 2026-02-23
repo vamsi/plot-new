@@ -23,6 +23,7 @@ from app.models.select_option import SelectOption
 from app.models.property_value import PropertyValue
 from app.models.enum import ArtifactType, MessageRole
 
+from app.services.events import emit_events_batch
 from app.ai.client import LLMClient, track_usage, record_llm_usage
 from app.ai.agents import (
     RouterAgent,
@@ -445,6 +446,33 @@ class DecompositionEngine:
 
         await db.commit()
 
+        # Emit domain events for webhook dispatch
+        plot_info = {"id": str(plot.id), "name": plot.name}
+        events = []
+        for item in added_tasks:
+            t = item["task"]
+            events.append({
+                "event_type": "task.created", "plot_id": plot.id,
+                "task_id": t.id, "user_id": plot.created_by_id,
+                "payload": {"task": {"id": str(t.id), "title": t.title, "status": str(t.status)}, "plot": plot_info},
+            })
+        for item in modified_tasks:
+            events.append({
+                "event_type": "task.updated", "plot_id": plot.id,
+                "user_id": plot.created_by_id,
+                "payload": {"task": item, "plot": plot_info},
+            })
+        for item in removed_tasks:
+            events.append({
+                "event_type": "task.deleted", "plot_id": plot.id,
+                "user_id": plot.created_by_id,
+                "payload": {"task": item, "plot": plot_info},
+            })
+        try:
+            await emit_events_batch(db, events)
+        except Exception:
+            logger.warning("[Engine] Failed to emit events for plot update", exc_info=True)
+
         logger.info(
             f"[Engine] Plot '{plot.name}' updated: "
             f"+{added_count} ~{modified_count} -{removed_count} "
@@ -721,21 +749,7 @@ class DecompositionEngine:
             )
             artifact_titles = [a.title for a in att_result.scalars().all()]
 
-        # Discover available integration tools for this plot
         integration_prompt_block = ""
-        integration_tools = []
-        try:
-            from app.services.integration_ai_bridge import (
-                get_available_integration_tools,
-                build_integration_prompt_block,
-            )
-            if plot:
-                integration_tools = await get_available_integration_tools(
-                    db, plot.id, user_id
-                )
-                integration_prompt_block = build_integration_prompt_block(integration_tools)
-        except Exception as e:
-            logger.warning(f"[Engine] Failed to load integration tools: {e}")
 
         # Generate structured response with token tracking
         with track_usage() as tracker:
@@ -926,105 +940,7 @@ class DecompositionEngine:
             except ValueError:
                 return None
 
-        elif action.startswith("integration."):
-            # Handle integration actions: "integration.{provider}.{action_key}"
-            try:
-                return await self._execute_integration_action(
-                    db, task, plot, action, params, user_id
-                )
-            except Exception as e:
-                logger.warning(f"[Engine] Integration action failed: {action} — {e}")
-                return None
-
         return None
-
-    async def _execute_integration_action(
-        self,
-        db: AsyncSession,
-        task: Task,
-        plot: Plot | None,
-        action: str,
-        params: dict,
-        user_id,
-    ) -> dict | None:
-        """Execute an integration action triggered by AI chat.
-
-        action format: "integration.{provider_slug}.{action_key}"
-        """
-        parts = action.split(".")
-        if len(parts) != 3:
-            return None
-
-        _, provider_slug, action_key = parts
-
-        from app.services.integration_ai_bridge import get_available_integration_tools
-        from app.services.integration_dispatcher import execute_integration_action
-        from app.models.integration_instance import IntegrationInstance
-        from app.models.integration_provider import IntegrationProvider
-        from app.models.domain_event import DomainEvent
-
-        if not plot:
-            return None
-
-        # Find the matching tool to get instance_id
-        tools = await get_available_integration_tools(db, plot.id, user_id)
-        matching_tool = None
-        for tool in tools:
-            if tool["provider_slug"] == provider_slug and tool["action_key"] == action_key:
-                matching_tool = tool
-                break
-
-        if not matching_tool:
-            return None
-
-        # Load instance + provider
-        instance = await db.get(IntegrationInstance, matching_tool["instance_id"])
-        if not instance:
-            return None
-
-        result = await db.execute(
-            select(IntegrationProvider).where(IntegrationProvider.id == instance.provider_id)
-        )
-        provider = result.scalar_one_or_none()
-        if not provider:
-            return None
-
-        # Reload instance with credential
-        from sqlalchemy.orm import selectinload
-        result = await db.execute(
-            select(IntegrationInstance)
-            .options(selectinload(IntegrationInstance.credential))
-            .where(IntegrationInstance.id == instance.id)
-        )
-        instance = result.scalar_one()
-
-        # Create a domain event for the AI-triggered action
-        event = DomainEvent(
-            event_type=f"ai.integration.{provider_slug}.{action_key}",
-            plot_id=plot.id,
-            task_id=task.id,
-            user_id=user_id,
-            payload={
-                "source": "ai_chat",
-                "task": {"id": str(task.id), "title": task.title, "status": str(task.status)},
-                "plot": {"id": str(plot.id), "name": plot.name},
-                "params": params,
-            },
-        )
-        db.add(event)
-        await db.flush()
-
-        await execute_integration_action(
-            db, instance, provider, action_key, params, event
-        )
-
-        return {
-            "action": action,
-            "provider": provider_slug,
-            "action_key": action_key,
-            "params": params,
-            "status": "triggered",
-        }
 
     # =========================================================================
     # PLOT CHAT (Read / Clarify / Propose flow)
@@ -1411,6 +1327,33 @@ class DecompositionEngine:
 
         await db.commit()
 
+        # Emit domain events for webhook dispatch
+        plot_info = {"id": str(plot_id), "name": plot.name}
+        events = []
+        for item in added_tasks:
+            t = item["task"]
+            events.append({
+                "event_type": "task.created", "plot_id": plot_id,
+                "task_id": t.id, "user_id": plot.created_by_id,
+                "payload": {"task": {"id": str(t.id), "title": t.title, "status": str(t.status)}, "plot": plot_info},
+            })
+        for item in modified_tasks_result:
+            events.append({
+                "event_type": "task.updated", "plot_id": plot_id,
+                "user_id": plot.created_by_id,
+                "payload": {"task": item, "plot": plot_info},
+            })
+        for item in removed_tasks_result:
+            events.append({
+                "event_type": "task.deleted", "plot_id": plot_id,
+                "user_id": plot.created_by_id,
+                "payload": {"task": item, "plot": plot_info},
+            })
+        try:
+            await emit_events_batch(db, events)
+        except Exception:
+            logger.warning("[Engine] Failed to emit events for proposal apply", exc_info=True)
+
         logger.info(
             f"[Engine] Proposal applied to plot '{plot.name}': "
             f"+{added_count} ~{modified_count} -{removed_count}"
@@ -1794,6 +1737,26 @@ Keep it under 250 words.""",
                 f"{len(task_data_list)} tasks, {len(phases)} phases."
             ) from e
         await db.refresh(plot)
+
+        # Emit domain events for webhook dispatch
+        plot_info = {"id": str(plot.id), "name": plot.name}
+        try:
+            await emit_events_batch(db, [
+                {
+                    "event_type": "task.created",
+                    "plot_id": plot.id,
+                    "task_id": task_obj.id,
+                    "user_id": user_id,
+                    "payload": {
+                        "task": {"id": str(task_obj.id), "title": task_obj.title, "status": str(task_obj.status)},
+                        "plot": plot_info,
+                    },
+                }
+                for _, task_obj in temp_to_task
+            ])
+        except Exception:
+            logger.warning("[Engine] Failed to emit events for generated tasks", exc_info=True)
+
         return plot
 
     def _resolve_title(self, dep_title: str, title_to_id: dict[str, str]) -> str | None:

@@ -40,6 +40,36 @@ async def emit_event(
     return event
 
 
+async def emit_events_batch(
+    db: AsyncSession,
+    events: list[dict],
+) -> None:
+    """Write multiple DomainEvent rows in one commit, then dispatch each.
+
+    Each dict: {event_type, plot_id, payload, task_id?, user_id?}
+    """
+    if not events:
+        return
+
+    domain_events: list[DomainEvent] = []
+    for e in events:
+        evt = DomainEvent(
+            event_type=e["event_type"],
+            plot_id=e["plot_id"],
+            task_id=e.get("task_id"),
+            user_id=e.get("user_id"),
+            payload=e.get("payload", {}),
+        )
+        db.add(evt)
+        domain_events.append(evt)
+
+    await db.commit()
+
+    for evt in domain_events:
+        await db.refresh(evt)
+        asyncio.create_task(_safe_dispatch(evt.id, evt.plot_id, evt.event_type))
+
+
 async def _safe_dispatch(event_id: UUID, plot_id: UUID, event_type: str):
     """Wrapper that catches all exceptions so the background task never crashes."""
     try:

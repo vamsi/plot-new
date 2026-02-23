@@ -14,166 +14,6 @@ logger = logging.getLogger(__name__)
 
 BUILT_IN_PROVIDERS = [
     {
-        "slug": "slack",
-        "name": "Slack",
-        "description": "Send notifications to Slack channels when tasks are created, updated, or completed.",
-        "icon_url": "/integrations/slack.svg",
-        "category": "messaging",
-        "manifest": {
-            "version": "1",
-            "auth": {
-                "type": "oauth2",
-                "authorization_url": "https://slack.com/oauth/v2/authorize",
-                "token_url": "https://slack.com/api/oauth.v2.access",
-                "client_id": "",
-                "client_secret": "",
-                "scopes": ["chat:write", "channels:read"],
-            },
-            "config_schema": [
-                {
-                    "key": "channel",
-                    "label": "Slack Channel",
-                    "type": "text",
-                    "required": True,
-                    "placeholder": "#general",
-                },
-                {
-                    "key": "notify_on_create",
-                    "label": "Notify on task creation",
-                    "type": "boolean",
-                    "default": "true",
-                },
-                {
-                    "key": "notify_on_complete",
-                    "label": "Notify on task completion",
-                    "type": "boolean",
-                    "default": "true",
-                },
-            ],
-            "triggers": [
-                {"event": "task.created", "label": "Task created"},
-                {"event": "task.status_changed", "filter": {"new_status": "done"}, "label": "Task completed"},
-                {"event": "task.assigned", "label": "Task assigned"},
-                {"event": "plot.updated", "label": "Plot updated"},
-            ],
-            "actions": [
-                {
-                    "key": "send_message",
-                    "label": "Send Channel Message",
-                    "method": "POST",
-                    "url": "https://slack.com/api/chat.postMessage",
-                    "headers": {
-                        "Authorization": "Bearer {{credential.access_token}}",
-                        "Content-Type": "application/json",
-                    },
-                    "body_template": {
-                        "channel": "{{config.channel}}",
-                        "text": "{{event.summary}}",
-                        "unfurl_links": False,
-                    },
-                    "triggers": ["task.created", "task.status_changed", "task.assigned"],
-                    "ai_description": "Sends a message to a Slack channel. Use this to notify team members about task updates.",
-                    "ai_param_schema": {
-                        "type": "object",
-                        "properties": {
-                            "message": {"type": "string", "description": "The message to send"},
-                        },
-                        "required": ["message"],
-                    },
-                },
-            ],
-            "rate_limit_per_minute": 30,
-            "rate_limit_per_hour": 500,
-        },
-    },
-    {
-        "slug": "github",
-        "name": "GitHub",
-        "description": "Create and sync GitHub issues with plan tasks. Automatically create issues when tasks are created.",
-        "icon_url": "/integrations/github.svg",
-        "category": "dev_tools",
-        "manifest": {
-            "version": "1",
-            "auth": {
-                "type": "oauth2",
-                "authorization_url": "https://github.com/login/oauth/authorize",
-                "token_url": "https://github.com/login/oauth/access_token",
-                "client_id": "",
-                "client_secret": "",
-                "scopes": ["repo"],
-            },
-            "config_schema": [
-                {
-                    "key": "repo_owner",
-                    "label": "Repository Owner",
-                    "type": "text",
-                    "required": True,
-                    "placeholder": "octocat",
-                },
-                {
-                    "key": "repo_name",
-                    "label": "Repository Name",
-                    "type": "text",
-                    "required": True,
-                    "placeholder": "hello-world",
-                },
-                {
-                    "key": "auto_create_issues",
-                    "label": "Auto-create issues for new tasks",
-                    "type": "boolean",
-                    "default": "false",
-                },
-            ],
-            "triggers": [
-                {"event": "task.created", "label": "Task created"},
-                {"event": "task.status_changed", "filter": {"new_status": "done"}, "label": "Task completed"},
-            ],
-            "actions": [
-                {
-                    "key": "create_issue",
-                    "label": "Create GitHub Issue",
-                    "method": "POST",
-                    "url": "https://api.github.com/repos/{{config.repo_owner}}/{{config.repo_name}}/issues",
-                    "headers": {
-                        "Authorization": "Bearer {{credential.access_token}}",
-                        "Accept": "application/vnd.github.v3+json",
-                    },
-                    "body_template": {
-                        "title": "{{task.title}}",
-                        "body": "Created from Plot plan.\n\nStatus: {{task.status}}",
-                    },
-                    "triggers": ["task.created"],
-                    "ai_description": "Creates a GitHub issue in the connected repository.",
-                    "ai_param_schema": {
-                        "type": "object",
-                        "properties": {
-                            "title": {"type": "string", "description": "Issue title"},
-                            "body": {"type": "string", "description": "Issue body (markdown)"},
-                            "labels": {"type": "array", "items": {"type": "string"}, "description": "Labels to apply"},
-                        },
-                        "required": ["title"],
-                    },
-                },
-                {
-                    "key": "close_issue",
-                    "label": "Close GitHub Issue",
-                    "method": "PATCH",
-                    "url": "https://api.github.com/repos/{{config.repo_owner}}/{{config.repo_name}}/issues/{{params.issue_number}}",
-                    "headers": {
-                        "Authorization": "Bearer {{credential.access_token}}",
-                        "Accept": "application/vnd.github.v3+json",
-                    },
-                    "body_template": {
-                        "state": "closed",
-                    },
-                    "triggers": ["task.status_changed"],
-                },
-            ],
-            "rate_limit_per_minute": 30,
-            "rate_limit_per_hour": 500,
-        },
-    },
-    {
         "slug": "webhook",
         "name": "Generic Webhook",
         "description": "Send JSON payloads to any URL when events occur. Works with Zapier, Make, n8n, and custom endpoints.",
@@ -232,7 +72,7 @@ BUILT_IN_PROVIDERS = [
                         "event_type": "{{event.event_type}}",
                         "timestamp": "{{event.timestamp}}",
                         "task": "{{task}}",
-                        "plan": "{{plan}}",
+                        "plot": "{{plot}}",
                     },
                     "triggers": [
                         "task.created", "task.updated", "task.status_changed",
@@ -240,113 +80,12 @@ BUILT_IN_PROVIDERS = [
                     ],
                 },
             ],
-            "rate_limit_per_minute": 60,
-            "rate_limit_per_hour": 1000,
-        },
-    },
-    {
-        "slug": "discord",
-        "name": "Discord",
-        "description": "Send rich embed notifications to a Discord channel via webhook URL.",
-        "icon_url": "/integrations/discord.svg",
-        "category": "messaging",
-        "manifest": {
-            "version": "1",
-            "auth": {"type": "none"},
-            "config_schema": [
-                {
-                    "key": "webhook_url",
-                    "label": "Discord Webhook URL",
-                    "type": "text",
-                    "required": True,
-                    "placeholder": "https://discord.com/api/webhooks/...",
-                },
-            ],
-            "triggers": [
-                {"event": "task.created", "label": "Task created"},
-                {"event": "task.status_changed", "filter": {"new_status": "done"}, "label": "Task completed"},
-                {"event": "plot.updated", "label": "Plot updated"},
-            ],
-            "actions": [
-                {
-                    "key": "send_embed",
-                    "label": "Send Discord Embed",
-                    "method": "POST",
-                    "url": "{{config.webhook_url}}",
-                    "headers": {"Content-Type": "application/json"},
-                    "body_template": {
-                        "embeds": [
-                            {
-                                "title": "{{event.summary}}",
-                                "description": "Event: {{event.event_type}}",
-                                "color": 5814783,
-                                "footer": {"text": "Plot Integration"},
-                            }
-                        ],
-                    },
-                    "triggers": ["task.created", "task.status_changed", "plot.updated"],
-                    "ai_description": "Sends a message to a Discord channel via webhook.",
-                    "ai_param_schema": {
-                        "type": "object",
-                        "properties": {
-                            "message": {"type": "string", "description": "The message to send"},
-                        },
-                        "required": ["message"],
-                    },
-                },
-            ],
-            "rate_limit_per_minute": 30,
-            "rate_limit_per_hour": 500,
-        },
-    },
-    {
-        "slug": "email",
-        "name": "Email Notification",
-        "description": "Send email notifications when important events happen in your plan.",
-        "icon_url": "/integrations/email.svg",
-        "category": "general",
-        "manifest": {
-            "version": "1",
-            "auth": {"type": "none"},
-            "config_schema": [
-                {
-                    "key": "recipient_email",
-                    "label": "Recipient Email",
-                    "type": "text",
-                    "required": True,
-                    "placeholder": "team@example.com",
-                },
-                {
-                    "key": "notify_on_complete",
-                    "label": "Notify on task completion",
-                    "type": "boolean",
-                    "default": "true",
-                },
-            ],
-            "triggers": [
-                {"event": "task.status_changed", "filter": {"new_status": "done"}, "label": "Task completed"},
-                {"event": "plot.completed", "label": "Plot completed"},
-            ],
-            "actions": [
-                {
-                    "key": "send_email",
-                    "label": "Send Email",
-                    "method": "POST",
-                    "url": "internal://email",
-                    "headers": {},
-                    "body_template": {
-                        "to": "{{config.recipient_email}}",
-                        "subject": "Plot: {{event.summary}}",
-                        "body": "{{event.summary}}\n\nEvent: {{event.event_type}}",
-                    },
-                    "triggers": ["task.status_changed", "plot.completed"],
-                },
-            ],
-            "rate_limit_per_minute": 10,
-            "rate_limit_per_hour": 100,
         },
     },
 ]
+
+# Slugs that are currently active — used to deactivate stale providers
+_ACTIVE_SLUGS = {p["slug"] for p in BUILT_IN_PROVIDERS}
 
 
 async def seed_providers(db: AsyncSession) -> None:
@@ -367,6 +106,7 @@ async def seed_providers(db: AsyncSession) -> None:
             existing.category = provider_data["category"]
             existing.manifest = provider_data["manifest"]
             existing.is_built_in = True
+            existing.is_active = True
         else:
             provider = IntegrationProvider(
                 slug=provider_data["slug"],
@@ -379,6 +119,16 @@ async def seed_providers(db: AsyncSession) -> None:
                 is_built_in=True,
             )
             db.add(provider)
+
+    # Deactivate stale built-in providers that are no longer in the list
+    result = await db.execute(
+        select(IntegrationProvider).where(
+            IntegrationProvider.is_built_in == True,
+            IntegrationProvider.slug.notin_(_ACTIVE_SLUGS),
+        )
+    )
+    for stale in result.scalars().all():
+        stale.is_active = False
 
     await db.commit()
     logger.info("Seeded %d integration providers", len(BUILT_IN_PROVIDERS))
