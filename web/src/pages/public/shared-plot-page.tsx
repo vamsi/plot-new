@@ -10,7 +10,6 @@ import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 import { Logo, SparkIcon } from '@/components/icons'
 import { ThemeToggle } from '@/components/theme-toggle'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -19,7 +18,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area'
-import { Download, Table, FileCode } from 'lucide-react'
+import { Download, Table, FileCode, Calendar } from 'lucide-react'
 import { exportPlotAsCSV, exportPlotAsMarkdown } from '@/lib/export'
 import {
   ReadOnlyListView,
@@ -31,6 +30,8 @@ import {
   OutlineReadOnly,
   OutlineModeToggle,
 } from '@/components/outline'
+import { ArtifactRenderer } from '@/components/task-detail'
+import { MarkdownMessage } from '@/components/task-detail/markdown-message'
 import type { SharedPlotWithTasks, SharedTask, SharedArtifact, SharedView } from '@/types'
 
 // =============================================================================
@@ -106,6 +107,34 @@ function sortSharedTasks(tasks: SharedTask[], view: SharedView, phases: Phase[])
 }
 
 // =============================================================================
+// STATUS / PRIORITY HELPERS
+// =============================================================================
+
+function getStatusBadgeClass(status: string): string {
+  switch (status) {
+    case 'in_progress': return 'bg-status-in-progress/15 text-status-in-progress'
+    case 'done': return 'bg-status-done/15 text-status-done'
+    case 'blocked': return 'bg-status-blocked/15 text-status-blocked'
+    default: return 'bg-muted text-muted-foreground'
+  }
+}
+
+function getStatusLabel(status: string): string {
+  switch (status) {
+    case 'todo': return 'Backlog'
+    case 'in_progress': return 'In Progress'
+    case 'done': return 'Done'
+    case 'blocked': return 'Blocked'
+    default: return status.replace('_', ' ')
+  }
+}
+
+function formatShortDate(dateStr: string): string {
+  const d = new Date(dateStr)
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+}
+
+// =============================================================================
 // SHARED TASK DETAIL PANEL
 // =============================================================================
 
@@ -113,10 +142,11 @@ interface TaskDetailPanelProps {
   task: SharedTask
   artifacts: SharedArtifact[]
   phaseName?: string
+  phaseColor?: string
   onClose: () => void
 }
 
-function TaskDetailPanel({ task, artifacts, phaseName, onClose }: TaskDetailPanelProps) {
+function TaskDetailPanel({ task, artifacts, phaseName, phaseColor, onClose }: TaskDetailPanelProps) {
   const taskArtifacts = artifacts.filter(a => a.task_id === task.id)
 
   return (
@@ -125,13 +155,13 @@ function TaskDetailPanel({ task, artifacts, phaseName, onClose }: TaskDetailPane
         className="absolute inset-0 bg-background/80 backdrop-blur-xs"
         onClick={onClose}
       />
-      <div className="absolute right-0 top-0 bottom-0 w-full max-w-xl bg-background border-l border-border shadow-xl animate-slide-in-right overflow-hidden flex flex-col">
+      <div className="absolute right-0 top-0 bottom-0 w-full max-w-2xl bg-background border-l border-border shadow-xl animate-slide-in-right overflow-hidden flex flex-col">
         <div className="p-6 border-b border-border">
           <div className="flex items-start justify-between gap-4 mb-4">
-            <h2 className="text-lg font-semibold text-foreground">{task.title}</h2>
+            <h2 className="text-2xl font-semibold text-foreground">{task.title}</h2>
             <button
               onClick={onClose}
-              className="p-1 rounded-md hover:bg-muted transition-colors text-muted-foreground"
+              className="p-1 rounded-md hover:bg-muted transition-colors text-muted-foreground flex-shrink-0"
               aria-label="Close"
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -139,14 +169,43 @@ function TaskDetailPanel({ task, artifacts, phaseName, onClose }: TaskDetailPane
               </svg>
             </button>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Badge variant={task.status === 'done' ? 'success' : 'muted'}>
-              {task.status.replace('_', ' ')}
-            </Badge>
-            <Badge variant={task.priority === 'critical' || task.priority === 'high' ? 'destructive' : 'secondary'}>
-              {task.priority}
-            </Badge>
-            {phaseName && <Badge variant="outline">{phaseName}</Badge>}
+          {/* Property box */}
+          <div className="border border-border rounded-xl py-1">
+            {/* Status row */}
+            <div className="flex items-center min-h-[36px] px-3 mx-1 rounded-lg">
+              <span className="text-[13px] text-muted-foreground w-24">Status</span>
+              <span className={cn('status-badge', getStatusBadgeClass(task.status))}>
+                {getStatusLabel(task.status)}
+              </span>
+            </div>
+            {/* Priority row */}
+            <div className="flex items-center min-h-[36px] px-3 mx-1 rounded-lg">
+              <span className="text-[13px] text-muted-foreground w-24">Priority</span>
+              <div className="flex items-center gap-1.5">
+                <div className={cn('priority-dot', `priority-dot-${task.priority}`)} />
+                <span className="text-[13px] text-foreground capitalize">{task.priority}</span>
+              </div>
+            </div>
+            {/* Phase row */}
+            {phaseName && (
+              <div className="flex items-center min-h-[36px] px-3 mx-1 rounded-lg">
+                <span className="text-[13px] text-muted-foreground w-24">Phase</span>
+                <div className="flex items-center gap-1.5">
+                  <div className="color-dot" style={{ backgroundColor: phaseColor || '#6B7280' }} />
+                  <span className="text-[13px] text-foreground">{phaseName}</span>
+                </div>
+              </div>
+            )}
+            {/* Due date row */}
+            {task.due_date && (
+              <div className="flex items-center min-h-[36px] px-3 mx-1 rounded-lg">
+                <span className="text-[13px] text-muted-foreground w-24">Due Date</span>
+                <div className="flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-muted-foreground" />
+                  <span className="text-[13px] text-foreground">{new Date(task.due_date).toLocaleDateString()}</span>
+                </div>
+              </div>
+            )}
           </div>
         </div>
         <ScrollArea className="flex-1">
@@ -154,30 +213,22 @@ function TaskDetailPanel({ task, artifacts, phaseName, onClose }: TaskDetailPane
             {task.description && (
               <div>
                 <h3 className="text-sm font-medium text-muted-foreground mb-2">Description</h3>
-                <p className="text-sm text-foreground whitespace-pre-wrap">{task.description}</p>
+                <div className="text-sm leading-relaxed">
+                  <MarkdownMessage content={task.description} />
+                </div>
               </div>
             )}
-            <div>
-              <h3 className="text-sm font-medium text-muted-foreground mb-2">Details</h3>
-              <div className="space-y-2 text-sm">
-                {task.due_date && (
-                  <div className="flex items-center gap-2">
-                    <span className="text-muted-foreground">Due:</span>
-                    <span>{new Date(task.due_date).toLocaleDateString()}</span>
-                  </div>
-                )}
-              </div>
-            </div>
             {taskArtifacts.length > 0 && (
               <div>
                 <h3 className="text-sm font-medium text-muted-foreground mb-3">Artifacts</h3>
-                <div className="space-y-3">
+                <div className="space-y-4">
                   {taskArtifacts.map(artifact => (
                     <div
                       key={artifact.id}
-                      className="p-4 border border-border rounded-lg bg-card"
+                      className="border border-border rounded-lg overflow-hidden bg-card"
                     >
-                      <div className="flex items-start gap-3">
+                      {/* Artifact header */}
+                      <div className="flex items-center gap-3 px-4 py-3 border-b border-border bg-muted/30">
                         <div
                           className="w-8 h-8 rounded-lg flex items-center justify-center text-white text-sm font-medium flex-shrink-0"
                           style={{ backgroundColor: artifact.type_color || '#6366F1' }}
@@ -185,14 +236,18 @@ function TaskDetailPanel({ task, artifacts, phaseName, onClose }: TaskDetailPane
                           {artifact.icon || artifact.artifact_type.charAt(0).toUpperCase()}
                         </div>
                         <div className="flex-1 min-w-0">
-                          <h4 className="text-sm font-medium text-foreground">{artifact.title}</h4>
-                          {artifact.description && (
-                            <p className="text-xs text-muted-foreground mt-1">{artifact.description}</p>
-                          )}
-                          <Badge variant="outline" className="mt-2">
-                            {artifact.type_label || artifact.artifact_type}
-                          </Badge>
+                          <h4 className="text-sm font-medium text-foreground truncate">{artifact.title}</h4>
                         </div>
+                        <span className="text-[10px] font-medium text-muted-foreground bg-muted px-2 py-0.5 rounded uppercase tracking-wider flex-shrink-0">
+                          {artifact.type_label || artifact.artifact_type}
+                        </span>
+                      </div>
+                      {/* Artifact content */}
+                      <div className="p-4">
+                        <ArtifactRenderer
+                          type={artifact.artifact_type}
+                          content={artifact.content as Record<string, unknown> | null | undefined}
+                        />
                       </div>
                     </div>
                   ))}
@@ -239,14 +294,15 @@ function ReadOnlyBoardView({ phases, tasks, onTaskClick }: ReadOnlyBoardViewProp
 
   return (
     <ScrollArea className="h-full">
-      <div className="flex gap-4 p-4 min-w-max">
+      <div className="flex gap-4 p-4 pb-8 min-w-max">
         {allPhases.map(phase => (
-          <div key={phase.id} className="w-72 flex-shrink-0">
-            <div className="flex items-center gap-2 mb-3 px-1">
-              <div
-                className="w-3 h-3 rounded-full"
-                style={{ backgroundColor: phase.color }}
-              />
+          <div
+            key={phase.id}
+            className="flex-shrink-0 rounded-lg border border-border/50 bg-card p-3"
+            style={{ width: 300 }}
+          >
+            <div className="flex items-center gap-2 mb-3">
+              <div className="color-dot-lg" style={{ backgroundColor: phase.color }} />
               <h3 className="text-sm font-medium text-foreground">{phase.name}</h3>
               <span className="text-xs text-muted-foreground">
                 {tasksByPhase[phase.id]?.length || 0}
@@ -260,17 +316,27 @@ function ReadOnlyBoardView({ phases, tasks, onTaskClick }: ReadOnlyBoardViewProp
                     key={task.id}
                     onClick={() => onTaskClick(task)}
                     className={cn(
-                      'p-3 bg-card border border-border rounded-lg cursor-pointer transition-all',
-                      'hover:border-border-hover hover:shadow-xs',
-                      isDone && 'opacity-60',
+                      'task-card cursor-pointer',
+                      isDone && 'task-done',
                     )}
                   >
                     <h4 className={cn(
-                      'text-sm font-medium text-foreground leading-snug',
-                      isDone && 'line-through text-muted-foreground',
+                      'task-title leading-snug mb-2',
+                      isDone && 'task-title-done',
                     )}>
                       {task.title}
                     </h4>
+                    <div className="flex items-center gap-2">
+                      <div className={cn('priority-dot', `priority-dot-${task.priority}`)} />
+                      <span className={cn('status-badge', getStatusBadgeClass(task.status))}>
+                        {getStatusLabel(task.status)}
+                      </span>
+                      {task.due_date && (
+                        <span className="text-xs text-muted-foreground ml-auto">
+                          {formatShortDate(task.due_date)}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 )
               })}
@@ -349,10 +415,16 @@ export function SharedPlotPage() {
     }))
   }, [data?.plot.phases])
 
-  // Phase map for detail panel
+  // Phase maps for detail panel
   const phaseMap = useMemo(() => {
     const m: Record<string, string> = {}
     phases.forEach(p => { m[p.id] = p.name })
+    return m
+  }, [phases])
+
+  const phaseColorMap = useMemo(() => {
+    const m: Record<string, string> = {}
+    phases.forEach(p => { m[p.id] = p.color })
     return m
   }, [phases])
 
@@ -585,6 +657,7 @@ export function SharedPlotPage() {
           task={selectedTask}
           artifacts={artifacts}
           phaseName={selectedTask.phase_id ? phaseMap[selectedTask.phase_id] : undefined}
+          phaseColor={selectedTask.phase_id ? phaseColorMap[selectedTask.phase_id] : undefined}
           onClose={() => setSelectedTask(null)}
         />
       )}

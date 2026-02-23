@@ -208,18 +208,18 @@ export function AppSidebar() {
               onClick={() => goTo('/tasks')}
             />
             <NavItem
-              icon={Users}
-              label="Shared with me"
-              collapsed={collapsed}
-              active={isShared}
-              onClick={() => goTo('/shared')}
-            />
-            <NavItem
               icon={BookOpen}
               label="Artifacts"
               collapsed={collapsed}
               active={isArtifacts}
               onClick={() => goTo('/artifacts')}
+            />
+            <NavItem
+              icon={Users}
+              label="Shared with me"
+              collapsed={collapsed}
+              active={isShared}
+              onClick={() => goTo('/shared')}
             />
 
             {/* Favourites */}
