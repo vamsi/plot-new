@@ -12,7 +12,7 @@ import { OutlineMetrics } from './outline-metrics'
 import { OutlinePhaseTimeline } from './outline-phase-timeline'
 import { OutlinePhaseTasks } from './outline-phase-tasks'
 import { OutlineRisks } from './outline-risks'
-import { OutlineDeliverables } from './outline-deliverables'
+import { OutlineArtifacts } from './outline-artifacts'
 import { OutlineExecutiveSummary } from './outline-executive-summary'
 import { createEditorExtensions, createSlashCommand, BubbleToolbar, FixedToolbar } from '@/components/plot-views/editor'
 import { useOutlineEdits } from '@/hooks/use-outline-edits'
@@ -155,9 +155,9 @@ export function OutlineView({
         onRisksChange={(risks) => edits.saveRisks(risks)}
       />
 
-      <OutlineDeliverables
-        deliverables={outline.topDeliverables}
-        totalCount={outline.totalDeliverables}
+      <OutlineArtifacts
+        artifacts={outline.topArtifacts}
+        totalCount={outline.totalArtifacts}
         animated={false}
       />
 

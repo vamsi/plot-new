@@ -10,7 +10,7 @@ import { OutlineMetrics } from './outline-metrics'
 import { OutlinePhaseTimeline } from './outline-phase-timeline'
 import { OutlinePhaseTasks } from './outline-phase-tasks'
 import { OutlineRisks } from './outline-risks'
-import { OutlineDeliverables } from './outline-deliverables'
+import { OutlineArtifacts } from './outline-artifacts'
 import { OutlineFooter } from './outline-footer'
 import type { SharedPlotWithTasks, SharedArtifact, SharedTask } from '@/types'
 
@@ -79,9 +79,9 @@ export function OutlineReadOnly({
 
       <OutlineRisks risks={outline.risks} />
 
-      <OutlineDeliverables
-        deliverables={outline.topDeliverables}
-        totalCount={outline.totalDeliverables}
+      <OutlineArtifacts
+        artifacts={outline.topArtifacts}
+        totalCount={outline.totalArtifacts}
         onSwitchToViews={onSwitchToViews}
       />
 

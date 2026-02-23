@@ -1,5 +1,5 @@
 // =============================================================================
-// OUTLINE DELIVERABLES
+// OUTLINE ARTIFACTS
 // Gallery of AI-generated artifact previews with type badges
 // =============================================================================
 
@@ -106,22 +106,22 @@ function ArtifactPreview({ type, content }: { type: string; content: Record<stri
 // MAIN COMPONENT
 // =============================================================================
 
-interface OutlineDeliverablesProps {
-  deliverables: SharedArtifact[]
+interface OutlineArtifactsProps {
+  artifacts: SharedArtifact[]
   totalCount: number
   onSwitchToViews?: () => void
   animated?: boolean
 }
 
-export function OutlineDeliverables({
-  deliverables,
+export function OutlineArtifacts({
+  artifacts,
   totalCount,
   onSwitchToViews,
   animated = true,
-}: OutlineDeliverablesProps) {
+}: OutlineArtifactsProps) {
   const { ref, isVisible } = useScrollReveal(animated)
 
-  if (deliverables.length === 0) return null
+  if (artifacts.length === 0) return null
 
   return (
     <div
@@ -134,20 +134,20 @@ export function OutlineDeliverables({
       <div className="outline-section pb-8">
         <div className="flex items-center justify-between mb-5">
           <h2 className="outline-heading">
-            Key Deliverables
+            Key Artifacts
           </h2>
-          {totalCount > deliverables.length && onSwitchToViews && (
+          {totalCount > artifacts.length && onSwitchToViews && (
             <button
               onClick={onSwitchToViews}
               className="text-xs text-primary hover:underline"
             >
-              View all {totalCount} deliverables
+              View all {totalCount} artifacts
             </button>
           )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {deliverables.map(artifact => {
+          {artifacts.map(artifact => {
             const config = TYPE_CONFIG[artifact.artifact_type] || TYPE_CONFIG.custom
             const preview = artifact.preview_content || artifact.content || {}
 

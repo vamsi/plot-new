@@ -43,6 +43,7 @@ interface BriefHeroProps {
   createdByName?: string
   tags: string[]
   plotScore?: number
+  artifactCount?: number
 }
 
 export function BriefHero({
@@ -56,6 +57,7 @@ export function BriefHero({
   createdByName,
   tags,
   plotScore,
+  artifactCount,
 }: BriefHeroProps) {
   const gradient = INTENT_GRADIENTS[intent || ''] || 'from-blue-600/15 via-indigo-500/10 to-purple-500/5'
   const completionPct = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0
@@ -110,6 +112,7 @@ export function BriefHero({
         >
           <MetaPill label={durationLabel} />
           <MetaPill label={`${totalTasks} tasks`} />
+          {artifactCount != null && artifactCount > 0 && <MetaPill label={`${artifactCount} artifacts`} />}
           {completionPct > 0 && <MetaPill label={`${completionPct}% complete`} />}
           {plotScore != null && plotScore > 0 && (
             <MetaPill label={`Score: ${plotScore}/100`} />

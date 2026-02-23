@@ -120,7 +120,7 @@ export function ArtifactProgress({ plotId, onClose, onComplete }: ArtifactProgre
             ? 'Generation Complete'
             : status === 'error'
               ? 'Generation Failed'
-              : 'Generating Deliverables'}
+              : 'Generating Artifacts'}
         </div>
         <button
           onClick={onClose}
@@ -201,7 +201,7 @@ export function ArtifactProgress({ plotId, onClose, onComplete }: ArtifactProgre
           <div className="flex items-center gap-2">
             <CheckIcon size={12} className="text-emerald-500" />
             <span className="text-xs text-foreground">
-              {totalGenerated} deliverable{totalGenerated !== 1 ? 's' : ''} generated
+              {totalGenerated} artifact{totalGenerated !== 1 ? 's' : ''} generated
             </span>
           </div>
           {totalFailed > 0 && (

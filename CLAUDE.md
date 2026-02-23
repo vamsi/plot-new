@@ -45,6 +45,8 @@ A Plot represents:
 
 Plots contain Tasks, which have Threads (AI conversations) and Artifacts (generated content).
 
+**Always use "Artifact" — never "deliverable".** All user-facing text, comments, variable names, and component names must use "artifact" / "artifacts". The old term "deliverable" has been fully removed from the codebase.
+
 ## Architecture: Plot-First
 
 Plots are the primary object. Users own plots directly. There is no workspace requirement — plots exist independently.
@@ -284,13 +286,24 @@ components/
 │       └── property-editors.tsx
 ├── plot/                 # Plot-level UI
 │   ├── index.ts          # Barrel: exports PlotHeader, ViewTabs, ViewToolbar, etc.
-│   ├── plot-header.tsx
+│   ├── plot-header.tsx   # Header with plot-level actions (Artifacts, Insights, Generate, Export, Archive, Settings, Share)
 │   ├── view-tabs.tsx
-│   ├── view-toolbar.tsx
 │   ├── share-dialog.tsx
-│   └── insights-panel.tsx
+│   ├── insights-panel.tsx
+│   └── trash-drawer.tsx  # Archive drawer for deleted tasks
+├── outline/              # Outline view components
+│   ├── index.ts
+│   ├── outline-view.tsx
+│   ├── outline-artifacts.tsx  # Artifact gallery in outline (was outline-deliverables)
+│   └── ...
+├── plan-brief/           # Public shared plan brief
+│   ├── index.ts
+│   ├── brief-artifacts.tsx    # Artifact gallery in public brief (was brief-deliverables)
+│   └── ...
 ├── ui/                   # shadcn/radix primitives (don't modify unless necessary)
+├── artifacts-gallery-dialog.tsx  # Full-screen modal to browse all plot artifacts
 ├── agent-sidecar.tsx     # AI agent panel (left sidebar in PlotPage)
+├── kit-ready-view.tsx    # Execution kit landing after generation (with clickable artifact previews)
 ├── app-layout.tsx        # Authenticated app shell
 ├── app-sidebar.tsx       # Navigation sidebar
 ├── icons.tsx             # All custom SVG icons
@@ -310,6 +323,7 @@ components/
 | `InlineTaskDetail` | `task-detail/inline-task-detail.tsx` | Task detail view rendered inline in PlotPage (replaces main view area). |
 | `TaskDetails` | `task-detail/task-details.tsx` | The actual task content: title, properties, description, artifacts, checklist. |
 | `ArtifactGrid` | `task-detail/artifact-grid.tsx` | Grid of artifact tiles with mini previews and editor modal. |
+| `ArtifactsGalleryDialog` | `artifacts-gallery-dialog.tsx` | Full-screen modal to browse, filter, and open all artifacts across a plot. |
 | `PlotPage` | `pages/plot-page.tsx` | Main plot workspace. Orchestrates agent sidebar, views, and inline task detail. |
 
 ### Adding New Components
@@ -466,7 +480,10 @@ When adding a new resource type:
    - Do not swap models for performance optimization (e.g., replacing Sonnet with Haiku). Model selection is an explicit user decision.
    - Only use `ANTHROPIC_FAST_MODEL` where the existing code already uses it (e.g., phase proposals via Haiku).
 
-9. **Raw `fetch()` or `localStorage` token access in components/hooks**
+9. **Using "deliverable" instead of "artifact"**
+   - The term "deliverable" has been fully removed. Always use "artifact" / "artifacts" in code, UI labels, comments, and prompts.
+
+10. **Raw `fetch()` or `localStorage` token access in components/hooks**
    - NEVER use raw `fetch()`, manual URL construction, or direct `localStorage` token retrieval in React components, hooks, or pages. All HTTP calls and auth handling must go through the `api` service (`@/lib/api`).
    - If a special behavior is needed (e.g., `keepalive: true` for page-unload saves, SSE streaming), add a dedicated method to `ApiClient` in `lib/api.ts` and call that from the component.
    - This keeps auth logic, base URL, error handling, and token refresh centralized in one place.

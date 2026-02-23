@@ -151,9 +151,9 @@ def _get_preparation_tasks(goal: str, plot_id: UUID, user_id: UUID) -> List[dict
 def _get_execution_tasks(goal: str, plot_id: UUID, user_id: UUID) -> List[dict]:
     """Get pool of execution phase tasks."""
     templates = [
-        ("Begin main execution phase", "Start working on the core deliverables"),
+        ("Begin main execution phase", "Start working on the core artifacts"),
         ("Monitor progress and adjust", "Track progress and make necessary adjustments"),
-        ("Complete primary deliverables", "Finish the main outputs of the project"),
+        ("Complete primary artifacts", "Finish the main outputs of the project"),
         ("Coordinate with stakeholders", "Keep everyone aligned and informed"),
         ("Address blockers promptly", "Resolve issues as they arise"),
         ("Document progress", "Keep records of what's been accomplished"),
@@ -180,7 +180,7 @@ def _get_execution_tasks(goal: str, plot_id: UUID, user_id: UUID) -> List[dict]:
 def _get_review_tasks(goal: str, plot_id: UUID, user_id: UUID) -> List[dict]:
     """Get pool of review phase tasks."""
     templates = [
-        ("Quality check and testing", "Review deliverables and test for quality"),
+        ("Quality check and testing", "Review artifacts and test for quality"),
         ("Final review and completion", "Complete final checks and mark project as done"),
         ("Gather feedback", "Collect input from stakeholders on the results"),
         ("Document lessons learned", "Record what worked well and what could improve"),

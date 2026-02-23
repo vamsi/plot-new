@@ -35,13 +35,15 @@ export function InsightsPanel({
   const totalTasks = tasks.length
 
   return (
-    <ScrollArea className="h-full">
-      <div className="p-5">
-        <h2 className="text-sm font-semibold text-foreground mb-5 flex items-center gap-2">
-          <SparkIcon size={14} />
-          Insights
-        </h2>
+    <div className="h-full flex flex-col">
+      {/* Header — aligns with view bar h-12 */}
+      <div className="h-12 flex items-center gap-2 px-6 border-b border-border flex-shrink-0">
+        <SparkIcon size={14} />
+        <h2 className="text-sm font-semibold text-foreground">Insights</h2>
+      </div>
 
+      <ScrollArea className="flex-1">
+        <div className="px-6 py-5">
         {/* Plot Score */}
         <section className="border border-border rounded-xl p-4 mb-4">
           <div className="flex items-center justify-between mb-3">
@@ -96,7 +98,8 @@ export function InsightsPanel({
             ))}
           </div>
         </section>
-      </div>
-    </ScrollArea>
+        </div>
+      </ScrollArea>
+    </div>
   )
 }

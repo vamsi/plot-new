@@ -852,7 +852,7 @@ class SurgeonAgent:
 # =============================================================================
 
 class ArtifactGenAgent:
-    """Generate deliverables for individual tasks. On-demand.
+    """Generate artifacts for individual tasks. On-demand.
 
     Uses generate_structured() with per-type Pydantic models for consistent output.
     Falls back to raw generate() + JSON parse for unknown types.

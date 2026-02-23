@@ -18,7 +18,7 @@ import {
   BriefRoadmap,
   BriefPhaseCards,
   BriefMetrics,
-  BriefDeliverables,
+  BriefArtifacts,
   BriefFooter,
   BriefShareBar,
 } from '@/components/plan-brief'
@@ -181,6 +181,7 @@ export function PlanBriefPage() {
         createdByName={outline.createdByName}
         tags={outline.tags}
         plotScore={outline.score}
+        artifactCount={artifacts.length}
       />
 
       {/* Executive Summary */}
@@ -200,11 +201,11 @@ export function PlanBriefPage() {
       {/* Visual Roadmap */}
       <BriefRoadmap phases={outline.phases} />
 
+      {/* Artifacts Gallery — above phase cards for prominence */}
+      <BriefArtifacts artifacts={artifacts} />
+
       {/* Phase Cards */}
       <BriefPhaseCards phases={outline.phases} />
-
-      {/* Deliverables Gallery */}
-      <BriefDeliverables artifacts={artifacts} />
 
       {/* Share bar */}
       <BriefShareBar

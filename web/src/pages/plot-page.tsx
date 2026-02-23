@@ -22,8 +22,8 @@ import {
   InsightsPanel,
   GenerateArtifactsDialog,
 } from '@/components/plot'
-import { Logo, SparkIcon } from '@/components/icons'
-import { BarChart3 } from 'lucide-react'
+import { ArtifactsGalleryDialog } from '@/components/artifacts-gallery-dialog'
+import { Logo } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { AGENT_PANEL } from '@/constants'
 import { useActivePlotStore } from '@/stores/active-plot-store'
@@ -93,6 +93,7 @@ export function PlotPage() {
   const [showShareDialog, setShowShareDialog] = useState(false)
   const [showPlotSettings, setShowPlotSettings] = useState(false)
   const [showTrash, setShowTrash] = useState(false)
+  const [showArtifactsGallery, setShowArtifactsGallery] = useState(false)
   const [agentWidth, setAgentWidth] = useState<number>(AGENT_PANEL.DEFAULT_WIDTH)
   const [isResizing, setIsResizing] = useState(false)
   const [highlightedTaskId, setHighlightedTaskId] = useState<string | null>(null)
@@ -442,6 +443,11 @@ export function PlotPage() {
         onExportMarkdown={() => exportPlotAsMarkdown(plot, plot.tasks, plot.phases)}
         onTrash={() => setShowTrash(true)}
         trashCount={trashedTasks.length}
+        showGenerateArtifacts={hasArtifactHints && !showBatchProgress && !batchDone}
+        onGenerateArtifacts={handleGenerateClick}
+        onArtifactsGallery={() => setShowArtifactsGallery(true)}
+        showInsights={showInsights}
+        onToggleInsights={toggleInsights}
       />
 
       {/* Share Dialog */}
@@ -478,6 +484,16 @@ export function PlotPage() {
         onOpenChange={setShowGenerateDialog}
         onGenerate={handleGenerateArtifacts}
       />
+
+      {/* Artifacts Gallery Dialog */}
+      {plotId && (
+        <ArtifactsGalleryDialog
+          open={showArtifactsGallery}
+          onOpenChange={setShowArtifactsGallery}
+          plotId={plotId}
+          tasks={plot.tasks}
+        />
+      )}
 
       {/* Main Content */}
       <div className="flex-1 overflow-hidden flex">
@@ -569,7 +585,7 @@ export function PlotPage() {
           ) : (
             <>
               {/* View bar — tabs + tools in one row */}
-              <div className="flex items-center gap-4 border-b border-border px-5 bg-background h-12 flex-shrink-0">
+              <div className="flex items-center gap-2 border-b border-border px-5 bg-background h-12 flex-shrink-0">
                 <ViewTabs
                   views={views}
                   activeViewId={activeViewId}
@@ -590,7 +606,7 @@ export function PlotPage() {
                   onOutlineSelect={handleOutlineSelect}
                 />
                 {activeView && !isOutlineActive && (
-                  <div className="flex-shrink-0">
+                  <div className="ml-auto flex-shrink-0">
                     <ViewToolbar
                       phases={plot.phases}
                       config={activeView.config}
@@ -601,36 +617,6 @@ export function PlotPage() {
                     />
                   </div>
                 )}
-                <div className="ml-auto flex-shrink-0 flex items-center gap-1">
-                  {hasArtifactHints && !showBatchProgress && !batchDone && (
-                    <button
-                      onClick={handleGenerateClick}
-                      className="group flex items-center gap-1 px-2 py-1.5 rounded-md text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-all"
-                    >
-                      <SparkIcon size={13} className="flex-shrink-0" />
-                      <span className="overflow-hidden max-w-0 group-hover:max-w-[120px] transition-all duration-200 whitespace-nowrap">
-                        Generate Artifacts
-                      </span>
-                    </button>
-                  )}
-                  <button
-                    onClick={toggleInsights}
-                    className={cn(
-                      'group flex items-center gap-1 px-2 py-1.5 rounded-md text-xs font-medium transition-all',
-                      showInsights
-                        ? 'bg-muted text-foreground'
-                        : 'text-muted-foreground hover:text-foreground hover:bg-muted/60',
-                    )}
-                  >
-                    <BarChart3 className="w-3.5 h-3.5 flex-shrink-0" />
-                    <span className={cn(
-                      'overflow-hidden transition-all duration-200 whitespace-nowrap',
-                      showInsights ? 'max-w-[60px]' : 'max-w-0 group-hover:max-w-[60px]',
-                    )}>
-                      Insights
-                    </span>
-                  </button>
-                </div>
               </div>
 
               {/* Content area */}
@@ -659,7 +645,7 @@ export function PlotPage() {
 
         {/* Insights Panel (Right) */}
         {showInsights && (
-          <aside className="w-72 flex-shrink-0 border-l border-border bg-background overflow-hidden">
+          <aside className="w-80 flex-shrink-0 border-l border-border bg-background overflow-hidden">
             <InsightsPanel
               phases={plot.phases}
               tasks={plot.tasks}

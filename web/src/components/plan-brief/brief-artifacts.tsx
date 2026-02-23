@@ -1,5 +1,5 @@
 // =============================================================================
-// PLAN BRIEF DELIVERABLES
+// PLAN BRIEF ARTIFACTS
 // Beautiful gallery of generated artifacts with previews
 // =============================================================================
 
@@ -17,27 +17,27 @@ const TYPE_CONFIG: Record<string, { icon: string; bg: string }> = {
   custom: { icon: '📎', bg: 'bg-gray-500/10' },
 }
 
-interface BriefDeliverablesProps {
+interface BriefArtifactsProps {
   artifacts: SharedArtifact[]
 }
 
-export function BriefDeliverables({ artifacts }: BriefDeliverablesProps) {
+export function BriefArtifacts({ artifacts }: BriefArtifactsProps) {
   const { ref, isVisible } = useScrollReveal()
 
   if (artifacts.length === 0) return null
 
-  // Select top diverse artifacts (max 9)
+  // Select top diverse artifacts (max 12)
   const typesSeen = new Set<string>()
   const selected: SharedArtifact[] = []
   for (const a of artifacts) {
-    if (selected.length >= 9) break
+    if (selected.length >= 12) break
     if (!typesSeen.has(a.artifact_type)) {
       typesSeen.add(a.artifact_type)
       selected.push(a)
     }
   }
   for (const a of artifacts) {
-    if (selected.length >= 9) break
+    if (selected.length >= 12) break
     if (!selected.find(d => d.id === a.id)) {
       selected.push(a)
     }
@@ -50,7 +50,7 @@ export function BriefDeliverables({ artifacts }: BriefDeliverablesProps) {
     >
       <div className="brief-container py-12">
         <div className="flex items-center justify-between mb-8">
-          <h2 className="brief-section-heading">Key Deliverables</h2>
+          <h2 className="brief-section-heading">Execution Kit</h2>
           {artifacts.length > selected.length && (
             <span className="text-xs text-muted-foreground">
               +{artifacts.length - selected.length} more

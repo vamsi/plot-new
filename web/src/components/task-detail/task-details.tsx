@@ -798,7 +798,7 @@ export function TaskDetails({ task, onUpdate, taskId, artifacts, phases = [], on
                 </PopoverTrigger>
                 <PopoverContent className="w-56 p-0" align="end">
                   <div className="px-3 py-2">
-                    <span className="text-xs font-medium text-muted-foreground">Generate deliverable</span>
+                    <span className="text-xs font-medium text-muted-foreground">Generate artifact</span>
                   </div>
                   <Separator />
                   <div className="p-1">

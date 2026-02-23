@@ -59,9 +59,9 @@ export interface OutlineData {
   // Tags
   tags: string[]
 
-  // Deliverables
-  topDeliverables: SharedArtifact[]
-  totalDeliverables: number
+  // Artifacts
+  topArtifacts: SharedArtifact[]
+  totalArtifacts: number
 }
 
 // =============================================================================
@@ -76,28 +76,28 @@ function formatDuration(days: number | undefined): string {
 }
 
 // =============================================================================
-// SELECT TOP DELIVERABLES (shared logic)
+// SELECT TOP ARTIFACTS (shared logic)
 // =============================================================================
 
-function selectTopDeliverables(artifacts: SharedArtifact[]): SharedArtifact[] {
+function selectTopArtifacts(artifacts: SharedArtifact[]): SharedArtifact[] {
   const typesSeen = new Set<string>()
-  const topDeliverables: SharedArtifact[] = []
+  const topArtifacts: SharedArtifact[] = []
   // First pass: pick one of each type
   for (const a of artifacts) {
-    if (topDeliverables.length >= 6) break
+    if (topArtifacts.length >= 6) break
     if (!typesSeen.has(a.artifact_type)) {
       typesSeen.add(a.artifact_type)
-      topDeliverables.push(a)
+      topArtifacts.push(a)
     }
   }
   // Second pass: fill remaining slots
   for (const a of artifacts) {
-    if (topDeliverables.length >= 6) break
-    if (!topDeliverables.find(d => d.id === a.id)) {
-      topDeliverables.push(a)
+    if (topArtifacts.length >= 6) break
+    if (!topArtifacts.find(d => d.id === a.id)) {
+      topArtifacts.push(a)
     }
   }
-  return topDeliverables
+  return topArtifacts
 }
 
 // =============================================================================
@@ -154,7 +154,7 @@ export function buildOutlineData(
   const totalHours = (plot.ai_insights as Record<string, unknown>)?.total_hours as number || 0
   const completedTasks = tasks.filter(c => c.status === 'done').length
 
-  // Convert artifacts to SharedArtifact shape for deliverables display
+  // Convert artifacts to SharedArtifact shape for display
   const sharedArtifacts: SharedArtifact[] = (artifacts || []).map(a => ({
     id: a.id,
     title: a.title,
@@ -170,7 +170,7 @@ export function buildOutlineData(
     updated_at: a.updated_at,
   }))
 
-  const topDeliverables = selectTopDeliverables(sharedArtifacts)
+  const topArtifacts = selectTopArtifacts(sharedArtifacts)
 
   return {
     plotName: plot.name,
@@ -190,8 +190,8 @@ export function buildOutlineData(
     phases,
     risks: plot.risks || [],
     tags: plot.tags || [],
-    topDeliverables,
-    totalDeliverables: sharedArtifacts.length,
+    topArtifacts,
+    totalArtifacts: sharedArtifacts.length,
   }
 }
 
@@ -246,7 +246,7 @@ export function useOutlineData(
     const totalHours = plot.ai_insights?.total_hours || 0
 
     // Select top 6 diverse artifacts
-    const topDeliverables = selectTopDeliverables(artifacts)
+    const topArtifacts = selectTopArtifacts(artifacts)
 
     const completedTasks = tasks.filter(c => c.status === 'done').length
 
@@ -268,8 +268,8 @@ export function useOutlineData(
       phases,
       risks: plot.risks || [],
       tags: plot.tags || [],
-      topDeliverables,
-      totalDeliverables: artifacts.length,
+      topArtifacts,
+      totalArtifacts: artifacts.length,
     }
   }, [data, artifacts])
 }

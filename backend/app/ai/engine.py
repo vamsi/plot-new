@@ -135,7 +135,7 @@ class DecompositionEngine:
     Methods:
         generate_plot()     → Full plot from prompt
         update_plot()       → Surgical update to existing plot
-        generate_artifact() → On-demand deliverable for a task
+        generate_artifact() → On-demand artifact for a task
         chat()              → Contextual conversation on a task thread
     """
 

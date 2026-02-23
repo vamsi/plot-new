@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Undo2, Trash2 } from 'lucide-react'
+import { Undo2, Trash2, Archive } from 'lucide-react'
 import { useActivePlotStore } from '@/stores/active-plot-store'
 import { cn } from '@/lib/utils'
 
@@ -72,8 +72,8 @@ export function TrashDrawer({ open, onOpenChange, plotId }: TrashDrawerProps) {
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Trash2 className="size-4 text-muted-foreground" />
-            Trash
+            <Archive className="size-4 text-muted-foreground" />
+            Archive
             {trashedTasks.length > 0 && (
               <Badge variant="muted" className="ml-1">{trashedTasks.length}</Badge>
             )}
@@ -83,8 +83,8 @@ export function TrashDrawer({ open, onOpenChange, plotId }: TrashDrawerProps) {
         <div className="max-h-[400px] overflow-y-auto -mx-1">
           {trashedTasks.length === 0 ? (
             <div className="py-8 text-center">
-              <Trash2 className="size-8 text-muted-foreground/30 mx-auto mb-2" />
-              <p className="text-sm text-muted-foreground">No trashed tasks</p>
+              <Archive className="size-8 text-muted-foreground/30 mx-auto mb-2" />
+              <p className="text-sm text-muted-foreground">No archived tasks</p>
             </div>
           ) : (
             <div className="space-y-1 px-1">

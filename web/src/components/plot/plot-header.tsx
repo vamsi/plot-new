@@ -13,8 +13,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Logo } from '@/components/icons'
-import { Star, Send, Settings, Download, Table, FileCode, Trash2 } from 'lucide-react'
+import { Logo, SparkIcon } from '@/components/icons'
+import { Star, Send, Settings, Download, Table, FileCode, Archive, BarChart3, Layers } from 'lucide-react'
 
 // =============================================================================
 // PROPS
@@ -34,6 +34,12 @@ interface PlotHeaderProps {
   onExportMarkdown?: () => void
   onTrash?: () => void
   trashCount?: number
+  // Plot-level actions
+  showGenerateArtifacts?: boolean
+  onGenerateArtifacts?: () => void
+  onArtifactsGallery?: () => void
+  showInsights?: boolean
+  onToggleInsights?: () => void
 }
 
 // =============================================================================
@@ -54,6 +60,11 @@ export const PlotHeader = memo(function PlotHeader({
   onExportMarkdown,
   onTrash,
   trashCount,
+  showGenerateArtifacts,
+  onGenerateArtifacts,
+  onArtifactsGallery,
+  showInsights,
+  onToggleInsights,
 }: PlotHeaderProps) {
   return (
     <header className="h-14 border-b border-border flex items-center px-5 gap-4 flex-shrink-0" role="banner">
@@ -90,37 +101,68 @@ export const PlotHeader = memo(function PlotHeader({
         </Badge>
       </div>
 
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground" aria-label="Export plot">
-            <Download className="size-3.5" />
-            <span className="hidden sm:inline">Export</span>
+      {/* Plot-level actions — grouped by intent */}
+      <div className="flex items-center gap-1">
+        {/* Content exploration */}
+        <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground" onClick={onArtifactsGallery} aria-label="Artifacts gallery">
+          <Layers className="size-3.5" />
+          <span className="hidden sm:inline">Artifacts</span>
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          className={cn('gap-1.5', showInsights ? 'text-foreground bg-muted' : 'text-muted-foreground')}
+          onClick={onToggleInsights}
+          aria-label="Toggle insights"
+        >
+          <BarChart3 className="size-3.5" />
+          <span className="hidden sm:inline">Insights</span>
+        </Button>
+
+        {/* AI action (conditional) */}
+        {showGenerateArtifacts && (
+          <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground" onClick={onGenerateArtifacts} aria-label="Generate artifacts">
+            <SparkIcon size={14} />
+            <span className="hidden sm:inline">Generate</span>
           </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem onClick={onExportCSV}>
-            <Table size={14} className="mr-2" />
-            Export as CSV
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={onExportMarkdown}>
-            <FileCode size={14} className="mr-2" />
-            Export as Markdown
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-
-      <Button variant="ghost" size="icon-sm" onClick={onTrash} aria-label="Trash" className="relative">
-        <Trash2 className="size-4" />
-        {(trashCount ?? 0) > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-destructive text-destructive-foreground text-[9px] flex items-center justify-center font-medium">
-            {trashCount}
-          </span>
         )}
-      </Button>
+      </div>
 
-      <Button variant="ghost" size="icon-sm" onClick={onSettings} aria-label="Plot settings">
-        <Settings className="size-4" />
-      </Button>
+      <div className="w-px h-5 bg-border" />
+
+      {/* Plot management */}
+      <div className="flex items-center gap-0.5">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon-sm" aria-label="Export plot">
+              <Download className="size-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={onExportCSV}>
+              <Table size={14} className="mr-2" />
+              Export as CSV
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={onExportMarkdown}>
+              <FileCode size={14} className="mr-2" />
+              Export as Markdown
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        <Button variant="ghost" size="icon-sm" onClick={onTrash} aria-label="Archived tasks" className="relative">
+          <Archive className="size-4" />
+          {(trashCount ?? 0) > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-destructive text-destructive-foreground text-[9px] flex items-center justify-center font-medium">
+              {trashCount}
+            </span>
+          )}
+        </Button>
+
+        <Button variant="ghost" size="icon-sm" onClick={onSettings} aria-label="Plot settings">
+          <Settings className="size-4" />
+        </Button>
+      </div>
 
       <Button variant="outline" size="sm" className="gap-1.5" onClick={onShare} aria-label="Share plot">
         <Send className="size-3.5" />

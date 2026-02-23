@@ -31,6 +31,8 @@ from app.ai.config import (
     TEMP_CLASSIFICATION, TEMP_MODIFICATION, TEMP_STRUCTURE,
 )
 
+from app.models.task import Task as TaskModel
+
 logger = logging.getLogger("app.bgtasks.generation")
 
 # Default emoji icons per intent (used when pre-selected path skips the Router LLM)
@@ -910,6 +912,9 @@ async def _run_generation(
                     logger.warning(f"[BG] Failed to record usage for {req_type}: {e}")
             await db.commit()
 
+            # ── Select kit artifacts before emitting complete ──
+            kit_hints = _select_kit_artifacts(task_data_list)
+
             # ── Complete ──
             logger.info("[BG] ══ Complete ══")
             logger.info(f"[BG]   Total pipeline: {time.monotonic() - pipeline_start:.1f}s")
@@ -931,8 +936,121 @@ async def _run_generation(
                     "groups": phase_names,
                     "warnings": validation.warnings,
                     "risks": validation.risks,
+                    "kit_total": len(kit_hints),
                 },
             })
+
+            # ── Phase 6: Execution Kit — generate artifacts in background ──
+            if kit_hints:
+                logger.info(f"[BG] ══ Execution Kit: {len(kit_hints)} artifacts ══")
+                task.emit({"type": "kit_started", "data": {"total": len(kit_hints)}})
+
+                # Create engine instance for artifact generation
+                from app.ai.engine import DecompositionEngine
+                kit_engine = DecompositionEngine()
+
+                # Build title→task_data mapping for context
+                title_to_task_data = {td["title"]: td for td in task_data_list}
+
+                # Load real task IDs from DB (task_data_list IDs were pre-assigned UUIDs used in DB write)
+                from sqlalchemy import select as sa_select
+                db_tasks_result = await db.execute(
+                    sa_select(TaskModel).where(TaskModel.plot_id == plot.id)
+                )
+                db_tasks = db_tasks_result.scalars().all()
+                title_to_db_task = {t.title: t for t in db_tasks}
+                all_task_titles = [t.title for t in db_tasks]
+
+                kit_semaphore = asyncio.Semaphore(5)
+                kit_generated = 0
+                kit_failed = 0
+
+                async def _generate_kit_artifact(idx: int, hint: dict):
+                    nonlocal kit_generated, kit_failed
+                    artifact_title = hint["title"]
+                    artifact_type = hint["type"]
+                    task_title = hint["task_title"]
+
+                    try:
+                        async with kit_semaphore:
+                            db_task = title_to_db_task.get(task_title)
+                            if not db_task:
+                                logger.warning(f"[BG] Kit artifact: task '{task_title}' not found in DB, skipping")
+                                kit_failed += 1
+                                task.emit({
+                                    "type": "kit_artifact_failed",
+                                    "data": {"artifact_title": artifact_title, "current": idx + 1, "total": len(kit_hints)},
+                                })
+                                return
+
+                            td = title_to_task_data.get(task_title, {})
+                            neighbor_titles = [t for t in all_task_titles if t != task_title][:5]
+
+                            # Use a fresh DB session per artifact
+                            async with async_session_maker() as art_db:
+                                artifact = await kit_engine.generate_artifact_with_context(
+                                    db=art_db,
+                                    task_id=db_task.id,
+                                    user_id=user_id,
+                                    artifact_type=artifact_type,
+                                    artifact_title=artifact_title,
+                                    plot_title=plot.name or "",
+                                    plot_description=plot.description or "",
+                                    task_title=task_title,
+                                    task_description=td.get("description", ""),
+                                    acceptance_criteria=td.get("acceptance_criteria", []),
+                                    neighbor_titles=neighbor_titles,
+                                    plot_id=plot.id,
+                                )
+
+                            kit_generated += 1
+
+                            # Build type config for the event
+                            type_config = {
+                                "spreadsheet": {"label": "Spreadsheet", "color": "#10B981"},
+                                "document": {"label": "Document", "color": "#3B82F6"},
+                                "checklist": {"label": "Checklist", "color": "#F59E0B"},
+                                "email": {"label": "Email", "color": "#8B5CF6"},
+                                "visual": {"label": "Visual", "color": "#EC4899"},
+                                "code": {"label": "Code", "color": "#6366F1"},
+                            }
+                            config = type_config.get(artifact_type, {"label": "Custom", "color": "#6B7280"})
+
+                            task.emit({
+                                "type": "kit_artifact_complete",
+                                "data": {
+                                    "task_id": str(db_task.id),
+                                    "task_title": task_title,
+                                    "artifact_id": str(artifact.id),
+                                    "artifact_title": artifact_title,
+                                    "artifact_type": artifact_type,
+                                    "type_label": config["label"],
+                                    "type_color": config["color"],
+                                    "preview_content": artifact.preview_content,
+                                    "current": idx + 1,
+                                    "total": len(kit_hints),
+                                },
+                            })
+                            logger.info(f"[BG]   Kit artifact {idx + 1}/{len(kit_hints)}: '{artifact_title}' OK")
+
+                    except Exception as e:
+                        kit_failed += 1
+                        logger.warning(f"[BG]   Kit artifact {idx + 1}/{len(kit_hints)}: '{artifact_title}' FAILED: {e}")
+                        task.emit({
+                            "type": "kit_artifact_failed",
+                            "data": {"artifact_title": artifact_title, "current": idx + 1, "total": len(kit_hints)},
+                        })
+
+                await asyncio.gather(
+                    *[_generate_kit_artifact(idx, hint) for idx, hint in enumerate(kit_hints)],
+                    return_exceptions=True,
+                )
+
+                task.emit({
+                    "type": "kit_complete",
+                    "data": {"total_generated": kit_generated, "total_failed": kit_failed},
+                })
+                logger.info(f"[BG]   Kit complete: {kit_generated} generated, {kit_failed} failed")
 
         except Exception as e:
             logger.error(f"[BG] Generation failed for plot {task.plot_id}: {e}", exc_info=True)
@@ -949,6 +1067,49 @@ async def _run_generation(
         finally:
             task.done = True
             task._done_at = time.monotonic()
+
+
+def _select_kit_artifacts(task_data_list: list[dict], max_artifacts: int = 10) -> list[dict]:
+    """Select top artifacts for the execution kit, maximizing type and phase diversity."""
+    candidates = []
+    for td in task_data_list:
+        for hint in td.get("artifact_hints", []):
+            candidates.append({
+                "task_title": td["title"],
+                "task_id": td["id"],
+                "type": hint.get("type", "document"),
+                "title": hint.get("title", f"{td['title']} artifact"),
+                "phase": td.get("phase", ""),
+                "priority": td.get("priority", "medium"),
+            })
+
+    if not candidates:
+        return []
+
+    # Score: priority weight + type diversity + phase diversity
+    priority_weights = {"critical": 5, "high": 4, "medium": 3, "low": 2}
+    types_seen: set[str] = set()
+    phases_seen: set[str] = set()
+    scored = []
+
+    for c in candidates:
+        score = priority_weights.get(c["priority"], 3)
+        if c["type"] not in types_seen:
+            score += 2  # type diversity bonus
+        if c["phase"] not in phases_seen:
+            score += 1  # phase diversity bonus
+        scored.append((score, c))
+        types_seen.add(c["type"])
+        phases_seen.add(c["phase"])
+
+    # Sort by score descending, take top N
+    scored.sort(key=lambda x: x[0], reverse=True)
+    selected = []
+    for _, c in scored[:max_artifacts]:
+        c["order"] = len(selected) + 1
+        selected.append(c)
+
+    return selected
 
 
 def _cleanup_old_tasks():

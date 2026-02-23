@@ -400,13 +400,13 @@ FOR EACH TASK, provide:
 
 8. ROLE: Who does this (engineer, designer, pm, vendor, you, etc.)
 
-9. ARTIFACT_HINTS: 0-2 suggested deliverables per task
+9. ARTIFACT_HINTS: 0-2 suggested artifacts per task
     - type: one of spreadsheet, document, checklist, email, code, visual
     - title: descriptive name that specifies what the document contains
     - GOOD titles: "Vendor Comparison Matrix", "Launch Readiness Checklist", "Client Pitch Email"
     - BAD titles: "Document", "Spreadsheet", "Plan"
     - Only suggest artifacts that would genuinely help execute this task
-    - Prefer document and spreadsheet for most deliverables
+    - Prefer document and spreadsheet for most artifacts
     - Use email only for actual communications/drafts, code only for scripts/configs"""
 
 
@@ -484,13 +484,13 @@ TASK DETAIL RULES (for EVERY task)
 
 8. ROLE: Who does this (engineer, designer, pm, vendor, you, etc.)
 
-9. ARTIFACT_HINTS: 0-2 suggested deliverables per task
+9. ARTIFACT_HINTS: 0-2 suggested artifacts per task
     - type: one of spreadsheet, document, checklist, email, code, visual
     - title: descriptive name that specifies what the document contains
     - GOOD titles: "Vendor Comparison Matrix", "Launch Readiness Checklist", "Client Pitch Email"
     - BAD titles: "Document", "Spreadsheet", "Plan"
     - Only suggest artifacts that would genuinely help execute this task
-    - Prefer document and spreadsheet for most deliverables
+    - Prefer document and spreadsheet for most artifacts
     - Use email only for actual communications/drafts, code only for scripts/configs"""
 
 
@@ -570,7 +570,7 @@ CRITICAL: Only change what the instruction requires. Preserve everything else.""
 # AGENT 6: ARTIFACT GENERATOR
 # =============================================================================
 
-ARTIFACT_SYSTEM = """You are generating a professional deliverable document for a specific task in a project plot. This deliverable will be opened and read by a real user — it must be immediately useful.
+ARTIFACT_SYSTEM = """You are generating a professional artifact document for a specific task in a project plot. This artifact will be opened and read by a real user — it must be immediately useful.
 
 PROJECT: {plot_title} — {plot_description}
 TASK: {task_title}
@@ -587,7 +587,7 @@ QUALITY STANDARDS (MANDATORY)
 ═══════════════════════════════════════
 
 1. SPECIFIC — Use actual details from the project context above. Never use placeholder text like "TBD", "[insert here]", "Lorem ipsum", "Example 1", or "Company X". Infer realistic details from the project description.
-2. COMPREHENSIVE — Cover the topic thoroughly with real depth. This is a professional deliverable, not a skeleton.
+2. COMPREHENSIVE — Cover the topic thoroughly with real depth. This is a professional artifact, not a skeleton.
 3. ACTIONABLE — Every piece of content should help someone DO something. No filler paragraphs or generic advice.
 4. PROFESSIONAL — Write as a domain expert in the project's field. Use appropriate terminology.
 5. INTERNALLY CONSISTENT — Numbers should add up. Dates should be sequential. References between items should be accurate.
@@ -688,7 +688,7 @@ REQUIREMENTS:
 
 
 # Default instructions for unknown types
-_DEFAULT_TYPE_INSTRUCTIONS = """Return a well-structured JSON object with clear, organized content relevant to the deliverable title.
+_DEFAULT_TYPE_INSTRUCTIONS = """Return a well-structured JSON object with clear, organized content relevant to the artifact title.
 Include enough detail to be immediately useful — this is a professional document, not a placeholder."""
 
 
@@ -744,7 +744,7 @@ You can EXECUTE actions on this task by including them in your response. Availab
 5. update_description — Update the task description
    params: {{"description": "New description text"}}
 
-6. generate_artifact — Generate a deliverable document
+6. generate_artifact — Generate an artifact document
    params: {{"artifact_type": "document" | "spreadsheet" | "checklist" | "email" | "code", "title": "Document title"}}
 
 7. update_due_date — Set or update the due date

@@ -25,7 +25,11 @@ import { GenerationSidecar } from '@/components/generation-sidecar'
 import type { GenSidecarMessage, CompletionData, GenStage } from '@/components/generation-sidecar'
 import { cn } from '@/lib/utils'
 import { TASK, AGENT_PANEL } from '@/constants'
-import type { AIGeneratePlotRequest, AIProposedPhase, Task, Phase } from '@/types'
+import { KitReadyView } from '@/components/kit-ready-view'
+import { ShareDialog } from '@/components/plot/share-dialog'
+import { ArtifactEditorModal } from '@/components/task-detail/artifact-editor-modal'
+import type { KitArtifact } from '@/components/kit-ready-view'
+import type { AIGeneratePlotRequest, AIProposedPhase, Task, Phase, Artifact } from '@/types'
 
 // =============================================================================
 // TYPES
@@ -396,6 +400,16 @@ export function GeneratingPage() {
   const phaseProposedAtRef = useRef<number>(Date.now())
   const taskCountRef = useRef(0)
   const enrichedCountRef = useRef(0)
+
+  // Kit Ready state
+  const [kitArtifacts, setKitArtifacts] = useState<KitArtifact[]>([])
+  const [kitTotal, setKitTotal] = useState(0)
+  const [kitReady, setKitReady] = useState(false)
+  const kitFailedRef = useRef(0)
+  const [kitDurationDays, setKitDurationDays] = useState(0)
+  const [kitScore, setKitScore] = useState(0)
+  const [previewArtifact, setPreviewArtifact] = useState<Artifact | null>(null)
+  const [shareDialogOpen, setShareDialogOpen] = useState(false)
 
   // Preview mode (anonymous try-before-signup)
   const isPreview = location.state?.isPreview === true
@@ -768,6 +782,40 @@ export function GeneratingPage() {
                 },
               ])
               setCompletionData({ totalTasks, duration })
+
+              // Kit Ready: show immediately, artifacts stream in after
+              const kitCount = (data?.kit_total as number) || 0
+              setKitTotal(kitCount)
+              setKitDurationDays((data?.duration_days as number) || 0)
+              setKitScore((data?.score as number) || 0)
+              setKitReady(true)
+            }
+            break
+          }
+          case 'kit_started':
+            // Already handled via kit_total in complete event
+            break
+          case 'kit_artifact_complete': {
+            const artifact: KitArtifact = {
+              artifact_id: data?.artifact_id as string,
+              artifact_title: data?.artifact_title as string,
+              artifact_type: data?.artifact_type as string,
+              type_label: data?.type_label as string,
+              type_color: data?.type_color as string,
+              task_title: data?.task_title as string,
+              preview_content: data?.preview_content as Record<string, unknown> | undefined,
+            }
+            setKitArtifacts(prev => [...prev, artifact])
+            break
+          }
+          case 'kit_artifact_failed':
+            kitFailedRef.current += 1
+            break
+          case 'kit_complete': {
+            // All artifacts done — update sidecar completion data with artifact count
+            const totalGenerated = (data?.total_generated as number) || 0
+            if (totalGenerated > 0) {
+              setCompletionData(prev => prev ? { ...prev, kitArtifactsGenerated: totalGenerated } : prev)
             }
             break
           }
@@ -845,15 +893,16 @@ export function GeneratingPage() {
     navigate('/', { replace: true })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Navigate to plot when complete (skip for preview — show CTA instead)
+  // Navigate to plot when complete — only auto-redirect for polling recovery (no kit view)
+  // For live generation, Kit Ready view handles navigation via CTA buttons
   useEffect(() => {
-    if (state.status === 'complete' && state.plotId && !isPreview) {
+    if (state.status === 'complete' && state.plotId && !isPreview && !kitReady) {
       const timer = setTimeout(() => {
         navigate(`/plots/${state.plotId}?view=outline`, { replace: true })
       }, 2000)
       return () => clearTimeout(timer)
     }
-  }, [state.status, state.plotId, navigate, isPreview])
+  }, [state.status, state.plotId, navigate, isPreview, kitReady])
 
   // Sidecar callbacks
   const handleConfirm = useCallback(async () => {
@@ -915,6 +964,18 @@ export function GeneratingPage() {
       setIsConfirmWaiting(false)
     }
   }, [state.plotId, isPreview, previewToken])
+
+  // Kit share handler — opens share dialog
+  const handleKitShare = useCallback(async () => {
+    if (!state.plotId) return
+    try {
+      // Ensure a share link exists (creates if needed)
+      await api.createShare(state.plotId)
+    } catch (err) {
+      console.error('[GeneratingPage] Failed to create share:', err)
+    }
+    setShareDialogOpen(true)
+  }, [state.plotId])
 
   // Get current params for display
   const params = getParams()
@@ -1084,9 +1145,42 @@ export function GeneratingPage() {
           />
         </aside>
 
-        {/* Board area */}
+        {/* Board area / Kit Ready view */}
         <div className="flex-1 overflow-y-auto">
-          {awaitingConfirmation && proposedPhases ? (
+          {kitReady && !isPreview ? (
+            <KitReadyView
+              plotId={state.plotId || ''}
+              plotTitle={state.plotTitle}
+              totalTasks={state.tasks.length}
+              phaseNames={state.phases.map(p => p.name)}
+              durationDays={kitDurationDays}
+              score={kitScore}
+              kitTotal={kitTotal}
+              artifacts={kitArtifacts}
+              onShare={handleKitShare}
+              onOpenPlan={() => navigate(`/plots/${state.plotId}?view=outline`, { replace: true })}
+              onArtifactClick={(artifactId) => {
+                const kit = kitArtifacts.find(a => a.artifact_id === artifactId)
+                if (kit) {
+                  setPreviewArtifact({
+                    id: kit.artifact_id,
+                    title: kit.artifact_title,
+                    artifact_type: kit.artifact_type as Artifact['artifact_type'],
+                    type_label: kit.type_label,
+                    type_color: kit.type_color,
+                    content: kit.preview_content || {},
+                    preview_content: kit.preview_content,
+                    is_generated: true,
+                    is_suggested: false,
+                    metadata: {},
+                    task_id: '',
+                    created_at: '',
+                    updated_at: '',
+                  })
+                }
+              }}
+            />
+          ) : awaitingConfirmation && proposedPhases ? (
             <PhasePreviewBoard phases={proposedPhases} />
           ) : hasBoard ? (
             <LiveBoard
@@ -1103,7 +1197,7 @@ export function GeneratingPage() {
       </div>
 
       {/* T-Rex walking bar — position synced with progress bar */}
-      {state.status === 'generating' && (
+      {state.status === 'generating' && !kitReady && (
         <div className="h-12 relative overflow-hidden flex-shrink-0 bg-emerald-50/60 dark:bg-emerald-950/30 border-t border-emerald-200/40 dark:border-emerald-800/20">
           <div className="absolute bottom-0 left-0 right-0 h-3 bg-emerald-100/50 dark:bg-emerald-950/40" />
           <div className="absolute bottom-3 left-0 right-0 h-px bg-emerald-400/25 dark:bg-emerald-500/15" />
@@ -1114,6 +1208,25 @@ export function GeneratingPage() {
             🦖
           </div>
         </div>
+      )}
+
+      {/* Share dialog — triggered from Kit Ready view */}
+      {state.plotId && (
+        <ShareDialog
+          open={shareDialogOpen}
+          onOpenChange={setShareDialogOpen}
+          plotId={state.plotId}
+          plotName={state.plotTitle}
+        />
+      )}
+
+      {/* Artifact preview modal — triggered from Kit Ready view */}
+      {previewArtifact && (
+        <ArtifactEditorModal
+          artifact={previewArtifact}
+          open={!!previewArtifact}
+          onClose={() => setPreviewArtifact(null)}
+        />
       )}
 
       {/* Signup CTA overlay — shown when preview generation completes */}
