@@ -211,7 +211,7 @@ async def get_shared_plot(
     for task in tasks:
         if task.phase_id:
             stats_map[str(task.phase_id)]["total"] += 1
-            if task.status and task.status.value == "done":
+            if task.status == "done":
                 stats_map[str(task.phase_id)]["done"] += 1
 
     phase_stats = [
