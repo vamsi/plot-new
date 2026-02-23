@@ -8,7 +8,7 @@ streaming.
 Usage:
     from app.bgtasks.artifacts import start_batch, stream_events, get_task
 
-    task = start_batch(plot_id=..., user_id=...)
+    task = start_batch(plot_id=..., user_id=..., mark_done=False)
     async for event_str in stream_events(str(plot_id)):
         yield event_str
 """
@@ -26,6 +26,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.database import async_session_maker
 from app.models.plot import Plot
+from app.models.phase import Phase
 from app.models.task import Task
 from app.models.artifact import Artifact
 
@@ -38,10 +39,16 @@ _tasks: dict[str, "ArtifactBatchTask"] = {}
 # How long (seconds) to keep completed tasks in memory before cleanup
 _CLEANUP_AGE_SECONDS = 600  # 10 minutes
 
+# Max concurrent artifact generations (semaphore limit).
+# Each generation is ~99% I/O wait (LLM HTTP call). DB pool supports
+# 35 connections (15 + 20 overflow), so 10 concurrent is safe.
+MAX_CONCURRENCY = 10
+
 
 @dataclass
 class ArtifactBatchTask:
     plot_id: str
+    mark_done: bool = False
     events: list[dict] = field(default_factory=list)
     done: bool = False
     error: str | None = None
@@ -61,11 +68,12 @@ def get_task(plot_id: str) -> ArtifactBatchTask | None:
 def start_batch(
     plot_id: str,
     user_id: UUID,
+    mark_done: bool = False,
 ) -> ArtifactBatchTask:
     """Launch a background batch artifact generation task. Returns immediately."""
     _cleanup_old_tasks()
 
-    task = ArtifactBatchTask(plot_id=plot_id)
+    task = ArtifactBatchTask(plot_id=plot_id, mark_done=mark_done)
     _tasks[plot_id] = task
     task._asyncio_task = asyncio.create_task(
         _run_batch(task=task, user_id=user_id)
@@ -131,6 +139,54 @@ async def count_pending_artifacts(plot_id: str, user_id: UUID) -> int:
         return total
 
 
+@dataclass
+class _TaskContext:
+    """Pre-loaded context for a single task, built once in _run_batch."""
+    task_id: UUID
+    task_title: str
+    task_description: str
+    acceptance_criteria: list[str]
+    neighbor_titles: list[str]
+
+
+async def _generate_single_artifact(
+    user_id: UUID,
+    task_ctx: _TaskContext,
+    plot_title: str,
+    plot_description: str,
+    hint_type: str,
+    hint_title: str,
+) -> Artifact:
+    """Generate a single artifact in its own DB session using pre-loaded context."""
+    from app.ai import engine
+
+    async with async_session_maker() as gen_db:
+        artifact = await engine.generate_artifact_with_context(
+            db=gen_db,
+            task_id=task_ctx.task_id,
+            user_id=user_id,
+            artifact_type=hint_type,
+            artifact_title=hint_title,
+            plot_title=plot_title,
+            plot_description=plot_description,
+            task_title=task_ctx.task_title,
+            task_description=task_ctx.task_description,
+            acceptance_criteria=task_ctx.acceptance_criteria,
+            neighbor_titles=task_ctx.neighbor_titles,
+        )
+    return artifact
+
+
+async def _mark_task_done(task_id: UUID) -> None:
+    """Mark a task as done in a fresh DB session."""
+    async with async_session_maker() as db:
+        t = await db.get(Task, task_id)
+        if t and not t.is_done:
+            t.is_done = True
+            t.status = "done"
+            await db.commit()
+
+
 async def _run_batch(
     task: ArtifactBatchTask,
     user_id: UUID,
@@ -138,18 +194,28 @@ async def _run_batch(
     """
     Background task that generates all suggested artifacts for a plot.
 
-    Processes sequentially to avoid LLM rate limits. Each artifact generation
-    is independent — failures are logged and skipped, not fatal.
+    Processes in parallel batches of BATCH_SIZE to speed up generation.
+    Each artifact generation is independent — failures are logged and skipped.
     """
-    from app.ai import engine  # Import here to avoid circular imports
-
     try:
         async with async_session_maker() as db:
-            # Load all tasks with artifact hints
+            # ── Load everything once ──────────────────────────────────────
+            plot = await db.get(Plot, UUID(task.plot_id))
+            plot_title = plot.name if plot else "Unknown Plot"
+            plot_description = plot.description if plot else ""
+
             result = await db.execute(
                 select(Task).where(Task.plot_id == UUID(task.plot_id))
             )
             tasks_list = result.scalars().all()
+
+            # Load all phases for this plot (for neighbor context)
+            phase_result = await db.execute(
+                select(Phase).where(Phase.plot_id == UUID(task.plot_id))
+            )
+            phase_map: dict[UUID, str] = {
+                p.id: p.name for p in phase_result.scalars().all()
+            }
 
             # Build set of already-generated artifacts: (task_id, title)
             task_ids = [t.id for t in tasks_list]
@@ -162,8 +228,31 @@ async def _run_batch(
                 (row.task_id, row.title) for row in att_result.all()
             } if att_result else set()
 
-            # Build work queue: (task_id, task_title, hint_type, hint_title)
-            # Skip hints where an artifact with matching title already exists
+            # ── Build per-task context (neighbors, acceptance criteria) ───
+            # Group tasks by phase for neighbor lookups
+            tasks_by_phase: dict[UUID | None, list[Task]] = {}
+            for t in tasks_list:
+                tasks_by_phase.setdefault(t.phase_id, []).append(t)
+
+            task_context_map: dict[UUID, _TaskContext] = {}
+            for t in tasks_list:
+                phase_name = phase_map.get(t.phase_id, "") if t.phase_id else ""
+                # Neighbors: up to 10 tasks in same phase (excluding self)
+                siblings = tasks_by_phase.get(t.phase_id, [])
+                neighbor_titles = [
+                    f"[{phase_name}] {n.title}"
+                    for n in siblings[:11] if n.id != t.id
+                ][:10]
+                suggestions = t.ai_suggestions or {}
+                task_context_map[t.id] = _TaskContext(
+                    task_id=t.id,
+                    task_title=t.title,
+                    task_description=t.description or "",
+                    acceptance_criteria=suggestions.get("acceptance_criteria", []),
+                    neighbor_titles=neighbor_titles,
+                )
+
+            # ── Build work queue ─────────────────────────────────────────
             queue: list[tuple[UUID, str, str, str]] = []
             skipped = 0
             for t in tasks_list:
@@ -199,70 +288,108 @@ async def _run_batch(
                 "data": {"total": task.total},
             })
 
-            # Process each artifact sequentially
+            # Build per-task tracking for mark_done:
+            # task_id -> set of hint titles remaining in queue
+            remaining_per_task: dict[UUID, set[str]] = {}
+            if task.mark_done:
+                for tid, _, _, htitle in queue:
+                    remaining_per_task.setdefault(tid, set()).add(htitle)
+
+            # Semaphore-based concurrency: each item runs independently,
+            # limited to BATCH_SIZE concurrent generations. This avoids
+            # the "wait for slowest in batch" problem of batched gather.
+            sem = asyncio.Semaphore(MAX_CONCURRENCY)
             generated = 0
             failed = 0
 
-            for i, (task_id, task_title, hint_type, hint_title) in enumerate(queue):
-                task.emit({
-                    "type": "progress",
-                    "data": {
-                        "current": i + 1,
-                        "total": task.total,
-                        "task_title": task_title,
-                        "artifact_title": hint_title,
-                        "artifact_type": hint_type,
-                    },
-                })
+            async def _process_one(
+                idx: int,
+                tid: UUID,
+                task_title: str,
+                hint_type: str,
+                hint_title: str,
+            ):
+                nonlocal generated, failed
 
-                try:
-                    # Each generation gets its own DB session to avoid
-                    # long-lived transactions
-                    async with async_session_maker() as gen_db:
-                        artifact = await engine.generate_artifact(
-                            db=gen_db,
-                            task_id=task_id,
-                            user_id=user_id,
-                            artifact_type=hint_type,
-                            artifact_title=hint_title,
-                        )
-
-                    generated += 1
-                    task.completed = generated
-
+                async with sem:
                     task.emit({
-                        "type": "artifact_complete",
+                        "type": "progress",
                         "data": {
-                            "task_id": str(task_id),
-                            "task_title": task_title,
-                            "artifact_id": str(artifact.id),
-                            "artifact_title": artifact.title,
-                            "artifact_type": hint_type,
-                            "type_label": artifact.type_label,
-                            "type_color": artifact.type_color,
-                            "current": i + 1,
+                            "current": idx + 1,
                             "total": task.total,
-                        },
-                    })
-
-                except Exception as e:
-                    failed += 1
-                    logger.error(
-                        f"[BatchArtifact] Failed to generate '{hint_title}' "
-                        f"for task '{task_title}': {e}",
-                        exc_info=True,
-                    )
-                    task.emit({
-                        "type": "artifact_failed",
-                        "data": {
-                            "task_id": str(task_id),
                             "task_title": task_title,
                             "artifact_title": hint_title,
-                            "error": str(e),
-                            "current": i + 1,
-                            "total": task.total,
+                            "artifact_type": hint_type,
                         },
                     })
+
+                    try:
+                        artifact = await _generate_single_artifact(
+                            user_id, task_context_map[tid],
+                            plot_title, plot_description,
+                            hint_type, hint_title,
+                        )
+                        generated += 1
+                        task.completed = generated
+
+                        task.emit({
+                            "type": "artifact_complete",
+                            "data": {
+                                "task_id": str(tid),
+                                "task_title": task_title,
+                                "artifact_id": str(artifact.id),
+                                "artifact_title": artifact.title,
+                                "artifact_type": hint_type,
+                                "type_label": artifact.type_label,
+                                "type_color": artifact.type_color,
+                                "current": idx + 1,
+                                "total": task.total,
+                            },
+                        })
+
+                    except Exception as e:
+                        failed += 1
+                        logger.error(
+                            f"[BatchArtifact] Failed to generate '{hint_title}' "
+                            f"for task '{task_title}': {e}",
+                            exc_info=True,
+                        )
+                        task.emit({
+                            "type": "artifact_failed",
+                            "data": {
+                                "task_id": str(tid),
+                                "task_title": task_title,
+                                "artifact_title": hint_title,
+                                "error": str(e),
+                                "current": idx + 1,
+                                "total": task.total,
+                            },
+                        })
+
+                    # Track remaining artifacts per task for mark_done
+                    if task.mark_done and tid in remaining_per_task:
+                        remaining_per_task[tid].discard(hint_title)
+                        if len(remaining_per_task[tid]) == 0:
+                            try:
+                                await _mark_task_done(tid)
+                                task.emit({
+                                    "type": "task_done",
+                                    "data": {
+                                        "task_id": str(tid),
+                                        "task_title": task_title,
+                                    },
+                                })
+                            except Exception as e:
+                                logger.error(f"[BatchArtifact] Failed to mark task done: {tid}: {e}")
+
+            # Launch all items concurrently — semaphore caps actual parallelism
+            await asyncio.gather(
+                *[
+                    _process_one(i, tid, ttitle, htype, htitle)
+                    for i, (tid, ttitle, htype, htitle) in enumerate(queue)
+                ],
+                return_exceptions=True,
+            )
 
             task.emit({
                 "type": "complete",

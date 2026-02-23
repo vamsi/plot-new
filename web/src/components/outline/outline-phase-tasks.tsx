@@ -5,7 +5,6 @@
 // =============================================================================
 
 import { useState } from 'react'
-import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
@@ -44,7 +43,7 @@ function PhaseSection({ phase, onTaskClick, defaultExpanded = false, onPhaseUpda
   const hasMore = phase.tasks.length > 8
 
   return (
-    <div className="border border-border rounded-xl overflow-hidden bg-card">
+    <div className="outline-card overflow-hidden">
       {/* Phase header */}
       <div
         role="button"
@@ -102,9 +101,9 @@ function PhaseSection({ phase, onTaskClick, defaultExpanded = false, onPhaseUpda
             ) : (
               <h3 className="text-sm font-semibold text-foreground truncate">{phase.name}</h3>
             )}
-            <Badge variant="muted" className="text-xs flex-shrink-0">
+            <span className="text-xs text-muted-foreground flex-shrink-0">
               {phase.completedCount}/{phase.taskCount}
-            </Badge>
+            </span>
           </div>
           <Progress value={phase.progressPct} className="h-1" />
         </div>
@@ -170,8 +169,8 @@ function PhaseSection({ phase, onTaskClick, defaultExpanded = false, onPhaseUpda
                   {/* Title */}
                   <span
                     className={cn(
-                      'text-sm text-foreground truncate flex-1',
-                      isDone && 'line-through text-muted-foreground',
+                      'task-title truncate flex-1',
+                      isDone && 'task-title-done',
                     )}
                   >
                     {task.title}
@@ -229,8 +228,8 @@ export function OutlinePhaseTasks({ phases, onTaskClick, animated = true, onPhas
         isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8',
       )}
     >
-      <div className="max-w-4xl mx-auto px-5 pb-12">
-        <h2 className="text-sm font-semibold text-foreground uppercase tracking-wide mb-5">
+      <div className="outline-section pb-8">
+        <h2 className="outline-heading mb-5">
           Plot Breakdown
         </h2>
 

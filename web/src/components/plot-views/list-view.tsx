@@ -1,7 +1,6 @@
 // =============================================================================
-// LIST VIEW
-// Grouped list with collapsible sections and drag-and-drop support.
-// Tasks are organized into groups by phase, status, priority, or custom property.
+// LIST VIEW — Clean, Linear-inspired list
+// Ultra-scannable rows with status border, grouped sections, zero clutter.
 // =============================================================================
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
@@ -33,7 +32,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { ChevronRightIcon, PlusIcon } from '@/components/icons'
-import { MoreHorizontal, Expand, Paperclip } from 'lucide-react'
+import { MoreHorizontal, Paperclip, Expand } from 'lucide-react'
+import { ArtifactPreviewModal } from './shared'
 import { cn } from '@/lib/utils'
 import type { Task, PlotCollaborator, PropertyDefinition } from '@/types'
 
@@ -43,9 +43,13 @@ import {
   type TaskGroup,
   groupTasks,
   getProgressColorClass,
+  getPropertyDisplayValue,
   getStatusConfig,
+  STATUS_OPTIONS,
   DoneCheckbox,
-  CustomPropertyEditor,
+  PriorityEditor,
+  DueDateEditor,
+  AssigneeEditor,
   EmptyGroupState,
 } from './shared'
 import { CreateTaskDialog, type CreateTaskFormData } from './create-task-dialog'
@@ -53,7 +57,7 @@ import { useVirtualList } from '@/hooks/use-virtual-list'
 
 // =============================================================================
 // TASK ROW
-// Single row with compact inline-editable properties
+// Clean single-line row: status border | checkbox | title | chips | meta | menu
 // =============================================================================
 
 interface TaskRowProps {
@@ -67,12 +71,24 @@ interface TaskRowProps {
   compactMode?: boolean
   propertyDefinitions?: PropertyDefinition[]
   onPropertyValueChange?: (taskId: string, propertyId: string, data: Record<string, unknown> | null) => void
+  onArtifactClick?: (taskId: string, taskTitle: string) => void
 }
 
-function TaskRow({ task, onClick, onUpdate, onDelete, isDragging, collaborators, properties, compactMode, propertyDefinitions, onPropertyValueChange }: TaskRowProps) {
-  const status = getStatusConfig(task.status)
+function TaskRow({
+  task,
+  onClick,
+  onUpdate,
+  onDelete,
+  isDragging,
+  collaborators,
+  properties,
+  compactMode,
+  propertyDefinitions,
+  onArtifactClick,
+}: TaskRowProps) {
   const isDone = task.is_done
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const artifactCount = task.artifact_count ?? 0
 
   const handleDelete = useCallback(() => {
     if (!confirmDelete) {
@@ -82,78 +98,143 @@ function TaskRow({ task, onClick, onUpdate, onDelete, isDragging, collaborators,
     onDelete?.(task.id)
   }, [confirmDelete, onDelete, task.id])
 
+  // Custom property definitions (non-system, visible, with values)
+  const visibleCustomProps = useMemo(() =>
+    propertyDefinitions?.filter(pd =>
+      !pd.system_key &&
+      properties?.[pd.id] !== false
+    ) ?? [],
+    [propertyDefinitions, properties]
+  )
+
+  const statusConfig = getStatusConfig(task.status)
+
   return (
     <div
-      tabIndex={0}
       className={cn(
-        'flex items-center gap-4 px-4 transition-all border-b border-border/30 group focus-ring',
+        'flex items-center gap-2 border-b border-border/30 group transition-all',
         'hover:bg-card-hover',
-        compactMode ? 'py-1.5' : 'py-3',
+        compactMode ? 'py-1.5 px-3' : 'py-2 px-3',
+        isDone && 'task-done',
         isDragging && 'bg-card-hover shadow-xs',
-        isDone && 'task-done'
       )}
     >
       {/* Done Checkbox */}
       <DoneCheckbox size="compact" isDone={isDone} onToggle={() => onUpdate({ is_done: !isDone })} />
 
-      {/* Status Badge */}
-      <div className={cn('status-badge', status.badgeClass)}>
-        {status.label}
-      </div>
+      {/* Title — click opens detail */}
+      <span
+        onClick={onClick}
+        className={cn(
+          'task-title flex-1 min-w-0 truncate cursor-pointer hover:text-primary transition-colors',
+          isDone && 'task-title-done'
+        )}
+      >
+        {task.title}
+      </span>
 
-      {/* Title */}
-      <div className="flex-1 min-w-0">
-        <span
-          onClick={onClick}
-          className={cn(
-            'task-title cursor-pointer hover:text-primary transition-colors',
-            isDone && 'task-title-done'
-          )}
-        >
-          {task.title}
-        </span>
-      </div>
+      {/* Custom property chips — small read-only pills */}
+      {visibleCustomProps.map(pd => {
+        const displayValue = getPropertyDisplayValue(task.properties?.[pd.id], pd.property_type)
+        if (!displayValue) return null
+        return (
+          <span
+            key={pd.id}
+            className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground truncate max-w-[120px] flex-shrink-0 hidden sm:inline"
+          >
+            {displayValue}
+          </span>
+        )
+      })}
 
-      {/* Properties */}
-      <div className="flex items-center gap-4 flex-shrink-0">
-        {/* Unified property loop — system + custom (excluding phase and status shown in row) */}
-        {propertyDefinitions
-          ?.filter(pd => pd.system_key !== 'phase' && pd.system_key !== 'status' && properties?.[pd.id] !== false)
-          .map(pd => (
-            <CustomPropertyEditor
-              key={pd.id}
+      {/* Meta zone — right-aligned, no-shrink */}
+      <div className="flex items-center gap-1.5 flex-shrink-0 ml-auto">
+        {/* Status dot */}
+        {properties?.status !== false && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                onClick={e => e.stopPropagation()}
+                className="flex-shrink-0 p-0.5 rounded hover:bg-accent transition-colors"
+                title={statusConfig.label}
+              >
+                <div className={cn('w-2.5 h-2.5 rounded-full', statusConfig.dotClass)} />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-36">
+              {STATUS_OPTIONS.map(opt => (
+                <DropdownMenuItem
+                  key={opt.value}
+                  onClick={e => { e.stopPropagation(); onUpdate({ status: opt.value }) }}
+                  className="flex items-center gap-2"
+                >
+                  <div className={cn('w-2.5 h-2.5 rounded-full', opt.dotClass)} />
+                  <span className="text-sm">{opt.label}</span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+
+        {/* Priority */}
+        {properties?.priority !== false && (
+          <div onClick={e => e.stopPropagation()} className="flex-shrink-0">
+            <PriorityEditor
+              priority={task.priority}
+              onSelect={(priority) => onUpdate({ priority })}
               variant="compact"
-              definition={pd}
-              task={task}
-              onTaskUpdate={updates => onUpdate(updates)}
-              value={task.properties?.[pd.id]}
-              onValueChange={data => onPropertyValueChange?.(task.id, pd.id, data)}
-              collaborators={collaborators}
             />
-          ))}
-        {/* Artifact count */}
-        {properties?.artifacts !== false && (task.artifact_count ?? 0) > 0 && (
-          <div className="flex items-center gap-1 text-muted-foreground">
-            <Paperclip className="w-3.5 h-3.5 opacity-60" />
-            <span className="text-xs">{task.artifact_count}</span>
           </div>
         )}
-        {/* Delete Menu */}
+
+        {/* Due date */}
+        {properties?.due_date !== false && (
+          <div onClick={e => e.stopPropagation()} className="flex-shrink-0">
+            <DueDateEditor
+              dueDate={task.due_date}
+              status={task.status}
+              onSelect={(date) => onUpdate({ due_date: date ?? undefined })}
+              variant="compact"
+            />
+          </div>
+        )}
+
+        {/* Assignee avatar */}
+        {properties?.assignee !== false && (
+          <div onClick={e => e.stopPropagation()} className="flex-shrink-0">
+            <AssigneeEditor
+              assignedToId={task.assigned_to_id}
+              onSelect={(id) => onUpdate({ assigned_to_id: id ?? undefined })}
+              variant="avatar"
+              collaborators={collaborators}
+            />
+          </div>
+        )}
+
+        {/* Artifact count */}
+        {properties?.artifacts !== false && artifactCount > 0 && (
+          <button
+            onClick={(e) => { e.stopPropagation(); onArtifactClick?.(task.id, task.title) }}
+            className="flex items-center gap-0.5 text-muted-foreground hover:text-foreground transition-colors flex-shrink-0"
+          >
+            <Paperclip className="w-3 h-3 opacity-60" />
+            <span className="text-[10px]">{artifactCount}</span>
+          </button>
+        )}
+
+        {/* More menu — hover-only */}
         {onDelete && (
           <DropdownMenu onOpenChange={(open) => { if (!open) setConfirmDelete(false) }}>
             <DropdownMenuTrigger asChild>
               <button
                 className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-accent transition-opacity flex-shrink-0"
               >
-                <MoreHorizontal className="w-4 h-4 text-muted-foreground" />
+                <MoreHorizontal className="w-3.5 h-3.5 text-muted-foreground" />
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem
-                onSelect={(e) => {
-                  e.preventDefault()
-                  handleDelete()
-                }}
+                onSelect={(e) => { e.preventDefault(); handleDelete() }}
                 className={confirmDelete ? 'text-destructive font-medium' : 'text-destructive'}
               >
                 {confirmDelete ? 'Confirm delete?' : 'Delete'}
@@ -170,8 +251,8 @@ function TaskRow({ task, onClick, onUpdate, onDelete, isDragging, collaborators,
 // SORTABLE ROW WRAPPER
 // =============================================================================
 
-function SortableRow({ task, onClick, onUpdate, onDelete, collaborators, properties, compactMode, propertyDefinitions, onPropertyValueChange }: Omit<TaskRowProps, 'isDragging'>) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: task.id })
+function SortableRow(props: Omit<TaskRowProps, 'isDragging'>) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: props.task.id })
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -181,14 +262,14 @@ function SortableRow({ task, onClick, onUpdate, onDelete, collaborators, propert
 
   return (
     <div ref={setNodeRef} style={style} {...attributes} {...listeners}>
-      <TaskRow task={task} onClick={onClick} onUpdate={onUpdate} onDelete={onDelete} isDragging={isDragging} collaborators={collaborators} properties={properties} compactMode={compactMode} propertyDefinitions={propertyDefinitions} onPropertyValueChange={onPropertyValueChange} />
+      <TaskRow {...props} isDragging={isDragging} />
     </div>
   )
 }
 
 // =============================================================================
 // GROUP SECTION
-// Collapsible section containing tasks for a single group
+// Collapsible section with clean header: chevron + dot + label + count/progress
 // =============================================================================
 
 interface GroupSectionProps {
@@ -206,6 +287,7 @@ interface GroupSectionProps {
   compactMode?: boolean
   propertyDefinitions?: PropertyDefinition[]
   onPropertyValueChange?: (taskId: string, propertyId: string, data: Record<string, unknown> | null) => void
+  onArtifactClick?: (taskId: string, taskTitle: string) => void
 }
 
 function GroupSection({
@@ -223,6 +305,7 @@ function GroupSection({
   compactMode,
   propertyDefinitions,
   onPropertyValueChange,
+  onArtifactClick,
 }: GroupSectionProps) {
   const { setNodeRef } = useDroppable({
     id: `group:${group.id}`,
@@ -251,14 +334,14 @@ function GroupSection({
     <div
       ref={setNodeRef}
       className={cn(
-        'mb-4 rounded-lg transition-colors',
-        isOver && 'bg-primary/5 ring-2 ring-primary/20'
+        'mb-4 rounded-lg transition-colors border border-border/50 bg-card overflow-hidden',
+        isOver && 'bg-primary/5 ring-2 ring-primary/20 border-primary/30'
       )}
     >
       {/* Group Header */}
       <button
         onClick={onToggle}
-        className="w-full flex items-center gap-3 px-4 py-3 hover:bg-card-hover transition-colors rounded-lg"
+        className="w-full flex items-center gap-3 px-3 py-2 hover:bg-card-hover transition-colors rounded-lg"
       >
         <ChevronRightIcon
           size={16}
@@ -268,29 +351,34 @@ function GroupSection({
           <div className="color-dot-lg" style={{ backgroundColor: group.color }} />
         )}
         <span className={cn('text-sm font-medium', !group.color && colorClass)}>{group.label}</span>
-        <span className="text-xs text-muted-foreground">{group.tasks.length}</span>
 
-        {/* Progress Bar */}
-        <div className="flex-1 flex items-center gap-2 ml-4">
-          <div className="progress-track max-w-48">
-            <div
-              className="progress-fill"
-              style={{ width: `${group.progress}%`, backgroundColor: group.color || undefined }}
-            />
+        {/* Right-aligned: count + progress bar + percentage */}
+        <div className="flex-1 flex items-center justify-end gap-3">
+          <span className="text-xs text-muted-foreground">{group.tasks.length} task{group.tasks.length !== 1 ? 's' : ''}</span>
+          <div className="flex items-center gap-2">
+            <div className="progress-track w-20">
+              <div
+                className="progress-fill"
+                style={{ width: `${group.progress}%`, backgroundColor: group.color || undefined }}
+              />
+            </div>
+            <span className="text-[10px] text-muted-foreground w-7 text-right">{group.progress}%</span>
           </div>
-          <span className="text-[10px] text-muted-foreground">{group.progress}%</span>
         </div>
         {typeof group.meta?.weeks === 'string' && (
           <span className="text-xs text-muted-foreground">{group.meta.weeks}</span>
         )}
       </button>
 
+      {/* Separator */}
+      {isExpanded && <div className="h-px bg-border/40 mx-4" />}
+
       {/* Tasks */}
       <div className={cn(
         'grid transition-[grid-template-rows] duration-200',
         isExpanded ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
       )}>
-        <div className={cn('overflow-hidden', isExpanded && 'mt-1 ml-6 border-l border-border')}>
+        <div className="overflow-hidden">
           <SortableContext items={group.tasks.map(c => c.id)} strategy={verticalListSortingStrategy}>
             {group.tasks.map(task => (
               <SortableRow
@@ -304,6 +392,7 @@ function GroupSection({
                 compactMode={compactMode}
                 propertyDefinitions={propertyDefinitions}
                 onPropertyValueChange={onPropertyValueChange}
+                onArtifactClick={onArtifactClick}
               />
             ))}
           </SortableContext>
@@ -315,7 +404,7 @@ function GroupSection({
 
           {/* Inline Create Form */}
           {isCreating ? (
-            <div className="px-4 py-2 pb-4 ml-0.5">
+            <div className="px-3 py-1.5 pb-2">
               <input
                 autoFocus
                 type="text"
@@ -332,13 +421,13 @@ function GroupSection({
               />
             </div>
           ) : (
-            <div className="flex items-center gap-1 px-4 py-2 pb-4 ml-0.5">
+            <div className="flex items-center gap-1 px-3 py-1.5 pb-2">
               <button
                 onClick={() => setIsCreating(true)}
                 className="add-new-btn flex-1"
               >
                 <PlusIcon size={14} />
-                <span>Add new</span>
+                <span>Add task</span>
               </button>
               {onOpenCreateDialog && (
                 <button
@@ -361,7 +450,6 @@ function GroupSection({
 // HELPERS
 // =============================================================================
 
-/** Build CreateTaskFormData defaults from a TaskGroup */
 function groupToDefaults(group: TaskGroup): Partial<CreateTaskFormData> {
   if (!group.fieldValue) return {}
   if (group.fieldKey === 'phase_id') return { phase_id: group.fieldValue }
@@ -374,7 +462,6 @@ function groupToDefaults(group: TaskGroup): Partial<CreateTaskFormData> {
   return {}
 }
 
-/** Read the task's current value for the active groupBy field */
 function getTaskFieldValue(task: Task, fieldKey: string): string | undefined {
   if (fieldKey === 'phase_id') return task.phase_id
   if (fieldKey === 'status') return task.status
@@ -387,7 +474,21 @@ function getTaskFieldValue(task: Task, fieldKey: string): string | undefined {
 // LIST VIEW (Main Export)
 // =============================================================================
 
-export function ListView({ phases, tasks, onTaskClick, onTaskUpdate: onTaskUpdateProp, onTaskCreate, onTaskCreateFull, onTaskDelete, collaborators, properties, compactMode, propertyDefinitions, viewSettings, onPropertyValueChange }: LayoutProps) {
+export function ListView({
+  phases,
+  tasks,
+  onTaskClick,
+  onTaskUpdate: onTaskUpdateProp,
+  onTaskCreate,
+  onTaskCreateFull,
+  onTaskDelete,
+  collaborators,
+  properties,
+  compactMode,
+  propertyDefinitions,
+  viewSettings,
+  onPropertyValueChange,
+}: LayoutProps) {
   const currentGroupBy = viewSettings?.groupBy ?? 'phase'
 
   const [localTasks, setLocalTasks] = useState(tasks)
@@ -395,8 +496,8 @@ export function ListView({ phases, tasks, onTaskClick, onTaskUpdate: onTaskUpdat
   const [overGroupId, setOverGroupId] = useState<string | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [dialogDefaults, setDialogDefaults] = useState<Partial<CreateTaskFormData>>({})
+  const [artifactModalTask, setArtifactModalTask] = useState<{ id: string; title: string } | null>(null)
 
-  // Ref to snapshot the dragged task's group value at drag-start
   const dragStartValueRef = useRef<string | undefined>(undefined)
 
   const groups = useMemo(() => groupTasks({
@@ -406,7 +507,6 @@ export function ListView({ phases, tasks, onTaskClick, onTaskUpdate: onTaskUpdat
     propertyDefinitions,
   }), [localTasks, currentGroupBy, phases, propertyDefinitions])
 
-  // Stable fieldKey derived from setting (not from groups)
   const fieldKey = useMemo(() => {
     if (currentGroupBy === 'status') return 'status'
     if (currentGroupBy === 'priority') return 'priority'
@@ -414,7 +514,6 @@ export function ListView({ phases, tasks, onTaskClick, onTaskUpdate: onTaskUpdat
     return 'phase_id'
   }, [currentGroupBy])
 
-  // Expanded groups state — re-initialize when groupBy changes
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set(groups.map(g => g.id)))
   useEffect(() => {
     setExpandedGroups(new Set(groups.map(g => g.id)))
@@ -439,7 +538,6 @@ export function ListView({ phases, tasks, onTaskClick, onTaskUpdate: onTaskUpdat
     await onTaskCreateFull?.(data)
   }
 
-  // Sync with parent when tasks change
   useEffect(() => {
     setLocalTasks(tasks)
   }, [tasks])
@@ -469,7 +567,6 @@ export function ListView({ phases, tasks, onTaskClick, onTaskUpdate: onTaskUpdat
     onTaskUpdateProp?.(taskId, updates)
   }
 
-  /** Move a task to a different group — LOCAL STATE ONLY, no API call. */
   const moveTaskLocally = useCallback((taskId: string, targetFieldValue: string) => {
     setLocalTasks(prev => {
       const task = prev.find(t => t.id === taskId)
@@ -504,7 +601,6 @@ export function ListView({ phases, tasks, onTaskClick, onTaskUpdate: onTaskUpdat
     })
   }, [fieldKey, propertyDefinitions])
 
-  /** Persist a group change to the API — called ONCE on drag-end. */
   const persistGroupChange = useCallback((taskId: string, newValue: string) => {
     if (fieldKey === 'phase_id' || fieldKey === 'status' || fieldKey === 'priority') {
       onTaskUpdateProp?.(taskId, { [fieldKey]: newValue })
@@ -530,7 +626,6 @@ export function ListView({ phases, tasks, onTaskClick, onTaskUpdate: onTaskUpdat
 
     const overId = over.id as string
 
-    // Find target group's fieldValue
     let targetValue: string | undefined
     let targetGid: string | undefined
     if (overId.startsWith('group:')) {
@@ -540,7 +635,6 @@ export function ListView({ phases, tasks, onTaskClick, onTaskUpdate: onTaskUpdat
       const overTask = localTasks.find(c => c.id === overId)
       if (overTask) {
         targetValue = getTaskFieldValue(overTask, fieldKey)
-        // Find group id for highlight
         targetGid = groups.find(g => g.fieldValue === targetValue)?.id
       }
     }
@@ -563,7 +657,6 @@ export function ListView({ phases, tasks, onTaskClick, onTaskUpdate: onTaskUpdat
     const task = localTasks.find(c => c.id === active.id)
     if (!task) return
 
-    // Persist group change to API if value changed
     const currentValue = getTaskFieldValue(task, fieldKey)
     if (currentValue && currentValue !== originalValue) {
       persistGroupChange(task.id, currentValue)
@@ -571,7 +664,6 @@ export function ListView({ phases, tasks, onTaskClick, onTaskUpdate: onTaskUpdat
 
     const overId = over.id as string
 
-    // Dropping on a task — reorder
     if (!overId.startsWith('group:')) {
       const activeIndex = localTasks.findIndex(c => c.id === active.id)
       const overIndex = localTasks.findIndex(c => c.id === over.id)
@@ -594,7 +686,7 @@ export function ListView({ phases, tasks, onTaskClick, onTaskUpdate: onTaskUpdat
   const flatTasks = isNoneGrouping ? (groups[0]?.tasks ?? []) : []
   const { parentRef, virtualizer, virtualItems, totalSize } = useVirtualList({
     count: flatTasks.length,
-    estimateSize: compactMode ? 44 : 52,
+    estimateSize: compactMode ? 40 : 48,
     overscan: 20,
   })
 
@@ -608,7 +700,7 @@ export function ListView({ phases, tasks, onTaskClick, onTaskUpdate: onTaskUpdat
     >
       {isNoneGrouping ? (
         <div ref={parentRef} className="h-full overflow-auto">
-          <div className="p-5">
+          <div className="p-4 pb-8">
             <SortableContext items={flatTasks.map(c => c.id)} strategy={verticalListSortingStrategy}>
               <div style={{ height: totalSize, position: 'relative' }}>
                 {virtualItems.map(vItem => {
@@ -636,6 +728,7 @@ export function ListView({ phases, tasks, onTaskClick, onTaskUpdate: onTaskUpdat
                         compactMode={compactMode}
                         propertyDefinitions={propertyDefinitions}
                         onPropertyValueChange={onPropertyValueChange}
+                        onArtifactClick={(taskId, taskTitle) => setArtifactModalTask({ id: taskId, title: taskTitle })}
                       />
                     </div>
                   )
@@ -646,7 +739,7 @@ export function ListView({ phases, tasks, onTaskClick, onTaskUpdate: onTaskUpdat
         </div>
       ) : (
         <ScrollArea className="h-full">
-          <div className="p-5">
+          <div className="p-4 pb-8">
             {groups.map(group => (
               <GroupSection
                 key={group.id}
@@ -664,6 +757,7 @@ export function ListView({ phases, tasks, onTaskClick, onTaskUpdate: onTaskUpdat
                 compactMode={compactMode}
                 propertyDefinitions={propertyDefinitions}
                 onPropertyValueChange={onPropertyValueChange}
+                onArtifactClick={(taskId, taskTitle) => setArtifactModalTask({ id: taskId, title: taskTitle })}
               />
             ))}
           </div>
@@ -687,6 +781,16 @@ export function ListView({ phases, tasks, onTaskClick, onTaskUpdate: onTaskUpdat
           phases={phases}
           defaults={dialogDefaults}
           onSubmit={handleDialogSubmit}
+        />
+      )}
+
+      {/* Artifact Preview Modal */}
+      {artifactModalTask && (
+        <ArtifactPreviewModal
+          open={!!artifactModalTask}
+          onOpenChange={(open) => { if (!open) setArtifactModalTask(null) }}
+          taskId={artifactModalTask.id}
+          taskTitle={artifactModalTask.title}
         />
       )}
     </DndContext>

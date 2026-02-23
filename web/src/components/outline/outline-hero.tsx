@@ -143,73 +143,7 @@ export function OutlineHero({
         isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8',
       )}
     >
-      <div className="max-w-4xl mx-auto px-5 pt-14 pb-10 sm:pt-20 sm:pb-14">
-        {/* Intent badge + Tags + Score */}
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center gap-3">
-            {/* Intent badge */}
-            {onIntentChange ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button className="cursor-pointer">
-                    <Badge variant="secondary" className="text-xs font-medium hover:bg-secondary/80 transition-colors">
-                      {intent ? (INTENT_LABELS[intent] || intent) : 'Set intent'}
-                    </Badge>
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-40">
-                  {Object.entries(INTENT_LABELS).map(([key, label]) => (
-                    <DropdownMenuItem
-                      key={key}
-                      onClick={() => onIntentChange(key)}
-                      className="text-xs"
-                    >
-                      {label}
-                      {intent === key && <span className="ml-auto text-primary">✓</span>}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            ) : intent ? (
-              <Badge variant="secondary" className="text-xs font-medium">
-                {INTENT_LABELS[intent] || intent}
-              </Badge>
-            ) : null}
-
-            {/* Tags */}
-            {onTagsChange ? (
-              <Popover>
-                <PopoverTrigger asChild>
-                  <button className="hidden sm:flex items-center gap-2 cursor-pointer">
-                    {tags.length > 0 ? (
-                      tags.slice(0, 3).map(tag => (
-                        <Badge key={tag} variant="outline" className="text-xs hover:bg-muted/50 transition-colors">
-                          {tag}
-                        </Badge>
-                      ))
-                    ) : (
-                      <span className="text-xs text-muted-foreground/50 italic hover:text-muted-foreground transition-colors">
-                        Add tags
-                      </span>
-                    )}
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent align="start" className="w-56 p-3">
-                  <TagsEditor tags={tags} onChange={onTagsChange} />
-                </PopoverContent>
-              </Popover>
-            ) : tags.length > 0 ? (
-              <div className="hidden sm:flex items-center gap-2">
-                {tags.slice(0, 3).map(tag => (
-                  <Badge key={tag} variant="outline" className="text-xs">
-                    {tag}
-                  </Badge>
-                ))}
-              </div>
-            ) : null}
-          </div>
-        </div>
-
+      <div className="outline-section pt-10 pb-8 sm:pt-14 sm:pb-10">
         {/* Plot emoji icon */}
         <div className="group">
           {onIconChange ? (
@@ -264,6 +198,26 @@ export function OutlineHero({
 
         {/* Metadata row */}
         <div className="flex items-center gap-2 text-sm text-muted-foreground flex-wrap">
+          {onIntentChange ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button className="hover:text-foreground transition-colors cursor-pointer">
+                  {intent ? (INTENT_LABELS[intent] || intent) : 'Set type'}
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-40">
+                {Object.entries(INTENT_LABELS).map(([key, label]) => (
+                  <DropdownMenuItem key={key} onClick={() => onIntentChange(key)} className="text-xs">
+                    {label}
+                    {intent === key && <span className="ml-auto text-primary">✓</span>}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : intent ? (
+            <span>{INTENT_LABELS[intent] || intent}</span>
+          ) : null}
+          {intent && <span className="text-border">·</span>}
           {metaParts.map((part, i) => (
             <span key={i} className="flex items-center gap-2">
               {i > 0 && <span className="text-border">·</span>}
@@ -275,6 +229,25 @@ export function OutlineHero({
               <span className="text-border">·</span>
               by {createdByName}
             </span>
+          )}
+          {(tags.length > 0 || onTagsChange) && (
+            <>
+              <span className="text-border">·</span>
+              {onTagsChange ? (
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <button className="hover:text-foreground transition-colors cursor-pointer">
+                      {tags.length > 0 ? tags.slice(0, 3).join(', ') : 'Add tags'}
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-56 p-3">
+                    <TagsEditor tags={tags} onChange={onTagsChange} />
+                  </PopoverContent>
+                </Popover>
+              ) : (
+                <span>{tags.slice(0, 3).join(', ')}</span>
+              )}
+            </>
           )}
         </div>
       </div>

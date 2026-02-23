@@ -4,6 +4,7 @@ System Property Service
 Centralizes creation and dual-write logic for system properties
 (phase, status, priority, due_date, assigned_to).
 """
+import uuid as _uuid
 from uuid import UUID
 
 from sqlalchemy import select
@@ -53,12 +54,16 @@ SYSTEM_PROPERTY_DEFS = {
 
 async def ensure_system_properties(
     db: AsyncSession, plot_id: UUID
-) -> dict[str, PropertyDefinition]:
+) -> tuple[dict[str, PropertyDefinition], dict[str, dict[str, object]]]:
     """
     Idempotently create system PropertyDefinitions for a plot.
-    Returns {system_key: PropertyDefinition}.
 
-    Skips any system property that already exists for this plot.
+    Returns:
+        (props, option_maps)
+        - props: {system_key: PropertyDefinition}
+        - option_maps: {system_key: {option_value: option_id}} for SELECT types
+          Only populated for newly created properties. Caller should load
+          existing options separately if needed.
     """
     # Load existing system properties
     result = await db.execute(
@@ -70,6 +75,9 @@ async def ensure_system_properties(
     existing = {pd.system_key: pd for pd in result.scalars().all()}
 
     created = {}
+    new_defs = []
+    option_maps: dict[str, dict[str, object]] = {}
+
     for key, spec in SYSTEM_PROPERTY_DEFS.items():
         if key in existing:
             created[key] = existing[key]
@@ -85,24 +93,31 @@ async def ensure_system_properties(
             order=spec["order"],
         )
         db.add(pd)
-        await db.flush()
-
-        # Create default options for SELECT types
-        if "default_options" in spec:
-            for i, opt_data in enumerate(spec["default_options"]):
-                opt = SelectOption(
-                    property_id=pd.id,
-                    value=opt_data["value"],
-                    label=opt_data["label"],
-                    color=opt_data["color"],
-                    order=i,
-                )
-                db.add(opt)
-
+        new_defs.append((key, pd, spec))
         created[key] = pd
 
-    await db.flush()
-    return created
+    if new_defs:
+        await db.flush()  # Single flush for all new PropertyDefinitions
+
+        # Create default options with pre-generated UUIDs (no extra flush needed)
+        for key, pd, spec in new_defs:
+            if "default_options" in spec:
+                val_to_id: dict[str, object] = {}
+                for i, opt_data in enumerate(spec["default_options"]):
+                    opt_id = _uuid.uuid4()
+                    opt = SelectOption(
+                        id=opt_id,
+                        property_id=pd.id,
+                        value=opt_data["value"],
+                        label=opt_data["label"],
+                        color=opt_data["color"],
+                        order=i,
+                    )
+                    db.add(opt)
+                    val_to_id[opt_data["value"]] = opt_id
+                option_maps[key] = val_to_id
+
+    return created, option_maps
 
 
 async def sync_task_columns_to_properties(
@@ -145,24 +160,32 @@ async def sync_task_columns_to_properties(
     )
     prop_defs = {pd.system_key: pd for pd in result.scalars().all()}
 
+    # Batch-load existing PropertyValues for this task + these properties
+    pv_result = await db.execute(
+        select(PropertyValue).where(
+            PropertyValue.task_id == task.id,
+            PropertyValue.property_id.in_([pd.id for pd in prop_defs.values()]),
+        )
+    )
+    existing_pvs = {pv.property_id: pv for pv in pv_result.scalars().all()}
+
     for key in keys_to_sync:
         pd = prop_defs.get(key)
         if not pd:
             continue
 
         if key == "phase":
-            await _sync_select_property(db, task.id, pd, task.phase_id)
+            _upsert_select_pv(db, task.id, pd, task.phase_id, existing_pvs)
         elif key == "status":
-            # Find the SelectOption matching the status value
             option_id = await _find_option_by_value(db, pd.id, task.status)
-            await _sync_select_property(db, task.id, pd, option_id)
+            _upsert_select_pv(db, task.id, pd, option_id, existing_pvs)
         elif key == "priority":
             option_id = await _find_option_by_value(db, pd.id, task.priority)
-            await _sync_select_property(db, task.id, pd, option_id)
+            _upsert_select_pv(db, task.id, pd, option_id, existing_pvs)
         elif key == "due_date":
-            await _sync_date_property(db, task.id, pd, task.due_date)
+            _upsert_date_pv(db, task.id, pd, task.due_date, existing_pvs)
         elif key == "assigned_to":
-            await _sync_person_property(db, task.id, pd, task.assigned_to_id)
+            _upsert_person_pv(db, task.id, pd, task.assigned_to_id, existing_pvs)
 
 
 async def sync_property_to_task_column(
@@ -221,82 +244,41 @@ async def _find_option_by_value(
     return result.scalar_one_or_none()
 
 
-async def _sync_select_property(
-    db: AsyncSession, task_id: UUID, pd: PropertyDefinition, option_id: UUID | None
+def _upsert_select_pv(
+    db: AsyncSession, task_id: UUID, pd: PropertyDefinition,
+    option_id: UUID | None, existing_pvs: dict[UUID, PropertyValue],
 ) -> None:
-    """Upsert or delete a SELECT PropertyValue."""
-    result = await db.execute(
-        select(PropertyValue).where(
-            PropertyValue.task_id == task_id,
-            PropertyValue.property_id == pd.id,
-        )
-    )
-    pv = result.scalar_one_or_none()
-
+    """Upsert or mark-delete a SELECT PropertyValue using pre-loaded cache."""
+    pv = existing_pvs.get(pd.id)
     if option_id:
         if pv:
             pv.value_option_id = option_id
         else:
-            pv = PropertyValue(
-                task_id=task_id,
-                property_id=pd.id,
-                value_option_id=option_id,
-            )
-            db.add(pv)
-    else:
-        if pv:
-            await db.delete(pv)
+            db.add(PropertyValue(task_id=task_id, property_id=pd.id, value_option_id=option_id))
+    # Note: don't delete on None for sync — column is the source of truth
 
 
-async def _sync_date_property(
-    db: AsyncSession, task_id: UUID, pd: PropertyDefinition, date_value
+def _upsert_date_pv(
+    db: AsyncSession, task_id: UUID, pd: PropertyDefinition,
+    date_value, existing_pvs: dict[UUID, PropertyValue],
 ) -> None:
-    """Upsert or delete a DATE PropertyValue."""
-    result = await db.execute(
-        select(PropertyValue).where(
-            PropertyValue.task_id == task_id,
-            PropertyValue.property_id == pd.id,
-        )
-    )
-    pv = result.scalar_one_or_none()
-
+    """Upsert a DATE PropertyValue using pre-loaded cache."""
+    pv = existing_pvs.get(pd.id)
     if date_value:
         if pv:
             pv.value_date = date_value
         else:
-            pv = PropertyValue(
-                task_id=task_id,
-                property_id=pd.id,
-                value_date=date_value,
-            )
-            db.add(pv)
-    else:
-        if pv:
-            await db.delete(pv)
+            db.add(PropertyValue(task_id=task_id, property_id=pd.id, value_date=date_value))
 
 
-async def _sync_person_property(
-    db: AsyncSession, task_id: UUID, pd: PropertyDefinition, user_id: UUID | None
+def _upsert_person_pv(
+    db: AsyncSession, task_id: UUID, pd: PropertyDefinition,
+    user_id: UUID | None, existing_pvs: dict[UUID, PropertyValue],
 ) -> None:
-    """Upsert or delete a PERSON PropertyValue."""
-    result = await db.execute(
-        select(PropertyValue).where(
-            PropertyValue.task_id == task_id,
-            PropertyValue.property_id == pd.id,
-        )
-    )
-    pv = result.scalar_one_or_none()
-
+    """Upsert a PERSON PropertyValue using pre-loaded cache."""
+    pv = existing_pvs.get(pd.id)
     if user_id:
         if pv:
             pv.value_user_id = user_id
         else:
-            pv = PropertyValue(
-                task_id=task_id,
-                property_id=pd.id,
-                value_user_id=user_id,
-            )
-            db.add(pv)
-    else:
-        if pv:
-            await db.delete(pv)
+            db.add(PropertyValue(task_id=task_id, property_id=pd.id, value_user_id=user_id))

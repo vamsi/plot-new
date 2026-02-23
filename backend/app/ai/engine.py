@@ -559,6 +559,89 @@ class DecompositionEngine:
         )
         return artifact
 
+    async def generate_artifact_with_context(
+        self,
+        db: AsyncSession,
+        task_id,
+        user_id,
+        artifact_type: str,
+        artifact_title: str,
+        *,
+        plot_title: str,
+        plot_description: str,
+        task_title: str,
+        task_description: str,
+        acceptance_criteria: list[str],
+        neighbor_titles: list[str],
+    ) -> Artifact:
+        """Generate an artifact using pre-loaded context (no extra DB reads).
+
+        This is the batch-optimized path: the caller pre-loads the plot, tasks,
+        phases, and neighbors once and passes the resolved strings here.
+        Only the final Artifact + LLMUsage INSERT hits the DB.
+        """
+        with track_usage() as tracker:
+            content = await self.artifact_gen.run(
+                plot_title=plot_title,
+                plot_description=plot_description,
+                task_title=task_title,
+                task_description=task_description,
+                acceptance_criteria=acceptance_criteria,
+                neighbor_tasks=neighbor_titles,
+                artifact_type=artifact_type,
+                artifact_title=artifact_title,
+            )
+
+        type_config = {
+            "spreadsheet": {"label": "Spreadsheet", "color": "#10B981", "icon": "table"},
+            "document": {"label": "Document", "color": "#3B82F6", "icon": "file-text"},
+            "checklist": {"label": "Checklist", "color": "#F59E0B", "icon": "check-square"},
+            "email": {"label": "Email", "color": "#8B5CF6", "icon": "mail"},
+            "visual": {"label": "Visual", "color": "#EC4899", "icon": "image"},
+            "code": {"label": "Code", "color": "#6366F1", "icon": "code"},
+        }
+        config = type_config.get(artifact_type, {"label": "Custom", "color": "#6B7280", "icon": "file"})
+        preview = _build_preview(artifact_type, content)
+
+        artifact = Artifact(
+            title=artifact_title,
+            description=f"AI-generated {artifact_type} for: {task_title}",
+            artifact_type=_ARTIFACT_TYPE_MAP.get(artifact_type, ArtifactType.CUSTOM),
+            content=content,
+            preview_content=preview,
+            type_label=config["label"],
+            type_color=config["color"],
+            icon=config["icon"],
+            is_generated=True,
+            is_suggested=False,
+            task_id=task_id,
+            created_by_id=user_id,
+        )
+        db.add(artifact)
+
+        if tracker.total_tokens > 0:
+            usage_record = LLMUsage(
+                model=self.artifact_gen.llm.model,
+                provider=self.artifact_gen.llm.provider,
+                input_tokens=tracker.total_input,
+                output_tokens=tracker.total_output,
+                total_tokens=tracker.total_tokens,
+                request_type="artifact",
+                user_id=user_id,
+                extra_data={"task_id": str(task_id)},
+            )
+            db.add(usage_record)
+
+        await db.flush()
+        await db.commit()
+        await db.refresh(artifact)
+
+        logger.info(
+            f"[Engine] Artifact '{artifact_title}' created for task '{task_title}' "
+            f"({tracker.total_tokens} tokens)"
+        )
+        return artifact
+
     # =========================================================================
     # CHAT
     # =========================================================================
@@ -1472,7 +1555,7 @@ class DecompositionEngine:
 
         # Create all system properties (phase, status, priority, etc.)
         from app.services.system_properties import ensure_system_properties
-        sys_props = await ensure_system_properties(db, plot.id)
+        sys_props, option_maps = await ensure_system_properties(db, plot.id)
         phase_prop = sys_props["phase"]
 
         for i, phase_def in enumerate(phases):
@@ -1488,8 +1571,6 @@ class DecompositionEngine:
             if opt_id:
                 opt.id = opt_id
             db.add(opt)
-
-        await db.flush()
 
         # Create Tasks (batch — single flush for all tasks)
         first_phase_id = slug_to_phase_id[next(iter(slug_to_phase_id))] if slug_to_phase_id else None
@@ -1525,27 +1606,27 @@ class DecompositionEngine:
         id_map: dict[str, object] = {tid: t.id for tid, t in temp_to_task}
 
         # Dual-write: create PropertyValues for phase, status, and priority per task
+        # Use pre-built option maps from ensure_system_properties (zero extra queries)
         status_prop = sys_props.get("status")
         priority_prop = sys_props.get("priority")
-
-        from app.services.system_properties import _find_option_by_value
+        status_option_map = option_maps.get("status", {})
+        priority_option_map = option_maps.get("priority", {})
 
         for td_id, task_obj in temp_to_task:
             if task_obj.phase_id:
-                pv = PropertyValue(
+                db.add(PropertyValue(
                     task_id=task_obj.id,
                     property_id=phase_prop.id,
                     value_option_id=task_obj.phase_id,
-                )
-                db.add(pv)
+                ))
 
             if status_prop and task_obj.status:
-                opt_id = await _find_option_by_value(db, status_prop.id, task_obj.status)
+                opt_id = status_option_map.get(task_obj.status)
                 if opt_id:
                     db.add(PropertyValue(task_id=task_obj.id, property_id=status_prop.id, value_option_id=opt_id))
 
             if priority_prop and task_obj.priority:
-                opt_id = await _find_option_by_value(db, priority_prop.id, task_obj.priority)
+                opt_id = priority_option_map.get(task_obj.priority)
                 if opt_id:
                     db.add(PropertyValue(task_id=task_obj.id, property_id=priority_prop.id, value_option_id=opt_id))
 

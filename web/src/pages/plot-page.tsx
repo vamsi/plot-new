@@ -20,6 +20,7 @@ import {
   ViewTabs,
   ViewToolbar,
   InsightsPanel,
+  GenerateArtifactsDialog,
 } from '@/components/plot'
 import { Logo, SparkIcon } from '@/components/icons'
 import { BarChart3 } from 'lucide-react'
@@ -110,6 +111,9 @@ export function PlotPage() {
 
   // Batch artifact generation state
   const [showBatchProgress, setShowBatchProgress] = useState(false)
+  const [showGenerateDialog, setShowGenerateDialog] = useState(false)
+  const [batchRunning, setBatchRunning] = useState(false)
+  const [batchDone, setBatchDone] = useState(false)
 
   const hasArtifactHints = (plot?.tasks ?? []).some((c: Task) => {
     const suggestions = c.ai_suggestions || {}
@@ -117,11 +121,21 @@ export function PlotPage() {
     return Array.isArray(hints) && hints.length > 0
   })
 
-  const handleGenerateDeliverables = useCallback(async () => {
+  // Click handler: if batch is running, just reshow progress; otherwise open dialog
+  const handleGenerateClick = useCallback(() => {
+    if (batchRunning) {
+      setShowBatchProgress(true)
+      return
+    }
+    setShowGenerateDialog(true)
+  }, [batchRunning])
+
+  const handleGenerateArtifacts = useCallback(async (markDone: boolean) => {
     if (!plotId) return
     try {
-      const result = await api.startBatchArtifacts(plotId)
+      const result = await api.startBatchArtifacts(plotId, { mark_done: markDone })
       if (result.status === 'no_hints') return
+      setBatchRunning(true)
       setShowBatchProgress(true)
     } catch (err) {
       console.error('Failed to start batch artifact generation:', err)
@@ -130,6 +144,8 @@ export function PlotPage() {
 
   // Stable callback for batch completion — no inline arrow to avoid useEffect loop
   const handleBatchComplete = useCallback(() => {
+    setBatchRunning(false)
+    setBatchDone(true)
     if (plotId) useActivePlotStore.getState().fetchPlot(plotId)
   }, [plotId])
 
@@ -456,6 +472,13 @@ export function PlotPage() {
         />
       )}
 
+      {/* Generate Artifacts Dialog */}
+      <GenerateArtifactsDialog
+        open={showGenerateDialog}
+        onOpenChange={setShowGenerateDialog}
+        onGenerate={handleGenerateArtifacts}
+      />
+
       {/* Main Content */}
       <div className="flex-1 overflow-hidden flex">
         {/* Agent Panel (Left) */}
@@ -579,33 +602,40 @@ export function PlotPage() {
                   </div>
                 )}
                 <div className="ml-auto flex-shrink-0 flex items-center gap-1">
-                  {hasArtifactHints && !showBatchProgress && (
+                  {hasArtifactHints && !showBatchProgress && !batchDone && (
                     <button
-                      onClick={handleGenerateDeliverables}
-                      className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors"
+                      onClick={handleGenerateClick}
+                      className="group flex items-center gap-1 px-2 py-1.5 rounded-md text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-all"
                     >
-                      <SparkIcon size={13} />
-                      Generate Deliverables
+                      <SparkIcon size={13} className="flex-shrink-0" />
+                      <span className="overflow-hidden max-w-0 group-hover:max-w-[120px] transition-all duration-200 whitespace-nowrap">
+                        Generate Artifacts
+                      </span>
                     </button>
                   )}
                   <button
                     onClick={toggleInsights}
                     className={cn(
-                      'flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors',
+                      'group flex items-center gap-1 px-2 py-1.5 rounded-md text-xs font-medium transition-all',
                       showInsights
                         ? 'bg-muted text-foreground'
                         : 'text-muted-foreground hover:text-foreground hover:bg-muted/60',
                     )}
                   >
-                    <BarChart3 className="w-3.5 h-3.5" />
-                    Insights
+                    <BarChart3 className="w-3.5 h-3.5 flex-shrink-0" />
+                    <span className={cn(
+                      'overflow-hidden transition-all duration-200 whitespace-nowrap',
+                      showInsights ? 'max-w-[60px]' : 'max-w-0 group-hover:max-w-[60px]',
+                    )}>
+                      Insights
+                    </span>
                   </button>
                 </div>
               </div>
 
               {/* Content area */}
               {isOutlineActive ? (
-                <div className="flex-1 overflow-hidden relative">
+                <div className="flex-1 overflow-hidden relative bg-background-secondary">
                   <OutlineView
                     plotId={plotId!}
                     plot={currentPlot!}
@@ -619,7 +649,7 @@ export function PlotPage() {
                   />
                 </div>
               ) : (
-                <div className="flex-1 overflow-hidden">
+                <div className="flex-1 overflow-hidden bg-background-secondary">
                   <LayoutComponent {...layoutProps} />
                 </div>
               )}

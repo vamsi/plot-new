@@ -330,7 +330,7 @@
 }
 
 @utility task-card {
-  @apply bg-card border border-border rounded-lg p-3 transition-all duration-150;
+  @apply bg-card border border-border rounded-lg p-3 shadow-xs transition-all duration-150;
   &:hover {
     @apply bg-card-hover border-border-hover shadow-xs;
   }
@@ -342,6 +342,21 @@
 
 @utility property-icon {
   @apply w-4 h-4 text-muted-foreground/60 flex-shrink-0;
+}
+
+/* ─── Outline view ─── */
+
+@utility outline-section {
+  @apply max-w-4xl mx-auto px-6 sm:px-8;
+}
+
+@utility outline-heading {
+  @apply text-xs text-muted-foreground uppercase tracking-wider;
+  font-weight: 500;
+}
+
+@utility outline-card {
+  @apply bg-card border border-border rounded-xl shadow-xs;
 }
 
 /* Status text colors */

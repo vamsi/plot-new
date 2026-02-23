@@ -100,7 +100,7 @@ export function OutlineView({
   }, [initialBlob, initialContent]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="h-full overflow-y-auto" id="plot-outline-view">
+    <div className="h-full overflow-y-auto py-2" id="plot-outline-view">
       {/* Outline presentation sections */}
       <OutlineHero
         plotName={outline.plotName}
@@ -157,8 +157,8 @@ export function OutlineView({
 
       {/* Notes editor section */}
       {notesEnabled && (
-        <div className="max-w-4xl mx-auto px-5 pb-12">
-          <div className="border border-border rounded-xl bg-card overflow-hidden">
+        <div className="outline-section pb-12">
+          <div className="outline-card overflow-hidden">
             <div className="flex items-center gap-2 px-5 py-3 border-b border-border bg-muted/30">
               <PenLine size={14} className="text-muted-foreground" />
               <span className="text-sm font-medium text-foreground">Notes</span>

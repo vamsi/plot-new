@@ -44,7 +44,7 @@ export function OutlineModeToggle({
 }: OutlineModeToggleProps) {
   return (
     <div className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur-sm">
-      <div className="max-w-4xl mx-auto px-5 py-1.5 flex items-center gap-1 overflow-x-auto">
+      <div className="outline-section py-1.5 flex items-center gap-1 overflow-x-auto">
         {/* Outline tab */}
         <button
           onClick={onOutline}

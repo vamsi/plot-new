@@ -14,7 +14,7 @@ interface OutlineFooterProps {
 export function OutlineFooter({ onUseTemplate, isForking }: OutlineFooterProps) {
   return (
     <div className="border-t border-border bg-muted/30 mt-8">
-      <div className="max-w-4xl mx-auto px-5 py-12 text-center">
+      <div className="outline-section py-12 text-center">
         <div className="flex items-center justify-center gap-2 mb-3">
           <Logo size={20} />
           <span className="text-sm font-semibold text-foreground">Plot</span>

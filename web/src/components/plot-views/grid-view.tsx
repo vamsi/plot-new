@@ -1,32 +1,22 @@
 // =============================================================================
-// GRID VIEW
-// Spreadsheet-style table with sortable columns, inline editing, and
-// collapsible group headers (phase, status, priority, or custom property).
+// GRID VIEW — "Power Spreadsheet"
+// Table with cell-by-cell keyboard navigation, inline editing,
+// multi-row selection with bulk actions, column resizing, sorting,
+// and optional grouping (flat by default, groupable by any field).
 // =============================================================================
 
-import { useState, useMemo, useEffect, useCallback } from 'react'
+import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import {
-  DndContext,
-  DragOverlay,
-  closestCenter,
-  KeyboardSensor,
-  PointerSensor,
-  useSensor,
-  useSensors,
-  type DragStartEvent,
-  type DragEndEvent,
-} from '@dnd-kit/core'
-import {
-  SortableContext,
-  sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy,
-  arrayMove,
-} from '@dnd-kit/sortable'
-import { CSS } from '@dnd-kit/utilities'
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area'
-import { ChevronDownIcon, ChevronUpIcon, GripIcon, ChevronRightIcon } from '@/components/icons'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { Paperclip, Expand, ChevronRight } from 'lucide-react'
+import { ChevronDownIcon, ChevronUpIcon } from '@/components/icons'
+import { ArtifactPreviewModal } from './shared'
 import { cn } from '@/lib/utils'
 import { PRIORITY_ORDER, STATUS_ORDER } from '@/constants'
 import { usePlotConfigStore } from '@/stores/plot-config-store'
@@ -36,10 +26,8 @@ import {
   type LayoutProps,
   type TaskGroup,
   groupTasks,
-  getProgressColorClass,
-  getStatusConfig,
-  getPriorityConfig,
-  PROPERTY_TYPE_CONFIG,
+  STATUS_OPTIONS,
+  PRIORITY_OPTIONS,
   DoneCheckbox,
   CustomPropertyEditor,
   PropertyColumnHeader,
@@ -52,27 +40,51 @@ import {
 
 type SortDir = 'asc' | 'desc'
 
-const CHECKBOX_W = 'w-7 flex-shrink-0'
+interface CellPos {
+  row: number
+  col: number
+}
 
 interface ColumnDef {
   id: string
   label: string
-  width: string
+  defaultWidth: number
   align: 'left' | 'center' | 'right'
   propertyDef?: PropertyDefinition
 }
 
-/** The title column is always first and structural — not driven by propertyDefinitions */
-const TITLE_COLUMN: ColumnDef = { id: 'title', label: 'Task', width: 'min-w-[200px] flex-1', align: 'left' }
+// Fixed column indices
+const COL_SELECT = 0
+const COL_DONE = 1
+const COL_TITLE = 2
 
-/** Width/alignment config for system property columns in the grid */
-const SYSTEM_COLUMN_CONFIG: Record<string, { width: string; align: 'left' | 'center' | 'right' }> = {
-  phase: { width: 'w-44 flex-shrink-0', align: 'left' },
-  status: { width: 'w-28 flex-shrink-0', align: 'center' },
-  priority: { width: 'w-24 flex-shrink-0', align: 'center' },
-  due_date: { width: 'w-28 flex-shrink-0', align: 'center' },
-  assigned_to: { width: 'w-28 flex-shrink-0', align: 'center' },
+// Pixel widths for system columns
+const SYS_WIDTH: Record<string, number> = {
+  phase: 220,
+  status: 120,
+  priority: 96,
+  due_date: 112,
+  assigned_to: 112,
 }
+
+const TYPE_WIDTH: Record<string, number> = {
+  text: 160,
+  number: 96,
+  select: 144,
+  multi_select: 144,
+  date: 112,
+  checkbox: 64,
+  url: 160,
+  person: 112,
+}
+
+const MIN_COL_W = 60
+const SELECT_W = 36
+const DONE_W = 32
+const TITLE_DEFAULT_W = 260
+const TITLE_MIN_W = 180
+const ROW_H = 40
+const HEADER_H = 36
 
 // =============================================================================
 // SORT ICON
@@ -93,99 +105,232 @@ function SortIcon({ active, dir }: { active: boolean; dir: SortDir }) {
 }
 
 // =============================================================================
-// SORTABLE ROW
+// BULK ACTION BUTTONS
 // =============================================================================
 
-interface RowProps {
-  task: Task
-  phase?: Phase
-  onClick: () => void
-  onUpdate: (updates: Partial<Task>) => void
-  isEven: boolean
-  collaborators?: PlotCollaborator[]
-  /** All property columns (system + custom), derived from propertyDefinitions */
-  propertyColumns: ColumnDef[]
-  onPropertyValueChange?: (taskId: string, propertyId: string, data: Record<string, unknown> | null) => void
+function BulkStatusButton({ onSelect }: { onSelect: (v: string) => void }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button className="text-xs px-2 py-1 rounded bg-card hover:bg-card-hover border border-border transition-colors">
+          Set status
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-36">
+        {STATUS_OPTIONS.map(o => (
+          <DropdownMenuItem key={o.value} onClick={() => onSelect(o.value)}>
+            <span className={cn('status-badge text-[10px]', o.badgeClass)}>{o.label}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
 }
 
-function SortableRow({ task, phase, onClick, onUpdate, isEven, collaborators, propertyColumns, onPropertyValueChange }: RowProps) {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    setActivatorNodeRef,
-    transform,
-    transition,
-    isDragging,
-    isOver,
-  } = useSortable({ id: task.id })
+function BulkPriorityButton({ onSelect }: { onSelect: (v: string) => void }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button className="text-xs px-2 py-1 rounded bg-card hover:bg-card-hover border border-border transition-colors">
+          Set priority
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-36">
+        {PRIORITY_OPTIONS.map(o => (
+          <DropdownMenuItem key={o.value} onClick={() => onSelect(o.value)}>
+            <span className={cn('text-xs', o.className)}>{o.label}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
 
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-  }
+function BulkDoneButton({ onToggle }: { onToggle: (done: boolean) => void }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button className="text-xs px-2 py-1 rounded bg-card hover:bg-card-hover border border-border transition-colors">
+          Mark as...
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-32">
+        <DropdownMenuItem onClick={() => onToggle(true)}>Done</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => onToggle(false)}>Not done</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
 
+// =============================================================================
+// GRID ROW
+// =============================================================================
+
+interface GridRowProps {
+  task: Task
+  rowIdx: number
+  phases: Phase[]
+  isEven: boolean
+  isSelected: boolean
+  focusedCol: number | null
+  editingTitle: string | null
+  titleInputRef?: React.RefObject<HTMLInputElement | null>
+  onEditingTitleChange: (v: string) => void
+  onCommitTitle: () => void
+  onCancelTitle: () => void
+  onCellClick: (col: number) => void
+  onCellDoubleClick: (col: number) => void
+  onSelectToggle: (e: React.MouseEvent) => void
+  onUpdate: (updates: Partial<Task>) => void
+  onTaskClick: () => void
+  collaborators?: PlotCollaborator[]
+  propertyColumns: ColumnDef[]
+  getColWidth: (id: string, def: number) => number
+  onPropertyValueChange?: (taskId: string, propId: string, data: Record<string, unknown> | null) => void
+  onArtifactClick?: (taskId: string, title: string) => void
+}
+
+function GridRow({
+  task,
+  rowIdx,
+  phases,
+  isEven,
+  isSelected,
+  focusedCol,
+  editingTitle,
+  titleInputRef,
+  onEditingTitleChange,
+  onCommitTitle,
+  onCancelTitle,
+  onCellClick,
+  onCellDoubleClick,
+  onSelectToggle,
+  onUpdate,
+  onTaskClick,
+  collaborators,
+  propertyColumns,
+  getColWidth,
+  onPropertyValueChange,
+  onArtifactClick,
+}: GridRowProps) {
   const isDone = task.is_done
+  const isEditingTitle = editingTitle !== null
+  const phase = task.phase_id ? phases.find(p => p.id === task.phase_id) : undefined
+
+  const cellCn = (col: number, extra?: string) =>
+    cn(
+      'h-full flex items-center flex-shrink-0 overflow-hidden border-r border-border',
+      focusedCol === col && 'ring-2 ring-primary/60 ring-inset bg-primary/5',
+      extra,
+    )
 
   return (
     <div
-      ref={setNodeRef}
-      style={style}
-      tabIndex={0}
       className={cn(
-        'flex items-center h-10 border-b border-border/20 group focus-ring',
-        isEven ? 'bg-background' : 'bg-card/50',
-        isDragging && 'opacity-40 z-10',
-        isOver && !isDragging && 'bg-primary/10 border-t-2 border-t-primary',
-        isDone && !isDragging && 'task-done',
-        !isDragging && 'hover:bg-card-hover'
+        'flex items-center border-b border-border group',
+        isEven ? 'bg-background' : 'bg-muted/30',
+        isSelected && 'bg-primary/5',
+        isDone && !isSelected && 'task-done',
+        !isSelected && 'hover:bg-card-hover',
       )}
+      style={{ height: ROW_H }}
     >
-      {/* Drag Handle */}
+      {/* Select checkbox */}
       <div
-        ref={setActivatorNodeRef}
-        {...attributes}
-        {...listeners}
-        className={cn(
-          'w-8 flex-shrink-0 h-full flex items-center justify-center cursor-grab active:cursor-grabbing',
-          'opacity-0 group-hover:opacity-50 hover:opacity-100!',
-          isDragging && 'opacity-100'
-        )}
+        data-row={rowIdx} data-col={COL_SELECT}
+        className={cellCn(COL_SELECT, 'justify-center cursor-pointer')}
+        style={{ width: SELECT_W }}
+        onClick={onSelectToggle}
       >
-        <GripIcon size={12} className="text-muted-foreground" />
+        <div className={cn(
+          'w-3.5 h-3.5 rounded border transition-colors',
+          isSelected
+            ? 'bg-primary border-primary'
+            : 'border-muted-foreground/30 opacity-0 group-hover:opacity-100',
+        )}>
+          {isSelected && (
+            <svg viewBox="0 0 12 12" fill="none" className="w-full h-full text-white">
+              <path d="M2 6l3 3 5-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+            </svg>
+          )}
+        </div>
       </div>
 
-      {/* Done Checkbox */}
-      <div className={CHECKBOX_W}>
-        <DoneCheckbox
-          size="compact"
-          isDone={isDone}
-          onToggle={() => onUpdate({ is_done: !isDone })}
-        />
+      {/* Done checkbox */}
+      <div
+        data-row={rowIdx} data-col={COL_DONE}
+        className={cellCn(COL_DONE, 'justify-center')}
+        style={{ width: DONE_W }}
+        onClick={() => onCellClick(COL_DONE)}
+      >
+        <DoneCheckbox size="compact" isDone={isDone} onToggle={() => onUpdate({ is_done: !isDone })} />
       </div>
 
       {/* Title */}
       <div
-        className={cn('px-3 flex items-center gap-2 h-full cursor-pointer', TITLE_COLUMN.width)}
-        onClick={onClick}
+        data-row={rowIdx} data-col={COL_TITLE}
+        className={cellCn(COL_TITLE, 'px-3 gap-2')}
+        style={{ width: getColWidth('__title__', TITLE_DEFAULT_W), minWidth: TITLE_MIN_W }}
+        onClick={() => onCellClick(COL_TITLE)}
+        onDoubleClick={() => onCellDoubleClick(COL_TITLE)}
       >
-        <span className={cn(
-          'task-title truncate',
-          isDone && 'task-title-done'
-        )}>
-          {task.title}
-        </span>
+        {isEditingTitle ? (
+          <input
+            ref={titleInputRef}
+            value={editingTitle}
+            onChange={e => onEditingTitleChange(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === 'Enter') { e.preventDefault(); onCommitTitle() }
+              if (e.key === 'Escape') { e.preventDefault(); onCancelTitle() }
+            }}
+            onBlur={onCommitTitle}
+            className="w-full text-sm bg-transparent outline-none border-b border-primary py-0.5"
+            onClick={e => e.stopPropagation()}
+            autoFocus
+          />
+        ) : (
+          <>
+            <span className={cn('task-title truncate', isDone && 'task-title-done')}>
+              {task.title}
+            </span>
+            {(task.artifact_count ?? 0) > 0 && (
+              <button
+                onClick={(e) => { e.stopPropagation(); onArtifactClick?.(task.id, task.title) }}
+                className="flex items-center gap-0.5 text-muted-foreground hover:text-foreground transition-colors flex-shrink-0"
+              >
+                <Paperclip className="w-3 h-3 opacity-60" />
+                <span className="text-[10px]">{task.artifact_count}</span>
+              </button>
+            )}
+            <button
+              onClick={(e) => { e.stopPropagation(); onTaskClick() }}
+              className="opacity-0 group-hover:opacity-60 hover:!opacity-100 flex-shrink-0 ml-auto p-0.5"
+              title="Open detail"
+            >
+              <Expand className="w-3 h-3 text-muted-foreground" />
+            </button>
+          </>
+        )}
       </div>
 
-      {/* Property columns — unified loop over system + custom */}
-      {propertyColumns.map(col => {
-        // Phase is special — render with color dot + name
+      {/* Property columns */}
+      {propertyColumns.map((col, i) => {
+        const colIdx = 3 + i
+        const w = getColWidth(col.id, col.defaultWidth)
+
+        // Phase column — show color dot + name
         if (col.propertyDef?.system_key === 'phase') {
           return (
-            <div key={col.id} className={cn('px-3 h-full flex items-center cursor-pointer', col.width)} onClick={onClick}>
+            <div
+              key={col.id}
+              data-row={rowIdx} data-col={colIdx}
+              className={cellCn(colIdx, 'px-3 cursor-pointer')}
+              style={{ width: w }}
+              onClick={() => { onCellClick(colIdx); onTaskClick() }}
+            >
               {phase ? (
-                <div className="flex items-center gap-1.5">
-                  <div className="color-dot" style={{ backgroundColor: phase.color }} />
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <div className="color-dot flex-shrink-0" style={{ backgroundColor: phase.color }} />
                   <span className="text-xs text-muted-foreground truncate">{phase.name}</span>
                 </div>
               ) : (
@@ -197,7 +342,13 @@ function SortableRow({ task, phase, onClick, onUpdate, isEven, collaborators, pr
 
         // All other properties — system and custom — via CustomPropertyEditor
         return (
-          <div key={col.id} className={cn('px-3 h-full flex items-center', col.width, col.align === 'center' && 'justify-center')}>
+          <div
+            key={col.id}
+            data-row={rowIdx} data-col={colIdx}
+            className={cellCn(colIdx, cn('px-3', col.align === 'center' && 'justify-center'))}
+            style={{ width: w }}
+            onClick={() => onCellClick(colIdx)}
+          >
             {col.propertyDef && (
               <CustomPropertyEditor
                 variant="cell"
@@ -217,195 +368,70 @@ function SortableRow({ task, phase, onClick, onUpdate, isEven, collaborators, pr
 }
 
 // =============================================================================
-// ROW OVERLAY (drag preview)
+// GRID VIEW (Main Export)
 // =============================================================================
 
-function RowOverlay({ task, phase, propertyColumns }: { task: Task; phase?: Phase; propertyColumns: ColumnDef[] }) {
-  const status = getStatusConfig(task.status)
-  const priority = getPriorityConfig(task.priority)
-
-  return (
-    <div className="flex items-center h-10 drag-overlay">
-      <div className="w-8 flex-shrink-0 flex items-center justify-center">
-        <GripIcon size={12} className="text-muted-foreground" />
-      </div>
-      <div className={CHECKBOX_W}>
-        <DoneCheckbox size="compact" isDone={task.is_done} onToggle={() => {}} />
-      </div>
-      <div className={cn('px-3 flex items-center gap-2', TITLE_COLUMN.width)}>
-        <span className="task-title truncate">{task.title}</span>
-      </div>
-      {propertyColumns.map(col => {
-        const sysKey = col.propertyDef?.system_key
-        if (sysKey === 'phase') {
-          return (
-            <div key={col.id} className={cn('px-3', col.width)}>
-              {phase && (
-                <div className="flex items-center gap-1.5">
-                  <div className="color-dot" style={{ backgroundColor: phase.color }} />
-                  <span className="text-xs text-muted-foreground">{phase.name}</span>
-                </div>
-              )}
-            </div>
-          )
-        }
-        if (sysKey === 'status') {
-          return (
-            <div key={col.id} className={cn('px-3 flex justify-center', col.width)}>
-              <span className={cn('status-badge', status.badgeClass)}>{status.label}</span>
-            </div>
-          )
-        }
-        if (sysKey === 'priority') {
-          return (
-            <div key={col.id} className={cn('px-3 flex justify-center', col.width)}>
-              <span className={cn('text-xs', priority.className)}>{priority.label}</span>
-            </div>
-          )
-        }
-        if (sysKey === 'due_date') {
-          return (
-            <div key={col.id} className={cn('px-3 flex justify-center', col.width)}>
-              {task.due_date && (
-                <span className="text-xs text-muted-foreground">
-                  {new Date(task.due_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-                </span>
-              )}
-            </div>
-          )
-        }
-        if (sysKey === 'assigned_to') {
-          return (
-            <div key={col.id} className={cn('px-3 flex justify-center', col.width)}>
-              {/* Assignee shown as placeholder in drag overlay */}
-            </div>
-          )
-        }
-        // Custom properties — just show the value text in overlay
-        return (
-          <div key={col.id} className={cn('px-3', col.width)}>
-            {col.propertyDef && task.properties?.[col.propertyDef.id]?.value !== undefined && (
-              <span className="text-xs text-muted-foreground truncate">
-                {String(task.properties[col.propertyDef.id].value)}
-              </span>
-            )}
-          </div>
-        )
-      })}
-    </div>
-  )
-}
-
-// =============================================================================
-// GROUP HEADER ROW (for collapsible groups in Grid)
-// =============================================================================
-
-interface GroupHeaderProps {
-  group: TaskGroup
-  isExpanded: boolean
-  onToggle: () => void
-  colSpan: number  // total columns for spanning
-}
-
-function GroupHeader({ group, isExpanded, onToggle }: GroupHeaderProps) {
-  const colorClass = getProgressColorClass(group.progress)
-
-  return (
-    <button
-      onClick={onToggle}
-      className="w-full flex items-center gap-3 h-9 px-3 bg-card/50 border-b border-border hover:bg-card-hover transition-colors"
-    >
-      <ChevronRightIcon
-        size={14}
-        className={cn('text-muted-foreground transition-transform duration-200', isExpanded && 'rotate-90')}
-      />
-      {group.color && (
-        <div className="color-dot-lg" style={{ backgroundColor: group.color }} />
-      )}
-      <span className={cn('group-label', !group.color && colorClass)}>{group.label}</span>
-      <span className="text-xs text-muted-foreground">{group.tasks.length}</span>
-      <div className="flex-1 flex items-center gap-2 ml-2">
-        <div className="progress-track max-w-48">
-          <div
-            className="progress-fill"
-            style={{ width: `${group.progress}%`, backgroundColor: group.color || undefined }}
-          />
-        </div>
-        <span className="text-[10px] text-muted-foreground">{group.progress}%</span>
-      </div>
-    </button>
-  )
-}
-
-// =============================================================================
-// GRID VIEW
-// =============================================================================
-
-export function GridView({ plotId, phases, tasks, onTaskClick, onTaskUpdate: onTaskUpdateProp, collaborators, properties, propertyDefinitions, viewSettings, onPropertyValueChange }: LayoutProps) {
+export function GridView({
+  plotId,
+  phases,
+  tasks,
+  onTaskClick,
+  onTaskUpdate: onTaskUpdateProp,
+  collaborators,
+  properties,
+  propertyDefinitions,
+  onPropertyValueChange,
+  viewSettings,
+}: LayoutProps) {
+  // ---------------------------------------------------------------------------
+  // State
+  // ---------------------------------------------------------------------------
   const [sortField, setSortField] = useState<string>('phase')
   const [sortDir, setSortDir] = useState<SortDir>('asc')
-  const [localTasks, setLocalTasks] = useState(tasks)
-  const [activeId, setActiveId] = useState<string | null>(null)
+  const [focusedCell, setFocusedCell] = useState<CellPos | null>(null)
+  const [editingCell, setEditingCell] = useState<CellPos | null>(null)
+  const [editingTitle, setEditingTitle] = useState('')
+  const [selectedRows, setSelectedRows] = useState<Set<string>>(new Set())
+  const [lastSelectedIdx, setLastSelectedIdx] = useState<number | null>(null)
+  const [columnWidths, setColumnWidths] = useState<Record<string, number>>({})
   const [scrollEl, setScrollEl] = useState<HTMLElement | null>(null)
+  const [artifactModalTask, setArtifactModalTask] = useState<{ id: string; title: string } | null>(null)
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set())
   const { updateProperty, deleteProperty } = usePlotConfigStore()
+  const gridRef = useRef<HTMLDivElement>(null)
+  const titleInputRef = useRef<HTMLInputElement>(null)
+  const resizeRef = useRef<{ colId: string; startX: number; startW: number } | null>(null)
 
-  const currentGroupBy = viewSettings?.groupBy ?? 'phase'
-
-  useEffect(() => {
-    setLocalTasks(tasks)
-  }, [tasks])
-
-  // Build ALL property columns (system + custom) from propertyDefinitions
+  // ---------------------------------------------------------------------------
+  // Property columns
+  // ---------------------------------------------------------------------------
   const propertyColumns = useMemo<ColumnDef[]>(() => {
     if (!propertyDefinitions) return []
     return propertyDefinitions
       .filter(pd => properties?.[pd.id] !== false)
       .sort((a, b) => a.order - b.order)
       .map(pd => {
-        const sysConfig = pd.system_key ? SYSTEM_COLUMN_CONFIG[pd.system_key] : undefined
+        const sysW = pd.system_key ? SYS_WIDTH[pd.system_key] : undefined
         return {
-          id: pd.system_key ? pd.system_key : `prop:${pd.id}`,
+          id: pd.system_key || `prop:${pd.id}`,
           label: pd.name,
-          width: sysConfig?.width ?? (PROPERTY_TYPE_CONFIG[pd.property_type]?.width || 'w-32') + ' flex-shrink-0',
-          align: sysConfig?.align ?? 'left' as const,
+          defaultWidth: sysW ?? (TYPE_WIDTH[pd.property_type] || 128),
+          align: (pd.system_key && ['status', 'priority', 'due_date', 'assigned_to'].includes(pd.system_key)
+            ? 'center' : 'left') as 'left' | 'center' | 'right',
           propertyDef: pd,
         }
       })
   }, [propertyDefinitions, properties])
 
-  // Compute groups
-  const groups = useMemo(() => groupTasks({
-    tasks: localTasks,
-    groupBy: currentGroupBy,
-    phases,
-    propertyDefinitions,
-  }), [localTasks, currentGroupBy, phases, propertyDefinitions])
+  const colCount = 3 + propertyColumns.length
 
-  const isNoneGrouping = currentGroupBy === 'none' || (groups.length === 1 && groups[0].id === '__all__')
+  const getColWidth = useCallback((id: string, def: number) => columnWidths[id] ?? def, [columnWidths])
 
-  // Expanded groups state
-  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set(groups.map(g => g.id)))
-  useEffect(() => {
-    setExpandedGroups(new Set(groups.map(g => g.id)))
-  }, [currentGroupBy]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  const toggleGroup = (groupId: string) => {
-    setExpandedGroups(prev => {
-      const next = new Set(prev)
-      if (next.has(groupId)) next.delete(groupId)
-      else next.add(groupId)
-      return next
-    })
-  }
-
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
-  )
-
-  // Sort tasks within each group
-  const sortTaskList = useCallback((taskList: Task[]) => {
-    return [...taskList].sort((a, b) => {
+  // ---------------------------------------------------------------------------
+  // Sorting
+  // ---------------------------------------------------------------------------
+  const sortTaskList = useCallback((list: Task[]) => {
+    return [...list].sort((a, b) => {
       let cmp = 0
       switch (sortField) {
         case 'title':
@@ -431,64 +457,310 @@ export function GridView({ plotId, phases, tasks, onTaskClick, onTaskUpdate: onT
     })
   }, [phases, sortField, sortDir])
 
-  const getPhase = (id?: string) => id ? phases.find(p => p.id === id) : undefined
-  const activeTask = activeId ? localTasks.find(c => c.id === activeId) : null
+  const sortedTasks = useMemo(() => sortTaskList(tasks), [sortTaskList, tasks])
 
-  const stats = useMemo(() => ({
-    done: tasks.filter(c => c.is_done).length,
-  }), [tasks])
+  // ---------------------------------------------------------------------------
+  // Grouping
+  // ---------------------------------------------------------------------------
+  const currentGroupBy = viewSettings?.groupBy ?? 'none'
+  const isGrouped = currentGroupBy !== 'none'
 
-  const handleSort = (field: string) => {
-    if (sortField === field) {
-      setSortDir(d => d === 'asc' ? 'desc' : 'asc')
-    } else {
-      setSortField(field)
-      setSortDir('asc')
+  const groups = useMemo(() => {
+    if (!isGrouped) return null
+    return groupTasks({ tasks, groupBy: currentGroupBy, phases, propertyDefinitions })
+  }, [tasks, currentGroupBy, phases, propertyDefinitions, isGrouped])
+
+  // Initialize expanded groups when groupBy changes
+  useEffect(() => {
+    if (groups) {
+      setExpandedGroups(new Set(groups.map(g => g.id)))
     }
-  }
+  }, [currentGroupBy]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const handleCustomSort = useCallback((field: string, direction: 'asc' | 'desc') => {
-    setSortField(field)
-    setSortDir(direction)
+  const toggleGroup = useCallback((groupId: string) => {
+    setExpandedGroups(prev => {
+      const next = new Set(prev)
+      if (next.has(groupId)) next.delete(groupId)
+      else next.add(groupId)
+      return next
+    })
   }, [])
 
-  const handleUpdate = (taskId: string, updates: Partial<Task>) => {
-    setLocalTasks(prev => prev.map(c => c.id === taskId ? { ...c, ...updates } : c))
-    onTaskUpdateProp?.(taskId, updates)
-  }
-
-  const handleDragStart = (e: DragStartEvent) => {
-    setActiveId(e.active.id as string)
-  }
-
-  const handleDragEnd = (e: DragEndEvent) => {
-    const { active, over } = e
-    setActiveId(null)
-
-    if (over && active.id !== over.id) {
-      // Find which group's sorted tasks contain these items
-      for (const group of groups) {
-        const sorted = sortTaskList(group.tasks)
-        const oldIndex = sorted.findIndex(c => c.id === active.id)
-        const newIndex = sorted.findIndex(c => c.id === over.id)
-        if (oldIndex !== -1 && newIndex !== -1) {
-          const reordered = arrayMove(sorted, oldIndex, newIndex)
-          // Rebuild full task list preserving other groups
-          setLocalTasks(prev => {
-            const groupTaskIds = new Set(group.tasks.map(t => t.id))
-            const others = prev.filter(t => !groupTaskIds.has(t.id))
-            return [...others, ...reordered]
-          })
-          break
-        }
+  // Unified flat task list for navigation (accounts for collapsed groups)
+  const displayTasks = useMemo(() => {
+    if (!isGrouped || !groups) return sortedTasks
+    const rows: Task[] = []
+    for (const group of groups) {
+      if (expandedGroups.has(group.id)) {
+        rows.push(...sortTaskList(group.tasks))
       }
     }
+    return rows
+  }, [isGrouped, groups, expandedGroups, sortedTasks, sortTaskList])
+
+  // Pre-compute group rendering data with row indices
+  const groupRenderData = useMemo(() => {
+    if (!isGrouped || !groups) return null
+    const data: { group: TaskGroup; tasks: Task[]; startIdx: number }[] = []
+    let idx = 0
+    for (const group of groups) {
+      const sorted = sortTaskList(group.tasks)
+      data.push({ group, tasks: sorted, startIdx: idx })
+      if (expandedGroups.has(group.id)) {
+        idx += sorted.length
+      }
+    }
+    return data
+  }, [isGrouped, groups, expandedGroups, sortTaskList])
+
+  // Clear focus/edit when sort changes or tasks change
+  useEffect(() => {
+    setFocusedCell(null)
+    setEditingCell(null)
+    setEditingTitle('')
+  }, [sortField, sortDir])
+
+  // Clear selection when tasks change
+  useEffect(() => {
+    setSelectedRows(prev => {
+      const ids = new Set(tasks.map(t => t.id))
+      const next = new Set<string>()
+      prev.forEach(id => { if (ids.has(id)) next.add(id) })
+      return next.size === prev.size ? prev : next
+    })
+  }, [tasks])
+
+  const stats = useMemo(() => ({
+    done: tasks.filter(t => t.is_done).length,
+  }), [tasks])
+
+  // ---------------------------------------------------------------------------
+  // Handlers
+  // ---------------------------------------------------------------------------
+  const handleSort = (field: string) => {
+    if (sortField === field) setSortDir(d => d === 'asc' ? 'desc' : 'asc')
+    else { setSortField(field); setSortDir('asc') }
   }
 
-  // Total column count for group header span
-  const totalColumns = 1 + propertyColumns.length + 2 // 1 title + property cols + drag handle + checkbox
+  const handleCustomSort = useCallback((field: string, dir: SortDir) => {
+    setSortField(field)
+    setSortDir(dir)
+  }, [])
 
-  // Virtualization for flat list
+  const handleUpdate = useCallback((taskId: string, updates: Partial<Task>) => {
+    onTaskUpdateProp?.(taskId, updates)
+  }, [onTaskUpdateProp])
+
+  // ---------------------------------------------------------------------------
+  // Inline title editing
+  // ---------------------------------------------------------------------------
+  const startTitleEdit = useCallback((row: number) => {
+    const task = displayTasks[row]
+    if (!task) return
+    setEditingCell({ row, col: COL_TITLE })
+    setEditingTitle(task.title)
+  }, [displayTasks])
+
+  const commitTitleEdit = useCallback(() => {
+    if (!editingCell || editingCell.col !== COL_TITLE) return
+    const task = displayTasks[editingCell.row]
+    if (!task) return
+    const trimmed = editingTitle.trim()
+    if (trimmed && trimmed !== task.title) {
+      handleUpdate(task.id, { title: trimmed })
+    }
+    setEditingCell(null)
+    setEditingTitle('')
+  }, [editingCell, editingTitle, displayTasks, handleUpdate])
+
+  const cancelTitleEdit = useCallback(() => {
+    setEditingCell(null)
+    setEditingTitle('')
+  }, [])
+
+  // ---------------------------------------------------------------------------
+  // Cell activation
+  // ---------------------------------------------------------------------------
+  const activateCell = useCallback((row: number, col: number) => {
+    const task = displayTasks[row]
+    if (!task) return
+
+    if (col === COL_SELECT) {
+      setSelectedRows(prev => {
+        const next = new Set(prev)
+        if (next.has(task.id)) next.delete(task.id)
+        else next.add(task.id)
+        return next
+      })
+      return
+    }
+
+    if (col === COL_DONE) {
+      handleUpdate(task.id, { is_done: !task.is_done })
+      return
+    }
+
+    if (col === COL_TITLE) {
+      startTitleEdit(row)
+      return
+    }
+
+    // Property column — trigger the interactive element
+    const cell = gridRef.current?.querySelector(`[data-row="${row}"][data-col="${col}"]`)
+    const trigger = cell?.querySelector('button, input, [role="combobox"]') as HTMLElement
+    trigger?.click()
+  }, [displayTasks, handleUpdate, startTitleEdit])
+
+  // ---------------------------------------------------------------------------
+  // Row selection
+  // ---------------------------------------------------------------------------
+  const handleRowSelect = useCallback((rowIdx: number, taskId: string, shiftKey: boolean) => {
+    setSelectedRows(prev => {
+      const next = new Set(prev)
+      if (shiftKey && lastSelectedIdx !== null) {
+        const [start, end] = [Math.min(lastSelectedIdx, rowIdx), Math.max(lastSelectedIdx, rowIdx)]
+        for (let i = start; i <= end; i++) next.add(displayTasks[i].id)
+      } else {
+        if (next.has(taskId)) next.delete(taskId)
+        else next.add(taskId)
+      }
+      return next
+    })
+    setLastSelectedIdx(rowIdx)
+  }, [lastSelectedIdx, displayTasks])
+
+  const handleSelectAll = useCallback(() => {
+    if (selectedRows.size === displayTasks.length) setSelectedRows(new Set())
+    else setSelectedRows(new Set(displayTasks.map(t => t.id)))
+  }, [selectedRows.size, displayTasks])
+
+  // ---------------------------------------------------------------------------
+  // Bulk actions
+  // ---------------------------------------------------------------------------
+  const bulkUpdate = useCallback((updates: Partial<Task>) => {
+    selectedRows.forEach(id => handleUpdate(id, updates))
+    setSelectedRows(new Set())
+  }, [selectedRows, handleUpdate])
+
+  // ---------------------------------------------------------------------------
+  // Keyboard navigation
+  // ---------------------------------------------------------------------------
+  const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
+    // Title editing mode — handle locally
+    if (editingCell?.col === COL_TITLE) {
+      if (e.key === 'Enter') { e.preventDefault(); commitTitleEdit() }
+      else if (e.key === 'Escape') { e.preventDefault(); cancelTitleEdit() }
+      else if (e.key === 'Tab') {
+        e.preventDefault()
+        commitTitleEdit()
+        const nextCol = e.shiftKey ? COL_DONE : Math.min(COL_TITLE + 1, colCount - 1)
+        setFocusedCell({ row: editingCell.row, col: nextCol })
+      }
+      return
+    }
+
+    // No focus — start navigating on arrow key
+    if (!focusedCell) {
+      if (['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+        e.preventDefault()
+        setFocusedCell({ row: 0, col: COL_TITLE })
+      }
+      return
+    }
+
+    const { row, col } = focusedCell
+    const maxRow = displayTasks.length - 1
+    const maxCol = colCount - 1
+
+    switch (e.key) {
+      case 'ArrowUp':
+        e.preventDefault()
+        setFocusedCell({ row: Math.max(0, row - 1), col })
+        break
+      case 'ArrowDown':
+        e.preventDefault()
+        setFocusedCell({ row: Math.min(maxRow, row + 1), col })
+        break
+      case 'ArrowLeft':
+        e.preventDefault()
+        setFocusedCell({ row, col: Math.max(0, col - 1) })
+        break
+      case 'ArrowRight':
+        e.preventDefault()
+        setFocusedCell({ row, col: Math.min(maxCol, col + 1) })
+        break
+      case 'Tab':
+        e.preventDefault()
+        if (e.shiftKey) {
+          if (col > 0) setFocusedCell({ row, col: col - 1 })
+          else if (row > 0) setFocusedCell({ row: row - 1, col: maxCol })
+        } else {
+          if (col < maxCol) setFocusedCell({ row, col: col + 1 })
+          else if (row < maxRow) setFocusedCell({ row: row + 1, col: 0 })
+        }
+        break
+      case 'Enter':
+        e.preventDefault()
+        if (e.metaKey || e.ctrlKey) {
+          // Cmd+Enter → open task detail
+          const task = displayTasks[row]
+          if (task) onTaskClick(task.id)
+        } else {
+          activateCell(row, col)
+        }
+        break
+      case 'Escape':
+        e.preventDefault()
+        setFocusedCell(null)
+        break
+      case ' ':
+        if (col === COL_SELECT) {
+          e.preventDefault()
+          const task = displayTasks[row]
+          if (task) handleRowSelect(row, task.id, e.shiftKey)
+        }
+        break
+      case 'F2':
+        e.preventDefault()
+        activateCell(row, col)
+        break
+    }
+  }, [focusedCell, editingCell, displayTasks, colCount, activateCell, handleRowSelect, commitTitleEdit, cancelTitleEdit, onTaskClick])
+
+  // ---------------------------------------------------------------------------
+  // Column resize
+  // ---------------------------------------------------------------------------
+  const handleResizeStart = useCallback((colId: string, e: React.MouseEvent) => {
+    e.preventDefault()
+    const propCol = propertyColumns.find(c => c.id === colId)
+    const currentW = columnWidths[colId] ?? (colId === '__title__' ? TITLE_DEFAULT_W : propCol?.defaultWidth ?? 128)
+    resizeRef.current = { colId, startX: e.clientX, startW: currentW }
+
+    const onMove = (ev: MouseEvent) => {
+      if (!resizeRef.current) return
+      const delta = ev.clientX - resizeRef.current.startX
+      const minW = colId === '__title__' ? TITLE_MIN_W : MIN_COL_W
+      const newW = Math.max(minW, resizeRef.current.startW + delta)
+      setColumnWidths(prev => ({ ...prev, [colId]: newW }))
+    }
+
+    const onUp = () => {
+      resizeRef.current = null
+      document.removeEventListener('mousemove', onMove)
+      document.removeEventListener('mouseup', onUp)
+      document.body.style.cursor = ''
+      document.body.style.userSelect = ''
+    }
+
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
+    document.addEventListener('mousemove', onMove)
+    document.addEventListener('mouseup', onUp)
+  }, [columnWidths, propertyColumns])
+
+  // ---------------------------------------------------------------------------
+  // Virtualization
+  // ---------------------------------------------------------------------------
   const tableRefCallback = useCallback((node: HTMLDivElement | null) => {
     if (node) {
       const vp = node.closest('[data-slot="scroll-area-viewport"]') as HTMLElement
@@ -496,211 +768,331 @@ export function GridView({ plotId, phases, tasks, onTaskClick, onTaskUpdate: onT
     }
   }, [])
 
-  const sortedFlatTasks = useMemo(() =>
-    isNoneGrouping ? sortTaskList(localTasks) : [],
-    [isNoneGrouping, sortTaskList, localTasks]
-  )
-
-  const HEADER_H = 36 // h-9 sticky header
-  const flatVirtualizer = useVirtualizer({
-    count: scrollEl ? sortedFlatTasks.length : 0,
+  const virtualizer = useVirtualizer({
+    count: scrollEl && !isGrouped ? sortedTasks.length : 0,
     getScrollElement: () => scrollEl,
-    estimateSize: () => 40, // h-10
+    estimateSize: () => ROW_H,
     overscan: 20,
-    scrollMargin: HEADER_H,
   })
 
+  // Scroll focused row into view
+  useEffect(() => {
+    if (!focusedCell) return
+    if (!isGrouped) {
+      virtualizer.scrollToIndex(focusedCell.row, { align: 'auto' })
+    } else {
+      const el = gridRef.current?.querySelector(`[data-row="${focusedCell.row}"]`)
+      el?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [focusedCell?.row, isGrouped]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---------------------------------------------------------------------------
+  // Derived
+  // ---------------------------------------------------------------------------
+  const titleW = getColWidth('__title__', TITLE_DEFAULT_W)
+  const allSelected = displayTasks.length > 0 && selectedRows.size === displayTasks.length
+  const someSelected = selectedRows.size > 0
+
+  // ---------------------------------------------------------------------------
+  // Render
+  // ---------------------------------------------------------------------------
   return (
-    <DndContext
-      sensors={sensors}
-      collisionDetection={closestCenter}
-      onDragStart={handleDragStart}
-      onDragEnd={handleDragEnd}
+    <div
+      className="h-full flex flex-col outline-none"
+      onKeyDown={handleKeyDown}
+      tabIndex={0}
+      ref={gridRef}
     >
-      <div className="h-full flex flex-col">
-        {/* Stats */}
+      {/* Bulk Actions Bar */}
+      {someSelected ? (
+        <div className="px-5 py-2 border-b border-border bg-primary/5 flex items-center gap-3 flex-shrink-0">
+          <span className="text-xs font-medium text-primary">{selectedRows.size} selected</span>
+          <div className="h-4 w-px bg-border" />
+          <BulkStatusButton onSelect={s => bulkUpdate({ status: s })} />
+          <BulkPriorityButton onSelect={p => bulkUpdate({ priority: p })} />
+          <BulkDoneButton onToggle={done => bulkUpdate({ is_done: done })} />
+          <button
+            onClick={() => setSelectedRows(new Set())}
+            className="text-xs text-muted-foreground hover:text-foreground ml-auto"
+          >
+            Clear
+          </button>
+        </div>
+      ) : (
         <div className="px-5 py-3 border-b border-border flex items-center gap-4 flex-shrink-0">
           <span className="text-xs text-muted-foreground">{tasks.length} tasks</span>
           <span className="text-xs text-muted-foreground">·</span>
           <span className="text-xs text-status-done">{stats.done} done</span>
         </div>
+      )}
 
-        {/* Table */}
-        <ScrollArea className="flex-1 min-h-0">
-          <div ref={tableRefCallback} className="min-w-[900px]">
-            {/* Header */}
-            <div className="flex items-center h-9 bg-card border-b border-border sticky top-0 z-10">
-              <div className="w-8 flex-shrink-0" />
-              <div className={CHECKBOX_W} />
-              {/* Title column header */}
+      {/* Table */}
+      <ScrollArea className="flex-1 min-h-0">
+        <div ref={tableRefCallback} className="min-w-[900px]">
+          {/* Header */}
+          <div className="flex items-center bg-card border-b border-border sticky top-0 z-10" style={{ height: HEADER_H }}>
+            {/* Select All */}
+            <div
+              className="flex-shrink-0 h-full flex items-center justify-center cursor-pointer border-r border-border"
+              style={{ width: SELECT_W }}
+              onClick={handleSelectAll}
+            >
+              <div className={cn(
+                'w-3.5 h-3.5 rounded border transition-colors',
+                allSelected ? 'bg-primary border-primary' : someSelected ? 'bg-primary/30 border-primary' : 'border-muted-foreground/40 hover:border-primary'
+              )}>
+                {(allSelected || someSelected) && (
+                  <svg viewBox="0 0 12 12" fill="none" className="w-full h-full text-white">
+                    {allSelected
+                      ? <path d="M2 6l3 3 5-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                      : <path d="M3 6h6" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>}
+                  </svg>
+                )}
+              </div>
+            </div>
+
+            {/* Done column spacer */}
+            <div className="flex-shrink-0 border-r border-border" style={{ width: DONE_W }} />
+
+            {/* Title column header */}
+            <div className="relative flex-shrink-0 border-r border-border" style={{ width: titleW, minWidth: TITLE_MIN_W }}>
               <button
                 onClick={() => handleSort('title')}
                 className={cn(
-                  'group px-3 h-full flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider',
+                  'group w-full px-3 h-full flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider',
                   'text-muted-foreground hover:text-foreground transition-colors',
-                  TITLE_COLUMN.width,
                   sortField === 'title' && 'text-foreground'
                 )}
+                style={{ height: HEADER_H }}
               >
-                {TITLE_COLUMN.label}
+                Task
                 <SortIcon active={sortField === 'title'} dir={sortDir} />
               </button>
-              {/* Property column headers — system + custom */}
-              {propertyColumns.map(col => {
-                // System property columns with known sort keys use simple sort buttons
-                if (col.propertyDef?.is_system) {
-                  return (
+              <div
+                className="absolute top-0 right-0 w-1 h-full cursor-col-resize hover:bg-primary/40 transition-colors z-20"
+                onMouseDown={e => handleResizeStart('__title__', e)}
+              />
+            </div>
+
+            {/* Property column headers */}
+            {propertyColumns.map(col => {
+              const w = getColWidth(col.id, col.defaultWidth)
+              const isSys = col.propertyDef?.is_system
+              return (
+                <div key={col.id} className="relative flex-shrink-0 border-r border-border" style={{ width: w }}>
+                  {isSys ? (
                     <button
-                      key={col.id}
                       onClick={() => handleSort(col.id)}
                       className={cn(
-                        'group px-3 h-full flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider',
+                        'group w-full px-3 flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider',
                         'text-muted-foreground hover:text-foreground transition-colors',
-                        col.width,
-                        col.align === 'right' && 'justify-end',
                         col.align === 'center' && 'justify-center',
+                        col.align === 'right' && 'justify-end',
                         sortField === col.id && 'text-foreground'
                       )}
+                      style={{ height: HEADER_H }}
                     >
                       {col.label}
                       <SortIcon active={sortField === col.id} dir={sortDir} />
                     </button>
-                  )
-                }
-                // Custom property columns use PropertyColumnHeader (rename/delete)
-                return (
-                  <div key={col.id} className={cn('h-full', col.width)}>
-                    <PropertyColumnHeader
-                      definition={col.propertyDef!}
-                      sortField={sortField}
-                      onSort={handleCustomSort}
-                      onRename={name => updateProperty(col.propertyDef!.id, { name })}
-                      onHide={() => {
-                        // Hiding is handled by view toolbar PropertiesVisibility; no-op here
-                      }}
-                      onDelete={() => deleteProperty(col.propertyDef!.id)}
-                    />
-                  </div>
-                )
-              })}
-              {/* Add property "+" button */}
-              {plotId && (
-                <div className="w-10 flex-shrink-0 h-full flex items-center justify-center">
-                  <AddPropertyPopover
-                    plotId={plotId}
-                    existingProperties={propertyDefinitions ?? []}
-                    align="end"
+                  ) : (
+                    <div style={{ height: HEADER_H }}>
+                      <PropertyColumnHeader
+                        definition={col.propertyDef!}
+                        sortField={sortField}
+                        onSort={handleCustomSort}
+                        onRename={name => updateProperty(col.propertyDef!.id, { name })}
+                        onHide={() => {}}
+                        onDelete={() => deleteProperty(col.propertyDef!.id)}
+                      />
+                    </div>
+                  )}
+                  {/* Resize handle */}
+                  <div
+                    className="absolute top-0 right-0 w-1 h-full cursor-col-resize hover:bg-primary/40 transition-colors z-20"
+                    onMouseDown={e => handleResizeStart(col.id, e)}
                   />
                 </div>
-              )}
-            </div>
+              )
+            })}
 
-            {/* Rows — grouped or flat */}
-            {isNoneGrouping ? (
-              // Flat: virtualized SortableContext for all tasks
-              <SortableContext items={sortedFlatTasks.map(c => c.id)} strategy={verticalListSortingStrategy}>
-                <div style={{ height: flatVirtualizer.getTotalSize(), position: 'relative' }}>
-                  {flatVirtualizer.getVirtualItems().map(vItem => {
-                    const task = sortedFlatTasks[vItem.index]
-                    return (
-                      <div
-                        key={task.id}
-                        data-index={vItem.index}
-                        ref={flatVirtualizer.measureElement}
-                        style={{
-                          position: 'absolute',
-                          top: 0,
-                          left: 0,
-                          width: '100%',
-                          transform: `translateY(${vItem.start}px)`,
-                        }}
-                      >
-                        <SortableRow
-                          task={task}
-                          phase={getPhase(task.phase_id)}
-                          onClick={() => onTaskClick(task.id)}
-                          onUpdate={updates => handleUpdate(task.id, updates)}
-                          isEven={vItem.index % 2 === 0}
-                          collaborators={collaborators}
-                          propertyColumns={propertyColumns}
-                          onPropertyValueChange={onPropertyValueChange}
-                        />
-                      </div>
-                    )
-                  })}
-                </div>
-              </SortableContext>
-            ) : (
-              // Grouped: group headers + per-group SortableContexts
-              groups.map(group => {
-                const sorted = sortTaskList(group.tasks)
+            {/* Add property */}
+            {plotId && (
+              <div className="w-10 flex-shrink-0 h-full flex items-center justify-center">
+                <AddPropertyPopover plotId={plotId} existingProperties={propertyDefinitions ?? []} align="end" />
+              </div>
+            )}
+          </div>
+
+          {/* Rows — flat virtualized or grouped */}
+          {isGrouped && groupRenderData ? (
+            <div>
+              {groupRenderData.map(({ group, tasks: groupSortedTasks, startIdx }) => {
                 const isExpanded = expandedGroups.has(group.id)
                 return (
                   <div key={group.id}>
-                    <GroupHeader
-                      group={group}
-                      isExpanded={isExpanded}
-                      onToggle={() => toggleGroup(group.id)}
-                      colSpan={totalColumns}
-                    />
-                    <div className={cn(
-                      'grid transition-[grid-template-rows] duration-200',
-                      isExpanded ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
-                    )}>
-                      <div className="overflow-hidden">
-                        <SortableContext items={isExpanded ? sorted.map(c => c.id) : []} strategy={verticalListSortingStrategy}>
-                          {isExpanded && sorted.map((task, i) => (
-                            <SortableRow
-                              key={task.id}
-                              task={task}
-                              phase={getPhase(task.phase_id)}
-                              onClick={() => onTaskClick(task.id)}
-                              onUpdate={updates => handleUpdate(task.id, updates)}
-                              isEven={i % 2 === 0}
-                              collaborators={collaborators}
-                              propertyColumns={propertyColumns}
-                              onPropertyValueChange={onPropertyValueChange}
-                            />
-                          ))}
-                        </SortableContext>
+                    {/* Group header */}
+                    <div
+                      className="flex items-center border-b border-border bg-muted/50 cursor-pointer hover:bg-muted/70 transition-colors sticky top-9 z-[5]"
+                      style={{ height: ROW_H }}
+                      onClick={() => toggleGroup(group.id)}
+                    >
+                      <div className="flex items-center gap-2 px-4 min-w-0 flex-1">
+                        <ChevronRight
+                          size={14}
+                          className={cn(
+                            'flex-shrink-0 text-muted-foreground transition-transform duration-150',
+                            isExpanded && 'rotate-90',
+                          )}
+                        />
+                        {group.color && (
+                          <div className="color-dot flex-shrink-0" style={{ backgroundColor: group.color }} />
+                        )}
+                        <span className="text-sm font-medium text-foreground truncate">{group.label}</span>
+                        <span className="text-xs text-muted-foreground flex-shrink-0">{group.tasks.length}</span>
+                        {group.progress > 0 && (
+                          <div className="flex items-center gap-1.5 flex-shrink-0 ml-2">
+                            <div className="w-16 h-1 rounded-full bg-border overflow-hidden">
+                              <div
+                                className="h-full rounded-full bg-status-done transition-all"
+                                style={{ width: `${group.progress}%` }}
+                              />
+                            </div>
+                            <span className="text-[10px] text-muted-foreground">{group.progress}%</span>
+                          </div>
+                        )}
                       </div>
                     </div>
+                    {/* Group rows */}
+                    {isExpanded && groupSortedTasks.map((task, taskIdx) => {
+                      const rowIdx = startIdx + taskIdx
+                      const isFocusedRow = focusedCell?.row === rowIdx
+                      return (
+                        <GridRow
+                          key={task.id}
+                          task={task}
+                          rowIdx={rowIdx}
+                          phases={phases}
+                          isEven={taskIdx % 2 === 0}
+                          isSelected={selectedRows.has(task.id)}
+                          focusedCol={isFocusedRow ? (focusedCell?.col ?? null) : null}
+                          editingTitle={editingCell?.row === rowIdx && editingCell.col === COL_TITLE ? editingTitle : null}
+                          titleInputRef={editingCell?.row === rowIdx && editingCell.col === COL_TITLE ? titleInputRef : undefined}
+                          onEditingTitleChange={setEditingTitle}
+                          onCommitTitle={commitTitleEdit}
+                          onCancelTitle={cancelTitleEdit}
+                          onCellClick={col => setFocusedCell({ row: rowIdx, col })}
+                          onCellDoubleClick={col => {
+                            setFocusedCell({ row: rowIdx, col })
+                            activateCell(rowIdx, col)
+                          }}
+                          onSelectToggle={e => handleRowSelect(rowIdx, task.id, e.shiftKey)}
+                          onUpdate={updates => handleUpdate(task.id, updates)}
+                          onTaskClick={() => onTaskClick(task.id)}
+                          collaborators={collaborators}
+                          propertyColumns={propertyColumns}
+                          getColWidth={getColWidth}
+                          onPropertyValueChange={onPropertyValueChange}
+                          onArtifactClick={(id, title) => setArtifactModalTask({ id, title })}
+                        />
+                      )
+                    })}
                   </div>
                 )
-              })
-            )}
-
-            {/* Footer */}
-            <div className="flex items-center h-9 bg-card border-t border-border sticky bottom-0">
-              <div className="w-8 flex-shrink-0" />
-              <div className={CHECKBOX_W} />
-              <div className={cn('px-3 text-xs font-medium text-foreground', TITLE_COLUMN.width)}>{tasks.length} tasks</div>
-              {/* Footer cells for property columns */}
-              {propertyColumns.map(col => {
-                const sysKey = col.propertyDef?.system_key
-                if (sysKey === 'phase') {
-                  return <div key={col.id} className={cn('px-3 text-xs text-muted-foreground', col.width)}>{phases.length} phases</div>
-                }
-                if (sysKey === 'status') {
-                  return (
-                    <div key={col.id} className={cn('px-3 flex justify-center text-xs text-muted-foreground', col.width)}>
-                      {stats.done}/{tasks.length}
-                    </div>
-                  )
-                }
-                return <div key={col.id} className={cn('px-3', col.width)} />
               })}
-              {plotId && <div className="w-10 flex-shrink-0" />}
             </div>
-          </div>
-          <ScrollBar orientation="horizontal" />
-        </ScrollArea>
-      </div>
+          ) : (
+            <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
+              {virtualizer.getVirtualItems().map(vItem => {
+                const task = sortedTasks[vItem.index]
+                const rowIdx = vItem.index
+                const isFocusedRow = focusedCell?.row === rowIdx
 
-      {/* Drag Overlay */}
-      <DragOverlay>
-        {activeTask && <RowOverlay task={activeTask} phase={getPhase(activeTask.phase_id)} propertyColumns={propertyColumns} />}
-      </DragOverlay>
-    </DndContext>
+                return (
+                  <div
+                    key={task.id}
+                    data-index={vItem.index}
+                    ref={virtualizer.measureElement}
+                    style={{
+                      position: 'absolute',
+                      top: 0,
+                      left: 0,
+                      width: '100%',
+                      transform: `translateY(${vItem.start}px)`,
+                    }}
+                  >
+                    <GridRow
+                      task={task}
+                      rowIdx={rowIdx}
+                      phases={phases}
+                      isEven={rowIdx % 2 === 0}
+                      isSelected={selectedRows.has(task.id)}
+                      focusedCol={isFocusedRow ? (focusedCell?.col ?? null) : null}
+                      editingTitle={editingCell?.row === rowIdx && editingCell.col === COL_TITLE ? editingTitle : null}
+                      titleInputRef={editingCell?.row === rowIdx && editingCell.col === COL_TITLE ? titleInputRef : undefined}
+                      onEditingTitleChange={setEditingTitle}
+                      onCommitTitle={commitTitleEdit}
+                      onCancelTitle={cancelTitleEdit}
+                      onCellClick={col => setFocusedCell({ row: rowIdx, col })}
+                      onCellDoubleClick={col => {
+                        setFocusedCell({ row: rowIdx, col })
+                        activateCell(rowIdx, col)
+                      }}
+                      onSelectToggle={e => handleRowSelect(rowIdx, task.id, e.shiftKey)}
+                      onUpdate={updates => handleUpdate(task.id, updates)}
+                      onTaskClick={() => onTaskClick(task.id)}
+                      collaborators={collaborators}
+                      propertyColumns={propertyColumns}
+                      getColWidth={getColWidth}
+                      onPropertyValueChange={onPropertyValueChange}
+                      onArtifactClick={(id, title) => setArtifactModalTask({ id, title })}
+                    />
+                  </div>
+                )
+              })}
+            </div>
+          )}
+
+          {/* Footer */}
+          <div className="flex items-center bg-card border-t border-border sticky bottom-0" style={{ height: HEADER_H }}>
+            <div className="flex-shrink-0 border-r border-border" style={{ width: SELECT_W }} />
+            <div className="flex-shrink-0 border-r border-border" style={{ width: DONE_W }} />
+            <div
+              className="px-3 text-xs font-medium text-foreground flex-shrink-0 border-r border-border"
+              style={{ width: titleW, minWidth: TITLE_MIN_W }}
+            >
+              {tasks.length} tasks
+            </div>
+            {propertyColumns.map(col => {
+              const w = getColWidth(col.id, col.defaultWidth)
+              const sysKey = col.propertyDef?.system_key
+              if (sysKey === 'phase') {
+                return <div key={col.id} className="px-3 text-xs text-muted-foreground flex-shrink-0 border-r border-border" style={{ width: w }}>{phases.length} phases</div>
+              }
+              if (sysKey === 'status') {
+                return (
+                  <div key={col.id} className="px-3 flex justify-center text-xs text-muted-foreground flex-shrink-0 border-r border-border" style={{ width: w }}>
+                    {stats.done}/{tasks.length}
+                  </div>
+                )
+              }
+              return <div key={col.id} className="px-3 flex-shrink-0 border-r border-border" style={{ width: w }} />
+            })}
+            {plotId && <div className="w-10 flex-shrink-0" />}
+          </div>
+        </div>
+        <ScrollBar orientation="horizontal" />
+      </ScrollArea>
+
+      {/* Artifact Preview Modal */}
+      {artifactModalTask && (
+        <ArtifactPreviewModal
+          open={!!artifactModalTask}
+          onOpenChange={open => { if (!open) setArtifactModalTask(null) }}
+          taskId={artifactModalTask.id}
+          taskTitle={artifactModalTask.title}
+        />
+      )}
+    </div>
   )
 }

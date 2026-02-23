@@ -34,8 +34,8 @@ export function OutlinePhaseTimeline({ phases, animated = true }: OutlinePhaseTi
         isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8',
       )}
     >
-      <div className="max-w-4xl mx-auto px-5 pb-12">
-        <h2 className="text-sm font-semibold text-foreground uppercase tracking-wide mb-5">
+      <div className="outline-section pb-8">
+        <h2 className="outline-heading mb-5">
           Phases
         </h2>
 

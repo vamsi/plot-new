@@ -5,7 +5,6 @@
 // =============================================================================
 
 import { useState, useRef, useEffect } from 'react'
-import { Badge } from '@/components/ui/badge'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -93,26 +92,20 @@ export function OutlineRisks({ risks, animated = true, onRisksChange }: OutlineR
         isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8',
       )}
     >
-      <div className="max-w-4xl mx-auto px-5 pb-12">
+      <div className="outline-section pb-8">
         <div className="flex items-center justify-between mb-5">
-          <h2 className="text-sm font-semibold text-foreground uppercase tracking-wide">
+          <h2 className="outline-heading">
             Risks & Considerations
           </h2>
-          <div className="flex items-center gap-2">
-            {highCount > 0 && (
-              <Badge variant="destructive" className="text-xs">{highCount} high</Badge>
-            )}
-            {mediumCount > 0 && (
-              <Badge variant="warning" className="text-xs">{mediumCount} medium</Badge>
-            )}
-            {lowCount > 0 && (
-              <Badge variant="muted" className="text-xs">{lowCount} low</Badge>
-            )}
+          <div className="flex items-center gap-3 text-xs text-muted-foreground">
+            {highCount > 0 && <span className="text-destructive">{highCount} high</span>}
+            {mediumCount > 0 && <span className="text-yellow-600">{mediumCount} medium</span>}
+            {lowCount > 0 && <span>{lowCount} low</span>}
           </div>
         </div>
 
         {risks.length > 0 ? (
-          <div className="border border-border rounded-xl bg-card divide-y divide-border">
+          <div className="outline-card divide-y divide-border">
             {risks.map((risk, index) => (
               <div
                 key={`${risk.level}-${index}`}
@@ -185,7 +178,7 @@ export function OutlineRisks({ risks, animated = true, onRisksChange }: OutlineR
           </div>
         ) : (
           /* Empty state — only shown when editable (non-editable returns null above) */
-          <div className="border border-dashed border-border rounded-xl p-8 text-center">
+          <div className="border border-dashed border-border rounded-xl p-8 text-center shadow-xs">
             <p className="text-sm text-muted-foreground mb-3">No risks identified</p>
           </div>
         )}

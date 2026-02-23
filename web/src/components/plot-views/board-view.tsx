@@ -34,6 +34,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { PlusIcon } from '@/components/icons'
 import { MoreHorizontal, Expand, Paperclip } from 'lucide-react'
+import { ArtifactPreviewModal } from './shared'
 import { cn } from '@/lib/utils'
 import { TASK } from '@/constants'
 import type { Task, PlotCollaborator, PropertyDefinition } from '@/types'
@@ -68,9 +69,10 @@ interface TaskCardProps {
   compactMode?: boolean
   propertyDefinitions?: PropertyDefinition[]
   onPropertyValueChange?: (taskId: string, propertyId: string, data: Record<string, unknown> | null) => void
+  onArtifactClick?: (taskId: string, taskTitle: string) => void
 }
 
-function TaskCard({ task, onClick, onUpdate, onDelete, isDragging, isHighlighted, collaborators, properties, compactMode, propertyDefinitions, onPropertyValueChange }: TaskCardProps) {
+function TaskCard({ task, onClick, onUpdate, onDelete, isDragging, isHighlighted, collaborators, properties, compactMode, propertyDefinitions, onPropertyValueChange, onArtifactClick }: TaskCardProps) {
   const isDone = task.is_done
   const [confirmDelete, setConfirmDelete] = useState(false)
 
@@ -147,10 +149,13 @@ function TaskCard({ task, onClick, onUpdate, onDelete, isDragging, isHighlighted
               />
             ))}
           {properties?.artifacts !== false && (task.artifact_count ?? 0) > 0 && (
-            <div className="flex items-center gap-1.5 text-muted-foreground py-0.5">
+            <button
+              onClick={(e) => { e.stopPropagation(); onArtifactClick?.(task.id, task.title) }}
+              className="flex items-center gap-1.5 text-muted-foreground py-0.5 hover:text-foreground transition-colors"
+            >
               <Paperclip className="w-3.5 h-3.5 opacity-60" />
               <span className="text-xs">{task.artifact_count}</span>
-            </div>
+            </button>
           )}
         </div>
       )}
@@ -163,7 +168,7 @@ function TaskCard({ task, onClick, onUpdate, onDelete, isDragging, isHighlighted
 // Adds drag-and-drop capabilities to TaskCard
 // =============================================================================
 
-function SortableTask({ task, onClick, onUpdate, onDelete, isHighlighted, collaborators, properties, compactMode, propertyDefinitions, onPropertyValueChange }: Omit<TaskCardProps, 'isDragging'>) {
+function SortableTask({ task, onClick, onUpdate, onDelete, isHighlighted, collaborators, properties, compactMode, propertyDefinitions, onPropertyValueChange, onArtifactClick }: Omit<TaskCardProps, 'isDragging'>) {
   const {
     attributes,
     listeners,
@@ -181,7 +186,7 @@ function SortableTask({ task, onClick, onUpdate, onDelete, isHighlighted, collab
 
   return (
     <div ref={setNodeRef} style={style} {...attributes} {...listeners}>
-      <TaskCard task={task} onClick={onClick} onUpdate={onUpdate} onDelete={onDelete} isDragging={isDragging} isHighlighted={isHighlighted} collaborators={collaborators} properties={properties} compactMode={compactMode} propertyDefinitions={propertyDefinitions} onPropertyValueChange={onPropertyValueChange} />
+      <TaskCard task={task} onClick={onClick} onUpdate={onUpdate} onDelete={onDelete} isDragging={isDragging} isHighlighted={isHighlighted} collaborators={collaborators} properties={properties} compactMode={compactMode} propertyDefinitions={propertyDefinitions} onPropertyValueChange={onPropertyValueChange} onArtifactClick={onArtifactClick} />
     </div>
   )
 }
@@ -205,9 +210,10 @@ interface GroupColumnProps {
   propertyDefinitions?: PropertyDefinition[]
   onPropertyValueChange?: (taskId: string, propertyId: string, data: Record<string, unknown> | null) => void
   isNoneGroup?: boolean
+  onArtifactClick?: (taskId: string, taskTitle: string) => void
 }
 
-function GroupColumn({ group, onTaskClick, onTaskUpdate, onInlineCreate, onOpenCreateDialog, onTaskDelete, highlightedCardId, collaborators, properties, compactMode, propertyDefinitions, onPropertyValueChange, isNoneGroup }: GroupColumnProps) {
+function GroupColumn({ group, onTaskClick, onTaskUpdate, onInlineCreate, onOpenCreateDialog, onTaskDelete, highlightedCardId, collaborators, properties, compactMode, propertyDefinitions, onPropertyValueChange, isNoneGroup, onArtifactClick }: GroupColumnProps) {
   const { setNodeRef, isOver } = useDroppable({
     id: `group:${group.id}`,
     data: { type: 'group', groupId: group.id },
@@ -242,13 +248,13 @@ function GroupColumn({ group, onTaskClick, onTaskUpdate, onInlineCreate, onOpenC
       ref={setNodeRef}
       style={isNoneGroup ? undefined : { width: TASK.COLUMN_WIDTH }}
       className={cn(
-        'flex-shrink-0 flex flex-col h-full rounded-lg transition-colors',
+        'flex-shrink-0 flex flex-col h-full rounded-lg transition-colors border border-border/50 bg-card p-3',
         isNoneGroup && 'flex-1 min-w-[300px]',
-        isOver && 'bg-primary/5 ring-2 ring-primary/20'
+        isOver && 'bg-primary/5 ring-2 ring-primary/20 border-primary/30'
       )}
     >
       {/* Column Header */}
-      <div className="flex items-center gap-2 mb-4 px-1">
+      <div className="flex items-center gap-2 mb-3">
         {group.color && (
           <div className="color-dot-lg" style={{ backgroundColor: group.color }} />
         )}
@@ -287,6 +293,7 @@ function GroupColumn({ group, onTaskClick, onTaskUpdate, onInlineCreate, onOpenC
                       compactMode={compactMode}
                       propertyDefinitions={propertyDefinitions}
                       onPropertyValueChange={onPropertyValueChange}
+                      onArtifactClick={onArtifactClick}
                     />
                   </div>
                 </div>
@@ -302,7 +309,7 @@ function GroupColumn({ group, onTaskClick, onTaskUpdate, onInlineCreate, onOpenC
 
         {/* Inline Create Form */}
         {isCreating ? (
-          <div className="mt-3 px-1 pb-4">
+          <div className="mt-3 pb-1">
             <input
               autoFocus
               type="text"
@@ -319,7 +326,7 @@ function GroupColumn({ group, onTaskClick, onTaskUpdate, onInlineCreate, onOpenC
             />
           </div>
         ) : (
-          <div className="flex items-center gap-1 mt-3 px-1 pb-4">
+          <div className="flex items-center gap-1 mt-3 pb-1">
             <button
               onClick={() => setIsCreating(true)}
               className="add-new-btn flex-1"
@@ -378,6 +385,7 @@ export function BoardView({ phases, tasks, onTaskClick, highlightedCardId, onTas
   const [activeId, setActiveId] = useState<string | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [dialogDefaults, setDialogDefaults] = useState<Partial<CreateTaskFormData>>({})
+  const [artifactModalTask, setArtifactModalTask] = useState<{ id: string; title: string } | null>(null)
 
   // Ref to capture the dragged task's original group value at drag-start.
   // Compared at drag-end to decide whether to persist to API.
@@ -570,8 +578,8 @@ export function BoardView({ phases, tasks, onTaskClick, highlightedCardId, onTas
       onDragEnd={handleDragEnd}
     >
       <ScrollArea className="h-full">
-        <div className="p-5 pb-8">
-          <div className="flex gap-6">
+        <div className="p-4 pb-8">
+          <div className="flex gap-4">
             {groups.map(group => (
               <GroupColumn
                 key={group.id}
@@ -588,6 +596,7 @@ export function BoardView({ phases, tasks, onTaskClick, highlightedCardId, onTas
                 propertyDefinitions={propertyDefinitions}
                 onPropertyValueChange={onPropertyValueChange}
                 isNoneGroup={isNoneGrouping}
+                onArtifactClick={(taskId, taskTitle) => setArtifactModalTask({ id: taskId, title: taskTitle })}
               />
             ))}
           </div>
@@ -612,6 +621,16 @@ export function BoardView({ phases, tasks, onTaskClick, highlightedCardId, onTas
           phases={phases}
           defaults={dialogDefaults}
           onSubmit={handleDialogSubmit}
+        />
+      )}
+
+      {/* Artifact Preview Modal */}
+      {artifactModalTask && (
+        <ArtifactPreviewModal
+          open={!!artifactModalTask}
+          onOpenChange={(open) => { if (!open) setArtifactModalTask(null) }}
+          taskId={artifactModalTask.id}
+          taskTitle={artifactModalTask.title}
         />
       )}
     </DndContext>

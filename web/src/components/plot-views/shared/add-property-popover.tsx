@@ -91,7 +91,7 @@ export function AddPropertyPopover({
           </button>
         )}
       </PopoverTrigger>
-      <PopoverContent align={align} className="w-72 p-0" sideOffset={8}>
+      <PopoverContent align={align} side="bottom" className="w-72 p-0 max-h-[80vh] overflow-y-auto" sideOffset={8} collisionPadding={16}>
         {step === 'type' ? (
           <TypeSelectionStep onSelect={handleSelectType} />
         ) : (

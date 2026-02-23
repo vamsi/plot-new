@@ -234,7 +234,7 @@ async def create_plot(
     cache.invalidate(f"plots:user:{auth.user_id}:*")
 
     from app.services.system_properties import ensure_system_properties
-    await ensure_system_properties(auth.db, plot.id)
+    await ensure_system_properties(auth.db, plot.id)  # returns (props, option_maps) — unused here
 
     await auth.db.commit()
     plot = await _reload_plot(auth.db, plot.id)
@@ -284,7 +284,7 @@ async def generate_plot(
 
     # Create all system properties (phase, status, priority, etc.)
     from app.services.system_properties import ensure_system_properties
-    sys_props = await ensure_system_properties(auth.db, plot.id)
+    sys_props, _ = await ensure_system_properties(auth.db, plot.id)
     phase_prop = sys_props.get("phase")
 
     for pname, pslug, pcolor, porder in phase_defs:

@@ -43,7 +43,7 @@ export function OutlineReadOnly({
   const outline = useOutlineData(data, artifacts)
 
   return (
-    <div className="overflow-y-auto" id="plot-export-target">
+    <div className="overflow-y-auto bg-background-secondary py-2" id="plot-export-target">
       <OutlineHero
         plotName={outline.plotName}
         description={outline.description}
@@ -82,11 +82,11 @@ export function OutlineReadOnly({
 
       {/* Read-only overview notes (if any) */}
       {overviewHtml && (
-        <div className="max-w-4xl mx-auto px-5 pb-12">
-          <h2 className="text-sm font-semibold text-foreground uppercase tracking-wide mb-5">
+        <div className="outline-section pb-12">
+          <h2 className="outline-heading mb-5">
             Notes
           </h2>
-          <div className="border border-border rounded-xl bg-card p-6">
+          <div className="outline-card p-6">
             <div
               className="overview-editor"
               dangerouslySetInnerHTML={{ __html: overviewHtml }}

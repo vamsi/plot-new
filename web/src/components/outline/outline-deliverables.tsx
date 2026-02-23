@@ -3,7 +3,6 @@
 // Beautiful grid of AI-generated artifact previews
 // =============================================================================
 
-import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { useScrollReveal } from './use-outline-data'
 import type { SharedArtifact } from '@/types'
@@ -107,7 +106,7 @@ function CodePreview({ content }: { content: Record<string, unknown> }) {
   return (
     <div className="mt-3">
       {filename && (
-        <span className="text-[10px] text-muted-foreground font-mono">{filename}</span>
+        <span className="text-xs text-muted-foreground font-mono">{filename}</span>
       )}
       <pre className="text-xs text-muted-foreground font-mono bg-muted/50 rounded p-2 mt-1 overflow-hidden line-clamp-3">
         {code.slice(0, 200)}
@@ -177,9 +176,9 @@ export function OutlineDeliverables({
         isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8',
       )}
     >
-      <div className="max-w-4xl mx-auto px-5 pb-12">
+      <div className="outline-section pb-8">
         <div className="flex items-center justify-between mb-5">
-          <h2 className="text-sm font-semibold text-foreground uppercase tracking-wide">
+          <h2 className="outline-heading">
             Deliverables
           </h2>
           {totalCount > deliverables.length && onSwitchToViews && (
@@ -196,7 +195,7 @@ export function OutlineDeliverables({
           {deliverables.map(artifact => (
             <div
               key={artifact.id}
-              className="border border-border rounded-xl p-4 bg-card hover:border-border-hover hover:shadow-xs transition-all"
+              className="outline-card p-4 hover:border-border-hover transition-all"
             >
               {/* Type badge */}
               <div className="flex items-start gap-3 mb-1">
@@ -210,9 +209,9 @@ export function OutlineDeliverables({
                   <h4 className="text-sm font-medium text-foreground truncate">
                     {artifact.title}
                   </h4>
-                  <Badge variant="outline" className="text-[10px] mt-1">
+                  <span className="text-xs text-muted-foreground mt-1">
                     {artifact.type_label || artifact.artifact_type}
-                  </Badge>
+                  </span>
                 </div>
               </div>
 
