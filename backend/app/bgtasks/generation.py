@@ -470,6 +470,7 @@ async def _run_generation(
                 phase_target = base_per_phase + (1 if idx < remainder else 0)
 
                 async with skeleton_semaphore:
+                    _skel_t0 = time.monotonic()
                     with track_usage() as _t_skel:
                         result = await _llm.generate_structured(
                             system=TASK_SKELETON_PHASE_SYSTEM.format(
@@ -490,6 +491,7 @@ async def _run_generation(
                             temperature=TEMP_STRUCTURE,
                         )
                     _skeleton_trackers.append(_t_skel)
+                    logger.info(f"[BG]   Phase '{phase.name}' skeleton LLM call: {time.monotonic() - _skel_t0:.1f}s")
                     # Force correct phase_slug on all tasks (defensive)
                     from app.ai.schemas import TaskSkeleton
                     tasks = []
@@ -671,13 +673,14 @@ async def _run_generation(
                     batch_titles = [s["title"] for s in batch]
                     logger.info(f"[BG]   Batch {idx + 1}/{len(batches)}: starting enrichment for {len(batch)} tasks")
                     enriched_ok = False
+                    _enrich_t0 = time.monotonic()
                     try:
                         with track_usage() as _t_enrich:
                             batch_tasks = await enricher_agent._enrich_single_batch(
                                 enricher_system, prompt, batch, all_titles, idx
                             )
                         _enrich_trackers.append(_t_enrich)
-                        logger.info(f"[BG]   Batch {idx + 1}/{len(batches)}: enriched {len(batch_tasks)} tasks")
+                        logger.info(f"[BG]   Batch {idx + 1}/{len(batches)}: enriched {len(batch_tasks)} tasks in {time.monotonic() - _enrich_t0:.1f}s")
                         enriched_ok = True
                         return batch_tasks
                     except Exception as e:

@@ -260,6 +260,7 @@ class LLMClient:
                 temperature = min(1.0, temperature + 0.1)
 
     async def _structured_openai(self, system, user, output_model, max_tokens, temperature):
+        import time as _time
         schema = output_model.model_json_schema()
 
         tool = {
@@ -272,6 +273,7 @@ class LLMClient:
         }
 
         for attempt in range(self.max_retries + 1):
+            _call_t0 = _time.monotonic()
             try:
                 response = await self.openai_client.chat.completions.create(
                     model=self.model,
@@ -293,6 +295,14 @@ class LLMClient:
                     model=self.model,
                 )
 
+                _call_dur = _time.monotonic() - _call_t0
+                logger.info(
+                    f"[LLM] OpenAI structured call ({output_model.__name__}) "
+                    f"attempt {attempt + 1}: {_call_dur:.1f}s "
+                    f"(in={getattr(response.usage, 'prompt_tokens', '?')}, "
+                    f"out={getattr(response.usage, 'completion_tokens', '?')})"
+                )
+
                 msg = response.choices[0].message
                 if msg.tool_calls:
                     args = msg.tool_calls[0].function.arguments
@@ -310,9 +320,10 @@ class LLMClient:
                 raise ValueError("No tool call or parseable JSON in response")
 
             except (openai.APIError, ValueError, Exception) as e:
+                _call_dur = _time.monotonic() - _call_t0
                 logger.warning(
                     f"Structured generation attempt {attempt + 1}/{self.max_retries + 1} "
-                    f"failed: {type(e).__name__}: {e}"
+                    f"failed after {_call_dur:.1f}s: {type(e).__name__}: {e}"
                 )
                 if attempt == self.max_retries:
                     raise
