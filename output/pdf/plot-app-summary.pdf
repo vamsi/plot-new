@@ -1,0 +1,72 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Count 1 /Kids [3 0 R] >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> /Contents 4 0 R >>
+endobj
+4 0 obj
+<< /Length 4010 >>
+stream
+q 1 1 1 rg 0 0 612 792 re f Q
+BT 0 0 0 rg /F2 18.0 Tf 1 0 0 1 54 754.0 Tm (Plot App Summary) Tj ET
+BT 0 0 0 rg /F2 12.0 Tf 1 0 0 1 54 730.0 Tm (What it is) Tj ET
+BT 0 0 0 rg /F1 10.0 Tf 1 0 0 1 54 715.0 Tm (Plot is an AI-powered planning app that turns a natural-language goal into a structured plan) Tj ET
+BT 0 0 0 rg /F1 10.0 Tf 1 0 0 1 54 703.0 Tm (with phases, tasks, dependencies, and timelines.) Tj ET
+BT 0 0 0 rg /F1 10.0 Tf 1 0 0 1 54 691.0 Tm (This repo implements a React + TypeScript web app and a FastAPI backend that stream AI) Tj ET
+BT 0 0 0 rg /F1 10.0 Tf 1 0 0 1 54 679.0 Tm (generation events and persist plans in PostgreSQL.) Tj ET
+BT 0 0 0 rg /F2 12.0 Tf 1 0 0 1 54 661.0 Tm (Who it is for) Tj ET
+BT 0 0 0 rg /F1 10.0 Tf 1 0 0 1 54 646.0 Tm (Primary user/persona: Not found in repo.) Tj ET
+BT 0 0 0 rg /F1 10.0 Tf 1 0 0 1 54 634.0 Tm (Repo messaging targets broad planners, including founders, product managers, developers,) Tj ET
+BT 0 0 0 rg /F1 10.0 Tf 1 0 0 1 54 622.0 Tm (marketers, students, and individuals planning personal goals.) Tj ET
+BT 0 0 0 rg /F2 12.0 Tf 1 0 0 1 54 604.0 Tm (What it does) Tj ET
+BT 0 0 0 rg /F1 9.8 Tf 1 0 0 1 58 589.0 Tm (- Generates a full plot from a prompt with real-time SSE progress events.) Tj ET
+BT 0 0 0 rg /F1 9.8 Tf 1 0 0 1 58 577.5 Tm (- Manages work in board, list, calendar, timeline, and grid views.) Tj ET
+BT 0 0 0 rg /F1 9.8 Tf 1 0 0 1 58 566.0 Tm (- Supports custom task properties such as text, number, date, select, person, checkbox, and) Tj ET
+BT 0 0 0 rg /F1 9.8 Tf 1 0 0 1 58 554.5 Tm (  URL.) Tj ET
+BT 0 0 0 rg /F1 9.8 Tf 1 0 0 1 58 543.0 Tm (- Provides AI chat at both plot level and thread/task level for refinement.) Tj ET
+BT 0 0 0 rg /F1 9.8 Tf 1 0 0 1 58 531.5 Tm (- Generates task artifacts \(document, spreadsheet, checklist, email, visual, and code\).) Tj ET
+BT 0 0 0 rg /F1 9.8 Tf 1 0 0 1 58 520.0 Tm (- Supports collaborator roles plus public share links and public plot pages.) Tj ET
+BT 0 0 0 rg /F2 12.0 Tf 1 0 0 1 54 502.5 Tm (How it works) Tj ET
+BT 0 0 0 rg /F1 9.8 Tf 1 0 0 1 58 487.5 Tm (- Frontend: React 19 + Vite routes/pages, Zustand stores, and a central ApiClient with auth) Tj ET
+BT 0 0 0 rg /F1 9.8 Tf 1 0 0 1 58 476.0 Tm (  token refresh.) Tj ET
+BT 0 0 0 rg /F1 9.8 Tf 1 0 0 1 58 464.5 Tm (- Backend: FastAPI app mounts /api routers for auth, plots, phases, tasks, threads, artifacts,) Tj ET
+BT 0 0 0 rg /F1 9.8 Tf 1 0 0 1 58 453.0 Tm (  collaborators, public, usage, integrations, and AI.) Tj ET
+BT 0 0 0 rg /F1 9.8 Tf 1 0 0 1 58 441.5 Tm (- Generation flow: POST /api/ai/generate returns text/event-stream, creates a stub plot, and) Tj ET
+BT 0 0 0 rg /F1 9.8 Tf 1 0 0 1 58 430.0 Tm (  starts a background generation task.) Tj ET
+BT 0 0 0 rg /F1 9.8 Tf 1 0 0 1 58 418.5 Tm (- AI services orchestrate classification, planning, enrichment, scheduling, and validation) Tj ET
+BT 0 0 0 rg /F1 9.8 Tf 1 0 0 1 58 407.0 Tm (  steps, then write Plot/Phase/Task records via async SQLAlchemy.) Tj ET
+BT 0 0 0 rg /F1 9.8 Tf 1 0 0 1 58 395.5 Tm (- Data layer: PostgreSQL \(with Alembic auto-migration on startup\) and Redis service in) Tj ET
+BT 0 0 0 rg /F1 9.8 Tf 1 0 0 1 58 384.0 Tm (  docker-compose.) Tj ET
+BT 0 0 0 rg /F2 12.0 Tf 1 0 0 1 54 366.5 Tm (How to run \(minimal\)) Tj ET
+BT 0 0 0 rg /F1 9.8 Tf 1 0 0 1 58 351.5 Tm (- cp backend/.env.example backend/.env and set at least one LLM API key.) Tj ET
+BT 0 0 0 rg /F1 9.8 Tf 1 0 0 1 58 340.0 Tm (- From repo root, run: docker compose up) Tj ET
+BT 0 0 0 rg /F1 9.8 Tf 1 0 0 1 58 328.5 Tm (- Open http://localhost:5173 for the web app; backend is on http://localhost:8000 \(docs at) Tj ET
+BT 0 0 0 rg /F1 9.8 Tf 1 0 0 1 58 317.0 Tm (  /docs in debug\).) Tj ET
+BT 0 0 0 rg /F1 8.6 Tf 1 0 0 1 54 301.5 Tm (Evidence source files: README.md, backend/main.py, backend/app/ai/endpoints.py, backend/app/bgtasks/generation.py,) Tj ET
+BT 0 0 0 rg /F1 8.6 Tf 1 0 0 1 54 291.5 Tm (backend/app/endpoints/__init__.py, web/src/App.tsx, web/src/lib/api.ts, docker-compose.yml) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000251 00000 n 
+0000004313 00000 n 
+0000004383 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+4458
+%%EOF

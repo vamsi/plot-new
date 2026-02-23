@@ -43,6 +43,7 @@ class Plot(BaseModel):
     overview_blob = Column(json_type, nullable=True)  # Tiptap JSON document (source of truth)
     overview_text = Column(Text, nullable=True)       # Plain text for search
     overview_html = Column(Text, nullable=True)       # Pre-rendered HTML for display
+    executive_summary = Column(Text, nullable=True)     # AI-generated executive summary for Plan Brief
 
     # Counters (denormalized for performance)
     total_tasks = Column(Integer, default=0)

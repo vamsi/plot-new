@@ -38,6 +38,7 @@ class SharedPlotResponse(BaseSchema):
     ai_insights: Optional[dict] = None
     goal: Optional[str] = None
     created_by_name: Optional[str] = None
+    executive_summary: Optional[str] = None
 
 
 class SharedTaskResponse(BaseSchema):

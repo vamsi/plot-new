@@ -76,6 +76,25 @@ class TaskListResponse(BaseResponseSchema):
     properties: dict = {}
 
 
+class TaskListWithContext(BaseResponseSchema):
+    """Task list item with plot context for cross-plot listing."""
+
+    title: str
+    status: str
+    priority: str
+    phase_id: Optional[UUID]
+    order: int
+    due_date: Optional[date]
+    is_done: bool
+    ai_suggestions: dict = {}
+    assigned_to_id: Optional[UUID]
+    dependency_count: int = 0
+    artifact_count: int = 0
+    properties: dict = {}
+    plot_id: UUID
+    plot_name: str
+
+
 class TaskActivityResponse(BaseResponseSchema):
     """Task activity response schema."""
 

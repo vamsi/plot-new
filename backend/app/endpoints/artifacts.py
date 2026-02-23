@@ -14,12 +14,13 @@ from app.core.auth_context import AuthContext, require_auth
 from app.models.artifact import Artifact
 from app.models.task import Task
 from app.models.plot import Plot
-from app.endpoints.dependencies import TaskDep, TaskWriteDep, ArtifactDep, ArtifactWriteDep, PlotDep, _plot_write_filter
+from app.endpoints.dependencies import TaskDep, TaskWriteDep, ArtifactDep, ArtifactWriteDep, PlotDep, _plot_access_filter, _plot_write_filter
 from app.schemas import (
     ArtifactCreate,
     ArtifactUpdate,
     ArtifactResponse,
     ArtifactListResponse,
+    ArtifactListWithContext,
     ArtifactGenerateRequest,
 )
 
@@ -68,6 +69,51 @@ def artifact_to_list_response(artifact: Artifact) -> ArtifactListResponse:
         created_at=artifact.created_at,
         updated_at=artifact.updated_at,
     )
+
+
+# =============================================================================
+# LIST ALL USER ARTIFACTS (cross-plot)
+# =============================================================================
+
+@router.get("/artifacts", response_model=List[ArtifactListWithContext])
+async def list_user_artifacts(
+    auth: AuthContext = Depends(require_auth),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    """List all artifacts across all plots the user can access."""
+    result = await auth.db.execute(
+        select(Artifact, Task.title.label("task_title"), Task.plot_id, Plot.name.label("plot_name"))
+        .join(Task, Artifact.task_id == Task.id)
+        .join(Plot, Task.plot_id == Plot.id)
+        .where(*_plot_access_filter(auth.user_id))
+        .order_by(Artifact.created_at.desc())
+        .offset(offset)
+        .limit(limit)
+    )
+    rows = result.all()
+
+    return [
+        ArtifactListWithContext(
+            id=artifact.id,
+            title=artifact.title,
+            description=artifact.description,
+            artifact_type=artifact.artifact_type,
+            preview_content=artifact.preview_content,
+            type_label=artifact.type_label,
+            type_color=artifact.type_color,
+            icon=artifact.icon,
+            is_generated=artifact.is_generated,
+            is_suggested=artifact.is_suggested,
+            task_id=artifact.task_id,
+            task_title=task_title,
+            plot_id=plot_id,
+            plot_name=plot_name,
+            created_at=artifact.created_at,
+            updated_at=artifact.updated_at,
+        )
+        for artifact, task_title, plot_id, plot_name in rows
+    ]
 
 
 # =============================================================================

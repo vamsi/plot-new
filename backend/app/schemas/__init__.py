@@ -39,6 +39,7 @@ from app.schemas.task import (
     TaskUpdate,
     TaskResponse,
     TaskListResponse,
+    TaskListWithContext,
     TaskActivityResponse,
     TaskDependencyUpdate,
 )
@@ -56,6 +57,7 @@ from app.schemas.artifact import (
     ArtifactUpdate,
     ArtifactResponse,
     ArtifactListResponse,
+    ArtifactListWithContext,
     ArtifactGenerateRequest,
 )
 from app.schemas.plot_collaborator import (
@@ -124,6 +126,7 @@ __all__ = [
     "TaskUpdate",
     "TaskResponse",
     "TaskListResponse",
+    "TaskListWithContext",
     "TaskActivityResponse",
     "TaskDependencyUpdate",
     # Thread
@@ -139,6 +142,7 @@ __all__ = [
     "ArtifactUpdate",
     "ArtifactResponse",
     "ArtifactListResponse",
+    "ArtifactListWithContext",
     "ArtifactGenerateRequest",
     # Collaborator
     "CollaboratorAdd",

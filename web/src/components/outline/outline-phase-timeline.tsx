@@ -1,6 +1,6 @@
 // =============================================================================
 // OUTLINE PHASE TIMELINE
-// Horizontal visual bar showing phases proportionally
+// Visual roadmap with connected milestone nodes
 // =============================================================================
 
 import { cn } from '@/lib/utils'
@@ -24,8 +24,6 @@ export function OutlinePhaseTimeline({ phases, animated = true }: OutlinePhaseTi
 
   if (phases.length === 0) return null
 
-  const totalTasks = phases.reduce((sum, p) => sum + p.taskCount, 0)
-
   return (
     <div
       ref={ref}
@@ -36,69 +34,102 @@ export function OutlinePhaseTimeline({ phases, animated = true }: OutlinePhaseTi
     >
       <div className="outline-section pb-8">
         <h2 className="outline-heading mb-5">
-          Phases
+          Roadmap
         </h2>
 
-        {/* Desktop: horizontal bar */}
+        {/* Desktop: horizontal timeline with milestone nodes */}
         <div className="hidden sm:block">
-          {/* Phase bar */}
-          <div className="flex rounded-lg overflow-hidden h-3 mb-4">
-            {phases.map(phase => {
-              const widthPct = totalTasks > 0 ? (phase.taskCount / totalTasks) * 100 : 100 / phases.length
-              return (
-                <div
-                  key={phase.id}
-                  className="relative transition-all duration-500"
-                  style={{
-                    width: `${Math.max(widthPct, 3)}%`,
-                    backgroundColor: phase.color,
-                    opacity: phase.progressPct > 0 ? 1 : 0.5,
-                  }}
-                  title={`${phase.name}: ${phase.taskCount} tasks, ${phase.progressPct}% complete`}
-                >
-                  {/* Progress overlay */}
-                  <div
-                    className="absolute inset-0 bg-white/30"
-                    style={{ width: `${100 - phase.progressPct}%`, right: 0, left: 'auto' }}
-                  />
-                </div>
-              )
-            })}
-          </div>
+          <div className="relative">
+            {/* Connection line */}
+            <div className="absolute top-5 left-0 right-0 h-0.5 bg-border" />
 
-          {/* Phase labels */}
-          <div className="flex">
-            {phases.map(phase => {
-              const widthPct = totalTasks > 0 ? (phase.taskCount / totalTasks) * 100 : 100 / phases.length
-              return (
-                <div
-                  key={phase.id}
-                  className="min-w-0 pr-4"
-                  style={{ width: `${Math.max(widthPct, 3)}%` }}
-                >
-                  <p className="text-sm font-medium text-foreground truncate">{phase.name}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {phase.taskCount} tasks · {phase.progressPct}%
-                  </p>
-                </div>
-              )
-            })}
+            <div className="relative flex justify-between">
+              {phases.map((phase, i) => {
+                const isComplete = phase.progressPct === 100
+                const isActive = phase.progressPct > 0 && phase.progressPct < 100
+
+                return (
+                  <div
+                    key={phase.id}
+                    className="flex flex-col items-center text-center"
+                    style={{ width: `${100 / phases.length}%` }}
+                  >
+                    {/* Milestone node */}
+                    <div
+                      className={cn(
+                        'relative z-10 w-10 h-10 rounded-full flex items-center justify-center text-white text-sm font-bold shadow-sm transition-all',
+                        isComplete && 'ring-3 ring-green-500/20',
+                        isActive && 'ring-3 ring-offset-2 ring-offset-background',
+                      )}
+                      style={{
+                        backgroundColor: phase.color,
+                        ...(isActive ? { ringColor: phase.color + '40' } : {}),
+                      }}
+                    >
+                      {isComplete ? (
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
+                          <path d="M20 6L9 17l-5-5" />
+                        </svg>
+                      ) : (
+                        <span>{i + 1}</span>
+                      )}
+                    </div>
+
+                    {/* Phase info */}
+                    <div className="mt-3 px-1 max-w-[130px]">
+                      <h3 className="text-xs font-semibold text-foreground truncate">{phase.name}</h3>
+                      <p className="text-[10px] text-muted-foreground mt-0.5">
+                        {phase.taskCount} tasks
+                      </p>
+                      {/* Progress bar */}
+                      <div className="mt-1.5 h-1 bg-border rounded-full overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-500"
+                          style={{
+                            width: `${phase.progressPct}%`,
+                            backgroundColor: phase.color,
+                          }}
+                        />
+                      </div>
+                      <p className="text-[10px] text-muted-foreground mt-0.5">{phase.progressPct}%</p>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
           </div>
         </div>
 
-        {/* Mobile: vertical list */}
+        {/* Mobile: vertical timeline */}
         <div className="sm:hidden space-y-3">
-          {phases.map(phase => (
-            <div key={phase.id} className="flex items-center gap-3">
-              <div
-                className="w-1 h-10 rounded-full flex-shrink-0"
-                style={{ backgroundColor: phase.color }}
-              />
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium text-foreground truncate">{phase.name}</p>
-                <p className="text-xs text-muted-foreground">
-                  {phase.taskCount} tasks · {phase.progressPct}% complete
-                </p>
+          {phases.map((phase, i) => (
+            <div key={phase.id} className="flex gap-3">
+              {/* Timeline node + line */}
+              <div className="flex flex-col items-center">
+                <div
+                  className="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold flex-shrink-0"
+                  style={{ backgroundColor: phase.color }}
+                >
+                  {i + 1}
+                </div>
+                {i < phases.length - 1 && (
+                  <div className="w-0.5 flex-1 bg-border mt-1" />
+                )}
+              </div>
+
+              {/* Phase content */}
+              <div className="pb-3 flex-1 min-w-0">
+                <h3 className="text-sm font-semibold text-foreground">{phase.name}</h3>
+                <div className="flex items-center gap-3 mt-1">
+                  <span className="text-xs text-muted-foreground">{phase.taskCount} tasks</span>
+                  <div className="flex-1 h-1 bg-border rounded-full overflow-hidden max-w-[100px]">
+                    <div
+                      className="h-full rounded-full"
+                      style={{ width: `${phase.progressPct}%`, backgroundColor: phase.color }}
+                    />
+                  </div>
+                  <span className="text-xs text-muted-foreground">{phase.progressPct}%</span>
+                </div>
               </div>
             </div>
           ))}

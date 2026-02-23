@@ -22,6 +22,9 @@ import type {
   AIPlotChatResponse,
   PlotShare,
   PlotCollaborator,
+  SharedPlot,
+  SharedTask,
+  SharedPhaseStats,
   SharedPlotWithTasks,
   SharedArtifact,
   BatchArtifactStartResponse,
@@ -35,6 +38,8 @@ import type {
   IntegrationInstanceUpdate,
   WebhookDelivery,
   TestEventRequest,
+  ArtifactListItem,
+  TaskListItem,
 } from '@/types'
 
 // =============================================================================
@@ -619,6 +624,15 @@ class ApiClient {
   // Tasks
   // ---------------------------------------------------------------------------
 
+  async getAllTasks(params?: { status?: string; limit?: number; offset?: number }): Promise<TaskListItem[]> {
+    const searchParams = new URLSearchParams()
+    if (params?.status) searchParams.set('status', params.status)
+    if (params?.limit) searchParams.set('limit', String(params.limit))
+    if (params?.offset) searchParams.set('offset', String(params.offset))
+    const query = searchParams.toString()
+    return this.request<TaskListItem[]>(`/tasks${query ? `?${query}` : ''}`)
+  }
+
   async getTasks(plotId: string): Promise<Task[]> {
     return this.request<Task[]>(`/plots/${plotId}/tasks`)
   }
@@ -717,6 +731,14 @@ class ApiClient {
   // ---------------------------------------------------------------------------
   // Artifacts
   // ---------------------------------------------------------------------------
+
+  async getAllArtifacts(params?: { limit?: number; offset?: number }): Promise<ArtifactListItem[]> {
+    const searchParams = new URLSearchParams()
+    if (params?.limit) searchParams.set('limit', String(params.limit))
+    if (params?.offset) searchParams.set('offset', String(params.offset))
+    const query = searchParams.toString()
+    return this.request<ArtifactListItem[]>(`/artifacts${query ? `?${query}` : ''}`)
+  }
 
   async getArtifacts(taskId: string): Promise<Artifact[]> {
     return this.request<Artifact[]>(`/tasks/${taskId}/artifacts`)
@@ -1224,6 +1246,19 @@ class ApiClient {
   }
 
   /**
+   * Get full Plan Brief data: plot + tasks + artifacts in a single call.
+   * @param token - Share token from the URL
+   */
+  async getSharedPlotBrief(token: string): Promise<{
+    plot: SharedPlot
+    tasks: SharedTask[]
+    artifacts: SharedArtifact[]
+    phase_stats: SharedPhaseStats[]
+  }> {
+    return this.request(`/public/share/${token}/brief`)
+  }
+
+  /**
    * Get artifacts for a specific task in a shared plot (public endpoint - no auth required).
    * @param token - Share token from the URL
    * @param taskId - Task ID
@@ -1269,8 +1304,8 @@ class ApiClient {
     return this.request<UsageSummary>('/usage')
   }
 
-  async getDetailedUsage(): Promise<DetailedUsageData> {
-    return this.request<DetailedUsageData>('/usage/detailed')
+  async getDetailedUsage(page = 1): Promise<DetailedUsageData> {
+    return this.request<DetailedUsageData>(`/usage/detailed?page=${page}`)
   }
 
   // ===========================================================================

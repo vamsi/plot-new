@@ -67,6 +67,24 @@ class ArtifactListResponse(BaseResponseSchema):
     task_id: UUID
 
 
+class ArtifactListWithContext(BaseResponseSchema):
+    """Artifact list item with plot/task context for cross-plot listing."""
+
+    title: str
+    description: Optional[str]
+    artifact_type: ArtifactType
+    preview_content: Optional[dict] = None
+    type_label: Optional[str]
+    type_color: Optional[str]
+    icon: Optional[str]
+    is_generated: bool
+    is_suggested: bool
+    task_id: UUID
+    task_title: str
+    plot_id: UUID
+    plot_name: str
+
+
 class ArtifactGenerateRequest(BaseSchema):
     """Schema for AI artifact generation."""
 

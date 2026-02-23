@@ -1,28 +1,19 @@
 import { useState, useEffect, memo } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, Link } from 'react-router-dom'
 import {
   Zap,
   Activity,
   ArrowLeft,
   RefreshCw,
-  BarChart3,
   Clock,
-  Layers,
+  Sparkles,
 } from 'lucide-react'
 import { AppLayout } from '@/components/app-layout'
 import { Button } from '@/components/ui/button'
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from '@/components/ui/tooltip'
 import { api } from '@/lib/api'
 import { formatTokens } from '@/lib/utils'
 import type {
   DetailedUsageData,
-  UsageByPlot,
-  UsageDaily,
   UsageRecentActivity,
 } from '@/types'
 
@@ -47,55 +38,15 @@ function formatRelativeTime(dateStr: string | null): string {
   return then.toLocaleDateString()
 }
 
-function formatDate(dateStr: string): string {
-  const d = new Date(dateStr + 'T00:00:00')
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-}
-
-/** Format a local date as YYYY-MM-DD (no timezone shift) */
-function toLocalDateStr(d: Date): string {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
-}
 
 function requestTypeLabel(type: string): string {
-  const labels: Record<string, string> = {
-    chat: 'Chat',
-    artifact: 'Artifact',
-    plan_generation: 'Plot Generation',
-    plan_update: 'Plot Update',
-    unknown: 'Other',
-  }
-  return labels[type] || type.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
+  if (type === 'artifact') return 'Artifact'
+  return 'Plot'
 }
 
 function requestTypeColor(type: string): string {
-  const colors: Record<string, string> = {
-    chat: 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300',
-    artifact: 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300',
-    plan_generation: 'bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300',
-    plan_update: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
-  }
-  return colors[type] || 'bg-muted text-muted-foreground'
-}
-
-const DAILY_LOOKBACK_DAYS = 30
-
-/** Fill gaps in daily data so every day in the lookback window has a bar */
-function fillDailyGaps(daily: UsageDaily[]): UsageDaily[] {
-  const filled: UsageDaily[] = []
-  const map = new Map(daily.map(d => [d.date, d]))
-  const today = new Date()
-
-  for (let i = DAILY_LOOKBACK_DAYS - 1; i >= 0; i--) {
-    const d = new Date(today)
-    d.setDate(d.getDate() - i)
-    const key = toLocalDateStr(d)
-    filled.push(map.get(key) || { date: key, tokens: 0, requests: 0 })
-  }
-  return filled
+  if (type === 'artifact') return 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300'
+  return 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300'
 }
 
 // =============================================================================
@@ -130,158 +81,84 @@ const SummaryCard = memo(function SummaryCard({
 })
 
 // =============================================================================
-// DAILY CHART
-// =============================================================================
-
-const DailyChart = memo(function DailyChart({ daily }: { daily: UsageDaily[] }) {
-  const filled = fillDailyGaps(daily)
-  const maxTokens = Math.max(...filled.map(d => d.tokens), 1)
-
-  return (
-    <div className="border border-border rounded-lg p-4">
-      <div className="flex items-center gap-2 mb-4">
-        <BarChart3 size={14} className="text-muted-foreground" />
-        <h3 className="text-sm font-medium">Usage Over Time</h3>
-        <span className="text-xs text-muted-foreground">Last 30 days</span>
-      </div>
-      <TooltipProvider delayDuration={0}>
-        <div className="flex items-end gap-[3px] h-28">
-          {filled.map((day) => (
-            <Tooltip key={day.date}>
-              <TooltipTrigger asChild>
-                <div
-                  className="flex-1 rounded-t transition-colors min-w-[3px] cursor-default"
-                  style={{
-                    height: day.tokens > 0
-                      ? `${Math.max((day.tokens / maxTokens) * 100, 4)}%`
-                      : '2px',
-                    backgroundColor: day.tokens > 0
-                      ? 'hsl(var(--primary) / 0.7)'
-                      : 'hsl(var(--muted))',
-                  }}
-                />
-              </TooltipTrigger>
-              <TooltipContent side="top" className="text-xs">
-                <p className="font-medium">{formatDate(day.date)}</p>
-                <p>{formatTokens(day.tokens)} tokens &middot; {day.requests} requests</p>
-              </TooltipContent>
-            </Tooltip>
-          ))}
-        </div>
-      </TooltipProvider>
-      <div className="flex justify-between mt-2 text-[10px] text-muted-foreground">
-        <span>{formatDate(filled[0]?.date || '')}</span>
-        <span>Today</span>
-      </div>
-    </div>
-  )
-})
-
-// =============================================================================
-// USAGE BY PLOT
-// =============================================================================
-
-const PlotUsageTable = memo(function PlotUsageTable({ plots }: { plots: UsageByPlot[] }) {
-  const navigate = useNavigate()
-
-  if (plots.length === 0) {
-    return (
-      <div className="border border-border rounded-lg p-6 text-center">
-        <p className="text-sm text-muted-foreground">No plot-level usage data yet</p>
-      </div>
-    )
-  }
-
-  return (
-    <div className="border border-border rounded-lg overflow-hidden">
-      <div className="px-4 py-3 border-b border-border bg-muted/30">
-        <h3 className="text-sm font-medium">Usage by Plot</h3>
-      </div>
-      <div className="divide-y divide-border">
-        {plots.map((plot) => (
-          <button
-            key={plot.plot_id}
-            onClick={() => navigate(`/plots/${plot.plot_id}`)}
-            className="w-full flex items-center justify-between px-4 py-3 hover:bg-accent transition-colors text-left"
-          >
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium truncate">{plot.plot_name}</p>
-              <p className="text-xs text-muted-foreground">
-                {plot.request_count} request{plot.request_count !== 1 ? 's' : ''}
-              </p>
-            </div>
-            <div className="text-right ml-4 shrink-0">
-              <p className="text-sm font-medium tabular-nums">{formatTokens(plot.total_tokens)}</p>
-              <p className="text-xs text-muted-foreground">{formatRelativeTime(plot.last_used)}</p>
-            </div>
-          </button>
-        ))}
-      </div>
-    </div>
-  )
-})
-
-// =============================================================================
-// USAGE BY TYPE
-// =============================================================================
-
-const TypeBreakdown = memo(function TypeBreakdown({
-  byType,
-  totalTokens,
-}: {
-  byType: Record<string, { tokens: number; count: number }>
-  totalTokens: number
-}) {
-  const entries = Object.entries(byType).sort(([, a], [, b]) => b.tokens - a.tokens)
-
-  if (entries.length === 0) {
-    return null
-  }
-
-  return (
-    <div className="border border-border rounded-lg p-4">
-      <div className="flex items-center gap-2 mb-3">
-        <Layers size={14} className="text-muted-foreground" />
-        <h3 className="text-sm font-medium">Usage by Type</h3>
-      </div>
-      <div className="space-y-3">
-        {entries.map(([type, data]) => {
-          const pct = totalTokens > 0 ? (data.tokens / totalTokens) * 100 : 0
-          return (
-            <div key={type}>
-              <div className="flex items-center justify-between mb-1">
-                <div className="flex items-center gap-2">
-                  <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium ${requestTypeColor(type)}`}>
-                    {requestTypeLabel(type)}
-                  </span>
-                  <span className="text-[10px] text-muted-foreground">
-                    {data.count} request{data.count !== 1 ? 's' : ''}
-                  </span>
-                </div>
-                <span className="text-xs tabular-nums font-medium">{formatTokens(data.tokens)}</span>
-              </div>
-              <div className="h-1.5 bg-muted rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-primary/70 rounded-full transition-all"
-                  style={{ width: `${Math.max(pct, 1)}%` }}
-                />
-              </div>
-            </div>
-          )
-        })}
-      </div>
-    </div>
-  )
-})
-
-// =============================================================================
 // RECENT ACTIVITY
 // =============================================================================
 
-const RecentActivity = memo(function RecentActivity({ recent }: { recent: UsageRecentActivity[] }) {
-  if (recent.length === 0) {
+interface GroupedRow {
+  key: string
+  label: string
+  detail?: string
+  href?: string
+  request_type: string
+  input_tokens: number
+  output_tokens: number
+  total_tokens: number
+  created_at: string | null
+}
+
+/**
+ * Group "Plot" rows by plot_id (collapse generation sub-steps into one row).
+ * "Artifact" rows stay individual — they each represent a distinct artifact.
+ */
+function groupRecentActivity(recent: UsageRecentActivity[]): GroupedRow[] {
+  const grouped: GroupedRow[] = []
+
+  for (const r of recent) {
+    const isArtifact = r.request_type === 'artifact'
+    const label = isArtifact ? 'Artifact' : 'Plot'
+
+    if (!isArtifact) {
+      // Collapse consecutive Plot rows with the same plot_id
+      const prev = grouped.length > 0 ? grouped[grouped.length - 1] : null
+      if (prev && prev.label === 'Plot' && r.plot_id && prev.key === r.plot_id) {
+        prev.input_tokens += r.input_tokens
+        prev.output_tokens += r.output_tokens
+        prev.total_tokens += r.total_tokens
+        if (r.created_at && (!prev.created_at || r.created_at > prev.created_at)) {
+          prev.created_at = r.created_at
+        }
+        continue
+      }
+    }
+
+    let href: string | undefined
+    if (isArtifact && r.artifact_id) {
+      href = `/artifacts/${r.artifact_id}`
+    } else if (r.plot_id) {
+      href = `/plots/${r.plot_id}`
+    }
+
+    grouped.push({
+      key: isArtifact ? r.id : (r.plot_id || r.id),
+      label,
+      detail: isArtifact ? r.task_title : r.plot_name,
+      href,
+      request_type: r.request_type,
+      input_tokens: r.input_tokens,
+      output_tokens: r.output_tokens,
+      total_tokens: r.total_tokens,
+      created_at: r.created_at,
+    })
+  }
+  return grouped
+}
+
+const RecentActivity = memo(function RecentActivity({
+  recent,
+  page,
+  totalPages,
+  onPageChange,
+}: {
+  recent: UsageRecentActivity[]
+  page: number
+  totalPages: number
+  onPageChange: (p: number) => void
+}) {
+  if (recent.length === 0 && page === 1) {
     return null
   }
+
+  const rows = groupRecentActivity(recent)
 
   return (
     <div className="border border-border rounded-lg overflow-hidden">
@@ -301,12 +178,26 @@ const RecentActivity = memo(function RecentActivity({ recent }: { recent: UsageR
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {recent.map((r) => (
-              <tr key={r.id} className="hover:bg-accent/50 transition-colors">
+            {rows.map((r, i) => (
+              <tr key={`${r.key}-${i}`} className="hover:bg-accent/50 transition-colors">
                 <td className="px-4 py-2">
-                  <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium ${requestTypeColor(r.request_type)}`}>
-                    {requestTypeLabel(r.request_type)}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium shrink-0 ${requestTypeColor(r.request_type)}`}>
+                      {r.label}
+                    </span>
+                    {r.detail && r.href ? (
+                      <Link
+                        to={r.href}
+                        className="text-[11px] text-muted-foreground hover:text-foreground truncate max-w-[200px] underline-offset-2 hover:underline"
+                      >
+                        {r.detail}
+                      </Link>
+                    ) : r.detail ? (
+                      <span className="text-[11px] text-muted-foreground truncate max-w-[200px]">
+                        {r.detail}
+                      </span>
+                    ) : null}
+                  </div>
                 </td>
                 <td className="px-4 py-2 text-right tabular-nums">
                   {formatTokens(r.input_tokens)}
@@ -325,6 +216,51 @@ const RecentActivity = memo(function RecentActivity({ recent }: { recent: UsageR
           </tbody>
         </table>
       </div>
+      {totalPages > 1 && (
+        <div className="flex items-center justify-center gap-1 px-4 py-3 border-t border-border">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 w-7 p-0 text-xs"
+            disabled={page <= 1}
+            onClick={() => onPageChange(page - 1)}
+          >
+            &lsaquo;
+          </Button>
+          {Array.from({ length: totalPages }, (_, i) => i + 1)
+            .filter(p => p === 1 || p === totalPages || Math.abs(p - page) <= 2)
+            .reduce<(number | 'ellipsis')[]>((acc, p) => {
+              const last = acc[acc.length - 1]
+              if (typeof last === 'number' && p - last > 1) acc.push('ellipsis')
+              acc.push(p)
+              return acc
+            }, [])
+            .map((item, i) =>
+              item === 'ellipsis' ? (
+                <span key={`e-${i}`} className="px-1 text-xs text-muted-foreground">...</span>
+              ) : (
+                <Button
+                  key={item}
+                  variant={item === page ? 'default' : 'ghost'}
+                  size="sm"
+                  className="h-7 w-7 p-0 text-xs"
+                  onClick={() => onPageChange(item)}
+                >
+                  {item}
+                </Button>
+              )
+            )}
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 w-7 p-0 text-xs"
+            disabled={page >= totalPages}
+            onClick={() => onPageChange(page + 1)}
+          >
+            &rsaquo;
+          </Button>
+        </div>
+      )}
     </div>
   )
 })
@@ -358,24 +294,27 @@ export function UsagePage() {
   const [data, setData] = useState<DetailedUsageData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [page, setPage] = useState(1)
+  const [refreshKey, setRefreshKey] = useState(0)
 
-  const fetchData = () => {
+  useEffect(() => {
     setLoading(true)
     setError(null)
-    api.getDetailedUsage()
+    api.getDetailedUsage(page)
       .then(setData)
       .catch((err) => setError(err.message || 'Failed to load usage data'))
       .finally(() => setLoading(false))
-  }
+  }, [page, refreshKey])
 
-  useEffect(() => {
-    fetchData()
-  }, [])
+  const refresh = () => setRefreshKey(k => k + 1)
 
-  // Build dynamic summary cards from by_type data
-  const typeEntries = data
-    ? Object.entries(data.by_type).sort(([, a], [, b]) => b.tokens - a.tokens)
-    : []
+  // Compute aggregated Artifact vs Plot tokens
+  const artifactData = data?.by_type['artifact'] || { tokens: 0, count: 0 }
+  const plotData = data
+    ? Object.entries(data.by_type)
+        .filter(([type]) => type !== 'artifact')
+        .reduce((acc, [, v]) => ({ tokens: acc.tokens + v.tokens, count: acc.count + v.count }), { tokens: 0, count: 0 })
+    : { tokens: 0, count: 0 }
 
   return (
     <AppLayout>
@@ -393,7 +332,7 @@ export function UsagePage() {
           <div>
             <h1 className="text-xl font-semibold tracking-tight">AI Usage</h1>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Track your AI token consumption across plots and conversations
+              Track your AI token consumption
             </p>
           </div>
           {!loading && data && (
@@ -401,7 +340,7 @@ export function UsagePage() {
               variant="ghost"
               size="sm"
               className="h-8 w-8 p-0 ml-auto"
-              onClick={fetchData}
+              onClick={refresh}
             >
               <RefreshCw size={14} />
             </Button>
@@ -419,7 +358,7 @@ export function UsagePage() {
         {error && !loading && (
           <div className="flex flex-col items-center justify-center py-20 text-center">
             <p className="text-sm text-destructive mb-3">{error}</p>
-            <Button variant="outline" size="sm" onClick={fetchData}>
+            <Button variant="outline" size="sm" onClick={refresh}>
               Try again
             </Button>
           </div>
@@ -433,45 +372,35 @@ export function UsagePage() {
         {/* Data */}
         {!loading && !error && data && data.total_tokens > 0 && (
           <div className="space-y-6 mt-6">
-            {/* Summary Cards — first two are always Total Tokens + Total Requests,
-                remaining slots filled dynamically from by_type */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            {/* Summary Cards — Total Tokens, Artifact, Plot */}
+            <div className="grid grid-cols-3 gap-3">
               <SummaryCard
                 icon={Zap}
                 label="Total Tokens"
                 value={formatTokens(data.total_tokens)}
-                subtitle={`${formatTokens(data.total_input_tokens)} in / ${formatTokens(data.total_output_tokens)} out`}
+                subtitle={`${formatTokens(data.total_input_tokens)} in · ${formatTokens(data.total_output_tokens)} out`}
+              />
+              <SummaryCard
+                icon={Sparkles}
+                label="Artifact"
+                value={formatTokens(artifactData.tokens)}
+                subtitle={`${artifactData.count} request${artifactData.count !== 1 ? 's' : ''}`}
               />
               <SummaryCard
                 icon={Activity}
-                label="Total Requests"
-                value={data.total_requests.toLocaleString()}
+                label="Plot"
+                value={formatTokens(plotData.tokens)}
+                subtitle={`${plotData.count} request${plotData.count !== 1 ? 's' : ''}`}
               />
-              {typeEntries.slice(0, 2).map(([type, info]) => (
-                <SummaryCard
-                  key={type}
-                  icon={Zap}
-                  label={requestTypeLabel(type)}
-                  value={formatTokens(info.tokens)}
-                  subtitle={`${info.count} request${info.count !== 1 ? 's' : ''}`}
-                />
-              ))}
-            </div>
-
-            {/* Daily Chart */}
-            <DailyChart daily={data.daily} />
-
-            {/* Two-column layout for plot + type breakdowns */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Left: Plot usage */}
-              <PlotUsageTable plots={data.by_plot} />
-
-              {/* Right: Type breakdown */}
-              <TypeBreakdown byType={data.by_type} totalTokens={data.total_tokens} />
             </div>
 
             {/* Recent Activity */}
-            <RecentActivity recent={data.recent} />
+            <RecentActivity
+              recent={data.recent}
+              page={page}
+              totalPages={Math.ceil(data.recent_total / data.recent_per_page)}
+              onPageChange={setPage}
+            />
           </div>
         )}
       </div>

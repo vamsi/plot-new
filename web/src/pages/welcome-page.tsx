@@ -214,10 +214,10 @@ export function WelcomePage() {
           </div>
 
           {/* Headline */}
-          <h1 className="text-4xl sm:text-5xl font-serif text-foreground tracking-tight mb-3">
+          <h1 className="display-title mb-3">
             AI planner for life and work
           </h1>
-          <p className="text-sm text-muted-foreground mb-8 max-w-[440px] mx-auto">
+          <p className="display-subtitle mb-8 max-w-[440px] mx-auto">
             {tagline}
           </p>
 

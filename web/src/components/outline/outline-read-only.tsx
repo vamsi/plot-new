@@ -5,6 +5,7 @@
 
 import { useOutlineData } from './use-outline-data'
 import { OutlineHero } from './outline-hero'
+import { OutlineExecutiveSummary } from './outline-executive-summary'
 import { OutlineMetrics } from './outline-metrics'
 import { OutlinePhaseTimeline } from './outline-phase-timeline'
 import { OutlinePhaseTasks } from './outline-phase-tasks'
@@ -54,7 +55,10 @@ export function OutlineReadOnly({
         createdByName={outline.createdByName}
         tags={outline.tags}
         icon={data.plot.icon}
+        plotScore={outline.score}
       />
+
+      <OutlineExecutiveSummary summary={data.plot.executive_summary || ''} />
 
       <OutlineMetrics
         completionPct={outline.completionPct}
@@ -63,6 +67,7 @@ export function OutlineReadOnly({
         durationLabel={outline.durationLabel}
         totalHours={outline.totalHours}
         riskCount={outline.riskCount}
+        phases={outline.phases}
       />
 
       <OutlinePhaseTimeline phases={outline.phases} />

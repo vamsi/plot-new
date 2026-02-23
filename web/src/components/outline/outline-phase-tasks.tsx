@@ -1,11 +1,10 @@
 // =============================================================================
 // OUTLINE PHASE TASKS
-// Expandable accordion sections showing tasks per phase
+// Phase cards with progress rings, expandable task lists
 // Editable when onPhaseUpdate callback is provided
 // =============================================================================
 
 import { useState } from 'react'
-import { Progress } from '@/components/ui/progress'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 import { ChevronDownIcon } from '@/components/icons'
@@ -13,6 +12,43 @@ import { useScrollReveal, type OutlinePhase } from './use-outline-data'
 import { InlineEdit } from './inline-edit'
 import { PHASE_COLORS } from '@/components/plot-views/shared'
 import type { SharedTask } from '@/types'
+
+// =============================================================================
+// PROGRESS RING
+// =============================================================================
+
+function ProgressRing({ percentage, color, size = 44 }: { percentage: number; color: string; size?: number }) {
+  const strokeWidth = 4
+  const radius = (size - strokeWidth) / 2
+  const circumference = 2 * Math.PI * radius
+  const offset = circumference - (percentage / 100) * circumference
+
+  return (
+    <svg width={size} height={size} className="flex-shrink-0 -rotate-90">
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={radius}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={strokeWidth}
+        className="text-border"
+      />
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={radius}
+        fill="none"
+        stroke={color}
+        strokeWidth={strokeWidth}
+        strokeDasharray={circumference}
+        strokeDashoffset={offset}
+        strokeLinecap="round"
+        className="transition-all duration-700"
+      />
+    </svg>
+  )
+}
 
 // =============================================================================
 // PRIORITY DOT
@@ -26,42 +62,44 @@ const PRIORITY_COLORS: Record<string, string> = {
 }
 
 // =============================================================================
-// PHASE SECTION
+// PHASE CARD
 // =============================================================================
 
-interface PhaseSectionProps {
+interface PhaseCardProps {
   phase: OutlinePhase
+  index: number
   onTaskClick: (task: SharedTask) => void
-  defaultExpanded?: boolean
   onPhaseUpdate?: (phaseId: string, data: { name?: string; color?: string; description?: string }) => void
 }
 
-function PhaseSection({ phase, onTaskClick, defaultExpanded = false, onPhaseUpdate }: PhaseSectionProps) {
-  const [isExpanded, setIsExpanded] = useState(defaultExpanded)
+function PhaseCard({ phase, index, onTaskClick, onPhaseUpdate }: PhaseCardProps) {
+  const [isExpanded, setIsExpanded] = useState(true)
   const [showAll, setShowAll] = useState(false)
-  const visibleTasks = showAll ? phase.tasks : phase.tasks.slice(0, 8)
-  const hasMore = phase.tasks.length > 8
+  const visibleTasks = showAll ? phase.tasks : phase.tasks.slice(0, 6)
+  const hasMore = phase.tasks.length > 6
 
   return (
-    <div className="outline-card overflow-hidden">
-      {/* Phase header */}
+    <div className="outline-card overflow-hidden hover:shadow-sm transition-shadow">
+      {/* Phase header — card style with numbered badge + progress ring */}
       <div
         role="button"
         tabIndex={0}
         onClick={() => setIsExpanded(!isExpanded)}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setIsExpanded(!isExpanded) } }}
-        className="w-full flex items-center gap-3 p-4 hover:bg-muted/50 transition-colors text-left cursor-pointer"
+        className="w-full flex items-center gap-3 p-4 hover:bg-muted/30 transition-colors text-left cursor-pointer"
       >
-        {/* Color indicator — clickable if editable */}
+        {/* Numbered phase badge — clickable color if editable */}
         {onPhaseUpdate ? (
           <div onClick={(e) => e.stopPropagation()}>
             <Popover>
               <PopoverTrigger asChild>
                 <button
-                  className="w-1 h-10 rounded-full flex-shrink-0 hover:ring-2 hover:ring-primary/50 transition-all cursor-pointer"
+                  className="w-9 h-9 rounded-xl flex items-center justify-center text-white text-sm font-bold flex-shrink-0 hover:ring-2 hover:ring-primary/50 transition-all cursor-pointer"
                   style={{ backgroundColor: phase.color }}
                   title="Change color"
-                />
+                >
+                  {index + 1}
+                </button>
               </PopoverTrigger>
               <PopoverContent align="start" className="w-44 p-2">
                 <div className="grid grid-cols-6 gap-1.5">
@@ -82,13 +120,15 @@ function PhaseSection({ phase, onTaskClick, defaultExpanded = false, onPhaseUpda
           </div>
         ) : (
           <div
-            className="w-1 h-10 rounded-full flex-shrink-0"
+            className="w-9 h-9 rounded-xl flex items-center justify-center text-white text-sm font-bold flex-shrink-0"
             style={{ backgroundColor: phase.color }}
-          />
+          >
+            {index + 1}
+          </div>
         )}
 
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-1">
+          <div className="flex items-center gap-2">
             {onPhaseUpdate ? (
               <div onClick={(e) => e.stopPropagation()} className="flex-1 min-w-0">
                 <InlineEdit
@@ -99,17 +139,27 @@ function PhaseSection({ phase, onTaskClick, defaultExpanded = false, onPhaseUpda
                 />
               </div>
             ) : (
-              <h3 className="text-sm font-semibold text-foreground truncate">{phase.name}</h3>
+              <h3 className="text-sm font-semibold text-foreground truncate flex-1">{phase.name}</h3>
             )}
-            <span className="text-xs text-muted-foreground flex-shrink-0">
-              {phase.completedCount}/{phase.taskCount}
-            </span>
           </div>
-          <Progress value={phase.progressPct} className="h-1" />
+          {phase.weeksLabel && (
+            <p className="text-xs text-muted-foreground">{phase.weeksLabel}</p>
+          )}
+        </div>
+
+        {/* Progress ring + stats */}
+        <div className="flex items-center gap-2.5 flex-shrink-0">
+          <ProgressRing percentage={phase.progressPct} color={phase.color} />
+          <div className="text-right">
+            <p className="text-sm font-semibold text-foreground">{phase.progressPct}%</p>
+            <p className="text-[10px] text-muted-foreground">
+              {phase.completedCount}/{phase.taskCount}
+            </p>
+          </div>
         </div>
 
         <ChevronDownIcon
-          size={16}
+          size={14}
           className={cn(
             'text-muted-foreground transition-transform duration-200 flex-shrink-0',
             isExpanded && 'rotate-180',
@@ -122,22 +172,22 @@ function PhaseSection({ phase, onTaskClick, defaultExpanded = false, onPhaseUpda
         <div className="px-4 pb-4 pt-1">
           {/* Phase description — editable or read-only */}
           {onPhaseUpdate ? (
-            <div className="mb-4 pl-4">
+            <div className="mb-3 pl-1">
               <InlineEdit
                 value={phase.description || ''}
                 onSave={(description) => onPhaseUpdate(phase.id, { description })}
                 multiline
                 placeholder="Add phase description..."
-                displayClassName="text-sm text-muted-foreground"
+                displayClassName="text-xs text-muted-foreground"
                 allowEmpty
               />
             </div>
           ) : phase.description ? (
-            <p className="text-sm text-muted-foreground mb-4 pl-4">{phase.description}</p>
+            <p className="text-xs text-muted-foreground mb-3 pl-1 line-clamp-2">{phase.description}</p>
           ) : null}
 
-          {/* Tasks grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {/* Tasks list */}
+          <div className="space-y-0.5 pt-2 border-t border-border">
             {visibleTasks.map(task => {
               const isDone = task.status === 'done'
               return (
@@ -145,7 +195,7 @@ function PhaseSection({ phase, onTaskClick, defaultExpanded = false, onPhaseUpda
                   key={task.id}
                   onClick={() => onTaskClick(task)}
                   className={cn(
-                    'flex items-center gap-2.5 p-2.5 rounded-lg text-left transition-colors',
+                    'w-full flex items-center gap-2.5 p-2 rounded-lg text-left transition-colors',
                     'hover:bg-muted/70',
                     isDone && 'opacity-60',
                   )}
@@ -153,14 +203,14 @@ function PhaseSection({ phase, onTaskClick, defaultExpanded = false, onPhaseUpda
                   {/* Checkbox icon */}
                   <div
                     className={cn(
-                      'w-4 h-4 rounded border flex-shrink-0 flex items-center justify-center',
+                      'w-3.5 h-3.5 rounded-sm border flex-shrink-0 flex items-center justify-center',
                       isDone
                         ? 'bg-green-500 border-green-500'
                         : 'border-border',
                     )}
                   >
                     {isDone && (
-                      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round">
+                      <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="4" strokeLinecap="round">
                         <path d="M20 6L9 17l-5-5" />
                       </svg>
                     )}
@@ -169,8 +219,8 @@ function PhaseSection({ phase, onTaskClick, defaultExpanded = false, onPhaseUpda
                   {/* Title */}
                   <span
                     className={cn(
-                      'task-title truncate flex-1',
-                      isDone && 'task-title-done',
+                      'text-xs truncate flex-1',
+                      isDone ? 'text-muted-foreground line-through' : 'text-foreground',
                     )}
                   >
                     {task.title}
@@ -193,9 +243,9 @@ function PhaseSection({ phase, onTaskClick, defaultExpanded = false, onPhaseUpda
           {hasMore && !showAll && (
             <button
               onClick={() => setShowAll(true)}
-              className="mt-3 pl-4 text-xs text-primary hover:underline"
+              className="mt-2 pl-1 text-xs text-primary hover:underline"
             >
-              Show all {phase.tasks.length} tasks
+              +{phase.tasks.length - 6} more tasks
             </button>
           )}
         </div>
@@ -230,16 +280,16 @@ export function OutlinePhaseTasks({ phases, onTaskClick, animated = true, onPhas
     >
       <div className="outline-section pb-8">
         <h2 className="outline-heading mb-5">
-          Plot Breakdown
+          Phase Breakdown
         </h2>
 
         <div className="space-y-3">
-          {phases.map((phase) => (
-            <PhaseSection
+          {phases.map((phase, i) => (
+            <PhaseCard
               key={phase.id}
               phase={phase}
+              index={i}
               onTaskClick={onTaskClick}
-              defaultExpanded
               onPhaseUpdate={onPhaseUpdate}
             />
           ))}

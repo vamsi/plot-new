@@ -260,7 +260,7 @@ async def update_plot(
 ):
     """Surgically update an existing plot based on a natural language instruction."""
     diff = await _run_ai_operation(
-        engine.update_plot(db=auth.db, plot_id=plot.id, instruction=data.instruction),
+        engine.update_plot(db=auth.db, plot_id=plot.id, instruction=data.instruction, user_id=auth.user_id),
         plot_id=plot.id,
     )
     return UpdateResult(**diff)
@@ -348,7 +348,7 @@ async def plot_chat(
     thread_title = None
     if not thread.title:
         try:
-            thread_title = await engine.generate_thread_title(auth.db, thread_id)
+            thread_title = await engine.generate_thread_title(auth.db, thread_id, user_id=auth.user_id)
         except Exception as e:
             logger.warning(f"[AI] Thread title generation failed for thread_id={thread_id}: {e}")
 
@@ -554,7 +554,7 @@ async def chat(
     thread_title = None
     if not thread.title:
         try:
-            thread_title = await engine.generate_thread_title(auth.db, thread.id)
+            thread_title = await engine.generate_thread_title(auth.db, thread.id, user_id=auth.user_id)
         except Exception as e:
             logger.warning(f"[AI] Thread title generation failed for thread_id={thread.id}: {e}")
 

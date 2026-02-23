@@ -152,6 +152,7 @@ class _TaskContext:
 async def _generate_single_artifact(
     user_id: UUID,
     task_ctx: _TaskContext,
+    plot_id: str,
     plot_title: str,
     plot_description: str,
     hint_type: str,
@@ -173,6 +174,7 @@ async def _generate_single_artifact(
             task_description=task_ctx.task_description,
             acceptance_criteria=task_ctx.acceptance_criteria,
             neighbor_titles=task_ctx.neighbor_titles,
+            plot_id=plot_id,
         )
     return artifact
 
@@ -326,7 +328,7 @@ async def _run_batch(
                     try:
                         artifact = await _generate_single_artifact(
                             user_id, task_context_map[tid],
-                            plot_title, plot_description,
+                            task.plot_id, plot_title, plot_description,
                             hint_type, hint_title,
                         )
                         generated += 1

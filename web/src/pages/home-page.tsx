@@ -353,10 +353,10 @@ export function HomePage() {
         >
           {/* Prompt Section */}
           <div className="text-center">
-            <h1 className="text-4xl sm:text-5xl font-serif text-foreground tracking-tight mb-3">
+            <h1 className="display-title mb-3">
               What's the plot?
             </h1>
-            <p className="text-sm text-muted-foreground mb-8 max-w-[440px] mx-auto">
+            <p className="display-subtitle mb-8 max-w-[440px] mx-auto">
               {tagline}
             </p>
 

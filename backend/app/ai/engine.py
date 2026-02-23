@@ -23,8 +23,7 @@ from app.models.select_option import SelectOption
 from app.models.property_value import PropertyValue
 from app.models.enum import ArtifactType, MessageRole
 
-from app.ai.client import LLMClient, track_usage
-from app.models.llm import LLMUsage
+from app.ai.client import LLMClient, track_usage, record_llm_usage
 from app.ai.agents import (
     RouterAgent,
     PlannerAgent,
@@ -299,6 +298,7 @@ class DecompositionEngine:
         db: AsyncSession,
         plot_id,
         instruction: str,
+        user_id=None,
     ) -> dict:
         """
         Surgically update an existing plot.
@@ -344,13 +344,24 @@ class DecompositionEngine:
 
         phase_names = [p.slug for p in plot_phases]
 
-        # Run surgeon
-        surgeon_result = await self.surgeon.run(
-            plot_title=plot.name,
-            phase_names=phase_names,
-            existing_tasks=existing,
-            instruction=instruction,
-        )
+        # Run surgeon with token tracking
+        with track_usage() as tracker:
+            surgeon_result = await self.surgeon.run(
+                plot_title=plot.name,
+                phase_names=phase_names,
+                existing_tasks=existing,
+                instruction=instruction,
+            )
+
+        if user_id:
+            await record_llm_usage(
+                db, tracker=tracker,
+                model=self.surgeon.llm.model,
+                provider=self.surgeon.llm.provider,
+                request_type="plot_update",
+                user_id=user_id,
+                plot_id=plot_id,
+            )
 
         # Apply changes to DB
         title_to_task = {c.title.lower().strip(): c for c in tasks}
@@ -536,18 +547,15 @@ class DecompositionEngine:
         db.add(artifact)
 
         # Persist token usage record
-        if tracker.total_tokens > 0:
-            usage_record = LLMUsage(
-                model=self.artifact_gen.llm.model,
-                provider=self.artifact_gen.llm.provider,
-                input_tokens=tracker.total_input,
-                output_tokens=tracker.total_output,
-                total_tokens=tracker.total_tokens,
-                request_type="artifact",
-                user_id=user_id,
-                extra_data={"task_id": str(task_id)},
-            )
-            db.add(usage_record)
+        await record_llm_usage(
+            db, tracker=tracker,
+            model=self.artifact_gen.llm.model,
+            provider=self.artifact_gen.llm.provider,
+            request_type="artifact",
+            user_id=user_id,
+            plot_id=task.plot_id,
+            task_id=task_id,
+        )
 
         await db.flush()
         await db.commit()
@@ -573,6 +581,7 @@ class DecompositionEngine:
         task_description: str,
         acceptance_criteria: list[str],
         neighbor_titles: list[str],
+        plot_id=None,
     ) -> Artifact:
         """Generate an artifact using pre-loaded context (no extra DB reads).
 
@@ -619,18 +628,15 @@ class DecompositionEngine:
         )
         db.add(artifact)
 
-        if tracker.total_tokens > 0:
-            usage_record = LLMUsage(
-                model=self.artifact_gen.llm.model,
-                provider=self.artifact_gen.llm.provider,
-                input_tokens=tracker.total_input,
-                output_tokens=tracker.total_output,
-                total_tokens=tracker.total_tokens,
-                request_type="artifact",
-                user_id=user_id,
-                extra_data={"task_id": str(task_id)},
-            )
-            db.add(usage_record)
+        await record_llm_usage(
+            db, tracker=tracker,
+            model=self.artifact_gen.llm.model,
+            provider=self.artifact_gen.llm.provider,
+            request_type="artifact",
+            user_id=user_id,
+            plot_id=plot_id,
+            task_id=task_id,
+        )
 
         await db.flush()
         await db.commit()
@@ -791,18 +797,16 @@ class DecompositionEngine:
         db.add(assistant_msg)
 
         # Persist usage record
-        if tracker.total_tokens > 0:
-            usage_record = LLMUsage(
-                model=self.chat_agent.llm.model,
-                provider=self.chat_agent.llm.provider,
-                input_tokens=tracker.total_input,
-                output_tokens=tracker.total_output,
-                total_tokens=tracker.total_tokens,
-                request_type="chat",
-                user_id=user_id,
-                thread_id=thread_id,
-            )
-            db.add(usage_record)
+        await record_llm_usage(
+            db, tracker=tracker,
+            model=self.chat_agent.llm.model,
+            provider=self.chat_agent.llm.provider,
+            request_type="chat",
+            user_id=user_id,
+            plot_id=task.plot_id if task else None,
+            task_id=task.id if task else None,
+            thread_id=thread_id,
+        )
 
         await db.commit()
         await db.refresh(assistant_msg)
@@ -1079,42 +1083,60 @@ class DecompositionEngine:
             for m in existing_messages
         ]
 
-        # Step 1: Intent classification
-        phase_names = [p.name for p in plot_phases]
-        intent_result = await self.intent_router.run(
-            plot_title=plot.name,
-            total_tasks=len(tasks),
-            phase_names=phase_names,
-            user_message=message,
-        )
-
-        # Step 2: Route based on intent
-        if intent_result.intent == "AMBIGUOUS" or intent_result.confidence < 0.7:
-            return self._handle_clarification(intent_result, message)
-
-        if intent_result.intent == "READ":
-            content = await self._handle_read(
-                plot, plot_phases, tasks, phase_id_to_slug, phase_id_to_name,
-                history, message,
+        # Step 1: Intent classification + Step 2: Route — all tracked
+        with track_usage() as tracker:
+            phase_names = [p.name for p in plot_phases]
+            intent_result = await self.intent_router.run(
+                plot_title=plot.name,
+                total_tasks=len(tasks),
+                phase_names=phase_names,
+                user_message=message,
             )
-            return {
-                "response_type": "read",
-                "content": content,
-                "proposal": None,
-                "clarification": None,
-            }
 
-        # MODIFY
-        proposal = await self._handle_modify(
-            plot, plot_phases, tasks, phase_id_to_slug, phase_id_to_name,
-            phase_slugs, slug_to_phase_id, message,
+            # Step 2: Route based on intent
+            if intent_result.intent == "AMBIGUOUS" or intent_result.confidence < 0.7:
+                # Still record usage for the intent classification call
+                await record_llm_usage(
+                    db, tracker=tracker,
+                    model=self.intent_router.llm.model,
+                    provider=self.intent_router.llm.provider,
+                    request_type="plot_chat",
+                    user_id=user_id, plot_id=plot_id, thread_id=thread_id,
+                )
+                return self._handle_clarification(intent_result, message)
+
+            if intent_result.intent == "READ":
+                content = await self._handle_read(
+                    plot, plot_phases, tasks, phase_id_to_slug, phase_id_to_name,
+                    history, message,
+                )
+                result_dict = {
+                    "response_type": "read",
+                    "content": content,
+                    "proposal": None,
+                    "clarification": None,
+                }
+            else:
+                # MODIFY
+                proposal = await self._handle_modify(
+                    plot, plot_phases, tasks, phase_id_to_slug, phase_id_to_name,
+                    phase_slugs, slug_to_phase_id, message,
+                )
+                result_dict = {
+                    "response_type": "proposal",
+                    "content": proposal["summary"],
+                    "proposal": proposal,
+                    "clarification": None,
+                }
+
+        await record_llm_usage(
+            db, tracker=tracker,
+            model=self.intent_router.llm.model,
+            provider=self.intent_router.llm.provider,
+            request_type="plot_chat",
+            user_id=user_id, plot_id=plot_id, thread_id=thread_id,
         )
-        return {
-            "response_type": "proposal",
-            "content": proposal["summary"],
-            "proposal": proposal,
-            "clarification": None,
-        }
+        return result_dict
 
     async def _handle_read(
         self, plot, phases, tasks, phase_id_to_slug, phase_id_to_name,
@@ -1409,7 +1431,7 @@ class DecompositionEngine:
     # THREAD TITLE GENERATION
     # =========================================================================
 
-    async def generate_thread_title(self, db: AsyncSession, thread_id) -> str | None:
+    async def generate_thread_title(self, db: AsyncSession, thread_id, user_id=None) -> str | None:
         """Generate a concise title for a thread based on the first user message.
         Only generates if thread.title is still None (won't overwrite user edits).
         Uses Haiku for speed and cost efficiency."""
@@ -1428,16 +1450,127 @@ class DecompositionEngine:
             return None
 
         llm = LLMClient()
-        title = await llm.generate(
-            system="Generate a concise 3-7 word title for this conversation. Return ONLY the title, no quotes or punctuation at the start/end.",
-            user=first_msg.content[:500],
-            max_tokens=50,
-            temperature=TEMP_CLASSIFICATION,
-        )
+        with track_usage() as tracker:
+            title = await llm.generate(
+                system="Generate a concise 3-7 word title for this conversation. Return ONLY the title, no quotes or punctuation at the start/end.",
+                user=first_msg.content[:500],
+                max_tokens=50,
+                temperature=TEMP_CLASSIFICATION,
+            )
         title = title.strip().strip('"').strip("'")[:100]
         thread.title = title
+
+        # Resolve plot_id from thread
+        plot_id = thread.plot_id
+        if not plot_id and thread.task_id:
+            task = await db.get(Task, thread.task_id)
+            plot_id = task.plot_id if task else None
+
+        if user_id:
+            await record_llm_usage(
+                db, tracker=tracker,
+                model=llm.model,
+                provider=llm.provider,
+                request_type="thread_title",
+                user_id=user_id,
+                plot_id=plot_id,
+                thread_id=thread_id,
+            )
+
         await db.commit()
         return title
+
+    # =========================================================================
+    # EXECUTIVE SUMMARY GENERATION
+    # =========================================================================
+
+    async def generate_executive_summary(
+        self,
+        db: AsyncSession,
+        plot_id,
+        user_id=None,
+    ) -> str:
+        """Generate a 2-3 paragraph executive summary for the Plan Brief.
+
+        Combines plot metadata, phases, and task data into a strategic overview.
+        Stores the result on plot.executive_summary and returns it.
+        """
+        plot = await db.get(Plot, plot_id)
+        if not plot:
+            raise ValueError(f"Plot {plot_id} not found")
+
+        # If already generated and recent, return cached
+        if plot.executive_summary:
+            return plot.executive_summary
+
+        result = await db.execute(
+            select(Phase).where(Phase.plot_id == plot_id).order_by(Phase.order)
+        )
+        phases = result.scalars().all()
+
+        result = await db.execute(
+            select(Task)
+            .where(Task.plot_id == plot_id, Task.trashed_at.is_(None))
+            .order_by(Task.order)
+        )
+        tasks = result.scalars().all()
+
+        # Build context
+        phase_lines = []
+        for p in phases:
+            task_count = sum(1 for t in tasks if t.phase_id == p.id)
+            done_count = sum(1 for t in tasks if t.phase_id == p.id and t.status == "done")
+            phase_lines.append(f"- {p.name}: {task_count} tasks ({done_count} done). {p.description or ''}")
+
+        total_done = sum(1 for t in tasks if t.status == "done")
+        completion_pct = round(total_done / len(tasks) * 100) if tasks else 0
+
+        context = f"""Plan: {plot.name}
+Goal: {plot.goal or plot.description or 'N/A'}
+Intent: {plot.intent or 'general'}
+Duration: {plot.duration_days or 'ongoing'} days
+Tasks: {len(tasks)} total, {total_done} completed ({completion_pct}%)
+Phases:
+{chr(10).join(phase_lines)}"""
+
+        risks_text = ""
+        if plot.risks:
+            risk_lines = [f"- [{r.get('level', 'medium')}] {r.get('text', '')}" for r in plot.risks[:5]]
+            risks_text = f"\nKey Risks:\n" + "\n".join(risk_lines)
+
+        llm = LLMClient()
+        with track_usage() as tracker:
+            summary = await llm.generate(
+                system="""You are a strategic planning consultant. Write a compelling 2-3 paragraph executive summary for a plan brief document.
+
+The summary should:
+1. Open with the strategic objective and approach
+2. Describe the key phases and methodology
+3. Close with expected outcomes and timeline
+
+Write in a professional but engaging tone. Be specific about the plan's content, not generic.
+Do NOT use markdown headers or bullet points — write flowing paragraphs.
+Keep it under 250 words.""",
+                user=f"{context}{risks_text}",
+                max_tokens=1024,
+                temperature=0.6,
+            )
+
+        summary = summary.strip()
+        plot.executive_summary = summary
+
+        if user_id:
+            await record_llm_usage(
+                db, tracker=tracker,
+                model=llm.model,
+                provider=llm.provider,
+                request_type="executive_summary",
+                user_id=user_id,
+                plot_id=plot_id,
+            )
+
+        await db.commit()
+        return summary
 
     # =========================================================================
     # INTERNAL HELPERS

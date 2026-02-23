@@ -13,6 +13,7 @@ import { OutlinePhaseTimeline } from './outline-phase-timeline'
 import { OutlinePhaseTasks } from './outline-phase-tasks'
 import { OutlineRisks } from './outline-risks'
 import { OutlineDeliverables } from './outline-deliverables'
+import { OutlineExecutiveSummary } from './outline-executive-summary'
 import { createEditorExtensions, createSlashCommand, BubbleToolbar, FixedToolbar } from '@/components/plot-views/editor'
 import { useOutlineEdits } from '@/hooks/use-outline-edits'
 import type { OverviewData } from '@/hooks/use-outline-notes'
@@ -112,6 +113,7 @@ export function OutlineView({
         createdByName={outline.createdByName}
         tags={outline.tags}
         icon={plot.icon}
+        plotScore={outline.score}
         animated={false}
         onNameChange={(name) => edits.savePlotField('name', name)}
         onDescriptionChange={(desc) => edits.savePlotField('description', desc)}
@@ -120,6 +122,9 @@ export function OutlineView({
         onIconChange={(icon) => edits.savePlotField('icon', icon)}
       />
 
+      {/* Executive Summary */}
+      <OutlineExecutiveSummary summary={plot.executive_summary || ''} animated={false} />
+
       <OutlineMetrics
         completionPct={outline.completionPct}
         completedTasks={outline.completedTasks}
@@ -127,6 +132,7 @@ export function OutlineView({
         durationLabel={outline.durationLabel}
         totalHours={outline.totalHours}
         riskCount={outline.riskCount}
+        phases={outline.phases}
         animated={false}
         startDate={plot.start_date}
         endDate={plot.end_date}

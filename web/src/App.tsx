@@ -23,7 +23,11 @@ const TemplatesPage = lazy(() => import('@/pages/templates-page').then(m => ({ d
 const GeneratingPage = lazy(() => import('@/pages/generating-page').then(m => ({ default: m.GeneratingPage })))
 const PlotPage = lazy(() => import('@/pages/plot-page').then(m => ({ default: m.PlotPage })))
 const TaskDetailRedirect = lazy(() => import('@/pages/task-detail-page').then(m => ({ default: m.TaskDetailRedirect })))
+const TasksPage = lazy(() => import('@/pages/tasks-page').then(m => ({ default: m.TasksPage })))
+const TaskFullPage = lazy(() => import('@/pages/task-detail-page').then(m => ({ default: m.TaskFullPage })))
 const UsagePage = lazy(() => import('@/pages/usage-page').then(m => ({ default: m.UsagePage })))
+const ArtifactListPage = lazy(() => import('@/pages/artifact-list-page').then(m => ({ default: m.ArtifactListPage })))
+const ArtifactPage = lazy(() => import('@/pages/artifact-page').then(m => ({ default: m.ArtifactPage })))
 
 // Public pages (no auth required) - in pages/public/
 const PublicTemplatesPage = lazy(() => import('@/pages/public/templates-page').then(m => ({ default: m.TemplatesPage })))
@@ -31,6 +35,7 @@ const PricingPage = lazy(() => import('@/pages/public/pricing-page').then(m => (
 const FaqPage = lazy(() => import('@/pages/public/faq-page').then(m => ({ default: m.FaqPage })))
 const BlogPage = lazy(() => import('@/pages/public/blog-page').then(m => ({ default: m.BlogPage })))
 const SharedPlotPage = lazy(() => import('@/pages/public/shared-plot-page').then(m => ({ default: m.SharedPlotPage })))
+const PlanBriefPage = lazy(() => import('@/pages/public/plan-brief-page').then(m => ({ default: m.PlanBriefPage })))
 const ExplorePage = lazy(() => import('@/pages/public/explore-page').then(m => ({ default: m.ExplorePage })))
 
 // =============================================================================
@@ -89,6 +94,7 @@ function App() {
           <Route path="/faq" element={<FaqPage />} />
           <Route path="/blog" element={<BlogPage />} />
           <Route path="/share/:shareToken" element={<SharedPlotPage />} />
+          <Route path="/brief/:shareToken" element={<PlanBriefPage />} />
           <Route path="/explore" element={<ExplorePage />} />
 
           {/* Onboarding (auth required but not onboarded) */}
@@ -105,6 +111,10 @@ function App() {
             <Route path="/my-templates" element={<TemplatesPage />} />
             <Route path="/new" element={<Navigate to="/" replace />} />
             <Route path="/plots/:plotId/generating" element={<GeneratingPage />} />
+            <Route path="/tasks" element={<TasksPage />} />
+            <Route path="/tasks/:taskId" element={<TaskFullPage />} />
+            <Route path="/artifacts" element={<ArtifactListPage />} />
+            <Route path="/artifacts/:artifactId" element={<ArtifactPage />} />
             <Route path="/usage" element={<UsagePage />} />
             <Route path="/plots/:plotId" element={<PlotPage />} />
             <Route path="/plots/:plotId/tasks/:taskId" element={<TaskDetailRedirect />} />

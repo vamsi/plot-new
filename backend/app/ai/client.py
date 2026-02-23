@@ -609,6 +609,97 @@ class LLMClient:
         return resolved
 
 
+# =============================================================================
+# UNIFIED USAGE RECORDING
+# =============================================================================
+
+async def record_llm_usage(
+    db,
+    *,
+    tracker: UsageTracker | None = None,
+    input_tokens: int = 0,
+    output_tokens: int = 0,
+    model: str,
+    provider: str,
+    request_type: str,
+    user_id,
+    plot_id=None,
+    task_id=None,
+    thread_id=None,
+    message_id=None,
+    extra_data: dict | None = None,
+):
+    """Record an LLMUsage row and atomically increment UserTokenAccount counters.
+
+    Resolves tokens from ``tracker`` when provided, otherwise uses raw values.
+    Returns None (no-op) if zero tokens were used.
+    Does NOT commit — the caller controls the transaction boundary.
+    """
+    from app.ai.pricing import compute_cost_cents, compute_cost_from_records
+    from app.models.llm import LLMUsage
+    from app.models.user.token_account import UserTokenAccount
+    from sqlalchemy import select, update as sa_update
+
+    # Resolve token counts
+    if tracker is not None:
+        input_tokens = tracker.total_input
+        output_tokens = tracker.total_output
+    total = input_tokens + output_tokens
+    if total == 0:
+        return None
+
+    # Compute cost — use per-record pricing when tracker has mixed models
+    if tracker is not None and tracker.records:
+        cost = compute_cost_from_records(tracker.records)
+    else:
+        cost = compute_cost_cents(model, input_tokens, output_tokens)
+
+    # Create LLMUsage record
+    usage = LLMUsage(
+        model=model,
+        provider=provider,
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        total_tokens=total,
+        cost_cents=cost,
+        request_type=request_type,
+        user_id=user_id,
+        plot_id=plot_id,
+        task_id=task_id,
+        thread_id=thread_id,
+        message_id=message_id,
+        extra_data=extra_data or {},
+    )
+    db.add(usage)
+
+    # Atomically increment UserTokenAccount counters
+    result = await db.execute(
+        sa_update(UserTokenAccount)
+        .where(UserTokenAccount.user_id == user_id)
+        .values(
+            total_input_tokens=UserTokenAccount.total_input_tokens + input_tokens,
+            total_output_tokens=UserTokenAccount.total_output_tokens + output_tokens,
+            total_tokens=UserTokenAccount.total_tokens + total,
+            total_cost_cents=UserTokenAccount.total_cost_cents + cost,
+            total_requests=UserTokenAccount.total_requests + 1,
+        )
+    )
+
+    # Lazy-create if row doesn't exist (defensive for pre-migration users)
+    if result.rowcount == 0:
+        account = UserTokenAccount(
+            user_id=user_id,
+            total_input_tokens=input_tokens,
+            total_output_tokens=output_tokens,
+            total_tokens=total,
+            total_cost_cents=cost,
+            total_requests=1,
+        )
+        db.add(account)
+
+    return usage
+
+
 # Module-level singletons
 llm = LLMClient()
 fast_llm = LLMClient(model=settings.LLM_FAST_MODEL) if settings.LLM_FAST_MODEL else llm

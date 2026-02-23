@@ -1,6 +1,6 @@
 // =============================================================================
 // OUTLINE HERO SECTION
-// Large serif plot title, intent badge, emoji icon, key metadata
+// Clean gradient hero with title, intent badge, emoji icon, meta pills
 // Editable when callback props are provided (authenticated PlotPage)
 // =============================================================================
 
@@ -24,17 +24,18 @@ import { EmojiPickerPopover } from '@/components/emoji-picker-popover'
 // =============================================================================
 
 const INTENT_LABELS: Record<string, string> = {
-  build: 'Build',
+  build: 'Build Project',
   launch: 'Product Launch',
   campaign: 'Campaign',
   pipeline: 'Pipeline',
   roadmap: 'Roadmap',
   ops: 'Operations',
-  event: 'Event',
-  create: 'Creative',
-  learn: 'Learning',
-  personal: 'Personal',
+  event: 'Event Planning',
+  create: 'Creative Project',
+  learn: 'Learning Path',
+  personal: 'Personal Plan',
 }
+
 
 // =============================================================================
 // TAGS EDITOR POPOVER
@@ -87,6 +88,25 @@ function TagsEditor({ tags, onChange }: { tags: string[]; onChange: (tags: strin
 }
 
 // =============================================================================
+// META PILL — solid, not translucent
+// =============================================================================
+
+function MetaPill({ children, onClick }: { children: React.ReactNode; onClick?: () => void }) {
+  const Comp = onClick ? 'button' : 'span'
+  return (
+    <Comp
+      onClick={onClick}
+      className={cn(
+        'inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-muted text-muted-foreground border border-border',
+        onClick && 'cursor-pointer hover:bg-accent hover:text-foreground transition-colors',
+      )}
+    >
+      {children}
+    </Comp>
+  )
+}
+
+// =============================================================================
 // PROPS
 // =============================================================================
 
@@ -101,6 +121,7 @@ interface OutlineHeroProps {
   tags: string[]
   animated?: boolean
   icon?: string | null
+  plotScore?: number
   // Edit callbacks (optional — absent means read-only)
   onNameChange?: (name: string) => void
   onDescriptionChange?: (description: string) => void
@@ -124,6 +145,7 @@ export function OutlineHero({
   tags,
   animated = true,
   icon,
+  plotScore,
   onNameChange,
   onDescriptionChange,
   onIntentChange,
@@ -132,9 +154,8 @@ export function OutlineHero({
 }: OutlineHeroProps) {
   const { ref, isVisible } = useScrollReveal(animated)
 
-  const metaParts: string[] = []
-  if (durationLabel) metaParts.push(durationLabel)
-  metaParts.push(`${completedTasks}/${totalTasks} tasks`)
+  const completionPct = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0
+
   return (
     <div
       ref={ref}
@@ -144,112 +165,116 @@ export function OutlineHero({
       )}
     >
       <div className="outline-section pt-10 pb-8 sm:pt-14 sm:pb-10">
-        {/* Plot emoji icon */}
-        <div className="group">
-          {onIconChange ? (
-            <div className="mb-3">
-              <EmojiPickerPopover
-                value={icon}
-                onChange={onIconChange}
-                onRemove={() => onIconChange(null)}
-                size="lg"
+          {/* Plot emoji icon */}
+          <div className="group">
+            {onIconChange ? (
+              <div className="mb-4">
+                <EmojiPickerPopover
+                  value={icon}
+                  onChange={onIconChange}
+                  onRemove={() => onIconChange(null)}
+                  size="lg"
+                />
+              </div>
+            ) : icon ? (
+              <div className="mb-4">
+                <span className="text-5xl sm:text-6xl leading-none">{icon}</span>
+              </div>
+            ) : null}
+          </div>
+
+          {/* Intent badge */}
+          {(intent || onIntentChange) && (
+            <div className="mb-4">
+              {onIntentChange ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-muted text-muted-foreground border border-border hover:bg-accent hover:text-foreground transition-colors cursor-pointer">
+                      {intent ? (INTENT_LABELS[intent] || intent) : 'Set type'}
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-40">
+                    {Object.entries(INTENT_LABELS).map(([key, label]) => (
+                      <DropdownMenuItem key={key} onClick={() => onIntentChange(key)} className="text-xs">
+                        {label}
+                        {intent === key && <span className="ml-auto text-primary">✓</span>}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ) : intent ? (
+                <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-muted text-muted-foreground border border-border">
+                  {INTENT_LABELS[intent] || intent}
+                </span>
+              ) : null}
+            </div>
+          )}
+
+          {/* Plot name */}
+          {onNameChange ? (
+            <h1 className="mb-4">
+              <InlineEdit
+                value={plotName}
+                onSave={onNameChange}
+                displayClassName="display-title"
+                placeholder="Untitled Plot"
+              />
+            </h1>
+          ) : (
+            <h1 className="display-title mb-4">
+              {plotName}
+            </h1>
+          )}
+
+          {/* Description */}
+          {onDescriptionChange ? (
+            <div className="mb-6 max-w-3xl">
+              <InlineEdit
+                value={description}
+                onSave={onDescriptionChange}
+                multiline
+                placeholder="Add a description..."
+                displayClassName="display-subtitle"
+                allowEmpty
               />
             </div>
-          ) : icon ? (
-            <div className="mb-3">
-              <span className="text-5xl leading-none">{icon}</span>
-            </div>
+          ) : description ? (
+            <p className="display-subtitle mb-6 max-w-3xl">
+              {description}
+            </p>
           ) : null}
-        </div>
 
-        {/* Plot name */}
-        {onNameChange ? (
-          <h1 className="mb-4">
-            <InlineEdit
-              value={plotName}
-              onSave={onNameChange}
-              displayClassName="font-serif text-4xl sm:text-5xl font-bold text-foreground tracking-tight leading-[1.1]"
-              placeholder="Untitled Plot"
-            />
-          </h1>
-        ) : (
-          <h1 className="font-serif text-4xl sm:text-5xl font-bold text-foreground tracking-tight leading-[1.1] mb-4">
-            {plotName}
-          </h1>
-        )}
+          {/* Metadata pills */}
+          <div className="flex flex-wrap items-center gap-2">
+            {durationLabel && <MetaPill>{durationLabel}</MetaPill>}
+            <MetaPill>{totalTasks} tasks</MetaPill>
+            {completionPct > 0 && <MetaPill>{completionPct}% complete</MetaPill>}
+            {plotScore != null && plotScore > 0 && <MetaPill>Score: {plotScore}/100</MetaPill>}
+            {createdByName && <MetaPill>by {createdByName}</MetaPill>}
 
-        {/* Description */}
-        {onDescriptionChange ? (
-          <div className="mb-6">
-            <InlineEdit
-              value={description}
-              onSave={onDescriptionChange}
-              multiline
-              placeholder="Add a description..."
-              displayClassName="text-lg text-muted-foreground leading-relaxed max-w-2xl"
-              allowEmpty
-            />
+            {onTagsChange ? (
+              <Popover>
+                <PopoverTrigger asChild>
+                  <span className="inline-flex flex-wrap gap-2">
+                    {tags.length > 0 ? (
+                      tags.slice(0, 3).map(tag => (
+                        <MetaPill key={tag}>{tag}</MetaPill>
+                      ))
+                    ) : (
+                      <MetaPill onClick={() => {}}>Add tags</MetaPill>
+                    )}
+                  </span>
+                </PopoverTrigger>
+                <PopoverContent align="start" className="w-56 p-3">
+                  <TagsEditor tags={tags} onChange={onTagsChange} />
+                </PopoverContent>
+              </Popover>
+            ) : (
+              tags.slice(0, 3).map(tag => (
+                <MetaPill key={tag}>{tag}</MetaPill>
+              ))
+            )}
           </div>
-        ) : description ? (
-          <p className="text-lg text-muted-foreground leading-relaxed max-w-2xl mb-6">
-            {description}
-          </p>
-        ) : null}
-
-        {/* Metadata row */}
-        <div className="flex items-center gap-2 text-sm text-muted-foreground flex-wrap">
-          {onIntentChange ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button className="hover:text-foreground transition-colors cursor-pointer">
-                  {intent ? (INTENT_LABELS[intent] || intent) : 'Set type'}
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-40">
-                {Object.entries(INTENT_LABELS).map(([key, label]) => (
-                  <DropdownMenuItem key={key} onClick={() => onIntentChange(key)} className="text-xs">
-                    {label}
-                    {intent === key && <span className="ml-auto text-primary">✓</span>}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : intent ? (
-            <span>{INTENT_LABELS[intent] || intent}</span>
-          ) : null}
-          {intent && <span className="text-border">·</span>}
-          {metaParts.map((part, i) => (
-            <span key={i} className="flex items-center gap-2">
-              {i > 0 && <span className="text-border">·</span>}
-              {part}
-            </span>
-          ))}
-          {createdByName && (
-            <span className="flex items-center gap-2">
-              <span className="text-border">·</span>
-              by {createdByName}
-            </span>
-          )}
-          {(tags.length > 0 || onTagsChange) && (
-            <>
-              <span className="text-border">·</span>
-              {onTagsChange ? (
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <button className="hover:text-foreground transition-colors cursor-pointer">
-                      {tags.length > 0 ? tags.slice(0, 3).join(', ') : 'Add tags'}
-                    </button>
-                  </PopoverTrigger>
-                  <PopoverContent align="start" className="w-56 p-3">
-                    <TagsEditor tags={tags} onChange={onTagsChange} />
-                  </PopoverContent>
-                </Popover>
-              ) : (
-                <span>{tags.slice(0, 3).join(', ')}</span>
-              )}
-            </>
-          )}
-        </div>
       </div>
     </div>
   )

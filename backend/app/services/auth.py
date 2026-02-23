@@ -242,6 +242,8 @@ class AuthService:
 
     async def create_user(self, user_data: UserCreate) -> User:
         """Create a new user with password."""
+        from app.models.user.token_account import UserTokenAccount
+
         user = User(
             email=user_data.email.lower(),
             username=user_data.username,
@@ -251,12 +253,20 @@ class AuthService:
             is_verified=False,
         )
         self.db.add(user)
+        await self.db.flush()  # Get user.id
+
+        # Create token account for usage tracking
+        account = UserTokenAccount(user_id=user.id)
+        self.db.add(account)
+
         await self.db.commit()
         await self.db.refresh(user)
         return user
 
     async def create_user_passwordless(self, email: str) -> User:
         """Create a new user without password (passwordless auth)."""
+        from app.models.user.token_account import UserTokenAccount
+
         # Generate a username from email
         email_local = email.split('@')[0].lower()
         base_username = ''.join(c for c in email_local if c.isalnum() or c in '_-')[:20]
@@ -277,6 +287,12 @@ class AuthService:
             is_verified=True,  # Email verified through code
         )
         self.db.add(user)
+        await self.db.flush()  # Get user.id
+
+        # Create token account for usage tracking
+        account = UserTokenAccount(user_id=user.id)
+        self.db.add(account)
+
         await self.db.commit()
         await self.db.refresh(user)
         return user

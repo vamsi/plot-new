@@ -18,12 +18,13 @@ from app.models.artifact import Artifact
 from app.models.plot import Plot
 from app.models.property_value import PropertyValue
 from app.models.multi_select_value import MultiSelectValue
-from app.endpoints.dependencies import PlotDep, PlotWriteDep, TaskDep, TaskWriteDep
+from app.endpoints.dependencies import PlotDep, PlotWriteDep, TaskDep, TaskWriteDep, _plot_access_filter
 from app.schemas import (
     TaskCreate,
     TaskUpdate,
     TaskResponse,
     TaskListResponse,
+    TaskListWithContext,
     TaskActivityResponse,
 )
 from app.services.events import emit_event
@@ -247,6 +248,67 @@ async def create_task(
     )
 
     return task_to_response(task)
+
+
+# =============================================================================
+# LIST ALL USER TASKS (cross-plot)
+# =============================================================================
+
+@router.get("/tasks", response_model=List[TaskListWithContext])
+async def list_all_user_tasks(
+    auth: AuthContext = Depends(require_auth),
+    status_filter: Optional[str] = Query(None, alias="status"),
+    limit: int = Query(200, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+):
+    """List all tasks across all plots the user can access."""
+    artifact_count_subq = (
+        select(func.count(Artifact.id))
+        .where(Artifact.task_id == Task.id)
+        .correlate(Task)
+        .scalar_subquery()
+        .label("artifact_count")
+    )
+
+    query = (
+        select(Task, artifact_count_subq, Plot.name.label("plot_name"))
+        .join(Plot, Task.plot_id == Plot.id)
+        .options(
+            selectinload(Task.dependencies),
+            selectinload(Task.property_values).selectinload(PropertyValue.option),
+            selectinload(Task.multi_select_values).selectinload(MultiSelectValue.option),
+        )
+        .where(Task.trashed_at.is_(None), *_plot_access_filter(auth.user_id))
+    )
+    if status_filter:
+        query = query.where(Task.status == status_filter)
+
+    query = query.order_by(Task.updated_at.desc()).offset(offset).limit(limit)
+    result = await auth.db.execute(query)
+    rows = result.all()
+
+    return [
+        TaskListWithContext(
+            id=task.id,
+            title=task.title,
+            status=task.status,
+            priority=task.priority,
+            phase_id=task.phase_id,
+            order=task.order,
+            due_date=task.due_date,
+            is_done=task.is_done or False,
+            ai_suggestions=task.ai_suggestions or {},
+            assigned_to_id=task.assigned_to_id,
+            dependency_count=len(task.dependencies) if task.dependencies else 0,
+            artifact_count=artifact_count,
+            properties=_build_properties_dict(task),
+            plot_id=task.plot_id,
+            plot_name=plot_name,
+            created_at=task.created_at,
+            updated_at=task.updated_at,
+        )
+        for task, artifact_count, plot_name in rows
+    ]
 
 
 # =============================================================================

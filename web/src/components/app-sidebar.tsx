@@ -36,6 +36,7 @@ import {
   Monitor,
   Smartphone,
   BookOpen,
+  CheckSquare,
 } from 'lucide-react'
 
 const COLLAPSED_WIDTH = 56
@@ -61,6 +62,8 @@ export function AppSidebar() {
   const isHome = location.pathname === '/'
   const isPlots = location.pathname === '/plots'
   const isShared = location.pathname === '/shared'
+  const isTasks = location.pathname === '/tasks' || location.pathname.startsWith('/tasks/')
+  const isArtifacts = location.pathname === '/artifacts'
   const collapsed = sidebarCollapsed
 
   useEffect(() => {
@@ -198,11 +201,25 @@ export function AppSidebar() {
               onClick={() => goTo('/plots')}
             />
             <NavItem
+              icon={CheckSquare}
+              label="Tasks"
+              collapsed={collapsed}
+              active={isTasks}
+              onClick={() => goTo('/tasks')}
+            />
+            <NavItem
               icon={Users}
               label="Shared with me"
               collapsed={collapsed}
               active={isShared}
               onClick={() => goTo('/shared')}
+            />
+            <NavItem
+              icon={BookOpen}
+              label="Artifacts"
+              collapsed={collapsed}
+              active={isArtifacts}
+              onClick={() => goTo('/artifacts')}
             />
 
             {/* Favourites */}

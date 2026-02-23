@@ -1,56 +1,68 @@
 // =============================================================================
 // OUTLINE METRICS DASHBOARD
-// 4-column responsive grid of key plan statistics
+// Visual metrics with SVG progress ring, status bars, priority breakdown
 // Editable when callback props are provided (budget, dates)
 // =============================================================================
 
 import { useState } from 'react'
-import { Progress } from '@/components/ui/progress'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
-import { useScrollReveal } from './use-outline-data'
+import { useScrollReveal, type OutlinePhase } from './use-outline-data'
 
 // =============================================================================
-// METRIC CARD
+// PROGRESS RING SVG
 // =============================================================================
 
-interface MetricCardProps {
-  label: string
-  value: string
-  progress?: number
-  accent?: string
-  children?: React.ReactNode
-}
+function ProgressRing({ percentage, size = 72 }: { percentage: number; size?: number }) {
+  const strokeWidth = 5
+  const radius = (size - strokeWidth) / 2
+  const circumference = 2 * Math.PI * radius
+  const offset = circumference - (percentage / 100) * circumference
 
-function MetricCard({ label, value, progress, accent, children }: MetricCardProps) {
+  // Color based on completion level
+  const strokeColor =
+    percentage >= 80 ? '#22c55e' :   // green
+    percentage >= 40 ? '#f59e0b' :   // amber
+    '#64748b'                         // slate
+
   return (
-    <div className="outline-card p-4">
-      <span className="outline-heading">
-        {label}
-      </span>
-      <div className="mt-2 flex items-baseline gap-1">
-        {children || (
-          <span className={cn('text-2xl font-semibold', accent || 'text-foreground')}>
-            {value}
-          </span>
-        )}
-      </div>
-      {progress != null && (
-        <Progress value={progress} className="h-1.5 mt-3" />
-      )}
-    </div>
+    <svg width={size} height={size} className="flex-shrink-0 -rotate-90">
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={radius}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={strokeWidth}
+        className="text-border"
+      />
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={radius}
+        fill="none"
+        stroke={strokeColor}
+        strokeWidth={strokeWidth}
+        strokeDasharray={circumference}
+        strokeDashoffset={offset}
+        strokeLinecap="round"
+        className="transition-all duration-1000"
+      />
+    </svg>
   )
 }
 
 // =============================================================================
-// EDITABLE VALUE (shared trigger style for budget / duration popovers)
+// PRIORITY PILL
 // =============================================================================
 
-function EditableValue({ children }: { children: React.ReactNode }) {
+function PriorityPill({ label, count, color }: { label: string; count: number; color: string }) {
   return (
-    <span className="text-2xl font-semibold text-foreground group-hover:text-primary transition-colors">
-      {children}
-    </span>
+    <div className="flex items-center gap-2">
+      <div className={cn('w-2.5 h-2.5 rounded-full', color)} />
+      <span className="text-sm text-foreground font-medium">{count}</span>
+      <span className="text-xs text-muted-foreground">{label}</span>
+    </div>
   )
 }
 
@@ -77,7 +89,9 @@ function DateEditor({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button className="text-left cursor-pointer group">
-          <EditableValue>{durationLabel || 'Set dates'}</EditableValue>
+          <span className="text-2xl font-bold text-foreground group-hover:text-primary transition-colors">
+            {durationLabel || 'Set dates'}
+          </span>
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-56 p-3 space-y-3">
@@ -115,6 +129,7 @@ interface OutlineMetricsProps {
   durationLabel: string
   totalHours: number
   riskCount: number
+  phases: OutlinePhase[]
   animated?: boolean
   // Edit props (optional — absent means read-only)
   startDate?: string | null
@@ -134,6 +149,7 @@ export function OutlineMetrics({
   durationLabel,
   totalHours,
   riskCount,
+  phases,
   animated = true,
   startDate,
   endDate,
@@ -142,12 +158,30 @@ export function OutlineMetrics({
 }: OutlineMetricsProps) {
   const { ref, isVisible } = useScrollReveal(animated)
 
-  const riskAccent =
+  const canEditDates = !!(onStartDateChange && onEndDateChange)
+
+  // Status distribution
+  const statusCounts = { todo: 0, in_progress: 0, done: 0, blocked: 0 }
+  phases.forEach(phase => {
+    phase.tasks.forEach(task => {
+      const s = task.status as keyof typeof statusCounts
+      if (s in statusCounts) statusCounts[s]++
+    })
+  })
+
+  // Priority distribution
+  const priorityCounts = { critical: 0, high: 0, medium: 0, low: 0 }
+  phases.forEach(phase => {
+    phase.tasks.forEach(task => {
+      const p = task.priority as keyof typeof priorityCounts
+      if (p in priorityCounts) priorityCounts[p]++
+    })
+  })
+
+  const riskColor =
     riskCount === 0 ? 'text-green-600' :
     riskCount <= 2 ? 'text-yellow-600' :
-    'text-destructive'
-
-  const canEditDates = !!(onStartDateChange && onEndDateChange)
+    'text-red-500'
 
   return (
     <div
@@ -158,17 +192,41 @@ export function OutlineMetrics({
       )}
     >
       <div className="outline-section pb-8">
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          {/* Completion — always read-only (derived) */}
-          <MetricCard
-            label="Completion"
-            value={`${completionPct}%`}
-            progress={completionPct}
-          />
+        <h2 className="outline-heading mb-5">At a Glance</h2>
 
-          {/* Duration — editable dates via popover, or plain label */}
-          <MetricCard label="Duration" value={durationLabel}>
-            {canEditDates && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          {/* Overall Progress */}
+          <div className="outline-card p-4 flex flex-col items-center text-center">
+            <ProgressRing percentage={completionPct} />
+            <p className="text-2xl font-bold text-foreground mt-2">{completionPct}%</p>
+            <p className="text-xs text-muted-foreground">Complete</p>
+          </div>
+
+          {/* Task Count */}
+          <div className="outline-card p-4">
+            <p className="outline-heading mb-2">Tasks</p>
+            <p className="text-2xl font-bold text-foreground">{totalTasks}</p>
+            <p className="text-xs text-muted-foreground mt-0.5">{completedTasks} done</p>
+            {/* Mini status bar */}
+            {totalTasks > 0 && (
+              <div className="flex h-1.5 rounded-full overflow-hidden mt-3 bg-border">
+                {statusCounts.done > 0 && (
+                  <div className="bg-green-500" style={{ width: `${(statusCounts.done / totalTasks) * 100}%` }} />
+                )}
+                {statusCounts.in_progress > 0 && (
+                  <div className="bg-orange-500" style={{ width: `${(statusCounts.in_progress / totalTasks) * 100}%` }} />
+                )}
+                {statusCounts.blocked > 0 && (
+                  <div className="bg-red-500" style={{ width: `${(statusCounts.blocked / totalTasks) * 100}%` }} />
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Duration */}
+          <div className="outline-card p-4">
+            <p className="outline-heading mb-2">Duration</p>
+            {canEditDates ? (
               <DateEditor
                 startDate={startDate ?? null}
                 endDate={endDate ?? null}
@@ -176,27 +234,46 @@ export function OutlineMetrics({
                 onEndDateChange={onEndDateChange!}
                 durationLabel={durationLabel}
               />
+            ) : (
+              <p className="text-2xl font-bold text-foreground">{durationLabel}</p>
             )}
-          </MetricCard>
+            {totalHours > 0 && (
+              <p className="text-xs text-muted-foreground mt-0.5">~{Math.round(totalHours)}h estimated</p>
+            )}
+          </div>
 
-          {/* Est. Hours or Tasks fallback */}
-          {totalHours > 0 ? (
-            <MetricCard label="Est. Hours" value={`${Math.round(totalHours)}`} />
-          ) : (
-            <MetricCard
-              label="Tasks"
-              value={`${completedTasks}/${totalTasks}`}
-              progress={completionPct}
-            />
-          )}
-
-          {/* Risks — always read-only (derived) */}
-          <MetricCard
-            label="Risks"
-            value={riskCount === 0 ? 'None' : `${riskCount} found`}
-            accent={riskAccent}
-          />
+          {/* Risk Summary */}
+          <div className="outline-card p-4">
+            <p className="outline-heading mb-2">Risks</p>
+            <p className={cn('text-2xl font-bold', riskColor)}>
+              {riskCount === 0 ? 'None' : riskCount}
+            </p>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              {riskCount === 0 ? 'No risks identified' : `${riskCount} risk${riskCount > 1 ? 's' : ''} identified`}
+            </p>
+          </div>
         </div>
+
+        {/* Priority breakdown */}
+        {(priorityCounts.critical > 0 || priorityCounts.high > 0) && (
+          <div className="mt-3 outline-card p-4">
+            <p className="outline-heading mb-3">Priority Distribution</p>
+            <div className="flex items-center gap-4 flex-wrap">
+              {priorityCounts.critical > 0 && (
+                <PriorityPill label="Critical" count={priorityCounts.critical} color="bg-red-500" />
+              )}
+              {priorityCounts.high > 0 && (
+                <PriorityPill label="High" count={priorityCounts.high} color="bg-orange-500" />
+              )}
+              {priorityCounts.medium > 0 && (
+                <PriorityPill label="Medium" count={priorityCounts.medium} color="bg-blue-500" />
+              )}
+              {priorityCounts.low > 0 && (
+                <PriorityPill label="Low" count={priorityCounts.low} color="bg-slate-400" />
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )

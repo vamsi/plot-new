@@ -24,6 +24,7 @@ from typing import AsyncGenerator
 from app.core.database import async_session_maker
 from app.models.plot import Plot
 from app.ai.schemas import Classification
+from app.ai.client import track_usage, record_llm_usage, UsageTracker
 from app.ai.config import (
     COMPLEXITY_TARGETS, compute_time_horizon, get_group_target, PHASE_COLORS_STR,
     ENRICHER_BATCH_SIZE_STREAMING,
@@ -168,9 +169,14 @@ async def _run_generation(
     from app.ai.client import LLMClient
     from app.ai.schemas import EnrichedTask, ArchitectOutput
 
+    # Shared LLM client so we can read .model / .provider for usage records
+    _llm = LLMClient()
+
     async with async_session_maker() as db:
         try:
             plot_id_uuid = task.plot_id
+            # Collect usage data from all LLM calls for bulk recording at the end
+            _usage_entries: list[tuple[str, UsageTracker]] = []  # (request_type, tracker)
 
             pipeline_start = time.monotonic()
 
@@ -217,22 +223,24 @@ async def _run_generation(
                 from app.ai.schemas import PhaseProposalOutput
                 from app.ai.prompts import PHASE_PROPOSER_SYSTEM
 
-                phase_proposal = await LLMClient().generate_structured(
-                    system=PHASE_PROPOSER_SYSTEM.format(
-                        prompt=prompt,
-                        intent=classification.intent,
-                        complexity=classification.complexity,
-                        group_target=_group_target,
-                        time_horizon_days=classification.time_horizon_days,
-                        intent_knowledge=intent_block,
-                        assumptions_block=assumptions_block,
-                        shape_guidance=f"OUTPUT SHAPE: {shape_spec.name}\n- Phases represent: {shape_spec.phase_semantics}\n- Task details should emphasize: {shape_spec.task_detail_focus}",
-                        phase_colors=PHASE_COLORS_STR,
-                    ),
-                    user=f"Propose phases for: {prompt}",
-                    output_model=PhaseProposalOutput,
-                    temperature=TEMP_STRUCTURE,
-                )
+                with track_usage() as _t_classify:
+                    phase_proposal = await _llm.generate_structured(
+                        system=PHASE_PROPOSER_SYSTEM.format(
+                            prompt=prompt,
+                            intent=classification.intent,
+                            complexity=classification.complexity,
+                            group_target=_group_target,
+                            time_horizon_days=classification.time_horizon_days,
+                            intent_knowledge=intent_block,
+                            assumptions_block=assumptions_block,
+                            shape_guidance=f"OUTPUT SHAPE: {shape_spec.name}\n- Phases represent: {shape_spec.phase_semantics}\n- Task details should emphasize: {shape_spec.task_detail_focus}",
+                            phase_colors=PHASE_COLORS_STR,
+                        ),
+                        user=f"Propose phases for: {prompt}",
+                        output_model=PhaseProposalOutput,
+                        temperature=TEMP_STRUCTURE,
+                    )
+                _usage_entries.append(("plot_generation:classify", _t_classify))
                 proposed_phases = phase_proposal.phases
 
                 logger.info(f"[BG] Using pre-selected: intent={intent}, complexity={complexity}, tasks={final_task_target}")
@@ -247,12 +255,14 @@ async def _run_generation(
                 if target_date:
                     user_msg += f"\n\nTarget completion date: {target_date}"
 
-                combined = await LLMClient().generate_structured(
-                    system=ROUTER_WITH_PHASES_SYSTEM.format(phase_colors=PHASE_COLORS_STR),
-                    user=user_msg,
-                    output_model=ClassificationWithPhases,
-                    temperature=TEMP_MODIFICATION,
-                )
+                with track_usage() as _t_classify:
+                    combined = await _llm.generate_structured(
+                        system=ROUTER_WITH_PHASES_SYSTEM.format(phase_colors=PHASE_COLORS_STR),
+                        user=user_msg,
+                        output_model=ClassificationWithPhases,
+                        temperature=TEMP_MODIFICATION,
+                    )
+                _usage_entries.append(("plot_generation:classify", _t_classify))
 
                 classification = Classification(
                     intent=combined.intent,
@@ -358,22 +368,24 @@ async def _run_generation(
                         task.emit({"type": "status", "message": "Adjusting phases..."})
                         from app.ai.prompts import PHASE_PROPOSER_SYSTEM
                         from app.ai.schemas import PhaseProposalOutput
-                        phase_proposal = await LLMClient().generate_structured(
-                            system=PHASE_PROPOSER_SYSTEM.format(
-                                prompt=f"{prompt}\n\nPHASE CORRECTION FROM USER: {task._phase_correction}",
-                                intent=classification.intent,
-                                complexity=classification.complexity,
-                                group_target=group_target,
-                                time_horizon_days=classification.time_horizon_days,
-                                intent_knowledge=intent_block,
-                                assumptions_block=assumptions_block,
-                                shape_guidance=f"OUTPUT SHAPE: {shape_spec.name}\n- Phases represent: {shape_spec.phase_semantics}\n- Task details should emphasize: {shape_spec.task_detail_focus}",
-                                phase_colors=PHASE_COLORS_STR,
-                            ),
-                            user=f"Propose phases for: {prompt}\n\nUser correction: {task._phase_correction}",
-                            output_model=PhaseProposalOutput,
-                            temperature=TEMP_STRUCTURE,
-                        )
+                        with track_usage() as _t_correct:
+                            phase_proposal = await _llm.generate_structured(
+                                system=PHASE_PROPOSER_SYSTEM.format(
+                                    prompt=f"{prompt}\n\nPHASE CORRECTION FROM USER: {task._phase_correction}",
+                                    intent=classification.intent,
+                                    complexity=classification.complexity,
+                                    group_target=group_target,
+                                    time_horizon_days=classification.time_horizon_days,
+                                    intent_knowledge=intent_block,
+                                    assumptions_block=assumptions_block,
+                                    shape_guidance=f"OUTPUT SHAPE: {shape_spec.name}\n- Phases represent: {shape_spec.phase_semantics}\n- Task details should emphasize: {shape_spec.task_detail_focus}",
+                                    phase_colors=PHASE_COLORS_STR,
+                                ),
+                                user=f"Propose phases for: {prompt}\n\nUser correction: {task._phase_correction}",
+                                output_model=PhaseProposalOutput,
+                                temperature=TEMP_STRUCTURE,
+                            )
+                        _usage_entries.append(("plot_generation:phase_correct", _t_correct))
                         proposed_phases = phase_proposal.phases
                         logger.info(f"[BG]   Re-proposed {len(proposed_phases)} phases")
                         continue
@@ -450,30 +462,34 @@ async def _run_generation(
 
             skeleton_semaphore = asyncio.Semaphore(num_phases)  # all phases in parallel
 
+            _skeleton_trackers: list[UsageTracker] = []
+
             async def _generate_phase_tasks(idx: int, phase) -> list:
                 """Generate task skeletons for a single phase."""
                 # First phases get +1 task to absorb remainder
                 phase_target = base_per_phase + (1 if idx < remainder else 0)
 
                 async with skeleton_semaphore:
-                    result = await LLMClient().generate_structured(
-                        system=TASK_SKELETON_PHASE_SYSTEM.format(
-                            prompt=prompt,
-                            intent=classification.intent,
-                            complexity=classification.complexity,
-                            time_horizon_days=classification.time_horizon_days,
-                            intent_knowledge=intent_block,
-                            shape_guidance=shape_guidance,
-                            all_phases_block=all_phases_block,
-                            target_phase_name=phase.name,
-                            target_phase_slug=phase.slug,
-                            target_phase_description=phase.description,
-                            phase_task_target=phase_target,
-                        ),
-                        user=f"Generate {phase_target} task titles for phase \"{phase.name}\" in the project: {prompt}",
-                        output_model=TaskSkeletonOutput,
-                        temperature=TEMP_STRUCTURE,
-                    )
+                    with track_usage() as _t_skel:
+                        result = await _llm.generate_structured(
+                            system=TASK_SKELETON_PHASE_SYSTEM.format(
+                                prompt=prompt,
+                                intent=classification.intent,
+                                complexity=classification.complexity,
+                                time_horizon_days=classification.time_horizon_days,
+                                intent_knowledge=intent_block,
+                                shape_guidance=shape_guidance,
+                                all_phases_block=all_phases_block,
+                                target_phase_name=phase.name,
+                                target_phase_slug=phase.slug,
+                                target_phase_description=phase.description,
+                                phase_task_target=phase_target,
+                            ),
+                            user=f"Generate {phase_target} task titles for phase \"{phase.name}\" in the project: {prompt}",
+                            output_model=TaskSkeletonOutput,
+                            temperature=TEMP_STRUCTURE,
+                        )
+                    _skeleton_trackers.append(_t_skel)
                     # Force correct phase_slug on all tasks (defensive)
                     from app.ai.schemas import TaskSkeleton
                     tasks = []
@@ -490,6 +506,12 @@ async def _run_generation(
                 *[_generate_phase_tasks(idx, phase) for idx, phase in enumerate(proposed_phases)],
                 return_exceptions=True,
             )
+
+            # Merge skeleton usage trackers into a single combined tracker
+            _combined_skel = UsageTracker()
+            for _st in _skeleton_trackers:
+                _combined_skel.records.extend(_st.records)
+            _usage_entries.append(("plot_generation:skeleton", _combined_skel))
 
             # Merge results, assign global ordering
             all_skeleton_tasks = []
@@ -643,14 +665,18 @@ async def _run_generation(
                 logger.info(f"[BG]   Processing {len(skeletons_list)} tasks in {len(batches)} parallel batches (batch_size={enricher_agent.BATCH_SIZE})")
 
                 # Each batch enriches + emits task_enriched when done
+                _enrich_trackers: list[UsageTracker] = []
+
                 async def _enrich_and_emit(idx: int, batch: list[dict]) -> list[EnrichedTask]:
                     batch_titles = [s["title"] for s in batch]
                     logger.info(f"[BG]   Batch {idx + 1}/{len(batches)}: starting enrichment for {len(batch)} tasks")
                     enriched_ok = False
                     try:
-                        batch_tasks = await enricher_agent._enrich_single_batch(
-                            enricher_system, prompt, batch, all_titles, idx
-                        )
+                        with track_usage() as _t_enrich:
+                            batch_tasks = await enricher_agent._enrich_single_batch(
+                                enricher_system, prompt, batch, all_titles, idx
+                            )
+                        _enrich_trackers.append(_t_enrich)
                         logger.info(f"[BG]   Batch {idx + 1}/{len(batches)}: enriched {len(batch_tasks)} tasks")
                         enriched_ok = True
                         return batch_tasks
@@ -676,6 +702,12 @@ async def _run_generation(
                 all_enriched: list[EnrichedTask] = []
                 for batch_tasks in results:
                     all_enriched.extend(batch_tasks)
+
+                # Merge enrichment usage trackers
+                _combined_enrich = UsageTracker()
+                for _et in _enrich_trackers:
+                    _combined_enrich.records.extend(_et.records)
+                _usage_entries.append(("plot_generation:enrich", _combined_enrich))
 
                 enricher_result = EnricherOutput(tasks=all_enriched)
                 logger.info(
@@ -859,6 +891,21 @@ async def _run_generation(
 
             logger.info(f"[BG]   Plot saved: {plot.id}")
             logger.info(f"[BG]   Duration: {time.monotonic() - step_start:.1f}s")
+
+            # ── Record all accumulated LLM usage ──
+            for req_type, _tracker in _usage_entries:
+                try:
+                    await record_llm_usage(
+                        db, tracker=_tracker,
+                        model=_llm.model,
+                        provider=_llm.provider,
+                        request_type=req_type,
+                        user_id=user_id,
+                        plot_id=plot_id_uuid,
+                    )
+                except Exception as e:
+                    logger.warning(f"[BG] Failed to record usage for {req_type}: {e}")
+            await db.commit()
 
             # ── Complete ──
             logger.info("[BG] ══ Complete ══")

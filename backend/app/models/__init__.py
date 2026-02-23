@@ -9,7 +9,7 @@ from app.models.enum import (
     CollaboratorRole,
     PropertyType,
 )
-from app.models.user import User
+from app.models.user import User, UserTokenAccount
 from app.models.plot import Plot
 from app.models.phase import Phase
 from app.models.plot_share import PlotShare
@@ -43,6 +43,7 @@ __all__ = [
     "PropertyType",
     # User
     "User",
+    "UserTokenAccount",
     # Core models
     "Plot",
     "Phase",

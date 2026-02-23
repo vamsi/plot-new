@@ -1,5 +1,5 @@
 """LLM-related models for tracking AI usage."""
-from sqlalchemy import Column, String, Integer, ForeignKey, Numeric
+from sqlalchemy import Column, String, Integer, BigInteger, ForeignKey, Numeric
 from sqlalchemy.orm import relationship
 
 from app.models.base import BaseModel, uuid_fk_type, json_type
@@ -31,11 +31,15 @@ class LLMUsage(BaseModel):
     user_id = Column(uuid_fk_type, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     thread_id = Column(uuid_fk_type, ForeignKey("threads.id", ondelete="SET NULL"), nullable=True)
     message_id = Column(uuid_fk_type, ForeignKey("messages.id", ondelete="SET NULL"), nullable=True)
+    plot_id = Column(uuid_fk_type, ForeignKey("plots.id", ondelete="SET NULL"), nullable=True, index=True)
+    task_id = Column(uuid_fk_type, ForeignKey("tasks.id", ondelete="SET NULL"), nullable=True, index=True)
 
     # Relationships
     user = relationship("User")
     thread = relationship("Thread")
     message = relationship("Message")
+    plot = relationship("Plot")
+    task = relationship("Task")
 
 
 class LLMPromptTemplate(BaseModel):

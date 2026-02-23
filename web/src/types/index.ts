@@ -126,6 +126,7 @@ export interface Plot {
   is_favorite: boolean
   tags: string[]
   views?: unknown[]
+  executive_summary?: string
   overview_blob?: Record<string, unknown>
   overview_text?: string
   overview_html?: string
@@ -207,6 +208,31 @@ export interface Artifact {
   task_id: string
   created_by_id?: string
   generated_by_message_id?: string
+  created_at: string
+  updated_at: string
+}
+
+/** Task with plot context for cross-plot listing */
+export interface TaskListItem extends Task {
+  plot_name: string
+}
+
+/** Artifact with plot/task context for cross-plot listing */
+export interface ArtifactListItem {
+  id: string
+  title: string
+  description?: string
+  artifact_type: ArtifactType
+  preview_content?: Record<string, unknown>
+  type_label?: string
+  type_color?: string
+  icon?: string
+  is_generated: boolean
+  is_suggested: boolean
+  task_id: string
+  task_title: string
+  plot_id: string
+  plot_name: string
   created_at: string
   updated_at: string
 }
@@ -564,6 +590,7 @@ export interface SharedPlot {
     phases: number
     tasks_per_phase: Record<string, number>
   }
+  executive_summary?: string
   goal?: string
   created_by_name?: string
 }
@@ -672,21 +699,14 @@ export interface UsageSummary {
   total_output_tokens: number
   total_tokens: number
   total_requests: number
-  by_type: Record<string, { tokens: number; count: number }>
-}
-
-export interface UsageByPlot {
-  plot_id: string
-  plot_name: string
-  total_tokens: number
-  request_count: number
-  last_used: string | null
+  by_type: Record<string, { tokens: number; count: number; cost_cents?: number }>
 }
 
 export interface UsageDaily {
   date: string
   tokens: number
   requests: number
+  cost_cents?: number
 }
 
 export interface UsageRecentActivity {
@@ -695,13 +715,21 @@ export interface UsageRecentActivity {
   input_tokens: number
   output_tokens: number
   total_tokens: number
+  cost_cents?: number
+  plot_id?: string
+  plot_name?: string
+  task_id?: string
+  task_title?: string
+  artifact_id?: string
   created_at: string | null
 }
 
 export interface DetailedUsageData extends UsageSummary {
-  by_plot: UsageByPlot[]
   daily: UsageDaily[]
   recent: UsageRecentActivity[]
+  recent_total: number
+  recent_page: number
+  recent_per_page: number
 }
 
 // =============================================================================

@@ -2,16 +2,16 @@
 from datetime import date, timedelta
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
-from sqlalchemy import case, cast, or_, Date, select, func, union_all
-from sqlalchemy.dialects.postgresql import UUID as PG_UUID
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import cast, Date, select, func
 
 from app.core.auth_context import AuthContext, require_auth
 from app.endpoints.dependencies import PlotDep
 from app.models.llm import LLMUsage
-from app.models.task import Task
+from app.models.artifact import Artifact
 from app.models.plot import Plot
-from app.models.thread import Thread
+from app.models.task import Task
+from app.models.user.token_account import UserTokenAccount
 
 router = APIRouter()
 
@@ -28,6 +28,7 @@ async def _get_usage_summary(db, user_id: UUID) -> dict:
             func.coalesce(func.sum(LLMUsage.input_tokens), 0).label("total_input"),
             func.coalesce(func.sum(LLMUsage.output_tokens), 0).label("total_output"),
             func.coalesce(func.sum(LLMUsage.total_tokens), 0).label("total_tokens"),
+            func.coalesce(func.sum(LLMUsage.cost_cents), 0).label("total_cost_cents"),
             func.count(LLMUsage.id).label("total_requests"),
         ).where(LLMUsage.user_id == user_id)
     )
@@ -36,6 +37,7 @@ async def _get_usage_summary(db, user_id: UUID) -> dict:
         "total_input_tokens": int(row.total_input),
         "total_output_tokens": int(row.total_output),
         "total_tokens": int(row.total_tokens),
+        "total_cost_cents": int(row.total_cost_cents),
         "total_requests": row.total_requests,
     }
 
@@ -46,13 +48,18 @@ async def _get_usage_by_type(db, user_id: UUID) -> dict:
         select(
             LLMUsage.request_type,
             func.sum(LLMUsage.total_tokens).label("tokens"),
+            func.coalesce(func.sum(LLMUsage.cost_cents), 0).label("cost_cents"),
             func.count(LLMUsage.id).label("count"),
         )
         .where(LLMUsage.user_id == user_id)
         .group_by(LLMUsage.request_type)
     )
     return {
-        r.request_type or "unknown": {"tokens": int(r.tokens or 0), "count": r.count}
+        r.request_type or "unknown": {
+            "tokens": int(r.tokens or 0),
+            "cost_cents": int(r.cost_cents or 0),
+            "count": r.count,
+        }
         for r in type_result.all()
     }
 
@@ -74,6 +81,8 @@ async def get_usage(
 
 @router.get("/usage/detailed")
 async def get_detailed_usage(
+    page: int = Query(1, ge=1),
+    per_page: int = Query(100, ge=1, le=200),
     auth: AuthContext = Depends(require_auth),
 ):
     """Get comprehensive usage data for the usage dashboard page."""
@@ -82,74 +91,31 @@ async def get_detailed_usage(
     summary = await _get_usage_summary(auth.db, auth.user_id)
     by_type = await _get_usage_by_type(auth.db, auth.user_id)
 
-    # ── Per-plot breakdown ──
-    # Two paths to resolve plot_id:
-    # 1. Thread-based: LLMUsage.thread_id → Thread.plot_id or Thread.task_id → Task.plot_id
-    # 2. extra_data-based: LLMUsage.extra_data->>'task_id' → Task.plot_id (for artifacts)
-    # Path 1: Thread-linked records
-    thread_subq = (
-        select(
-            case(
-                (Thread.plot_id.isnot(None), Thread.plot_id),
-                else_=Task.plot_id,
-            ).label("resolved_plot_id"),
-            LLMUsage.total_tokens.label("usage_tokens"),
-            LLMUsage.id.label("usage_id"),
-            LLMUsage.created_at.label("usage_created_at"),
-        )
-        .select_from(LLMUsage)
-        .outerjoin(Thread, LLMUsage.thread_id == Thread.id)
-        .outerjoin(Task, Thread.task_id == Task.id)
-        .where(
-            LLMUsage.user_id == auth.user_id,
-            LLMUsage.thread_id.isnot(None),
-        )
-    )
-
-    # Path 2: Task-linked records (artifacts stored task_id in extra_data)
-    task_subq = (
-        select(
-            Task.plot_id.label("resolved_plot_id"),
-            LLMUsage.total_tokens.label("usage_tokens"),
-            LLMUsage.id.label("usage_id"),
-            LLMUsage.created_at.label("usage_created_at"),
-        )
-        .select_from(LLMUsage)
-        .join(
-            Task,
-            Task.id == cast(
-                LLMUsage.extra_data["task_id"].astext,
-                PG_UUID,
-            ),
-        )
-        .where(
-            LLMUsage.user_id == auth.user_id,
-            LLMUsage.thread_id.is_(None),
-            LLMUsage.extra_data["task_id"].astext.isnot(None),
-        )
-    )
-
-    combined = union_all(thread_subq, task_subq).subquery()
-
+    # ── Per-plot breakdown (using direct plot_id FK) ──
     by_plot_result = await auth.db.execute(
         select(
-            combined.c.resolved_plot_id,
+            LLMUsage.plot_id,
             Plot.name,
-            func.coalesce(func.sum(combined.c.usage_tokens), 0).label("total_tokens"),
-            func.count(combined.c.usage_id).label("request_count"),
-            func.max(combined.c.usage_created_at).label("last_used"),
+            func.coalesce(func.sum(LLMUsage.total_tokens), 0).label("total_tokens"),
+            func.coalesce(func.sum(LLMUsage.cost_cents), 0).label("cost_cents"),
+            func.count(LLMUsage.id).label("request_count"),
+            func.max(LLMUsage.created_at).label("last_used"),
         )
-        .join(Plot, Plot.id == combined.c.resolved_plot_id)
-        .where(combined.c.resolved_plot_id.isnot(None))
-        .group_by(combined.c.resolved_plot_id, Plot.name)
-        .order_by(func.sum(combined.c.usage_tokens).desc())
+        .join(Plot, Plot.id == LLMUsage.plot_id)
+        .where(
+            LLMUsage.user_id == auth.user_id,
+            LLMUsage.plot_id.isnot(None),
+        )
+        .group_by(LLMUsage.plot_id, Plot.name)
+        .order_by(func.sum(LLMUsage.total_tokens).desc())
         .limit(50)
     )
     by_plot = [
         {
-            "plot_id": str(r.resolved_plot_id),
+            "plot_id": str(r.plot_id),
             "plot_name": r.name or "Untitled",
             "total_tokens": int(r.total_tokens or 0),
+            "cost_cents": int(r.cost_cents or 0),
             "request_count": r.request_count,
             "last_used": r.last_used.isoformat() if r.last_used else None,
         }
@@ -162,6 +128,7 @@ async def get_detailed_usage(
         select(
             cast(LLMUsage.created_at, Date).label("day"),
             func.coalesce(func.sum(LLMUsage.total_tokens), 0).label("tokens"),
+            func.coalesce(func.sum(LLMUsage.cost_cents), 0).label("cost_cents"),
             func.count(LLMUsage.id).label("requests"),
         )
         .where(
@@ -175,17 +142,51 @@ async def get_detailed_usage(
         {
             "date": str(r.day),
             "tokens": int(r.tokens or 0),
+            "cost_cents": int(r.cost_cents or 0),
             "requests": r.requests,
         }
         for r in daily_result.all()
     ]
 
-    # ── Recent activity (last 20) ──
+    # ── Recent activity (paginated) ──
+    total_count_result = await auth.db.execute(
+        select(func.count(LLMUsage.id)).where(LLMUsage.user_id == auth.user_id)
+    )
+    recent_total = total_count_result.scalar() or 0
+
+    offset = (page - 1) * per_page
+    # Correlated subquery: for artifact-type rows, resolve the most recent artifact_id
+    latest_artifact_id = (
+        select(Artifact.id)
+        .where(Artifact.task_id == LLMUsage.task_id)
+        .order_by(Artifact.created_at.desc())
+        .limit(1)
+        .correlate(LLMUsage)
+        .scalar_subquery()
+        .label("artifact_id")
+    )
+
     recent_result = await auth.db.execute(
-        select(LLMUsage)
+        select(
+            LLMUsage.id,
+            LLMUsage.request_type,
+            LLMUsage.input_tokens,
+            LLMUsage.output_tokens,
+            LLMUsage.total_tokens,
+            LLMUsage.cost_cents,
+            LLMUsage.plot_id,
+            LLMUsage.task_id,
+            LLMUsage.created_at,
+            Plot.name.label("plot_name"),
+            Task.title.label("task_title"),
+            latest_artifact_id,
+        )
+        .outerjoin(Plot, Plot.id == LLMUsage.plot_id)
+        .outerjoin(Task, Task.id == LLMUsage.task_id)
         .where(LLMUsage.user_id == auth.user_id)
         .order_by(LLMUsage.created_at.desc())
-        .limit(20)
+        .offset(offset)
+        .limit(per_page)
     )
     recent = [
         {
@@ -194,9 +195,15 @@ async def get_detailed_usage(
             "input_tokens": r.input_tokens,
             "output_tokens": r.output_tokens,
             "total_tokens": r.total_tokens,
+            "cost_cents": r.cost_cents,
+            "plot_id": str(r.plot_id) if r.plot_id else None,
+            "plot_name": r.plot_name,
+            "task_id": str(r.task_id) if r.task_id else None,
+            "task_title": r.task_title,
+            "artifact_id": str(r.artifact_id) if r.artifact_id else None,
             "created_at": r.created_at.isoformat() if r.created_at else None,
         }
-        for r in recent_result.scalars().all()
+        for r in recent_result.all()
     ]
 
     return {
@@ -205,6 +212,9 @@ async def get_detailed_usage(
         "by_plot": by_plot,
         "daily": daily,
         "recent": recent,
+        "recent_total": recent_total,
+        "recent_page": page,
+        "recent_per_page": per_page,
     }
 
 
@@ -214,44 +224,72 @@ async def get_plot_usage(
     auth: AuthContext = Depends(require_auth),
 ):
     """Get token usage breakdown for a specific plot."""
-    plot_id = plot.id
-
-    # Get all thread IDs linked to this plot (task-level + plot-level)
-    thread_result = await auth.db.execute(
-        select(Thread.id).where(
-            or_(
-                Thread.task_id.in_(
-                    select(Task.id).where(Task.plot_id == plot_id)
-                ),
-                Thread.plot_id == plot_id,
-            )
+    # Simple query using direct plot_id FK
+    result = await auth.db.execute(
+        select(
+            LLMUsage.request_type,
+            func.coalesce(func.sum(LLMUsage.total_tokens), 0).label("total_tokens"),
+            func.coalesce(func.sum(LLMUsage.input_tokens), 0).label("input_tokens"),
+            func.coalesce(func.sum(LLMUsage.output_tokens), 0).label("output_tokens"),
+            func.coalesce(func.sum(LLMUsage.cost_cents), 0).label("cost_cents"),
+            func.count(LLMUsage.id).label("count"),
         )
+        .where(LLMUsage.plot_id == plot.id)
+        .group_by(LLMUsage.request_type)
     )
-    thread_ids = list(thread_result.scalars().all())
-
-    if thread_ids:
-        result = await auth.db.execute(
-            select(
-                func.coalesce(func.sum(LLMUsage.total_tokens), 0).label("total_tokens"),
-                func.coalesce(func.sum(LLMUsage.input_tokens), 0).label("input_tokens"),
-                func.coalesce(func.sum(LLMUsage.output_tokens), 0).label("output_tokens"),
-                func.count(LLMUsage.id).label("count"),
-            ).where(LLMUsage.thread_id.in_(thread_ids))
-        )
-        row = result.one()
-        chat_tokens = int(row.total_tokens)
-        chat_input = int(row.input_tokens)
-        chat_output = int(row.output_tokens)
-        chat_count = row.count
-    else:
-        chat_tokens = chat_input = chat_output = chat_count = 0
+    by_type = {}
+    total_tokens = 0
+    total_input = 0
+    total_output = 0
+    total_cost = 0
+    total_requests = 0
+    for r in result.all():
+        req_type = r.request_type or "unknown"
+        by_type[req_type] = {
+            "total_tokens": int(r.total_tokens or 0),
+            "input_tokens": int(r.input_tokens or 0),
+            "output_tokens": int(r.output_tokens or 0),
+            "cost_cents": int(r.cost_cents or 0),
+            "request_count": r.count,
+        }
+        total_tokens += int(r.total_tokens or 0)
+        total_input += int(r.input_tokens or 0)
+        total_output += int(r.output_tokens or 0)
+        total_cost += int(r.cost_cents or 0)
+        total_requests += r.count
 
     return {
-        "plot_id": str(plot_id),
-        "chat": {
-            "total_tokens": chat_tokens,
-            "input_tokens": chat_input,
-            "output_tokens": chat_output,
-            "request_count": chat_count,
-        },
+        "plot_id": str(plot.id),
+        "total_tokens": total_tokens,
+        "input_tokens": total_input,
+        "output_tokens": total_output,
+        "cost_cents": total_cost,
+        "request_count": total_requests,
+        "by_type": by_type,
+    }
+
+
+@router.get("/usage/token-account")
+async def get_token_account(
+    auth: AuthContext = Depends(require_auth),
+):
+    """Get cumulative token account counters (O(1) lookup)."""
+    result = await auth.db.execute(
+        select(UserTokenAccount).where(UserTokenAccount.user_id == auth.user_id)
+    )
+    account = result.scalar_one_or_none()
+    if not account:
+        return {
+            "total_input_tokens": 0,
+            "total_output_tokens": 0,
+            "total_tokens": 0,
+            "total_cost_cents": 0,
+            "total_requests": 0,
+        }
+    return {
+        "total_input_tokens": account.total_input_tokens,
+        "total_output_tokens": account.total_output_tokens,
+        "total_tokens": account.total_tokens,
+        "total_cost_cents": account.total_cost_cents,
+        "total_requests": account.total_requests,
     }

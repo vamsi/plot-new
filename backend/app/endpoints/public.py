@@ -94,6 +94,7 @@ def _shared_plot_response(plot: Plot, include_overview: bool = True) -> SharedPl
         ai_insights=plot.ai_insights,
         goal=plot.goal,
         created_by_name=created_by_name,
+        executive_summary=plot.executive_summary,
     )
 
 
@@ -323,6 +324,97 @@ async def get_shared_task_artifacts(
     return [_shared_artifact_response(a) for a in artifacts]
 
 
+@router.get("/share/{token}/brief")
+async def get_shared_plot_brief(
+    token: str,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Get full Plan Brief data: plot + tasks + artifacts in a single call.
+
+    This endpoint is public - no authentication required.
+    Optimized for the Plan Brief page to avoid multiple API calls.
+    """
+    # Find the share by token
+    result = await db.execute(
+        select(PlotShare)
+        .where(PlotShare.token == token, PlotShare.is_active == True)
+    )
+    share = result.scalar_one_or_none()
+
+    if not share:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Share not found"
+        )
+
+    # Get the plot with creator info
+    result = await db.execute(
+        select(Plot)
+        .options(joinedload(Plot.created_by))
+        .where(Plot.id == share.plot_id)
+    )
+    plot = result.scalar_one_or_none()
+
+    if not plot or plot.status in ("generating", "failed"):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Share not found"
+        )
+
+    # Get tasks (exclude trashed)
+    result = await db.execute(
+        select(Task)
+        .where(Task.plot_id == plot.id, Task.trashed_at.is_(None))
+        .order_by(Task.phase_id, Task.order)
+    )
+    tasks = result.scalars().all()
+
+    # Get artifacts for all tasks
+    result = await db.execute(
+        select(Artifact)
+        .join(Task, Artifact.task_id == Task.id)
+        .where(Task.plot_id == plot.id, Task.trashed_at.is_(None))
+        .order_by(Artifact.created_at)
+    )
+    artifacts = result.scalars().all()
+
+    # Increment view count
+    await db.execute(
+        update(PlotShare)
+        .where(PlotShare.id == share.id)
+        .values(view_count=PlotShare.view_count + 1)
+    )
+    await db.commit()
+
+    # Compute per-phase statistics
+    stats_map: dict[str, dict] = defaultdict(lambda: {"total": 0, "done": 0})
+    for task in tasks:
+        if task.phase_id:
+            stats_map[str(task.phase_id)]["total"] += 1
+            if task.status == "done":
+                stats_map[str(task.phase_id)]["done"] += 1
+
+    phase_stats = [
+        SharedPhaseStats(
+            phase_id=pid,
+            total_tasks=s["total"],
+            completed_tasks=s["done"],
+        )
+        for pid, s in stats_map.items()
+    ]
+
+    response.headers["Cache-Control"] = "public, max-age=60"
+
+    return {
+        "plot": _shared_plot_response(plot).model_dump(mode="json"),
+        "tasks": [_shared_task_response(t).model_dump(mode="json") for t in tasks],
+        "artifacts": [_shared_artifact_response(a).model_dump(mode="json") for a in artifacts],
+        "phase_stats": [ps.model_dump(mode="json") for ps in phase_stats],
+    }
+
+
 @router.get("/share/{token}/meta")
 async def get_shared_plot_meta(
     token: str,
@@ -384,7 +476,7 @@ async def get_shared_plot_og_page(
         raise HTTPException(status_code=404, detail="Share not found")
 
     frontend_url = settings.FRONTEND_URL.rstrip("/")
-    share_url = f"{frontend_url}/share/{token}"
+    share_url = f"{frontend_url}/brief/{token}"
     og_image = plot.cover_image_url or f"{frontend_url}/og-default.png"
 
     # Build description with stats
