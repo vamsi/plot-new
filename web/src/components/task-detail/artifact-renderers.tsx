@@ -25,7 +25,7 @@ function SpreadsheetRenderer({ content }: { content: Record<string, unknown> }) 
           <thead>
             <tr className="bg-muted/50 border-b border-border">
               {headers.map((h, i) => (
-                <th key={i} className="px-3 py-2 text-left text-xs font-semibold text-muted-foreground whitespace-nowrap">
+                <th key={i} className="px-3 py-2 text-left text-xs font-semibold text-muted-foreground">
                   {h}
                 </th>
               ))}
@@ -35,7 +35,7 @@ function SpreadsheetRenderer({ content }: { content: Record<string, unknown> }) 
             {rows.map((row, ri) => (
               <tr key={ri} className={ri % 2 === 1 ? 'bg-muted/20' : ''}>
                 {row.map((cell, ci) => (
-                  <td key={ci} className="px-3 py-1.5 text-sm whitespace-nowrap">
+                  <td key={ci} className="px-3 py-1.5 text-sm">
                     {cell}
                   </td>
                 ))}
