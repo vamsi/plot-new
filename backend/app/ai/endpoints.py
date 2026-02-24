@@ -24,11 +24,21 @@ from app.models.thread import Thread, Message
 from app.models.artifact import Artifact
 from app.models.enum import MessageRole
 from app.ai import engine
-from app.endpoints.dependencies import PlotDep, PlotWriteDep, TaskWriteDep, ThreadWriteDep
+from app.endpoints.dependencies import PlotDep, PlotWriteDep, TaskWriteDep, TaskDep, ThreadWriteDep, ArtifactDep
 
 logger = logging.getLogger("app.ai.endpoints")
 
 router = APIRouter()
+
+
+async def _generate_thread_title_bg(thread_id, user_id):
+    """Fire-and-forget thread title generation with its own DB session."""
+    from app.core.database import async_session_maker
+    try:
+        async with async_session_maker() as db:
+            await engine.generate_thread_title(db, thread_id, user_id=user_id)
+    except Exception as e:
+        logger.warning(f"[AI] Background thread title generation failed for thread_id={thread_id}: {e}")
 
 
 # =============================================================================
@@ -88,6 +98,12 @@ class ApplyChangesRequest(BaseModel):
 
 class RejectChangesRequest(BaseModel):
     proposal_id: str
+
+
+class CommunicateRequest(BaseModel):
+    type: str = Field(..., description="One of: status_update, stakeholder_report, handoff, meeting_agenda, summary")
+    audience: str = Field(default="stakeholders", description="Target audience")
+    instructions: str = Field(default="", max_length=2000, description="Additional instructions")
 
 
 class TaskChange(BaseModel):
@@ -323,6 +339,9 @@ async def plot_chat(
     if response_type == "clarification" and chat_result.get("clarification"):
         extra_data["clarification"] = chat_result["clarification"]
 
+    if response_type == "skill_result" and chat_result.get("skill_result"):
+        extra_data["skill_result"] = chat_result["skill_result"]
+
     # Save assistant message
     assistant_msg = Message(
         thread_id=thread_id,
@@ -344,13 +363,9 @@ async def plot_chat(
     await auth.db.commit()
     await auth.db.refresh(assistant_msg)
 
-    # Generate thread title from first message
-    thread_title = None
+    # Fire-and-forget thread title generation (don't block the response)
     if not thread.title:
-        try:
-            thread_title = await engine.generate_thread_title(auth.db, thread_id, user_id=auth.user_id)
-        except Exception as e:
-            logger.warning(f"[AI] Thread title generation failed for thread_id={thread_id}: {e}")
+        asyncio.create_task(_generate_thread_title_bg(thread_id, auth.user_id))
 
     return {
         "message": {
@@ -360,7 +375,7 @@ async def plot_chat(
             "extra_data": assistant_msg.extra_data,
             "thread_id": str(thread_id),
             "created_at": assistant_msg.created_at.isoformat() if assistant_msg.created_at else None,
-            "thread_title": thread_title,
+            "thread_title": None,
         },
         "response_type": response_type,
     }
@@ -550,13 +565,9 @@ async def chat(
         message=data.message,
     )
 
-    # Generate thread title from first message if not already set
-    thread_title = None
+    # Fire-and-forget thread title generation (don't block the response)
     if not thread.title:
-        try:
-            thread_title = await engine.generate_thread_title(auth.db, thread.id, user_id=auth.user_id)
-        except Exception as e:
-            logger.warning(f"[AI] Thread title generation failed for thread_id={thread.id}: {e}")
+        asyncio.create_task(_generate_thread_title_bg(thread.id, auth.user_id))
 
     extra = assistant_msg.extra_data or {}
     return {
@@ -565,9 +576,90 @@ async def chat(
         "content": assistant_msg.content,
         "model": assistant_msg.model,
         "created_at": assistant_msg.created_at.isoformat() if assistant_msg.created_at else None,
-        "thread_title": thread_title,
+        "thread_title": None,
         "actions": extra.get("actions", []),
     }
+
+
+# =============================================================================
+# PROGRESS INSIGHTS
+# =============================================================================
+
+@router.post("/ai/plots/{plot_id}/insights")
+async def get_progress_insights(
+    plot: PlotDep,
+    auth: AuthContext = Depends(require_auth),
+):
+    """Generate AI-powered progress insights for a plot."""
+    result = await _run_ai_operation(
+        engine.get_progress_insights(db=auth.db, plot_id=plot.id, user_id=auth.user_id),
+        plot_id=plot.id,
+    )
+    return result
+
+
+# =============================================================================
+# RESEARCH TASK
+# =============================================================================
+
+@router.post("/ai/tasks/{task_id}/research")
+async def research_task(
+    task: TaskDep,
+    auth: AuthContext = Depends(require_auth),
+):
+    """Research and enrich a vague task with detailed subtasks and recommendations."""
+    result = await _run_ai_operation(
+        engine.research_task(db=auth.db, task_id=task.id, user_id=auth.user_id),
+        plot_id=task.plot_id,
+    )
+    return result
+
+
+# =============================================================================
+# REVIEW ARTIFACT
+# =============================================================================
+
+@router.post("/ai/artifacts/{artifact_id}/review")
+async def review_artifact(
+    artifact: ArtifactDep,
+    auth: AuthContext = Depends(require_auth),
+):
+    """Review an artifact for quality, completeness, and accuracy."""
+    # The engine will load task and plot from artifact_id
+    result = await _run_ai_operation(
+        engine.review_artifact(db=auth.db, artifact_id=artifact.id, user_id=auth.user_id),
+        plot_id=artifact.task_id,  # Used only for error logging
+    )
+    return result
+
+
+# =============================================================================
+# COMMUNICATION
+# =============================================================================
+
+@router.post("/ai/plots/{plot_id}/communicate")
+async def generate_communication(
+    plot: PlotDep,
+    data: CommunicateRequest,
+    auth: AuthContext = Depends(require_auth),
+):
+    """Draft a professional communication based on plot state."""
+    valid_types = {"status_update", "stakeholder_report", "handoff", "meeting_agenda", "summary"}
+    if data.type not in valid_types:
+        raise HTTPException(status_code=400, detail=f"Invalid type. Must be one of: {', '.join(valid_types)}")
+
+    result = await _run_ai_operation(
+        engine.generate_communication(
+            db=auth.db,
+            plot_id=plot.id,
+            user_id=auth.user_id,
+            comm_type=data.type,
+            audience=data.audience,
+            instructions=data.instructions,
+        ),
+        plot_id=plot.id,
+    )
+    return result
 
 
 # =============================================================================

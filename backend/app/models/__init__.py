@@ -27,6 +27,7 @@ from app.models.integration_provider import IntegrationProvider
 from app.models.integration_instance import IntegrationInstance
 from app.models.domain_event import DomainEvent
 from app.models.webhook_delivery import WebhookDelivery
+from app.models.agent_memory import AgentMemory
 
 __all__ = [
     # Base
@@ -68,4 +69,6 @@ __all__ = [
     "IntegrationInstance",
     "DomainEvent",
     "WebhookDelivery",
+    # AI
+    "AgentMemory",
 ]

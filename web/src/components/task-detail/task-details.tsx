@@ -23,13 +23,17 @@ import {
   ChecklistIcon,
   XIcon,
   ChevronDownIcon,
+  SparkIcon,
 } from '@/components/icons'
 import { cn } from '@/lib/utils'
+import { api } from '@/lib/api'
 import { MarkdownMessage } from '@/components/task-detail/markdown-message'
 import { PrimaryPropertiesBar } from './primary-properties-bar'
 import { ExtendedProperties } from './extended-properties'
 import { ArtifactCanvas } from './artifact-canvas'
-import type { TaskDetail, ChecklistItem as ChecklistItemType, Artifact, PhaseConfig, PropertyDefinition, PlotCollaborator, Task } from '@/types'
+import { ResearchPanel } from './research-panel'
+import type { TaskDetail, ChecklistItem as ChecklistItemType, Artifact, PhaseConfig, PropertyDefinition, PlotCollaborator, Task, ResearchResult } from '@/types'
+import { Loader2 } from 'lucide-react'
 
 // =============================================================================
 // PROPS
@@ -399,10 +403,32 @@ export function TaskDetails({
   rawTask,
 }: TaskDetailsProps) {
   const [localTask, setLocalTask] = useState(task)
+  const [researchResult, setResearchResult] = useState<ResearchResult | null>(null)
+  const [researchLoading, setResearchLoading] = useState(false)
 
   const handleUpdate = (updates: Partial<TaskDetail>) => {
     setLocalTask((prev) => ({ ...prev, ...updates }))
     onUpdate?.(updates)
+  }
+
+  const handleResearch = async () => {
+    if (!taskId) return
+    setResearchLoading(true)
+    try {
+      const result = await api.researchTask(taskId)
+      setResearchResult(result)
+    } catch {
+      // silently fail
+    } finally {
+      setResearchLoading(false)
+    }
+  }
+
+  const handleApplyResearch = (result: ResearchResult) => {
+    if (result.enhanced_description) {
+      handleUpdate({ description: result.enhanced_description })
+    }
+    setResearchResult(null)
   }
 
   const hasArtifacts = (artifacts?.length ?? 0) > 0
@@ -450,9 +476,23 @@ export function TaskDetails({
 
         {/* 4. DESCRIPTION — brief, collapsible */}
         <div>
-          <div className="flex items-center gap-2 text-sm font-medium text-foreground mb-2">
-            <TextIcon size={14} className="text-muted-foreground" />
-            Description
+          <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+              <TextIcon size={14} className="text-muted-foreground" />
+              Description
+            </div>
+            {taskId && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="gap-1.5 text-xs h-7"
+                onClick={handleResearch}
+                disabled={researchLoading}
+              >
+                {researchLoading ? <Loader2 className="size-3 animate-spin" /> : <SparkIcon size={12} />}
+                Research
+              </Button>
+            )}
           </div>
           <CollapsibleDescription
             value={localTask.description}
@@ -460,6 +500,15 @@ export function TaskDetails({
             hasArtifacts={hasArtifacts}
           />
         </div>
+
+        {/* 4b. RESEARCH PANEL — AI research results */}
+        {researchResult && (
+          <ResearchPanel
+            result={researchResult}
+            onApply={handleApplyResearch}
+            onDismiss={() => setResearchResult(null)}
+          />
+        )}
 
         {/* 5. ARTIFACT CANVAS — the star of the show */}
         <div className="min-w-0">

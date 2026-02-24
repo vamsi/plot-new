@@ -20,6 +20,14 @@ export interface ChatActionResult {
   [key: string]: unknown
 }
 
+export interface SkillResultData {
+  skill: 'progress' | 'research' | 'review' | 'communicate'
+  task_id?: string
+  task_title?: string
+  artifact_id?: string
+  data: Record<string, unknown>
+}
+
 export interface SidecarMessage {
   id: string
   role: 'user' | 'assistant'
@@ -33,7 +41,8 @@ export interface SidecarMessage {
     modified: TaskChange[]
     removed: TaskChange[]
   }
-  responseType?: 'read' | 'proposal' | 'clarification'
+  responseType?: 'read' | 'proposal' | 'clarification' | 'skill_result'
+  skillResult?: SkillResultData
   proposal?: {
     proposalId: string
     summary: string

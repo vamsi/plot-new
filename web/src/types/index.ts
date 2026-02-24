@@ -469,10 +469,17 @@ export interface AIPlotChatResponse {
     role: 'assistant'
     content: string
     extra_data?: {
-      response_type?: 'read' | 'proposal' | 'clarification'
+      response_type?: 'read' | 'proposal' | 'clarification' | 'skill_result'
       proposal_id?: string
       proposal?: ProposalData
       clarification?: ClarificationData
+      skill_result?: {
+        skill: 'progress' | 'research' | 'review' | 'communicate'
+        task_id?: string
+        task_title?: string
+        artifact_id?: string
+        data: Record<string, unknown>
+      }
       // Legacy fields for backward compatibility
       task_changes?: {
         added: TaskChange[]
@@ -833,4 +840,69 @@ export interface McpServerUpdate {
   server_url?: string
   auth_token?: string
   is_active?: boolean
+}
+
+// =============================================================================
+// AI AGENT TYPES
+// =============================================================================
+
+// Progress Agent
+export interface ProgressInsight {
+  type: 'overdue' | 'ahead' | 'bottleneck' | 'risk' | 'milestone' | 'suggestion'
+  severity: 'info' | 'warning' | 'critical'
+  title: string
+  detail: string
+  affected_tasks: string[]
+  suggested_action: string
+}
+
+export interface ProgressReport {
+  summary: string
+  health_score: number
+  health_label: 'on_track' | 'at_risk' | 'behind' | 'ahead' | 'completed'
+  insights: ProgressInsight[]
+  stats: Record<string, number>
+}
+
+// Research Agent
+export interface ResearchSubtask {
+  title: string
+  description: string
+  estimate_hours: number
+  priority: string
+}
+
+export interface ResearchResult {
+  enhanced_description: string
+  subtasks: ResearchSubtask[]
+  recommendations: string[]
+  estimated_total_hours: number
+  risks: string[]
+  questions: string[]
+}
+
+// Review Agent
+export interface ReviewIssue {
+  type: string
+  severity: 'critical' | 'warning' | 'suggestion'
+  title: string
+  detail: string
+  fix_suggestion: string
+}
+
+export interface ReviewResult {
+  score: number
+  verdict: 'approved' | 'needs_revision' | 'major_issues'
+  summary: string
+  issues: ReviewIssue[]
+  strengths: string[]
+}
+
+// Communication Agent
+export interface CommunicationOutput {
+  type: string
+  title: string
+  content: string
+  audience: string
+  key_points: string[]
 }

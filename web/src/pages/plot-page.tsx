@@ -21,6 +21,7 @@ import {
   ViewToolbar,
   InsightsPanel,
   GenerateArtifactsDialog,
+  CommunicationModal,
 } from '@/components/plot'
 import { ArtifactsGalleryDialog } from '@/components/artifacts-gallery-dialog'
 import { Logo } from '@/components/icons'
@@ -32,7 +33,7 @@ import { usePlotConfigStore } from '@/stores/plot-config-store'
 import { api } from '@/lib/api'
 import { useOutlineNotes } from '@/hooks/use-outline-notes'
 import { exportPlotAsCSV, exportPlotAsMarkdown } from '@/lib/export'
-import type { Task, Artifact } from '@/types'
+import type { Task, Artifact, CommunicationOutput } from '@/types'
 
 // =============================================================================
 // LAYOUT COMPONENTS MAP
@@ -195,6 +196,28 @@ export function PlotPage() {
   // Insights panel
   const showInsights = useActivePlotStore((s) => s.showInsights)
   const toggleInsights = useActivePlotStore((s) => s.toggleInsights)
+
+  // Communication modal state
+  const [commResult, setCommResult] = useState<CommunicationOutput | null>(null)
+  const [commLoading, setCommLoading] = useState(false)
+  const [commError, setCommError] = useState<string | null>(null)
+  const [showCommModal, setShowCommModal] = useState(false)
+
+  const handleCommunicate = useCallback(async (type: string) => {
+    if (!plotId) return
+    setCommResult(null)
+    setCommError(null)
+    setCommLoading(true)
+    setShowCommModal(true)
+    try {
+      const result = await api.generateCommunication(plotId, { type })
+      setCommResult(result)
+    } catch {
+      setCommError('Failed to generate communication. Try again.')
+    } finally {
+      setCommLoading(false)
+    }
+  }, [plotId])
 
   // Collaborators
   const { collaborators, fetchCollaborators } = usePlotCollaborationStore()
@@ -448,6 +471,7 @@ export function PlotPage() {
         onArtifactsGallery={() => setShowArtifactsGallery(true)}
         showInsights={showInsights}
         onToggleInsights={toggleInsights}
+        onCommunicate={handleCommunicate}
       />
 
       {/* Share Dialog */}
@@ -459,6 +483,15 @@ export function PlotPage() {
           plotName={plot.name}
         />
       )}
+
+      {/* Communication Modal */}
+      <CommunicationModal
+        open={showCommModal}
+        onClose={() => setShowCommModal(false)}
+        result={commResult}
+        loading={commLoading}
+        error={commError}
+      />
 
       {/* Plot Settings Dialog */}
       {plotId && (
@@ -651,6 +684,7 @@ export function PlotPage() {
               tasks={plot.tasks}
               risks={plot.risks}
               score={currentPlot?.plot_score ?? undefined}
+              plotId={plotId}
             />
           </aside>
         )}

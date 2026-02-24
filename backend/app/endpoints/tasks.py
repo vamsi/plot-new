@@ -331,6 +331,15 @@ async def update_task(
     was_done = task.is_done
     update_data = data.model_dump(exclude_unset=True)
 
+    # Snapshot original fields for memory capture
+    original_snapshot = {
+        "title": task.title,
+        "description": task.description,
+        "priority": task.priority,
+        "status": task.status,
+        "ai_generated": task.ai_generated,
+    }
+
     # Sync is_done <-> status
     if "is_done" in update_data:
         if update_data["is_done"]:
@@ -379,6 +388,18 @@ async def update_task(
             task_id=task.id, user_id=auth.user_id,
             payload={"task": task_info, "plot": plot_info, "new_status": str(task.status)},
         )
+
+    # Capture edit signals for agent memory (fire-and-forget, never blocks)
+    try:
+        from app.services.agent_memory import capture_task_edit
+        stored = await capture_task_edit(
+            db=auth.db, user_id=auth.user_id, plot_id=task.plot_id,
+            original_data=original_snapshot, updated_data=update_data,
+        )
+        if stored > 0:
+            await auth.db.commit()
+    except Exception:
+        pass
 
     return task_to_response(task)
 

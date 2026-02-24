@@ -43,6 +43,10 @@ import type {
   McpServerCreate,
   McpServerUpdate,
   McpTool,
+  ProgressReport,
+  ResearchResult,
+  ReviewResult,
+  CommunicationOutput,
 } from '@/types'
 
 // =============================================================================
@@ -1469,6 +1473,29 @@ class ApiClient {
 
   async startMcpOAuth(data: { server_url: string; instance_id?: string }): Promise<{ auth_url: string; state: string }> {
     return this.request('/integrations/mcp/oauth/start', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  }
+
+  // =========================================================================
+  // AI AGENTS
+  // =========================================================================
+
+  async getProgressInsights(plotId: string): Promise<ProgressReport> {
+    return this.request<ProgressReport>(`/ai/plots/${plotId}/insights`, { method: 'POST' })
+  }
+
+  async researchTask(taskId: string): Promise<ResearchResult> {
+    return this.request<ResearchResult>(`/ai/tasks/${taskId}/research`, { method: 'POST' })
+  }
+
+  async reviewArtifact(artifactId: string): Promise<ReviewResult> {
+    return this.request<ReviewResult>(`/ai/artifacts/${artifactId}/review`, { method: 'POST' })
+  }
+
+  async generateCommunication(plotId: string, data: { type: string; audience?: string; instructions?: string }): Promise<CommunicationOutput> {
+    return this.request<CommunicationOutput>(`/ai/plots/${plotId}/communicate`, {
       method: 'POST',
       body: JSON.stringify(data),
     })

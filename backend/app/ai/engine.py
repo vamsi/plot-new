@@ -38,6 +38,11 @@ from app.ai.agents import (
     PlotIntentRouter,
     PlotReadAgent,
     UnifiedSurgeonAgent,
+    ProgressAgent,
+    ResearchAgent,
+    ReviewAgent,
+    CommunicationAgent,
+    SkillTargetResolver,
 )
 from app.ai.schemas import Classification
 from app.ai.shapes import get_shape_spec, infer_output_shape
@@ -152,6 +157,10 @@ class DecompositionEngine:
         self.intent_router = PlotIntentRouter()
         self.read_agent = PlotReadAgent()
         self.unified_surgeon = UnifiedSurgeonAgent()
+        self.progress_agent = ProgressAgent()
+        self.research_agent = ResearchAgent()
+        self.review_agent = ReviewAgent()
+        self.communication_agent = CommunicationAgent()
 
     # =========================================================================
     # GENERATE PLOT
@@ -208,7 +217,12 @@ class DecompositionEngine:
             )
 
         # ── Step 2: Plan (single-pass: phases + detailed tasks) ──
-        planner_result = await self.planner.run(prompt=prompt, classification=classification)
+        from app.services.agent_memory import get_memory_context
+        memory_context = await get_memory_context(db, user_id)
+
+        planner_result = await self.planner.run(
+            prompt=prompt, classification=classification, memory_context=memory_context,
+        )
 
         # ── Build title→ID map for dependency resolution ──
         title_to_id: dict[str, str] = {}
@@ -332,35 +346,34 @@ class DecompositionEngine:
         )
         tasks = result.scalars().all()
 
-        # Build task data for surgeon (uses slugs — surgeon works with slugs)
-        existing = []
+        # Build task list and phase map for UnifiedSurgeon (single LLM call)
+        phase_map = ", ".join(f"{p.slug} → {p.name}" for p in plot_phases)
+        phase_slugs = [p.slug for p in plot_phases]
+        task_lines = []
         for c in tasks:
-            suggestions = c.ai_suggestions or {}
-            existing.append({
-                "id": str(c.id),
-                "title": c.title,
-                "description": c.description,
-                "phase": phase_id_to_slug.get(c.phase_id) if c.phase_id else None,
-                "status": c.status or "todo",
-                "priority": c.priority or "medium",
-            })
+            slug = phase_id_to_slug.get(c.phase_id, "unknown")
+            desc = (c.description or "")[:80]
+            task_lines.append(f"- [{slug}] {c.title}: {desc}")
+        task_list = "\n".join(task_lines)
+        max_order = max((c.order or 0 for c in tasks), default=0)
 
-        phase_names = [p.slug for p in plot_phases]
-
-        # Run surgeon with token tracking
+        # Run unified surgeon (1 LLM call instead of 3)
         with track_usage() as tracker:
-            surgeon_result = await self.surgeon.run(
+            surgeon_result = await self.unified_surgeon.run(
                 plot_title=plot.name,
-                phase_names=phase_names,
-                existing_tasks=existing,
+                total_tasks=len(tasks),
+                phase_map=phase_map,
+                phase_slugs=phase_slugs,
+                task_list=task_list,
                 instruction=instruction,
+                max_order=max_order,
             )
 
         if user_id:
             await record_llm_usage(
                 db, tracker=tracker,
-                model=self.surgeon.llm.model,
-                provider=self.surgeon.llm.provider,
+                model=self.unified_surgeon.llm.model,
+                provider=self.unified_surgeon.llm.provider,
                 request_type="plot_update",
                 user_id=user_id,
                 plot_id=plot_id,
@@ -376,7 +389,7 @@ class DecompositionEngine:
 
         # Remove tasks (soft-delete)
         removed_count = 0
-        for title in surgeon_result["removed_titles"]:
+        for title in surgeon_result.removed_titles:
             task = title_to_task.get(title.lower().strip())
             if task:
                 removed_tasks.append({"id": str(task.id), "title": task.title})
@@ -386,7 +399,7 @@ class DecompositionEngine:
         # Modify tasks
         modified_count = 0
         first_phase_id = slug_to_phase_id[next(iter(slug_to_phase_id))] if slug_to_phase_id else None
-        for mod in surgeon_result["modified"]:
+        for mod in surgeon_result.modified_tasks:
             task = title_to_task.get(mod.original_title.lower().strip())
             if task:
                 task.title = mod.title
@@ -405,8 +418,7 @@ class DecompositionEngine:
 
         # Add new tasks
         added_count = 0
-        max_order = max((c.order or 0 for c in tasks), default=0)
-        for nc in surgeon_result["new_tasks"]:
+        for nc in surgeon_result.new_tasks:
             max_order += 1
             nc_phase_id = slug_to_phase_id.get(nc.phase_slug)
             if nc_phase_id is None and first_phase_id is not None:
@@ -475,18 +487,19 @@ class DecompositionEngine:
         except Exception:
             logger.warning("[Engine] Failed to emit events for plot update", exc_info=True)
 
+        preserved_count = len(tasks) - removed_count - modified_count
         logger.info(
             f"[Engine] Plot '{plot.name}' updated: "
             f"+{added_count} ~{modified_count} -{removed_count} "
-            f"={len(surgeon_result['preserved_titles'])}"
+            f"={preserved_count}"
         )
 
         return {
             "added_count": added_count,
             "removed_count": removed_count,
             "modified_count": modified_count,
-            "preserved_count": len(surgeon_result["preserved_titles"]),
-            "change_type": surgeon_result["change_type"],
+            "preserved_count": preserved_count,
+            "change_type": surgeon_result.change_type,
             "added_tasks": added_tasks_result,
             "modified_tasks": modified_tasks,
             "removed_tasks": removed_tasks,
@@ -505,29 +518,25 @@ class DecompositionEngine:
         artifact_title: str,
     ) -> Artifact:
         """Generate an artifact for a task and save to DB."""
-        # Load task + plot
-        task = await db.get(Task, task_id)
+        # Load task with phase eagerly (1 query instead of 2)
+        result = await db.execute(
+            select(Task).options(selectinload(Task.phase)).where(Task.id == task_id)
+        )
+        task = result.scalar_one_or_none()
         if not task:
             raise ValueError(f"Task {task_id} not found")
 
         plot = await db.get(Plot, task.plot_id)
 
-        # Get neighboring tasks for context (same phase)
+        # Neighbors for context (same phase)
         neighbor_filter = [Task.plot_id == task.plot_id, Task.id != task_id, Task.trashed_at.is_(None)]
         if task.phase_id:
             neighbor_filter.append(Task.phase_id == task.phase_id)
-        result = await db.execute(
-            select(Task)
-            .where(*neighbor_filter)
-            .order_by(Task.order)
-            .limit(10)
+        neighbor_result = await db.execute(
+            select(Task).where(*neighbor_filter).order_by(Task.order).limit(10)
         )
-        neighbors = result.scalars().all()
-        # Get phase name for display
-        phase_name = ""
-        if task.phase_id:
-            phase_obj = await db.get(Phase, task.phase_id)
-            phase_name = phase_obj.name if phase_obj else ""
+        neighbors = neighbor_result.scalars().all()
+        phase_name = task.phase.name if task.phase else ""
         neighbor_titles = [f"[{phase_name}] {n.title}" for n in neighbors]
 
         suggestions = task.ai_suggestions or {}
@@ -714,13 +723,14 @@ class DecompositionEngine:
         task = result.scalar_one_or_none()
         plot = await db.get(Plot, task.plot_id) if task else None
 
-        # Load conversation history
+        # Load recent conversation history (last 20 messages — matches agent usage)
         result = await db.execute(
             select(Message)
             .where(Message.thread_id == thread_id)
-            .order_by(Message.created_at)
+            .order_by(Message.created_at.desc())
+            .limit(20)
         )
-        existing_messages = result.scalars().all()
+        existing_messages = list(reversed(result.scalars().all()))
 
         history = [
             {"role": m.role.value if hasattr(m.role, 'value') else m.role, "content": m.content}
@@ -1011,17 +1021,23 @@ class DecompositionEngine:
         )
         tasks = result.scalars().all()
 
-        # Load conversation history
+        # Load recent conversation history (last 20 — matches agent usage)
         result = await db.execute(
             select(Message)
             .where(Message.thread_id == thread_id)
-            .order_by(Message.created_at)
+            .order_by(Message.created_at.desc())
+            .limit(20)
         )
-        existing_messages = result.scalars().all()
+        existing_messages = list(reversed(result.scalars().all()))
         history = [
             {"role": m.role.value if hasattr(m.role, 'value') else m.role, "content": m.content}
             for m in existing_messages
         ]
+
+        # Pre-compute shared context once (used by multiple skill handlers)
+        from app.services.agent_memory import get_memory_context
+        memory_context = await get_memory_context(db, user_id, plot_id)
+        context_blocks = self._build_plot_context_blocks(plot_phases, tasks, phase_id_to_name)
 
         # Fetch MCP tools for user (zero overhead if none configured)
         mcp_tools = await mcp_manager.get_tools_for_user(db, user_id)
@@ -1054,8 +1070,7 @@ class DecompositionEngine:
 
             if intent_result.intent == "READ":
                 content = await self._handle_read(
-                    plot, plot_phases, tasks, phase_id_to_slug, phase_id_to_name,
-                    history, message,
+                    plot, context_blocks, history, message,
                     mcp_tools=mcp_tool_defs,
                     mcp_tool_executor=_mcp_executor if mcp_tools else None,
                 )
@@ -1065,6 +1080,26 @@ class DecompositionEngine:
                     "proposal": None,
                     "clarification": None,
                 }
+            elif intent_result.intent == "PROGRESS":
+                result_dict = await self._handle_progress_chat(
+                    plot, context_blocks, memory_context,
+                )
+            elif intent_result.intent == "RESEARCH":
+                result_dict = await self._handle_research_chat(
+                    db, plot, tasks, phase_id_to_name, intent_result.target_hint,
+                    memory_context,
+                    mcp_tools=mcp_tool_defs,
+                    mcp_tool_executor=_mcp_executor if mcp_tools else None,
+                )
+            elif intent_result.intent == "REVIEW":
+                result_dict = await self._handle_review_chat(
+                    db, plot, tasks, intent_result.target_hint, memory_context,
+                )
+            elif intent_result.intent == "COMMUNICATE":
+                result_dict = await self._handle_communicate_chat(
+                    plot, plot_phases, tasks, phase_id_to_name, message,
+                    context_blocks, memory_context,
+                )
             else:
                 # MODIFY
                 proposal = await self._handle_modify(
@@ -1088,66 +1123,12 @@ class DecompositionEngine:
         return result_dict
 
     async def _handle_read(
-        self, plot, phases, tasks, phase_id_to_slug, phase_id_to_name,
-        history, message,
+        self, plot, context_blocks, history, message,
         mcp_tools: list[dict] | None = None,
         mcp_tool_executor=None,
     ) -> str:
-        """Build pre-computed context and call PlotReadAgent."""
-        from collections import Counter
-
-        # Pre-computed statistics
-        status_counts = Counter(t.status for t in tasks)
-        priority_counts = Counter(t.priority for t in tasks if t.priority)
-        phase_task_counts = Counter(
-            phase_id_to_name.get(t.phase_id, "Unassigned")
-            for t in tasks
-        )
-        total_hours = sum(
-            (t.ai_suggestions or {}).get("estimate_hours", 0) for t in tasks
-        )
-        done_count = status_counts.get("done", 0)
-        completion_pct = round(done_count / len(tasks) * 100) if tasks else 0
-
-        overdue = [
-            t for t in tasks
-            if t.due_date and t.due_date < date.today()
-            and t.status != "done"
-        ]
-        blocked = [
-            t for t in tasks
-            if t.status == "blocked"
-        ]
-
-        # Build statistics block
-        status_parts = ", ".join(f"{count} {s}" for s, count in status_counts.items())
-        priority_parts = ", ".join(f"{count} {p}" for p, count in priority_counts.items())
-        phase_parts = ", ".join(f"{name} ({count})" for name, count in phase_task_counts.items())
-
-        statistics_block = f"""STATISTICS:
-- Total: {len(tasks)} tasks ({status_parts})
-- Completion: {completion_pct}%
-- By phase: {phase_parts}
-- By priority: {priority_parts}
-- Estimated hours: {round(total_hours)}h total
-- Overdue: {len(overdue)} task{'s' if len(overdue) != 1 else ''}{' (' + ', '.join(t.title for t in overdue[:5]) + ')' if overdue else ''}
-- Blocked: {len(blocked)} task{'s' if len(blocked) != 1 else ''}{' (' + ', '.join(t.title for t in blocked[:5]) + ')' if blocked else ''}"""
-
-        # Build phases block
-        phases_lines = []
-        for p in phases:
-            count = phase_task_counts.get(p.name, 0)
-            phases_lines.append(f"- {p.name} ({count} tasks): {p.description or 'No description'}")
-        phases_block = "PHASES:\n" + "\n".join(phases_lines)
-
-        # Build tasks block (compact)
-        tasks_lines = []
-        for t in tasks:
-            phase_name = phase_id_to_name.get(t.phase_id, "Unassigned")
-            status = t.status
-            priority = t.priority or "medium"
-            tasks_lines.append(f"- [{phase_name}] {t.title} ({status}, {priority})")
-        tasks_block = "TASKS (compact):\n" + "\n".join(tasks_lines)
+        """Call PlotReadAgent with pre-computed context blocks."""
+        statistics_block, phases_block, tasks_block = context_blocks
 
         return await self.read_agent.run(
             plot_title=plot.name,
@@ -1226,6 +1207,341 @@ class DecompositionEngine:
                     },
                 ],
                 "context": intent_result.reasoning,
+            },
+        }
+
+    # =========================================================================
+    # CHAT SKILL HANDLERS (delegate to specialized agents)
+    # =========================================================================
+
+    def _build_plot_context_blocks(self, phases, tasks, phase_id_to_name):
+        """Build reusable statistics/phases/tasks blocks for skill handlers."""
+        from collections import Counter
+
+        status_counts = Counter(t.status for t in tasks)
+        priority_counts = Counter(t.priority for t in tasks if t.priority)
+        phase_task_counts = Counter(
+            phase_id_to_name.get(t.phase_id, "Unassigned") for t in tasks
+        )
+        total_hours = sum(
+            (t.ai_suggestions or {}).get("estimate_hours", 0) for t in tasks
+        )
+        done_count = status_counts.get("done", 0)
+        completion_pct = round(done_count / len(tasks) * 100) if tasks else 0
+        overdue = [
+            t for t in tasks
+            if t.due_date and t.due_date < date.today() and t.status != "done"
+        ]
+        blocked = [t for t in tasks if t.status == "blocked"]
+
+        status_parts = ", ".join(f"{count} {s}" for s, count in status_counts.items())
+        priority_parts = ", ".join(f"{count} {p}" for p, count in priority_counts.items())
+        phase_parts = ", ".join(f"{name} ({count})" for name, count in phase_task_counts.items())
+
+        statistics_block = f"""STATISTICS:
+- Total: {len(tasks)} tasks ({status_parts})
+- Completion: {completion_pct}%
+- By phase: {phase_parts}
+- By priority: {priority_parts}
+- Estimated hours: {round(total_hours)}h total
+- Overdue: {len(overdue)} task{'s' if len(overdue) != 1 else ''}{' (' + ', '.join(t.title for t in overdue[:5]) + ')' if overdue else ''}
+- Blocked: {len(blocked)} task{'s' if len(blocked) != 1 else ''}{' (' + ', '.join(t.title for t in blocked[:5]) + ')' if blocked else ''}"""
+
+        phases_lines = []
+        for p in phases:
+            count = phase_task_counts.get(p.name, 0)
+            phases_lines.append(f"- {p.name} ({count} tasks): {p.description or 'No description'}")
+        phases_block = "PHASES:\n" + "\n".join(phases_lines)
+
+        tasks_lines = []
+        for t in tasks:
+            phase_name = phase_id_to_name.get(t.phase_id, "Unassigned")
+            due = f", due {t.due_date}" if t.due_date else ""
+            tasks_lines.append(f"- [{phase_name}] {t.title} ({t.status}, {t.priority or 'medium'}{due})")
+        tasks_block = "TASKS:\n" + "\n".join(tasks_lines)
+
+        return statistics_block, phases_block, tasks_block
+
+    async def _handle_progress_chat(
+        self, plot, context_blocks, memory_context,
+    ) -> dict:
+        """Handle PROGRESS intent via ProgressAgent, return skill_result."""
+        statistics_block, phases_block, tasks_block = context_blocks
+
+        report = await self.progress_agent.run(
+            plot_title=plot.name,
+            plot_description=plot.description or "",
+            start_date=str(plot.start_date) if plot.start_date else "",
+            target_date=str(plot.end_date) if plot.end_date else "",
+            today=str(date.today()),
+            phases_block=phases_block,
+            tasks_block=tasks_block,
+            statistics_block=statistics_block,
+            memory_context=memory_context,
+        )
+
+        report_data = report.model_dump(mode="json")
+
+        # Format as readable markdown for the chat bubble
+        top_insights = report.insights[:3]
+        insights_md = "\n".join(
+            f"- **{i.title}** ({i.severity}): {i.detail}" for i in top_insights
+        )
+        content = (
+            f"**Health: {report.health_label.replace('_', ' ').title()}** ({report.health_score}/100)\n\n"
+            f"{report.summary}\n\n"
+            f"### Top Insights\n{insights_md}"
+        )
+
+        return {
+            "response_type": "skill_result",
+            "content": content,
+            "proposal": None,
+            "clarification": None,
+            "skill_result": {
+                "skill": "progress",
+                "data": report_data,
+            },
+        }
+
+    async def _handle_research_chat(
+        self, db, plot, tasks, phase_id_to_name, target_hint,
+        memory_context,
+        mcp_tools=None, mcp_tool_executor=None,
+    ) -> dict:
+        """Handle RESEARCH intent via ResearchAgent. Resolves target task by hint."""
+        # Resolve target task
+        match = SkillTargetResolver.resolve_task(target_hint, tasks) if target_hint else None
+
+        if not match:
+            # Clarification: ask user which task
+            task_options = [
+                {"label": t.title, "value": f"Break down the task: {t.title}"}
+                for t in tasks[:8]
+            ]
+            return {
+                "response_type": "clarification",
+                "content": "Which task would you like me to research?",
+                "proposal": None,
+                "clarification": {
+                    "question": "Which task should I break down?",
+                    "options": task_options,
+                },
+            }
+
+        task, confidence = match
+
+        # Use already-loaded phase names instead of extra DB query
+        phase_name = phase_id_to_name.get(task.phase_id, "Unassigned") if task.phase_id else "Unassigned"
+
+        related_titles = [t.title for t in tasks if t.id != task.id]
+
+        research = await self.research_agent.run(
+            plot_title=plot.name,
+            plot_description=plot.description or "",
+            task_title=task.title,
+            task_description=task.description or "",
+            task_phase=phase_name,
+            task_priority=task.priority or "medium",
+            related_tasks=related_titles,
+            memory_context=memory_context,
+            mcp_tools=mcp_tools,
+            mcp_tool_executor=mcp_tool_executor,
+        )
+
+        research_data = research.model_dump(mode="json")
+
+        # Format markdown
+        subtasks_md = "\n".join(
+            f"- **{s.title}** (~{s.estimate_hours}h): {s.description[:80]}..."
+            if len(s.description) > 80 else f"- **{s.title}** (~{s.estimate_hours}h): {s.description}"
+            for s in research.subtasks
+        )
+        recs_md = "\n".join(f"- {r}" for r in research.recommendations[:3])
+        content = (
+            f"### Research: {task.title}\n\n"
+            f"{research.enhanced_description}\n\n"
+            f"**Subtasks** ({research.estimated_total_hours}h total):\n{subtasks_md}\n\n"
+            f"**Recommendations:**\n{recs_md}"
+        )
+
+        return {
+            "response_type": "skill_result",
+            "content": content,
+            "proposal": None,
+            "clarification": None,
+            "skill_result": {
+                "skill": "research",
+                "task_id": str(task.id),
+                "task_title": task.title,
+                "data": research_data,
+            },
+        }
+
+    async def _handle_review_chat(
+        self, db, plot, tasks, target_hint, memory_context,
+    ) -> dict:
+        """Handle REVIEW intent via ReviewAgent. Resolves target artifact by hint."""
+        import json as json_mod
+
+        # Load all artifacts for this plot's tasks
+        task_ids = [t.id for t in tasks]
+        if not task_ids:
+            return {
+                "response_type": "read",
+                "content": "This plot has no tasks yet, so there are no artifacts to review.",
+                "proposal": None,
+                "clarification": None,
+            }
+
+        result = await db.execute(
+            select(Artifact).where(Artifact.task_id.in_(task_ids))
+        )
+        all_artifacts = result.scalars().all()
+
+        if not all_artifacts:
+            return {
+                "response_type": "read",
+                "content": "No artifacts have been generated yet. Generate some artifacts first, then I can review them.",
+                "proposal": None,
+                "clarification": None,
+            }
+
+        # Resolve target artifact
+        match = SkillTargetResolver.resolve_artifact(target_hint, all_artifacts) if target_hint else None
+
+        if not match:
+            artifact_options = [
+                {"label": a.title, "value": f"Review the artifact: {a.title}"}
+                for a in all_artifacts[:8]
+            ]
+            return {
+                "response_type": "clarification",
+                "content": "Which artifact would you like me to review?",
+                "proposal": None,
+                "clarification": {
+                    "question": "Which artifact should I review?",
+                    "options": artifact_options,
+                },
+            }
+
+        artifact, confidence = match
+
+        # Get parent task
+        task = next((t for t in tasks if t.id == artifact.task_id), None)
+        task_title = task.title if task else "Unknown"
+        task_desc = task.description if task else ""
+
+        # Serialize content
+        content_obj = artifact.content or {}
+        if isinstance(content_obj, dict):
+            content_str = json_mod.dumps(content_obj, indent=2)[:8000]
+        else:
+            content_str = str(content_obj)[:8000]
+
+        acceptance_criteria = (task.ai_suggestions or {}).get("acceptance_criteria", []) if task else []
+
+        review = await self.review_agent.run(
+            plot_title=plot.name,
+            plot_description=plot.description or "",
+            task_title=task_title,
+            task_description=task_desc or "",
+            artifact_title=artifact.title,
+            artifact_type=artifact.artifact_type.value if hasattr(artifact.artifact_type, 'value') else str(artifact.artifact_type),
+            artifact_content=content_str,
+            acceptance_criteria=acceptance_criteria,
+            memory_context=memory_context,
+        )
+
+        review_data = review.model_dump(mode="json")
+
+        # Format markdown
+        issues_md = "\n".join(
+            f"- **{i.severity.upper()}**: {i.title} — {i.detail}"
+            for i in review.issues[:5]
+        )
+        strengths_md = "\n".join(f"- {s}" for s in review.strengths[:3])
+        content = (
+            f"### Review: {artifact.title}\n\n"
+            f"**Score: {review.score}/100** — {review.verdict.replace('_', ' ').title()}\n\n"
+            f"{review.summary}\n\n"
+        )
+        if review.issues:
+            content += f"**Issues:**\n{issues_md}\n\n"
+        if review.strengths:
+            content += f"**Strengths:**\n{strengths_md}"
+
+        return {
+            "response_type": "skill_result",
+            "content": content,
+            "proposal": None,
+            "clarification": None,
+            "skill_result": {
+                "skill": "review",
+                "artifact_id": str(artifact.id),
+                "task_id": str(artifact.task_id),
+                "task_title": task_title,
+                "data": review_data,
+            },
+        }
+
+    async def _handle_communicate_chat(
+        self, plot, phases, tasks, phase_id_to_name, message,
+        context_blocks, memory_context,
+    ) -> dict:
+        """Handle COMMUNICATE intent via CommunicationAgent."""
+        # Infer communication type from the message
+        msg_lower = message.lower()
+        if "handoff" in msg_lower:
+            comm_type = "handoff"
+        elif "meeting" in msg_lower or "agenda" in msg_lower:
+            comm_type = "meeting_agenda"
+        elif "stakeholder" in msg_lower or "report" in msg_lower:
+            comm_type = "stakeholder_report"
+        elif "summary" in msg_lower or "summarize" in msg_lower:
+            comm_type = "summary"
+        else:
+            comm_type = "status_update"
+
+        statistics_block, phases_block, tasks_block = context_blocks
+
+        # Recent activity
+        recently_done = [t for t in tasks if t.status == "done"]
+        recently_done.sort(key=lambda t: t.updated_at or t.created_at, reverse=True)
+        activity_lines = [f"- Completed: {t.title}" for t in recently_done[:10]]
+        recent_activity_block = "RECENT ACTIVITY:\n" + "\n".join(activity_lines) if activity_lines else ""
+
+        comm = await self.communication_agent.run(
+            plot_title=plot.name,
+            plot_description=plot.description or "",
+            statistics_block=statistics_block,
+            phases_block=phases_block,
+            tasks_block=tasks_block,
+            recent_activity_block=recent_activity_block,
+            comm_type=comm_type,
+            audience="stakeholders",
+            instructions=message,
+            memory_context=memory_context,
+        )
+
+        comm_data = comm.model_dump(mode="json")
+
+        # Format markdown: the full communication content
+        key_points_md = "\n".join(f"- {kp}" for kp in comm.key_points)
+        content = (
+            f"### {comm.title}\n\n"
+            f"{comm.content}\n\n"
+            f"---\n**Key Points:**\n{key_points_md}"
+        )
+
+        return {
+            "response_type": "skill_result",
+            "content": content,
+            "proposal": None,
+            "clarification": None,
+            "skill_result": {
+                "skill": "communicate",
+                "data": comm_data,
             },
         }
 
@@ -1429,9 +1745,9 @@ class DecompositionEngine:
         if not first_msg:
             return None
 
-        llm = LLMClient()
+        from app.ai.client import fast_llm as _fast_llm
         with track_usage() as tracker:
-            title = await llm.generate(
+            title = await _fast_llm.generate(
                 system="Generate a concise 3-7 word title for this conversation. Return ONLY the title, no quotes or punctuation at the start/end.",
                 user=first_msg.content[:500],
                 max_tokens=50,
@@ -1449,8 +1765,8 @@ class DecompositionEngine:
         if user_id:
             await record_llm_usage(
                 db, tracker=tracker,
-                model=llm.model,
-                provider=llm.provider,
+                model=_fast_llm.model,
+                provider=_fast_llm.provider,
                 request_type="thread_title",
                 user_id=user_id,
                 plot_id=plot_id,
@@ -1810,3 +2126,322 @@ Keep it under 250 words.""",
                 return task_id
 
         return None
+
+    # =========================================================================
+    # PROGRESS INSIGHTS
+    # =========================================================================
+
+    async def get_progress_insights(
+        self,
+        db: AsyncSession,
+        plot_id,
+        user_id,
+    ) -> dict:
+        """Generate progress insights for a plot."""
+        from collections import Counter
+        from app.services.agent_memory import get_memory_context
+
+        plot = await db.get(Plot, plot_id)
+        if not plot:
+            raise ValueError(f"Plot {plot_id} not found")
+
+        result = await db.execute(
+            select(Phase).where(Phase.plot_id == plot_id).order_by(Phase.order)
+        )
+        phases = result.scalars().all()
+        phase_id_to_name = {p.id: p.name for p in phases}
+
+        result = await db.execute(
+            select(Task).where(Task.plot_id == plot_id, Task.trashed_at.is_(None)).order_by(Task.order)
+        )
+        tasks = result.scalars().all()
+
+        # Build context blocks (reuse pattern from _handle_read)
+        status_counts = Counter(t.status for t in tasks)
+        priority_counts = Counter(t.priority for t in tasks if t.priority)
+        phase_task_counts = Counter(
+            phase_id_to_name.get(t.phase_id, "Unassigned") for t in tasks
+        )
+        total_hours = sum(
+            (t.ai_suggestions or {}).get("estimate_hours", 0) for t in tasks
+        )
+        done_count = status_counts.get("done", 0)
+        completion_pct = round(done_count / len(tasks) * 100) if tasks else 0
+        overdue = [
+            t for t in tasks
+            if t.due_date and t.due_date < date.today() and t.status != "done"
+        ]
+        blocked = [t for t in tasks if t.status == "blocked"]
+
+        status_parts = ", ".join(f"{count} {s}" for s, count in status_counts.items())
+        priority_parts = ", ".join(f"{count} {p}" for p, count in priority_counts.items())
+        phase_parts = ", ".join(f"{name} ({count})" for name, count in phase_task_counts.items())
+
+        statistics_block = f"""STATISTICS:
+- Total: {len(tasks)} tasks ({status_parts})
+- Completion: {completion_pct}%
+- By phase: {phase_parts}
+- By priority: {priority_parts}
+- Estimated hours: {round(total_hours)}h total
+- Overdue: {len(overdue)} task{'s' if len(overdue) != 1 else ''}{' (' + ', '.join(t.title for t in overdue[:5]) + ')' if overdue else ''}
+- Blocked: {len(blocked)} task{'s' if len(blocked) != 1 else ''}{' (' + ', '.join(t.title for t in blocked[:5]) + ')' if blocked else ''}"""
+
+        phases_lines = []
+        for p in phases:
+            count = phase_task_counts.get(p.name, 0)
+            phases_lines.append(f"- {p.name} ({count} tasks): {p.description or 'No description'}")
+        phases_block = "PHASES:\n" + "\n".join(phases_lines)
+
+        tasks_lines = []
+        for t in tasks:
+            phase_name = phase_id_to_name.get(t.phase_id, "Unassigned")
+            due = f", due {t.due_date}" if t.due_date else ""
+            tasks_lines.append(f"- [{phase_name}] {t.title} ({t.status}, {t.priority or 'medium'}{due})")
+        tasks_block = "TASKS:\n" + "\n".join(tasks_lines)
+
+        memory_context = await get_memory_context(db, user_id, plot_id)
+
+        with track_usage() as tracker:
+            report = await self.progress_agent.run(
+                plot_title=plot.name,
+                plot_description=plot.description or "",
+                start_date=str(plot.start_date) if plot.start_date else "",
+                target_date=str(plot.end_date) if plot.end_date else "",
+                today=str(date.today()),
+                phases_block=phases_block,
+                tasks_block=tasks_block,
+                statistics_block=statistics_block,
+                memory_context=memory_context,
+            )
+
+        await record_llm_usage(
+            db, tracker=tracker,
+            model=self.progress_agent.llm.model,
+            provider=self.progress_agent.llm.provider,
+            request_type="progress_insights",
+            user_id=user_id, plot_id=plot_id,
+        )
+
+        return report.model_dump(mode="json")
+
+    # =========================================================================
+    # RESEARCH TASK
+    # =========================================================================
+
+    async def research_task(
+        self,
+        db: AsyncSession,
+        task_id,
+        user_id,
+    ) -> dict:
+        """Research and enrich a vague task with detailed subtasks."""
+        from app.services.agent_memory import get_memory_context
+
+        task = await db.get(Task, task_id)
+        if not task:
+            raise ValueError(f"Task {task_id} not found")
+
+        plot = await db.get(Plot, task.plot_id)
+        if not plot:
+            raise ValueError(f"Plot {task.plot_id} not found")
+
+        # Get phase name
+        phase_name = "Unassigned"
+        if task.phase_id:
+            phase = await db.get(Phase, task.phase_id)
+            if phase:
+                phase_name = phase.name
+
+        # Get related tasks
+        result = await db.execute(
+            select(Task).where(
+                Task.plot_id == task.plot_id,
+                Task.trashed_at.is_(None),
+                Task.id != task.id,
+            ).order_by(Task.order)
+        )
+        related = result.scalars().all()
+        related_titles = [t.title for t in related]
+
+        # MCP tools
+        mcp_tools = await mcp_manager.get_tools_for_user(db, user_id)
+        mcp_tool_defs = mcp_tools_to_anthropic(mcp_tools) if mcp_tools else []
+
+        async def _mcp_executor(name, args):
+            return await mcp_manager.call_tool(user_id, name, args)
+
+        memory_context = await get_memory_context(db, user_id, task.plot_id)
+
+        with track_usage() as tracker:
+            research = await self.research_agent.run(
+                plot_title=plot.name,
+                plot_description=plot.description or "",
+                task_title=task.title,
+                task_description=task.description or "",
+                task_phase=phase_name,
+                task_priority=task.priority or "medium",
+                related_tasks=related_titles,
+                memory_context=memory_context,
+                mcp_tools=mcp_tool_defs if mcp_tools else None,
+                mcp_tool_executor=_mcp_executor if mcp_tools else None,
+            )
+
+        await record_llm_usage(
+            db, tracker=tracker,
+            model=self.research_agent.llm.model,
+            provider=self.research_agent.llm.provider,
+            request_type="research_task",
+            user_id=user_id, plot_id=task.plot_id, task_id=task_id,
+        )
+
+        return research.model_dump(mode="json")
+
+    # =========================================================================
+    # REVIEW ARTIFACT
+    # =========================================================================
+
+    async def review_artifact(
+        self,
+        db: AsyncSession,
+        artifact_id,
+        user_id,
+    ) -> dict:
+        """Review an artifact for quality and completeness."""
+        import json as json_mod
+        from app.services.agent_memory import get_memory_context
+
+        artifact = await db.get(Artifact, artifact_id)
+        if not artifact:
+            raise ValueError(f"Artifact {artifact_id} not found")
+
+        task = await db.get(Task, artifact.task_id)
+        if not task:
+            raise ValueError(f"Task {artifact.task_id} not found")
+
+        plot = await db.get(Plot, task.plot_id)
+        if not plot:
+            raise ValueError(f"Plot {task.plot_id} not found")
+
+        # Serialize artifact content to readable string
+        content = artifact.content or {}
+        if isinstance(content, dict):
+            content_str = json_mod.dumps(content, indent=2)[:8000]
+        else:
+            content_str = str(content)[:8000]
+
+        # Get acceptance criteria from ai_suggestions
+        acceptance_criteria = (task.ai_suggestions or {}).get("acceptance_criteria", [])
+
+        memory_context = await get_memory_context(db, user_id, task.plot_id)
+
+        with track_usage() as tracker:
+            review = await self.review_agent.run(
+                plot_title=plot.name,
+                plot_description=plot.description or "",
+                task_title=task.title,
+                task_description=task.description or "",
+                artifact_title=artifact.title,
+                artifact_type=artifact.artifact_type.value if hasattr(artifact.artifact_type, 'value') else str(artifact.artifact_type),
+                artifact_content=content_str,
+                acceptance_criteria=acceptance_criteria,
+                memory_context=memory_context,
+            )
+
+        await record_llm_usage(
+            db, tracker=tracker,
+            model=self.review_agent.llm.model,
+            provider=self.review_agent.llm.provider,
+            request_type="review_artifact",
+            user_id=user_id, plot_id=task.plot_id, task_id=task.id,
+        )
+
+        return review.model_dump(mode="json")
+
+    # =========================================================================
+    # COMMUNICATE
+    # =========================================================================
+
+    async def generate_communication(
+        self,
+        db: AsyncSession,
+        plot_id,
+        user_id,
+        comm_type: str,
+        audience: str = "stakeholders",
+        instructions: str = "",
+    ) -> dict:
+        """Draft a communication based on plot state."""
+        from collections import Counter
+        from app.services.agent_memory import get_memory_context
+
+        plot = await db.get(Plot, plot_id)
+        if not plot:
+            raise ValueError(f"Plot {plot_id} not found")
+
+        result = await db.execute(
+            select(Phase).where(Phase.plot_id == plot_id).order_by(Phase.order)
+        )
+        phases = result.scalars().all()
+        phase_id_to_name = {p.id: p.name for p in phases}
+
+        result = await db.execute(
+            select(Task).where(Task.plot_id == plot_id, Task.trashed_at.is_(None)).order_by(Task.order)
+        )
+        tasks = result.scalars().all()
+
+        # Statistics block
+        status_counts = Counter(t.status for t in tasks)
+        priority_counts = Counter(t.priority for t in tasks if t.priority)
+        phase_task_counts = Counter(
+            phase_id_to_name.get(t.phase_id, "Unassigned") for t in tasks
+        )
+        done_count = status_counts.get("done", 0)
+        completion_pct = round(done_count / len(tasks) * 100) if tasks else 0
+
+        status_parts = ", ".join(f"{count} {s}" for s, count in status_counts.items())
+
+        statistics_block = f"""STATISTICS:
+- Total: {len(tasks)} tasks ({status_parts})
+- Completion: {completion_pct}%
+- By priority: {', '.join(f'{count} {p}' for p, count in priority_counts.items())}"""
+
+        phases_lines = [f"- {p.name}: {p.description or 'No description'}" for p in phases]
+        phases_block = "PHASES:\n" + "\n".join(phases_lines)
+
+        tasks_lines = []
+        for t in tasks:
+            phase_name = phase_id_to_name.get(t.phase_id, "Unassigned")
+            tasks_lines.append(f"- [{phase_name}] {t.title} ({t.status})")
+        tasks_block = "TASKS:\n" + "\n".join(tasks_lines)
+
+        # Recent activity (last 10 completed tasks)
+        recently_done = [t for t in tasks if t.status == "done"]
+        recently_done.sort(key=lambda t: t.updated_at or t.created_at, reverse=True)
+        activity_lines = [f"- Completed: {t.title}" for t in recently_done[:10]]
+        recent_activity_block = "RECENT ACTIVITY:\n" + "\n".join(activity_lines) if activity_lines else ""
+
+        memory_context = await get_memory_context(db, user_id, plot_id)
+
+        with track_usage() as tracker:
+            comm = await self.communication_agent.run(
+                plot_title=plot.name,
+                plot_description=plot.description or "",
+                statistics_block=statistics_block,
+                phases_block=phases_block,
+                tasks_block=tasks_block,
+                recent_activity_block=recent_activity_block,
+                comm_type=comm_type,
+                audience=audience,
+                instructions=instructions,
+                memory_context=memory_context,
+            )
+
+        await record_llm_usage(
+            db, tracker=tracker,
+            model=self.communication_agent.llm.model,
+            provider=self.communication_agent.llm.provider,
+            request_type="communication",
+            user_id=user_id, plot_id=plot_id,
+        )
+
+        return comm.model_dump(mode="json")

@@ -12,9 +12,13 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+  DropdownMenuSubContent,
 } from '@/components/ui/dropdown-menu'
 import { Logo, SparkIcon } from '@/components/icons'
-import { Star, Send, Settings, Download, Table, FileCode, Archive, BarChart3, Layers } from 'lucide-react'
+import { Star, Send, Settings, Download, Table, FileCode, Archive, BarChart3, Layers, MessageSquare } from 'lucide-react'
 
 // =============================================================================
 // PROPS
@@ -40,6 +44,7 @@ interface PlotHeaderProps {
   onArtifactsGallery?: () => void
   showInsights?: boolean
   onToggleInsights?: () => void
+  onCommunicate?: (type: string) => void
 }
 
 // =============================================================================
@@ -65,6 +70,7 @@ export const PlotHeader = memo(function PlotHeader({
   onArtifactsGallery,
   showInsights,
   onToggleInsights,
+  onCommunicate,
 }: PlotHeaderProps) {
   return (
     <header className="h-14 border-b border-border flex items-center px-5 gap-4 flex-shrink-0" role="banner">
@@ -147,6 +153,34 @@ export const PlotHeader = memo(function PlotHeader({
               <FileCode size={14} className="mr-2" />
               Export as Markdown
             </DropdownMenuItem>
+            {onCommunicate && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger>
+                    <MessageSquare size={14} className="mr-2" />
+                    Communicate
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent>
+                    <DropdownMenuItem onClick={() => onCommunicate('status_update')}>
+                      Status Update
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => onCommunicate('stakeholder_report')}>
+                      Stakeholder Report
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => onCommunicate('handoff')}>
+                      Handoff Document
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => onCommunicate('meeting_agenda')}>
+                      Meeting Agenda
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => onCommunicate('summary')}>
+                      Summary
+                    </DropdownMenuItem>
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
 

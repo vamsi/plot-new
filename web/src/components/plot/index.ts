@@ -9,6 +9,7 @@ export { PlotHeader } from './plot-header'
 export { PlotSettingsDialog } from '@/components/plot-settings'
 export { ShareDialog } from './share-dialog'
 export { TrashDrawer } from './trash-drawer'
+export { CommunicationModal } from './communication-modal'
 export { ViewTabs } from './view-tabs'
 export {
   ViewToolbar,

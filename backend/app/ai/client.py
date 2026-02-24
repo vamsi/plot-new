@@ -10,6 +10,7 @@ Provider is selected via LLM_PROVIDER env var ("anthropic" or "openai").
 import contextvars
 import json
 import logging
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Type, TypeVar, AsyncIterator, Generator
@@ -47,9 +48,21 @@ class UsageTracker:
 
     def __init__(self):
         self.records: list[LLMResult] = []
+        self._start_time: float = time.monotonic()
+        self._end_time: float | None = None
 
     def record(self, result: LLMResult):
         self.records.append(result)
+
+    def finalize(self):
+        """Mark the end of the tracked scope."""
+        self._end_time = time.monotonic()
+
+    @property
+    def latency_ms(self) -> int:
+        """Elapsed wall-clock time in milliseconds. Uses live reading if not finalized."""
+        end = self._end_time or time.monotonic()
+        return int((end - self._start_time) * 1000)
 
     @property
     def total_input(self) -> int:
@@ -76,18 +89,19 @@ _current_tracker: contextvars.ContextVar[UsageTracker | None] = contextvars.Cont
 
 @contextmanager
 def track_usage() -> Generator[UsageTracker, None, None]:
-    """Context manager to track token usage across LLM calls in the current scope.
+    """Context manager to track token usage and latency across LLM calls.
 
     Usage:
         with track_usage() as tracker:
             result = await llm.generate(...)
-            # tracker.total_input, tracker.total_output now populated
+            # tracker.total_input, tracker.total_output, tracker.latency_ms now populated
     """
     tracker = UsageTracker()
     token = _current_tracker.set(tracker)
     try:
         yield tracker
     finally:
+        tracker.finalize()
         _current_tracker.reset(token)
 
 
@@ -128,7 +142,11 @@ class LLMClient:
             }
             if settings.OPENAI_BASE_URL:
                 client_kwargs["base_url"] = settings.OPENAI_BASE_URL
-            self.openai_client = openai.AsyncOpenAI(**client_kwargs)
+            # Disable SDK-level retries — we handle retries in our own
+            # application-level loops. Leaving SDK retries on (default=2)
+            # causes a cascading timeout: 3 SDK attempts × 60s timeout = 180s
+            # before our app-level retry even kicks in, which then repeats.
+            self.openai_client = openai.AsyncOpenAI(**client_kwargs, max_retries=0)
             self.model = model or settings.OPENAI_MODEL
         else:
             api_key = settings.ANTHROPIC_API_KEY
@@ -961,6 +979,7 @@ async def record_llm_usage(
     tracker: UsageTracker | None = None,
     input_tokens: int = 0,
     output_tokens: int = 0,
+    latency_ms: int = 0,
     model: str,
     provider: str,
     request_type: str,
@@ -973,7 +992,7 @@ async def record_llm_usage(
 ):
     """Record an LLMUsage row and atomically increment UserTokenAccount counters.
 
-    Resolves tokens from ``tracker`` when provided, otherwise uses raw values.
+    Resolves tokens and latency from ``tracker`` when provided, otherwise uses raw values.
     Returns None (no-op) if zero tokens were used.
     Does NOT commit — the caller controls the transaction boundary.
     """
@@ -982,10 +1001,12 @@ async def record_llm_usage(
     from app.models.user.token_account import UserTokenAccount
     from sqlalchemy import select, update as sa_update
 
-    # Resolve token counts
+    # Resolve token counts and latency from tracker
     if tracker is not None:
         input_tokens = tracker.total_input
         output_tokens = tracker.total_output
+        if latency_ms == 0:
+            latency_ms = tracker.latency_ms
     total = input_tokens + output_tokens
     if total == 0:
         return None
@@ -1004,6 +1025,7 @@ async def record_llm_usage(
         output_tokens=output_tokens,
         total_tokens=total,
         cost_cents=cost,
+        latency_ms=latency_ms,
         request_type=request_type,
         user_id=user_id,
         plot_id=plot_id,

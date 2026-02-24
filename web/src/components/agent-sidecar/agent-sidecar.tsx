@@ -163,7 +163,7 @@ export function AgentSidecar({
         const msgs = await api.getMessages(activeThread.id)
         setMessages(msgs.map((m: APIMessage) => {
           const meta = m.metadata || {}
-          const responseType = meta.response_type as 'read' | 'proposal' | 'clarification' | undefined
+          const responseType = meta.response_type as 'read' | 'proposal' | 'clarification' | 'skill_result' | undefined
           const taskChanges = meta.task_changes as { added?: TaskChange[]; modified?: TaskChange[]; removed?: TaskChange[] } | undefined
 
           const sidecarMsg: SidecarMessage = {
@@ -205,6 +205,8 @@ export function AgentSidecar({
               question: c.question as string,
               options: c.options as Array<{ label: string; value: string }>,
             }
+          } else if (responseType === 'skill_result' && meta.skill_result) {
+            sidecarMsg.skillResult = meta.skill_result as SidecarMessage['skillResult']
           } else if (taskChanges) {
             // Legacy backward compat
             sidecarMsg.taskChanges = {
@@ -319,6 +321,8 @@ export function AgentSidecar({
               question: extraData.clarification.question,
               options: extraData.clarification.options,
             }
+          } else if (responseType === 'skill_result' && extraData?.skill_result) {
+            sidecarMsg.skillResult = extraData.skill_result
           } else if (extraData?.task_changes) {
             // Legacy backward compat
             const changes = extraData.task_changes

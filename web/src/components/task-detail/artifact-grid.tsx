@@ -7,7 +7,10 @@ import { useState } from 'react'
 import { ARTIFACT_ICONS } from '@/constants'
 import type { ArtifactIconType } from '@/constants'
 import { extractText, ArtifactEditorModal } from './artifact-editor-modal'
-import type { Artifact } from '@/types'
+import { ReviewPopover } from './review-popover'
+import { SparkIcon } from '@/components/icons'
+import { api } from '@/lib/api'
+import type { Artifact, ReviewResult } from '@/types'
 
 // =============================================================================
 // MINI PREVIEWS
@@ -116,7 +119,7 @@ function CodePreview({ content }: { content: Record<string, unknown> | undefined
 // ARTIFACT TILE
 // =============================================================================
 
-function ArtifactTile({ artifact, onClick }: { artifact: Artifact; onClick: () => void }) {
+function ArtifactTile({ artifact, onClick, onReview }: { artifact: Artifact; onClick: () => void; onReview: (id: string) => void }) {
   const iconKey = (artifact.artifact_type.charAt(0).toUpperCase() + artifact.artifact_type.slice(1)) as ArtifactIconType
   const Icon = ARTIFACT_ICONS[iconKey] || ARTIFACT_ICONS.Document
   const previewContent = artifact.preview_content ?? artifact.content
@@ -159,10 +162,19 @@ function ArtifactTile({ artifact, onClick }: { artifact: Artifact; onClick: () =
   }
 
   return (
-    <button
-      onClick={onClick}
-      className="text-left w-full rounded-lg border border-border hover:border-primary/30 hover:bg-muted/30 transition-colors p-3 flex flex-col gap-2 h-[140px]"
-    >
+    <div className="relative group">
+      {/* Review button — visible on hover */}
+      <button
+        onClick={(e) => { e.stopPropagation(); onReview(artifact.id) }}
+        className="absolute top-2 right-2 z-10 opacity-0 group-hover:opacity-100 p-1 rounded-md bg-background/80 border border-border hover:bg-muted transition-all"
+        title="AI Review"
+      >
+        <SparkIcon size={12} />
+      </button>
+      <button
+        onClick={onClick}
+        className="text-left w-full rounded-lg border border-border hover:border-primary/30 hover:bg-muted/30 transition-colors p-3 flex flex-col gap-2 h-[140px]"
+      >
       {/* Top: icon + type */}
       <div className="flex items-center gap-1.5">
         <Icon size={13} style={{ color: artifact.type_color || '#6B7280' }} className="flex-shrink-0" />
@@ -182,7 +194,8 @@ function ArtifactTile({ artifact, onClick }: { artifact: Artifact; onClick: () =
           {Preview}
         </div>
       )}
-    </button>
+      </button>
+    </div>
   )
 }
 
@@ -197,15 +210,43 @@ interface ArtifactGridProps {
 
 export function ArtifactGrid({ artifacts }: ArtifactGridProps) {
   const [openArtifact, setOpenArtifact] = useState<Artifact | null>(null)
+  const [reviewArtifactId, setReviewArtifactId] = useState<string | null>(null)
+  const [reviewResult, setReviewResult] = useState<ReviewResult | null>(null)
+  const [reviewLoading, setReviewLoading] = useState(false)
+
+  const handleReview = async (artifactId: string) => {
+    setReviewArtifactId(artifactId)
+    setReviewResult(null)
+    setReviewLoading(true)
+    try {
+      const result = await api.reviewArtifact(artifactId)
+      setReviewResult(result)
+    } catch {
+      setReviewArtifactId(null)
+    } finally {
+      setReviewLoading(false)
+    }
+  }
 
   return (
     <>
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
         {artifacts.map((artifact) => (
-          <ArtifactTile
+          <ReviewPopover
             key={artifact.id}
-            artifact={artifact}
-            onClick={() => setOpenArtifact(artifact)}
+            result={reviewArtifactId === artifact.id ? reviewResult : null}
+            loading={reviewArtifactId === artifact.id && reviewLoading}
+            open={reviewArtifactId === artifact.id}
+            onOpenChange={(open) => { if (!open) setReviewArtifactId(null) }}
+            trigger={
+              <div>
+                <ArtifactTile
+                  artifact={artifact}
+                  onClick={() => setOpenArtifact(artifact)}
+                  onReview={handleReview}
+                />
+              </div>
+            }
           />
         ))}
       </div>

@@ -16,6 +16,7 @@ import { ActionChips } from './action-chips'
 import { ClarificationCard } from './clarification-card'
 import { ProposalCard } from './proposal-card'
 import type { ProposalChange } from './proposal-card'
+import { SkillResultCard } from './skill-result-card'
 import { formatTime, capitalize } from './types'
 import type { SidecarMessage } from './types'
 
@@ -136,6 +137,11 @@ export function MessageBubble({
               onReject={onRejectProposal}
               loading={proposalLoading}
             />
+          )}
+
+          {/* Skill result card (from auto-delegated skills) */}
+          {message.skillResult && (
+            <SkillResultCard skillResult={message.skillResult} />
           )}
 
           {/* Action chips (from task-level chat actions) */}

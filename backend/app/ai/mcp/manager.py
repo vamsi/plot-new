@@ -18,6 +18,8 @@ from app.ai.mcp.client import MCPClient, MCPServerConfig, MCPToolDefinition
 logger = logging.getLogger("app.ai.mcp.manager")
 
 MAX_MCP_SERVERS_PER_USER = 10
+# How long to cache the "no MCP servers" result to skip DB queries (seconds)
+_NO_MCP_CACHE_TTL = 60
 
 
 class MCPManager:
@@ -26,6 +28,8 @@ class MCPManager:
     def __init__(self):
         # user_id → {instance_id → MCPClient}
         self._cache: dict[UUID, dict[UUID, MCPClient]] = {}
+        # user_id → timestamp of last "no instances" result (avoids repeated DB queries)
+        self._no_mcp_cache: dict[UUID, float] = {}
 
     async def get_tools_for_user(
         self, db: AsyncSession, user_id: UUID
@@ -36,6 +40,21 @@ class MCPManager:
         Lazy-connects to servers and caches connections.
         Returns [] if no MCP servers configured (zero overhead).
         """
+        # Fast path: if user already has cached tool connections, return them
+        if user_id in self._cache:
+            user_cache = self._cache[user_id]
+            cached_tools = []
+            for client in user_cache.values():
+                if client.tools:
+                    cached_tools.extend(client.tools)
+            if cached_tools:
+                return cached_tools
+
+        # Fast path: skip DB query if we recently confirmed no MCP servers
+        no_mcp_ts = self._no_mcp_cache.get(user_id)
+        if no_mcp_ts and (time.time() - no_mcp_ts) < _NO_MCP_CACHE_TTL:
+            return []
+
         from app.models.integration_instance import IntegrationInstance
         from app.models.integration_provider import IntegrationProvider
 
@@ -54,6 +73,7 @@ class MCPManager:
         instances = result.scalars().all()
 
         if not instances:
+            self._no_mcp_cache[user_id] = time.time()
             return []
 
         # Get or create user cache
@@ -221,6 +241,7 @@ class MCPManager:
     async def invalidate_user(self, user_id: UUID):
         """Disconnect and clear all cached connections for a user."""
         user_cache = self._cache.pop(user_id, {})
+        self._no_mcp_cache.pop(user_id, None)
         for client in user_cache.values():
             await client.disconnect()
         logger.info(f"[MCPManager] Invalidated {len(user_cache)} connections for user {user_id}")

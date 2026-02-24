@@ -24,7 +24,7 @@ class LLMUsage(BaseModel):
 
     # Request metadata
     request_type = Column(String(50), nullable=True)  # plot_generation, chat, artifact, etc.
-    latency_ms = Column(Integer, nullable=True)
+    latency_ms = Column(Integer, nullable=False, default=0)
     extra_data = Column(json_type, default=lambda: {})
 
     # Foreign keys

@@ -67,9 +67,11 @@ class GenerationTask:
     _done_at: float | None = field(default=None, repr=False)
     _phase_confirmed: asyncio.Event = field(default_factory=asyncio.Event, repr=False)
     _phase_correction: str | None = field(default=None, repr=False)
+    _new_event: asyncio.Event = field(default_factory=asyncio.Event, repr=False)
 
     def emit(self, event: dict):
         self.events.append(event)
+        self._new_event.set()
 
 
 def get_task(plot_id: str) -> GenerationTask | None:
@@ -123,7 +125,7 @@ async def stream_events(plot_id: str) -> AsyncGenerator[str, None]:
     """
     Async generator that yields SSE-formatted strings from a background task.
 
-    Tracks a cursor into task.events and polls for new events every 100ms.
+    Tracks a cursor into task.events and wakes instantly when new events arrive.
     Works even if called after the task has already completed (replays all events).
     """
     task = _tasks.get(plot_id)
@@ -141,8 +143,13 @@ async def stream_events(plot_id: str) -> AsyncGenerator[str, None]:
         if task.done:
             break
 
-        # Wait for more events
-        await asyncio.sleep(0.1)
+        # Wait for signal from emit() instead of polling
+        task._new_event.clear()
+        # Double-check after clearing — avoid race where emit() fires between
+        # the while-check and the clear()
+        if cursor < len(task.events):
+            continue
+        await task._new_event.wait()
 
 
 async def _run_generation(
@@ -179,6 +186,10 @@ async def _run_generation(
             plot_id_uuid = task.plot_id
             # Collect usage data from all LLM calls for bulk recording at the end
             _usage_entries: list[tuple[str, UsageTracker]] = []  # (request_type, tracker)
+
+            # Fetch user preference memories for injection into prompts
+            from app.services.agent_memory import get_memory_context
+            memory_context = await get_memory_context(db, user_id)
 
             pipeline_start = time.monotonic()
 
@@ -513,8 +524,12 @@ async def _run_generation(
 
             # Merge skeleton usage trackers into a single combined tracker
             _combined_skel = UsageTracker()
+            _total_skel_ms = 0
             for _st in _skeleton_trackers:
                 _combined_skel.records.extend(_st.records)
+                if _st.latency_ms is not None:
+                    _total_skel_ms += _st.latency_ms
+            _combined_skel._end_time = _combined_skel._start_time + (_total_skel_ms / 1000.0)
             _usage_entries.append(("plot_generation:skeleton", _combined_skel))
 
             # Merge results, assign global ordering
@@ -658,6 +673,7 @@ async def _run_generation(
                     skeleton_list=skeleton_list_str,
                     intent_knowledge=intent_block,
                     shape_guidance=shape_guidance,
+                    memory_context=memory_context,
                 )
                 all_titles = [s["title"] for s in skeletons_list]
 
@@ -710,8 +726,12 @@ async def _run_generation(
 
                 # Merge enrichment usage trackers
                 _combined_enrich = UsageTracker()
+                _total_enrich_ms = 0
                 for _et in _enrich_trackers:
                     _combined_enrich.records.extend(_et.records)
+                    if _et.latency_ms is not None:
+                        _total_enrich_ms += _et.latency_ms
+                _combined_enrich._end_time = _combined_enrich._start_time + (_total_enrich_ms / 1000.0)
                 _usage_entries.append(("plot_generation:enrich", _combined_enrich))
 
                 enricher_result = EnricherOutput(tasks=all_enriched)
@@ -1067,6 +1087,7 @@ async def _run_generation(
         finally:
             task.done = True
             task._done_at = time.monotonic()
+            task._new_event.set()  # Wake up stream_events so it sees done=True
 
 
 def _select_kit_artifacts(task_data_list: list[dict], max_artifacts: int = 10) -> list[dict]:

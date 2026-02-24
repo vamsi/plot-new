@@ -9,6 +9,8 @@ import asyncio
 import logging
 from datetime import date
 
+from rapidfuzz import fuzz, process
+
 from app.ai.client import LLMClient, llm, fast_llm
 from app.ai.schemas import (
     Classification,
@@ -23,6 +25,10 @@ from app.ai.schemas import (
     ChatResponse,
     PlotChatIntent,
     UnifiedSurgeonOutput,
+    ProgressReport,
+    ResearchResult,
+    ReviewResult,
+    CommunicationOutput,
     ARTIFACT_TYPE_MODELS,
 )
 from app.ai.prompts import (
@@ -40,6 +46,10 @@ from app.ai.prompts import (
     PLOT_INTENT_ROUTER_SYSTEM,
     PLOT_READ_SYSTEM,
     UNIFIED_SURGEON_SYSTEM,
+    PROGRESS_SYSTEM,
+    RESEARCH_SYSTEM,
+    REVIEW_SYSTEM,
+    COMMUNICATION_SYSTEM,
 )
 from app.ai.domains import get_intent_adapter
 from app.ai.graph import build_dag, topological_schedule, critical_path, validate_dag, add_workdays
@@ -185,6 +195,7 @@ class EnricherAgent:
         prompt: str,
         classification: Classification,
         skeletons: list[dict],
+        memory_context: str = "",
     ) -> EnricherOutput:
         adapter = get_intent_adapter(classification.intent)
         intent_block = adapter.to_prompt_block() if adapter else ""
@@ -209,6 +220,7 @@ class EnricherAgent:
             skeleton_list=skeleton_list,
             intent_knowledge=intent_block,
             shape_guidance=shape_guidance,
+            memory_context=memory_context,
         )
 
         # Always use parallel processing for speed
@@ -308,16 +320,18 @@ class PlannerAgent:
         self,
         prompt: str,
         classification: Classification,
+        memory_context: str = "",
     ) -> PlannerOutput:
         if classification.task_target <= self.PARALLEL_THRESHOLD:
-            return await self._run_single(prompt, classification)
+            return await self._run_single(prompt, classification, memory_context)
         else:
-            return await self._run_parallel(prompt, classification)
+            return await self._run_parallel(prompt, classification, memory_context)
 
     async def _run_single(
         self,
         prompt: str,
         classification: Classification,
+        memory_context: str = "",
     ) -> PlannerOutput:
         """Single LLM call for ≤40 tasks."""
         adapter = get_intent_adapter(classification.intent)
@@ -348,6 +362,7 @@ class PlannerAgent:
             assumptions_block=assumptions_block,
             shape_guidance=shape_guidance,
             phase_colors=PHASE_COLORS_STR,
+            memory_context=memory_context,
         )
 
         result = await self.llm.generate_structured(
@@ -382,6 +397,7 @@ class PlannerAgent:
         self,
         prompt: str,
         classification: Classification,
+        memory_context: str = "",
     ) -> PlannerOutput:
         """Phase-parallel strategy for >40 tasks: architect first, then parallel enrichment per phase."""
         # Step 1: Generate phases + task titles (ArchitectOutput)
@@ -418,6 +434,7 @@ class PlannerAgent:
             skeleton_list=all_skeleton_lines,
             intent_knowledge=intent_block,
             shape_guidance=shape_guidance,
+            memory_context=memory_context,
         )
 
         semaphore = asyncio.Semaphore(5)
@@ -1207,3 +1224,309 @@ class UnifiedSurgeonAgent:
             f"new={len(result.new_tasks)}"
         )
         return result
+
+
+# =============================================================================
+# PROGRESS AGENT
+# =============================================================================
+
+class ProgressAgent:
+    """Analyzes plot progress and generates actionable insights.
+
+    Surfaces overdue tasks, bottlenecks, risks, and proactive suggestions.
+    """
+
+    def __init__(self, client: LLMClient | None = None):
+        self.llm = client or llm
+
+    async def run(
+        self,
+        plot_title: str,
+        plot_description: str,
+        start_date: str,
+        target_date: str,
+        today: str,
+        phases_block: str,
+        tasks_block: str,
+        statistics_block: str,
+        memory_context: str = "",
+    ) -> ProgressReport:
+        system = PROGRESS_SYSTEM.format(
+            plot_title=plot_title,
+            plot_description=plot_description or "No description",
+            start_date=start_date or "Not set",
+            target_date=target_date or "Not set",
+            today=today,
+            phases_block=phases_block,
+            tasks_block=tasks_block,
+            statistics_block=statistics_block,
+            memory_context=memory_context,
+        )
+        result = await self.llm.generate_structured(
+            system=system,
+            user="Generate a progress report for this plot.",
+            output_model=ProgressReport,
+            max_tokens=4096,
+            temperature=TEMP_CLASSIFICATION,
+        )
+        logger.info(
+            f"[ProgressAgent] health={result.health_label} score={result.health_score} "
+            f"insights={len(result.insights)}"
+        )
+        return result
+
+
+# =============================================================================
+# RESEARCH AGENT
+# =============================================================================
+
+class ResearchAgent:
+    """Researches and enriches vague tasks with detailed subtasks and recommendations.
+
+    Can use MCP tools to fetch external context when available.
+    """
+
+    def __init__(self, client: LLMClient | None = None):
+        self.llm = client or llm
+
+    async def run(
+        self,
+        plot_title: str,
+        plot_description: str,
+        task_title: str,
+        task_description: str,
+        task_phase: str,
+        task_priority: str,
+        related_tasks: list[str],
+        memory_context: str = "",
+        mcp_tools: list[dict] | None = None,
+        mcp_tool_executor=None,
+    ) -> ResearchResult:
+        related_block = ""
+        if related_tasks:
+            related_block = "RELATED TASKS IN PLOT:\n" + "\n".join(
+                f"- {t}" for t in related_tasks[:15]
+            )
+
+        system = RESEARCH_SYSTEM.format(
+            plot_title=plot_title,
+            plot_description=plot_description or "No description",
+            task_title=task_title,
+            task_description=task_description or "No description provided",
+            task_phase=task_phase or "Unassigned",
+            task_priority=task_priority or "medium",
+            related_tasks_block=related_block,
+            memory_context=memory_context,
+        )
+
+        user_msg = f"Research and break down this task: {task_title}"
+
+        if mcp_tools and mcp_tool_executor:
+            result = await self.llm.generate_structured_with_tools(
+                system=system,
+                messages=[{"role": "user", "content": user_msg}],
+                output_model=ResearchResult,
+                tools=mcp_tools,
+                tool_executor=mcp_tool_executor,
+                max_tokens=4096,
+                temperature=TEMP_DETAILS,
+            )
+        else:
+            result = await self.llm.generate_structured(
+                system=system,
+                user=user_msg,
+                output_model=ResearchResult,
+                max_tokens=4096,
+                temperature=TEMP_DETAILS,
+            )
+
+        logger.info(
+            f"[ResearchAgent] subtasks={len(result.subtasks)} "
+            f"total_hours={result.estimated_total_hours} "
+            f"recommendations={len(result.recommendations)}"
+        )
+        return result
+
+
+# =============================================================================
+# REVIEW AGENT
+# =============================================================================
+
+class ReviewAgent:
+    """Reviews artifacts and tasks for quality, completeness, and accuracy.
+
+    Domain-aware quality assessment.
+    """
+
+    def __init__(self, client: LLMClient | None = None):
+        self.llm = client or llm
+
+    async def run(
+        self,
+        plot_title: str,
+        plot_description: str,
+        task_title: str,
+        task_description: str,
+        artifact_title: str,
+        artifact_type: str,
+        artifact_content: str,
+        acceptance_criteria: list[str] | None = None,
+        memory_context: str = "",
+    ) -> ReviewResult:
+        ac_block = ""
+        if acceptance_criteria:
+            ac_block = "ACCEPTANCE CRITERIA:\n" + "\n".join(
+                f"- {ac}" for ac in acceptance_criteria
+            )
+
+        system = REVIEW_SYSTEM.format(
+            plot_title=plot_title,
+            plot_description=plot_description or "No description",
+            task_title=task_title,
+            task_description=task_description or "No description",
+            artifact_title=artifact_title,
+            artifact_type=artifact_type,
+            artifact_content=artifact_content,
+            acceptance_criteria_block=ac_block,
+            memory_context=memory_context,
+        )
+
+        result = await self.llm.generate_structured(
+            system=system,
+            user=f"Review this {artifact_type}: {artifact_title}",
+            output_model=ReviewResult,
+            max_tokens=4096,
+            temperature=TEMP_CLASSIFICATION,
+        )
+
+        logger.info(
+            f"[ReviewAgent] score={result.score} verdict={result.verdict} "
+            f"issues={len(result.issues)} strengths={len(result.strengths)}"
+        )
+        return result
+
+
+# =============================================================================
+# COMMUNICATION AGENT
+# =============================================================================
+
+class CommunicationAgent:
+    """Drafts professional communications based on plot state.
+
+    Supports status updates, stakeholder reports, handoffs, meeting agendas, and summaries.
+    """
+
+    def __init__(self, client: LLMClient | None = None):
+        self.llm = client or llm
+
+    async def run(
+        self,
+        plot_title: str,
+        plot_description: str,
+        statistics_block: str,
+        phases_block: str,
+        tasks_block: str,
+        recent_activity_block: str,
+        comm_type: str,
+        audience: str = "stakeholders",
+        instructions: str = "",
+        memory_context: str = "",
+    ) -> CommunicationOutput:
+        system = COMMUNICATION_SYSTEM.format(
+            plot_title=plot_title,
+            plot_description=plot_description or "No description",
+            statistics_block=statistics_block,
+            phases_block=phases_block,
+            tasks_block=tasks_block,
+            recent_activity_block=recent_activity_block or "No recent activity",
+            comm_type=comm_type,
+            audience=audience,
+            instructions=instructions or "None",
+            memory_context=memory_context,
+        )
+
+        result = await self.llm.generate_structured(
+            system=system,
+            user=f"Draft a {comm_type} for {audience}.",
+            output_model=CommunicationOutput,
+            max_tokens=4096,
+            temperature=TEMP_CREATIVE,
+        )
+
+        logger.info(
+            f"[CommunicationAgent] type={result.type} audience={result.audience} "
+            f"key_points={len(result.key_points)}"
+        )
+        return result
+
+
+# =============================================================================
+# SKILL TARGET RESOLVER (no LLM — pure fuzzy matching via rapidfuzz)
+# =============================================================================
+
+class SkillTargetResolver:
+    """Fuzzy string matching to resolve target_hint against task/artifact titles.
+
+    Uses rapidfuzz.fuzz.WRatio which automatically selects the best strategy:
+    - Simple ratio for similar-length strings
+    - Partial ratio for substring-like inputs (user typed a fragment)
+    - Token sort/set ratio for reordered or extra words
+    All weighted by length ratios.
+
+    Handles typos, partial input, and word reordering — no LLM calls needed.
+    Sub-millisecond for up to ~50 items (C++ backend).
+    """
+
+    CONFIDENCE_THRESHOLD = 65.0  # rapidfuzz scores 0-100
+
+    @classmethod
+    def resolve_task(cls, hint: str, tasks: list) -> tuple | None:
+        """Resolve a hint against task titles.
+
+        Args:
+            hint: User's task name fragment (e.g. "design system", "API integration")
+            tasks: List of Task objects with .title attribute
+
+        Returns:
+            (task, confidence) or None if no match above threshold
+        """
+        if not hint or not tasks:
+            return None
+
+        titles = [t.title for t in tasks]
+        result = process.extractOne(
+            hint, titles,
+            scorer=fuzz.WRatio,
+            score_cutoff=cls.CONFIDENCE_THRESHOLD,
+        )
+        if result is None:
+            return None
+
+        matched_title, score, idx = result
+        return (tasks[idx], score / 100.0)  # normalize to 0.0-1.0
+
+    @classmethod
+    def resolve_artifact(cls, hint: str, artifacts: list) -> tuple | None:
+        """Resolve a hint against artifact titles.
+
+        Args:
+            hint: User's artifact name fragment (e.g. "vendor comparison")
+            artifacts: List of Artifact objects with .title attribute
+
+        Returns:
+            (artifact, confidence) or None if no match above threshold
+        """
+        if not hint or not artifacts:
+            return None
+
+        titles = [a.title for a in artifacts]
+        result = process.extractOne(
+            hint, titles,
+            scorer=fuzz.WRatio,
+            score_cutoff=cls.CONFIDENCE_THRESHOLD,
+        )
+        if result is None:
+            return None
+
+        matched_title, score, idx = result
+        return (artifacts[idx], score / 100.0)  # normalize to 0.0-1.0
