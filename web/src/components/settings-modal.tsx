@@ -4,7 +4,7 @@
 
 import { useState, useEffect, createContext, useContext } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Monitor, Sun, Moon, LogOut, User, Webhook, Plus } from 'lucide-react'
+import { Monitor, Sun, Moon, LogOut, User, Webhook, Plus, Plug } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -17,9 +17,10 @@ import { Separator } from '@/components/ui/separator'
 import { useAuthStore } from '@/stores/auth-store'
 import { useThemeStore } from '@/stores/theme-store'
 import { useIntegrationStore } from '@/stores/integration-store'
-import { WebhookSettings } from '@/components/integrations'
+import { useMcpStore } from '@/stores/mcp-store'
+import { WebhookSettings, McpServerDetail, AddMcpServerForm } from '@/components/integrations'
 import { cn } from '@/lib/utils'
-import type { IntegrationInstance } from '@/types'
+import type { IntegrationInstance, McpServer } from '@/types'
 
 // =============================================================================
 // CONTEXT + PROVIDER + HOOK
@@ -55,11 +56,12 @@ export function useSettingsModal() {
 // SETTINGS MODAL
 // =============================================================================
 
-type SettingsSection = 'account' | 'appearance' | 'webhooks'
+type SettingsSection = 'account' | 'appearance' | 'connections' | 'webhooks'
 
 const NAV_ITEMS: { id: SettingsSection; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'account', label: 'Account', icon: User },
   { id: 'appearance', label: 'Appearance', icon: Monitor },
+  { id: 'connections', label: 'Connections', icon: Plug },
   { id: 'webhooks', label: 'Webhooks', icon: Webhook },
 ]
 
@@ -100,6 +102,7 @@ export function SettingsModal({ open, onOpenChange }: { open: boolean; onOpenCha
         <div className="flex-1 overflow-y-auto p-6">
           {section === 'account' && <AccountSection onClose={() => onOpenChange(false)} />}
           {section === 'appearance' && <AppearanceSection />}
+          {section === 'connections' && <ConnectionsSection />}
           {section === 'webhooks' && <WebhooksSection />}
         </div>
       </DialogContent>
@@ -235,6 +238,118 @@ function AppearanceSection() {
         </div>
         <span className="text-sm text-muted-foreground">English</span>
       </div>
+    </div>
+  )
+}
+
+// =============================================================================
+// CONNECTIONS SECTION (MCP Servers)
+// =============================================================================
+
+function ConnectionsSection() {
+  const [view, setView] = useState<'list' | 'add' | 'detail'>('list')
+  const [selectedServer, setSelectedServer] = useState<McpServer | null>(null)
+  const { servers, serversLoading, fetchServers } = useMcpStore()
+
+  useEffect(() => {
+    fetchServers()
+  }, [fetchServers])
+
+  const goBack = () => {
+    setView('list')
+    setSelectedServer(null)
+    fetchServers()
+  }
+
+  if (view === 'add') {
+    return (
+      <AddMcpServerForm
+        onBack={goBack}
+        onAdded={(server) => {
+          setSelectedServer(server)
+          setView('detail')
+        }}
+      />
+    )
+  }
+
+  if (view === 'detail' && selectedServer) {
+    return (
+      <McpServerDetail
+        server={selectedServer}
+        onBack={goBack}
+        onDelete={goBack}
+      />
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h3 className="text-lg font-semibold">Connections</h3>
+          <p className="text-sm text-muted-foreground">
+            Connect MCP servers to give AI agents access to external tools
+          </p>
+        </div>
+        <Button size="sm" onClick={() => setView('add')}>
+          <Plus className="w-4 h-4 mr-1.5" />
+          Add server
+        </Button>
+      </div>
+
+      {serversLoading ? (
+        <div className="py-8 text-center text-sm text-muted-foreground">Loading...</div>
+      ) : servers.length === 0 ? (
+        <div className="py-8 text-center">
+          <div className="text-sm text-muted-foreground">No MCP servers connected</div>
+          <p className="text-xs text-muted-foreground mt-1">
+            Add an MCP server to let AI agents pull data from external services
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-1">
+          {servers.map((server) => (
+            <button
+              key={server.id}
+              onClick={() => {
+                setSelectedServer(server)
+                setView('detail')
+              }}
+              className="flex items-center gap-3 w-full px-3 py-2.5 rounded-md border border-border hover:bg-accent/50 transition-colors text-left"
+            >
+              <span
+                className={cn(
+                  'w-2 h-2 rounded-full shrink-0',
+                  server.is_active && !server.last_error
+                    ? 'bg-green-500'
+                    : server.last_error
+                      ? 'bg-destructive'
+                      : 'bg-muted-foreground/40'
+                )}
+              />
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-medium truncate">
+                  {server.name || server.server_url}
+                </div>
+                <div className="text-xs text-muted-foreground truncate">
+                  {server.server_url}
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {server.tools.length > 0 && (
+                  <span className="text-xs bg-muted px-1.5 py-0.5 rounded">
+                    {server.tools.length} tools
+                  </span>
+                )}
+                <span className="text-xs text-muted-foreground">
+                  {server.is_active ? 'Active' : 'Paused'}
+                </span>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

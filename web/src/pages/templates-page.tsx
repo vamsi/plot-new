@@ -85,7 +85,7 @@ export function TemplatesPage() {
 
   return (
     <AppLayout>
-      <div className="p-6">
+      <div className="p-6 min-w-0 max-w-6xl mx-auto">
         {/* Page Header */}
         <div className="mb-6">
           <h1 className="text-2xl font-semibold">Templates</h1>

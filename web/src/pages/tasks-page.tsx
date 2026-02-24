@@ -162,32 +162,32 @@ export function TasksPage() {
 
   return (
     <AppLayout>
-      <div className="max-w-5xl mx-auto px-6 py-8">
+      <div className="p-6 min-w-0 max-w-6xl mx-auto">
         {/* Header */}
-        <div className="flex items-center gap-3 mb-6">
-          <CheckSquare className="w-5 h-5 text-muted-foreground" />
-          <h1 className="text-xl font-semibold">Tasks</h1>
-          <span className="text-sm text-muted-foreground">
-            {tasks.length} task{tasks.length !== 1 ? 's' : ''}
-          </span>
+        <div className="mb-2">
+          <h1 className="text-2xl font-semibold">Tasks</h1>
+          <p className="text-muted-foreground">All tasks across your plots</p>
         </div>
 
         {/* Tabs */}
-        <div className="flex gap-0 border-b border-border mb-4">
+        <div className="flex gap-1 mb-6 border-b border-border">
           {TABS.map(tab => (
             <button
               key={tab.key}
               onClick={() => setActiveTab(tab.key)}
               className={cn(
-                'px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors',
+                'px-4 py-2 text-sm font-medium transition-colors relative',
                 activeTab === tab.key
-                  ? 'border-primary text-foreground'
-                  : 'border-transparent text-muted-foreground hover:text-foreground'
+                  ? 'text-foreground'
+                  : 'text-muted-foreground hover:text-foreground'
               )}
             >
               {tab.label}
               {counts[tab.key] > 0 && (
                 <span className="ml-1.5 text-xs text-muted-foreground">{counts[tab.key]}</span>
+              )}
+              {activeTab === tab.key && (
+                <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary rounded-t" />
               )}
             </button>
           ))}

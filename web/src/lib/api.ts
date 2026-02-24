@@ -39,6 +39,10 @@ import type {
   TestEventRequest,
   ArtifactListItem,
   TaskListItem,
+  McpServer,
+  McpServerCreate,
+  McpServerUpdate,
+  McpTool,
 } from '@/types'
 
 // =============================================================================
@@ -1417,6 +1421,56 @@ class ApiClient {
     return this.request<WebhookDelivery | { status: string }>(`/integrations/instances/${instanceId}/test`, {
       method: 'POST',
       body: JSON.stringify(data || {}),
+    })
+  }
+
+  // ===========================================================================
+  // MCP SERVERS
+  // ===========================================================================
+
+  async getMcpServers(): Promise<McpServer[]> {
+    return this.request<McpServer[]>('/integrations/mcp/servers')
+  }
+
+  async addMcpServer(data: McpServerCreate): Promise<McpServer> {
+    return this.request<McpServer>('/integrations/mcp/servers', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  }
+
+  async updateMcpServer(instanceId: string, data: McpServerUpdate): Promise<McpServer> {
+    return this.request<McpServer>(`/integrations/mcp/servers/${instanceId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    })
+  }
+
+  async removeMcpServer(instanceId: string): Promise<void> {
+    return this.request<void>(`/integrations/mcp/servers/${instanceId}`, {
+      method: 'DELETE',
+    })
+  }
+
+  async testMcpConnection(data: { server_url: string; auth_token?: string; auth_header_name?: string; auth_header_prefix?: string }): Promise<McpTool[]> {
+    return this.request<McpTool[]>('/integrations/mcp/servers/test', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  }
+
+  // MCP OAuth
+  async discoverMcpOAuth(data: { server_url: string }): Promise<{ authorization_endpoint: string; scopes_supported: string[]; requires_registration: boolean }> {
+    return this.request('/integrations/mcp/oauth/discover', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  }
+
+  async startMcpOAuth(data: { server_url: string; instance_id?: string }): Promise<{ auth_url: string; state: string }> {
+    return this.request('/integrations/mcp/oauth/start', {
+      method: 'POST',
+      body: JSON.stringify(data),
     })
   }
 }

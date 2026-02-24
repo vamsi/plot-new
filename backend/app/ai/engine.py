@@ -25,6 +25,8 @@ from app.models.enum import ArtifactType, MessageRole
 
 from app.services.events import emit_events_batch
 from app.ai.client import LLMClient, track_usage, record_llm_usage
+from app.ai.mcp import mcp_manager
+from app.ai.mcp.tools import mcp_tools_to_anthropic
 from app.ai.agents import (
     RouterAgent,
     PlannerAgent,
@@ -530,6 +532,13 @@ class DecompositionEngine:
 
         suggestions = task.ai_suggestions or {}
 
+        # Fetch MCP tools for user
+        mcp_tools = await mcp_manager.get_tools_for_user(db, user_id)
+        mcp_tool_defs = mcp_tools_to_anthropic(mcp_tools) if mcp_tools else []
+
+        async def _mcp_executor(name, args):
+            return await mcp_manager.call_tool(user_id, name, args)
+
         # Generate with token tracking
         with track_usage() as tracker:
             content = await self.artifact_gen.run(
@@ -541,6 +550,8 @@ class DecompositionEngine:
                 neighbor_tasks=neighbor_titles,
                 artifact_type=artifact_type,
                 artifact_title=artifact_title,
+                mcp_tools=mcp_tool_defs,
+                mcp_tool_executor=_mcp_executor if mcp_tools else None,
             )
 
         # Type label and color mapping
@@ -610,6 +621,8 @@ class DecompositionEngine:
         acceptance_criteria: list[str],
         neighbor_titles: list[str],
         plot_id=None,
+        mcp_tools: list[dict] | None = None,
+        mcp_tool_executor=None,
     ) -> Artifact:
         """Generate an artifact using pre-loaded context (no extra DB reads).
 
@@ -627,6 +640,8 @@ class DecompositionEngine:
                 neighbor_tasks=neighbor_titles,
                 artifact_type=artifact_type,
                 artifact_title=artifact_title,
+                mcp_tools=mcp_tools,
+                mcp_tool_executor=mcp_tool_executor if mcp_tools else None,
             )
 
         type_config = {
@@ -751,6 +766,13 @@ class DecompositionEngine:
 
         integration_prompt_block = ""
 
+        # Fetch MCP tools for user (zero overhead if none configured)
+        mcp_tools = await mcp_manager.get_tools_for_user(db, user_id)
+        mcp_tool_defs = mcp_tools_to_anthropic(mcp_tools) if mcp_tools else []
+
+        async def _mcp_executor(name, args):
+            return await mcp_manager.call_tool(user_id, name, args)
+
         # Generate structured response with token tracking
         with track_usage() as tracker:
             chat_result = await self.chat_agent.run(
@@ -771,6 +793,8 @@ class DecompositionEngine:
                 acceptance_criteria=suggestions.get("acceptance_criteria"),
                 artifacts=artifact_titles,
                 integration_prompt_block=integration_prompt_block,
+                mcp_tools=mcp_tool_defs,
+                mcp_tool_executor=_mcp_executor if mcp_tools else None,
             )
 
         response_text = chat_result["message"]
@@ -999,6 +1023,13 @@ class DecompositionEngine:
             for m in existing_messages
         ]
 
+        # Fetch MCP tools for user (zero overhead if none configured)
+        mcp_tools = await mcp_manager.get_tools_for_user(db, user_id)
+        mcp_tool_defs = mcp_tools_to_anthropic(mcp_tools) if mcp_tools else []
+
+        async def _mcp_executor(name, args):
+            return await mcp_manager.call_tool(user_id, name, args)
+
         # Step 1: Intent classification + Step 2: Route — all tracked
         with track_usage() as tracker:
             phase_names = [p.name for p in plot_phases]
@@ -1025,6 +1056,8 @@ class DecompositionEngine:
                 content = await self._handle_read(
                     plot, plot_phases, tasks, phase_id_to_slug, phase_id_to_name,
                     history, message,
+                    mcp_tools=mcp_tool_defs,
+                    mcp_tool_executor=_mcp_executor if mcp_tools else None,
                 )
                 result_dict = {
                     "response_type": "read",
@@ -1057,6 +1090,8 @@ class DecompositionEngine:
     async def _handle_read(
         self, plot, phases, tasks, phase_id_to_slug, phase_id_to_name,
         history, message,
+        mcp_tools: list[dict] | None = None,
+        mcp_tool_executor=None,
     ) -> str:
         """Build pre-computed context and call PlotReadAgent."""
         from collections import Counter
@@ -1122,6 +1157,8 @@ class DecompositionEngine:
             tasks_block=tasks_block,
             conversation_history=history,
             user_message=message,
+            mcp_tools=mcp_tools,
+            mcp_tool_executor=mcp_tool_executor,
         )
 
     async def _handle_modify(

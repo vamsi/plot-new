@@ -254,7 +254,7 @@ export function PlotsPage() {
 
   return (
     <AppLayout>
-      <div className="p-6 min-w-0">
+      <div className="p-6 min-w-0 max-w-6xl mx-auto">
         {/* Page Header */}
         <div className="flex items-center justify-between mb-2">
           <div>

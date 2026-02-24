@@ -318,9 +318,9 @@ export function UsagePage() {
 
   return (
     <AppLayout>
-      <div className="p-6 min-w-0 max-w-5xl mx-auto">
+      <div className="p-6 min-w-0 max-w-6xl mx-auto">
         {/* Page Header */}
-        <div className="flex items-center gap-3 mb-1">
+        <div className="flex items-center gap-3 mb-6">
           <Button
             variant="ghost"
             size="sm"
@@ -330,7 +330,7 @@ export function UsagePage() {
             <ArrowLeft size={16} />
           </Button>
           <div>
-            <h1 className="text-xl font-semibold tracking-tight">AI Usage</h1>
+            <h1 className="text-2xl font-semibold">AI Usage</h1>
             <p className="text-xs text-muted-foreground mt-0.5">
               Track your AI token consumption
             </p>
@@ -371,7 +371,7 @@ export function UsagePage() {
 
         {/* Data */}
         {!loading && !error && data && data.total_tokens > 0 && (
-          <div className="space-y-6 mt-6">
+          <div className="space-y-6">
             {/* Summary Cards — Total Tokens, Artifact, Plot */}
             <div className="grid grid-cols-3 gap-3">
               <SummaryCard

@@ -4,7 +4,7 @@
 // =============================================================================
 
 import { useState, useEffect } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { FileText, Loader2 } from 'lucide-react'
 import { AppLayout } from '@/components/app-layout'
 import { api } from '@/lib/api'
@@ -154,6 +154,7 @@ function ArtifactTile({ artifact }: { artifact: ArtifactListItem }) {
 // =============================================================================
 
 export function ArtifactListPage() {
+  const location = useLocation()
   const [artifacts, setArtifacts] = useState<ArtifactListItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -164,6 +165,13 @@ export function ArtifactListPage() {
       .catch((e) => setError(e.message || 'Failed to load artifacts'))
       .finally(() => setLoading(false))
   }, [])
+
+  // Scroll to plot group when hash is present (after data loads)
+  useEffect(() => {
+    if (loading || !location.hash) return
+    const el = document.getElementById(location.hash.slice(1))
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [loading, location.hash])
 
   // Group by plot
   const grouped = artifacts.reduce<Record<string, { plotName: string; plotId: string; items: ArtifactListItem[] }>>((acc, a) => {
@@ -178,14 +186,11 @@ export function ArtifactListPage() {
 
   return (
     <AppLayout>
-      <div className="max-w-6xl mx-auto px-6 py-8">
+      <div className="p-6 min-w-0 max-w-6xl mx-auto">
         {/* Header */}
-        <div className="flex items-center gap-3 mb-8">
-          <FileText className="w-5 h-5 text-muted-foreground" />
-          <h1 className="text-xl font-semibold">Artifacts</h1>
-          <span className="text-sm text-muted-foreground">
-            {artifacts.length} artifact{artifacts.length !== 1 ? 's' : ''}
-          </span>
+        <div className="mb-6">
+          <h1 className="text-2xl font-semibold">Artifacts</h1>
+          <p className="text-muted-foreground">All artifacts across your plots</p>
         </div>
 
         {/* Content */}
@@ -206,7 +211,7 @@ export function ArtifactListPage() {
         ) : (
           <div className="space-y-8">
             {plotGroups.map((group) => (
-              <div key={group.plotId}>
+              <div key={group.plotId} id={`plot-${group.plotId}`}>
                 <div className="flex items-center gap-2 mb-3">
                   <Link
                     to={`/plots/${group.plotId}`}

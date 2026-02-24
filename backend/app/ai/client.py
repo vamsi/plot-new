@@ -554,6 +554,337 @@ class LLMClient:
         return text
 
     # -------------------------------------------------------------------------
+    # generate_with_tools() → Agentic tool loop (text response)
+    # -------------------------------------------------------------------------
+
+    async def generate_with_tools(
+        self,
+        system: str,
+        messages: list[dict],
+        tools: list[dict],
+        tool_executor,
+        max_iterations: int = 10,
+        max_tokens: int = 4096,
+        temperature: float = 0.7,
+    ) -> str:
+        """
+        Multi-turn agentic loop: send to LLM → if tool_use → execute → append result → repeat.
+
+        Args:
+            tools: Anthropic-format tool defs [{"name", "description", "input_schema"}]
+                   or OpenAI-format [{"type": "function", "function": {...}}]
+            tool_executor: async callable(name, args) → dict with "content" key
+            max_iterations: hard cap on loop iterations
+
+        Returns the final text response.
+        """
+        if self.provider == "openai":
+            return await self._tools_loop_openai(
+                system, messages, tools, tool_executor, max_iterations, max_tokens, temperature
+            )
+        return await self._tools_loop_anthropic(
+            system, messages, tools, tool_executor, max_iterations, max_tokens, temperature
+        )
+
+    async def _tools_loop_anthropic(
+        self, system, messages, tools, tool_executor, max_iterations, max_tokens, temperature
+    ) -> str:
+        msgs = list(messages)
+        last_text = ""
+
+        for iteration in range(max_iterations):
+            response = await self.anthropic_client.messages.create(
+                model=self.model,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                system=system,
+                messages=msgs,
+                tools=tools,
+                tool_choice={"type": "auto"},
+            )
+
+            _record_usage(
+                content="[tools_loop]",
+                input_tokens=getattr(response.usage, 'input_tokens', 0),
+                output_tokens=getattr(response.usage, 'output_tokens', 0),
+                model=self.model,
+            )
+
+            # Check if response has tool_use blocks
+            tool_use_blocks = [b for b in response.content if b.type == "tool_use"]
+            text_blocks = [b for b in response.content if b.type == "text"]
+
+            if text_blocks:
+                last_text = text_blocks[-1].text
+
+            if not tool_use_blocks:
+                # No tool calls — we're done
+                return last_text
+
+            # Append assistant message with full content
+            msgs.append({"role": "assistant", "content": response.content})
+
+            # Execute each tool and build tool_result blocks
+            tool_results = []
+            for block in tool_use_blocks:
+                result = await tool_executor(block.name, block.input)
+                content = result.get("content", "") if isinstance(result, dict) else str(result)
+                is_error = result.get("is_error", False) if isinstance(result, dict) else False
+                tool_results.append({
+                    "type": "tool_result",
+                    "tool_use_id": block.id,
+                    "content": content,
+                    "is_error": is_error,
+                })
+
+            msgs.append({"role": "user", "content": tool_results})
+
+        # Hit max iterations
+        logger.warning(f"[LLM] Tool loop hit max iterations ({max_iterations})")
+        return last_text or "I was unable to complete the request within the allowed number of steps."
+
+    async def _tools_loop_openai(
+        self, system, messages, tools, tool_executor, max_iterations, max_tokens, temperature
+    ) -> str:
+        msgs = [{"role": "system", "content": system}] + list(messages)
+        last_text = ""
+
+        # Convert tools to OpenAI format if they're in Anthropic format
+        openai_tools = []
+        for t in tools:
+            if "type" in t and t["type"] == "function":
+                openai_tools.append(t)
+            else:
+                openai_tools.append({
+                    "type": "function",
+                    "function": {
+                        "name": t["name"],
+                        "description": t.get("description", ""),
+                        "parameters": t.get("input_schema", {"type": "object", "properties": {}}),
+                    },
+                })
+
+        for iteration in range(max_iterations):
+            response = await self.openai_client.chat.completions.create(
+                model=self.model,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                messages=msgs,
+                tools=openai_tools,
+                tool_choice="auto",
+            )
+
+            usage = response.usage
+            _record_usage(
+                content="[tools_loop]",
+                input_tokens=getattr(usage, 'prompt_tokens', 0) if usage else 0,
+                output_tokens=getattr(usage, 'completion_tokens', 0) if usage else 0,
+                model=self.model,
+            )
+
+            msg = response.choices[0].message
+
+            if msg.content:
+                last_text = msg.content
+
+            if not msg.tool_calls:
+                return last_text
+
+            # Append assistant message
+            msgs.append(msg)
+
+            # Execute each tool call
+            for tc in msg.tool_calls:
+                args = json.loads(tc.function.arguments) if isinstance(tc.function.arguments, str) else tc.function.arguments
+                result = await tool_executor(tc.function.name, args)
+                content = result.get("content", "") if isinstance(result, dict) else str(result)
+                msgs.append({
+                    "role": "tool",
+                    "tool_call_id": tc.id,
+                    "content": content,
+                })
+
+        logger.warning(f"[LLM] Tool loop hit max iterations ({max_iterations})")
+        return last_text or "I was unable to complete the request within the allowed number of steps."
+
+    # -------------------------------------------------------------------------
+    # generate_structured_with_tools() → Agentic loop with structured output
+    # -------------------------------------------------------------------------
+
+    async def generate_structured_with_tools(
+        self,
+        system: str,
+        messages: list[dict],
+        output_model: Type[T],
+        tools: list[dict],
+        tool_executor,
+        max_iterations: int = 10,
+        max_tokens: int = 4096,
+        temperature: float = 0.7,
+    ) -> T:
+        """
+        Agentic loop that can call MCP tools AND produce structured output.
+
+        The Pydantic output model is exposed as an "output" tool alongside MCP tools.
+        When the LLM calls the "output" tool, it's parsed and returned.
+        When the LLM calls an MCP tool, it's executed and the loop continues.
+        """
+        if self.provider == "openai":
+            return await self._structured_tools_loop_openai(
+                system, messages, output_model, tools, tool_executor,
+                max_iterations, max_tokens, temperature
+            )
+        return await self._structured_tools_loop_anthropic(
+            system, messages, output_model, tools, tool_executor,
+            max_iterations, max_tokens, temperature
+        )
+
+    async def _structured_tools_loop_anthropic(
+        self, system, messages, output_model, mcp_tools, tool_executor,
+        max_iterations, max_tokens, temperature
+    ) -> T:
+        schema = output_model.model_json_schema()
+        cleaned_schema = self._clean_schema(schema)
+
+        output_tool = {
+            "name": "output",
+            "description": f"Output the structured result as {output_model.__name__}. Call this when you have gathered enough information.",
+            "input_schema": cleaned_schema,
+        }
+        all_tools = list(mcp_tools) + [output_tool]
+        msgs = list(messages)
+
+        for iteration in range(max_iterations):
+            response = await self.anthropic_client.messages.create(
+                model=self.model,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                system=system,
+                messages=msgs,
+                tools=all_tools,
+                tool_choice={"type": "auto"},
+            )
+
+            _record_usage(
+                content="[structured_tools_loop]",
+                input_tokens=getattr(response.usage, 'input_tokens', 0),
+                output_tokens=getattr(response.usage, 'output_tokens', 0),
+                model=self.model,
+            )
+
+            tool_use_blocks = [b for b in response.content if b.type == "tool_use"]
+
+            if not tool_use_blocks:
+                # No tool calls — force a final structured call
+                return await self._structured_anthropic(
+                    system, msgs[-1]["content"] if msgs else "", output_model, max_tokens, temperature
+                )
+
+            # Check if the output tool was called
+            for block in tool_use_blocks:
+                if block.name == "output":
+                    return output_model.model_validate(block.input)
+
+            # Execute MCP tools
+            msgs.append({"role": "assistant", "content": response.content})
+            tool_results = []
+            for block in tool_use_blocks:
+                result = await tool_executor(block.name, block.input)
+                content = result.get("content", "") if isinstance(result, dict) else str(result)
+                is_error = result.get("is_error", False) if isinstance(result, dict) else False
+                tool_results.append({
+                    "type": "tool_result",
+                    "tool_use_id": block.id,
+                    "content": content,
+                    "is_error": is_error,
+                })
+            msgs.append({"role": "user", "content": tool_results})
+
+        # Fallback: force structured output on final iteration
+        raise ValueError(f"Structured tool loop exhausted after {max_iterations} iterations")
+
+    async def _structured_tools_loop_openai(
+        self, system, messages, output_model, mcp_tools, tool_executor,
+        max_iterations, max_tokens, temperature
+    ) -> T:
+        schema = output_model.model_json_schema()
+        output_tool = {
+            "type": "function",
+            "function": {
+                "name": "output",
+                "description": f"Output the structured result as {output_model.__name__}. Call this when you have gathered enough information.",
+                "parameters": schema,
+            },
+        }
+
+        openai_tools = []
+        for t in mcp_tools:
+            if "type" in t and t["type"] == "function":
+                openai_tools.append(t)
+            else:
+                openai_tools.append({
+                    "type": "function",
+                    "function": {
+                        "name": t["name"],
+                        "description": t.get("description", ""),
+                        "parameters": t.get("input_schema", {"type": "object", "properties": {}}),
+                    },
+                })
+        openai_tools.append(output_tool)
+
+        msgs = [{"role": "system", "content": system}] + list(messages)
+
+        for iteration in range(max_iterations):
+            response = await self.openai_client.chat.completions.create(
+                model=self.model,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                messages=msgs,
+                tools=openai_tools,
+                tool_choice="auto",
+            )
+
+            usage = response.usage
+            _record_usage(
+                content="[structured_tools_loop]",
+                input_tokens=getattr(usage, 'prompt_tokens', 0) if usage else 0,
+                output_tokens=getattr(usage, 'completion_tokens', 0) if usage else 0,
+                model=self.model,
+            )
+
+            msg = response.choices[0].message
+
+            if not msg.tool_calls:
+                # Try parsing content as JSON
+                if msg.content:
+                    try:
+                        parsed = json.loads(msg.content)
+                        return output_model.model_validate(parsed)
+                    except (json.JSONDecodeError, Exception):
+                        pass
+                raise ValueError("No tool calls in structured tools loop response")
+
+            # Check if output tool was called
+            for tc in msg.tool_calls:
+                if tc.function.name == "output":
+                    args = json.loads(tc.function.arguments) if isinstance(tc.function.arguments, str) else tc.function.arguments
+                    return output_model.model_validate(args)
+
+            # Execute MCP tools
+            msgs.append(msg)
+            for tc in msg.tool_calls:
+                args = json.loads(tc.function.arguments) if isinstance(tc.function.arguments, str) else tc.function.arguments
+                result = await tool_executor(tc.function.name, args)
+                content = result.get("content", "") if isinstance(result, dict) else str(result)
+                msgs.append({
+                    "role": "tool",
+                    "tool_call_id": tc.id,
+                    "content": content,
+                })
+
+        raise ValueError(f"Structured tool loop exhausted after {max_iterations} iterations")
+
+    # -------------------------------------------------------------------------
     # Schema cleaning (Anthropic-specific)
     # -------------------------------------------------------------------------
 

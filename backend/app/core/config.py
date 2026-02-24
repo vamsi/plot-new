@@ -111,6 +111,11 @@ class Settings(BaseSettings):
     # Integration encryption (falls back to SECRET_KEY-derived Fernet key)
     INTEGRATION_ENCRYPTION_KEY: Optional[str] = None
 
+    # Fernet encryption key for OAuth tokens at rest
+    # Generate with: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+    # If empty, auto-generated at startup (not persistent across restarts — set in production!)
+    ENCRYPTION_KEY: str = ""
+
     class Config:
         env_file = ".env"
         case_sensitive = True

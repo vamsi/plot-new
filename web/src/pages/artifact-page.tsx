@@ -126,7 +126,7 @@ export function ArtifactPage() {
 
   return (
     <AppLayout>
-      <div className="max-w-4xl mx-auto px-6 py-6">
+      <div className="p-6 min-w-0 max-w-6xl mx-auto">
         {/* Breadcrumb */}
         <nav className="flex items-center gap-1.5 text-xs text-muted-foreground mb-5 min-w-0 overflow-hidden">
           <Link to="/artifacts" className="hover:text-foreground transition-colors flex-shrink-0">
@@ -135,7 +135,7 @@ export function ArtifactPage() {
           {plotName && plotId && (
             <>
               <ChevronRight className="w-3 h-3 flex-shrink-0" />
-              <Link to={`/plots/${plotId}`} className="hover:text-foreground transition-colors truncate max-w-[180px]">
+              <Link to={`/artifacts#plot-${plotId}`} className="hover:text-foreground transition-colors truncate max-w-[180px]">
                 {plotName}
               </Link>
             </>
@@ -166,28 +166,34 @@ export function ArtifactPage() {
 
         {/* Tab bar */}
         <div className="flex items-center justify-between border-b border-border mb-0">
-          <div className="flex gap-0">
+          <div className="flex gap-1">
             <button
               onClick={() => setEditing(true)}
               className={cn(
-                'px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors',
+                'px-4 py-2 text-sm font-medium transition-colors relative',
                 editing
-                  ? 'border-primary text-foreground'
-                  : 'border-transparent text-muted-foreground hover:text-foreground'
+                  ? 'text-foreground'
+                  : 'text-muted-foreground hover:text-foreground'
               )}
             >
               Write
+              {editing && (
+                <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary rounded-t" />
+              )}
             </button>
             <button
               onClick={() => setEditing(false)}
               className={cn(
-                'px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors',
+                'px-4 py-2 text-sm font-medium transition-colors relative',
                 !editing
-                  ? 'border-primary text-foreground'
-                  : 'border-transparent text-muted-foreground hover:text-foreground'
+                  ? 'text-foreground'
+                  : 'text-muted-foreground hover:text-foreground'
               )}
             >
               Preview
+              {!editing && (
+                <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary rounded-t" />
+              )}
             </button>
           </div>
           <button

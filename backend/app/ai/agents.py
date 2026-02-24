@@ -871,6 +871,8 @@ class ArtifactGenAgent:
         neighbor_tasks: list[str],
         artifact_type: str,
         artifact_title: str,
+        mcp_tools: list[dict] | None = None,
+        mcp_tool_executor=None,
     ) -> dict:
         """Returns the artifact content as a parsed JSON dict."""
         type_instructions = ARTIFACT_TYPE_INSTRUCTIONS.get(
@@ -889,17 +891,30 @@ class ArtifactGenAgent:
             type_instructions=type_instructions,
         )
 
+        user_msg = f"Generate the {artifact_type}: {artifact_title}"
+
         # Use structured output when a schema exists for the type
         output_model = ARTIFACT_TYPE_MODELS.get(artifact_type)
         if output_model:
             try:
-                result = await self.llm.generate_structured(
-                    system=system,
-                    user=f"Generate the {artifact_type}: {artifact_title}",
-                    output_model=output_model,
-                    temperature=TEMP_STRUCTURE,
-                    max_tokens=8192,
-                )
+                if mcp_tools and mcp_tool_executor:
+                    result = await self.llm.generate_structured_with_tools(
+                        system=system,
+                        messages=[{"role": "user", "content": user_msg}],
+                        output_model=output_model,
+                        tools=mcp_tools,
+                        tool_executor=mcp_tool_executor,
+                        temperature=TEMP_STRUCTURE,
+                        max_tokens=8192,
+                    )
+                else:
+                    result = await self.llm.generate_structured(
+                        system=system,
+                        user=user_msg,
+                        output_model=output_model,
+                        temperature=TEMP_STRUCTURE,
+                        max_tokens=8192,
+                    )
                 content = result.model_dump()
                 logger.info(f"[ArtifactGen] Generated {artifact_type} (structured): {artifact_title}")
                 return content
@@ -910,12 +925,22 @@ class ArtifactGenAgent:
                 )
 
         # Fallback: raw generate + JSON parse
-        raw = await self.llm.generate(
-            system=system,
-            user=f"Generate the {artifact_type}: {artifact_title}",
-            temperature=TEMP_STRUCTURE,
-            max_tokens=8192,
-        )
+        if mcp_tools and mcp_tool_executor:
+            raw = await self.llm.generate_with_tools(
+                system=system,
+                messages=[{"role": "user", "content": user_msg}],
+                tools=mcp_tools,
+                tool_executor=mcp_tool_executor,
+                temperature=TEMP_STRUCTURE,
+                max_tokens=8192,
+            )
+        else:
+            raw = await self.llm.generate(
+                system=system,
+                user=user_msg,
+                temperature=TEMP_STRUCTURE,
+                max_tokens=8192,
+            )
 
         import json
         try:
@@ -961,6 +986,8 @@ class ChatAgent:
         acceptance_criteria: list[str] | None = None,
         artifacts: list[str] | None = None,
         integration_prompt_block: str = "",
+        mcp_tools: list[dict] | None = None,
+        mcp_tool_executor=None,
     ) -> dict:
         """Returns {"message": str, "actions": list[dict]}"""
         checklist_block = ""
@@ -1017,13 +1044,24 @@ class ChatAgent:
             })
         messages.append({"role": "user", "content": user_message})
 
-        result = await self.llm.generate_chat_structured(
-            system=system,
-            messages=messages,
-            output_model=ChatResponse,
-            max_tokens=2048,
-            temperature=TEMP_CREATIVE,
-        )
+        if mcp_tools and mcp_tool_executor:
+            result = await self.llm.generate_structured_with_tools(
+                system=system,
+                messages=messages,
+                output_model=ChatResponse,
+                tools=mcp_tools,
+                tool_executor=mcp_tool_executor,
+                max_tokens=2048,
+                temperature=TEMP_CREATIVE,
+            )
+        else:
+            result = await self.llm.generate_chat_structured(
+                system=system,
+                messages=messages,
+                output_model=ChatResponse,
+                max_tokens=2048,
+                temperature=TEMP_CREATIVE,
+            )
         logger.info(
             f"[Chat] Response generated ({len(result.message)} chars, "
             f"{len(result.actions)} actions)"
@@ -1089,6 +1127,8 @@ class PlotReadAgent:
         tasks_block: str,
         conversation_history: list[dict],
         user_message: str,
+        mcp_tools: list[dict] | None = None,
+        mcp_tool_executor=None,
     ) -> str:
         system = PLOT_READ_SYSTEM.format(
             plot_title=plot_title,
@@ -1105,12 +1145,22 @@ class PlotReadAgent:
             })
         messages.append({"role": "user", "content": user_message})
 
-        result = await self.llm.generate_chat(
-            system=system,
-            messages=messages,
-            max_tokens=2048,
-            temperature=TEMP_CREATIVE,
-        )
+        if mcp_tools and mcp_tool_executor:
+            result = await self.llm.generate_with_tools(
+                system=system,
+                messages=messages,
+                tools=mcp_tools,
+                tool_executor=mcp_tool_executor,
+                max_tokens=2048,
+                temperature=TEMP_CREATIVE,
+            )
+        else:
+            result = await self.llm.generate_chat(
+                system=system,
+                messages=messages,
+                max_tokens=2048,
+                temperature=TEMP_CREATIVE,
+            )
         logger.info(f"[ReadAgent] Response generated ({len(result)} chars)")
         return result
 

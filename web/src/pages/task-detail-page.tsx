@@ -141,20 +141,12 @@ export function TaskFullPage() {
 
   return (
     <AppLayout>
-      <div className="max-w-4xl mx-auto px-6 py-6">
+      <div className="p-6 min-w-0 max-w-6xl mx-auto">
         {/* Breadcrumb */}
         <nav className="flex items-center gap-1.5 text-xs text-muted-foreground mb-5 min-w-0 overflow-hidden">
           <Link to="/tasks" className="hover:text-foreground transition-colors flex-shrink-0">
             Tasks
           </Link>
-          {plot && (
-            <>
-              <ChevronRight className="w-3 h-3 flex-shrink-0" />
-              <Link to={`/plots/${plot.id}`} className="hover:text-foreground transition-colors truncate max-w-[180px]">
-                {plot.name}
-              </Link>
-            </>
-          )}
           <ChevronRight className="w-3 h-3 flex-shrink-0" />
           <span className="text-foreground truncate max-w-[220px]">{task.title}</span>
         </nav>

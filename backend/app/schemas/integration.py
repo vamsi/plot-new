@@ -94,3 +94,74 @@ class TestEventRequest(BaseSchema):
         "task": {"id": "test-id", "title": "Test Task", "status": "todo"},
         "plot": {"id": "test-id", "name": "Test Plot"},
     })
+
+
+# =============================================================================
+# MCP SERVERS
+# =============================================================================
+
+class McpServerCreate(BaseSchema):
+    name: str
+    server_url: str
+    auth_token: Optional[str] = None
+    auth_header_name: str = "Authorization"
+    auth_header_prefix: str = "Bearer"
+    provider_slug: str = "mcp-custom"
+
+
+class McpServerUpdate(BaseSchema):
+    name: Optional[str] = None
+    server_url: Optional[str] = None
+    auth_token: Optional[str] = None
+    is_active: Optional[bool] = None
+
+
+class McpTestRequest(BaseSchema):
+    server_url: str
+    auth_token: Optional[str] = None
+    auth_header_name: str = "Authorization"
+    auth_header_prefix: str = "Bearer"
+
+
+class McpToolResponse(BaseSchema):
+    name: str
+    server_name: str
+    description: str
+    input_schema: dict = Field(default_factory=dict)
+
+
+class McpServerResponse(BaseResponseSchema):
+    name: Optional[str] = None
+    server_url: str
+    provider_slug: Optional[str] = None
+    is_active: bool
+    tools: list[McpToolResponse] = Field(default_factory=list)
+    error_count: int = 0
+    last_error: Optional[str] = None
+    auth_type: Optional[str] = None  # "oauth", "token", or None
+    oauth_connected: bool = False
+    transport: str = "streamable_http"
+
+
+# =============================================================================
+# MCP OAUTH
+# =============================================================================
+
+class McpOAuthDiscoverRequest(BaseSchema):
+    server_url: str
+
+
+class McpOAuthDiscoverResponse(BaseSchema):
+    authorization_endpoint: str
+    scopes_supported: list[str] = Field(default_factory=list)
+    requires_registration: bool = False
+
+
+class McpOAuthStartRequest(BaseSchema):
+    server_url: str
+    instance_id: Optional[UUID] = None
+
+
+class McpOAuthStartResponse(BaseSchema):
+    auth_url: str
+    state: str

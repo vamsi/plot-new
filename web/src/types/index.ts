@@ -791,3 +791,46 @@ export interface TestEventRequest {
   event_type?: string
   payload?: Record<string, unknown>
 }
+
+// =============================================================================
+// MCP SERVERS
+// =============================================================================
+
+export interface McpTool {
+  name: string
+  server_name: string
+  description: string
+  input_schema: Record<string, unknown>
+}
+
+export interface McpServer {
+  id: string
+  name?: string
+  server_url: string
+  provider_slug?: string
+  is_active: boolean
+  tools: McpTool[]
+  error_count: number
+  last_error?: string
+  auth_type: 'oauth' | 'token' | null
+  oauth_connected: boolean
+  transport: 'sse' | 'streamable_http'
+  created_at: string
+  updated_at: string
+}
+
+export interface McpServerCreate {
+  name: string
+  server_url: string
+  auth_token?: string
+  auth_header_name?: string
+  auth_header_prefix?: string
+  provider_slug?: string
+}
+
+export interface McpServerUpdate {
+  name?: string
+  server_url?: string
+  auth_token?: string
+  is_active?: boolean
+}
