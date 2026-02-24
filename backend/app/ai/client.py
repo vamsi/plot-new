@@ -7,6 +7,7 @@ Uses tool_use / function calling for reliable JSON extraction.
 Provider is selected via LLM_PROVIDER env var ("anthropic" or "openai").
 """
 
+import asyncio
 import contextvars
 import json
 import logging
@@ -28,6 +29,42 @@ T = TypeVar("T", bound=BaseModel)
 # Anthropic model defaults
 ANTHROPIC_DEFAULT_MODEL = "claude-sonnet-4-5-20250929"
 ANTHROPIC_FAST_MODEL = "claude-3-5-haiku-20241022"
+
+
+# =============================================================================
+# RETRY HELPERS
+# =============================================================================
+
+_RETRYABLE_STATUS_CODES = {408, 409, 429}
+
+
+def _status_code_from_error(err: Exception) -> int | None:
+    """Best-effort status code extraction across SDK/provider error types."""
+    status = getattr(err, "status_code", None)
+    if isinstance(status, int):
+        return status
+
+    response = getattr(err, "response", None)
+    if response is not None:
+        response_status = getattr(response, "status_code", None)
+        if isinstance(response_status, int):
+            return response_status
+
+    return None
+
+
+def _is_retryable_error(err: Exception) -> bool:
+    """Return True for transient errors where retrying is likely to help."""
+    if isinstance(err, (asyncio.TimeoutError, TimeoutError, ConnectionError)):
+        return True
+
+    status = _status_code_from_error(err)
+    if status is not None:
+        return status in _RETRYABLE_STATUS_CODES or status >= 500
+
+    # OpenAI/Anthropic transient exceptions may not always expose status_code.
+    name = type(err).__name__.lower()
+    return "timeout" in name or "connection" in name or "temporarily" in str(err).lower()
 
 
 # =============================================================================
@@ -128,9 +165,9 @@ class LLMClient:
         generate_chat()       → Multi-turn conversation (text response)
     """
 
-    def __init__(self, model: str | None = None, max_retries: int = 2, timeout: float = 60.0):
+    def __init__(self, model: str | None = None, max_retries: int = 1, timeout: float = 60.0):
         self.provider = settings.LLM_PROVIDER.lower()
-        self.max_retries = max_retries
+        self.max_retries = max(0, max_retries)
 
         if self.provider == "openai":
             api_key = settings.OPENAI_API_KEY
@@ -268,12 +305,13 @@ class LLMClient:
 
                 raise ValueError("No tool_use block in response")
 
-            except (anthropic.APIError, ValueError, Exception) as e:
+            except Exception as e:
+                retryable = _is_retryable_error(e)
                 logger.warning(
                     f"Structured generation attempt {attempt + 1}/{self.max_retries + 1} "
-                    f"failed: {type(e).__name__}: {e}"
+                    f"failed ({'retryable' if retryable else 'non-retryable'}): {type(e).__name__}: {e}"
                 )
-                if attempt == self.max_retries:
+                if attempt == self.max_retries or not retryable:
                     raise
                 temperature = min(1.0, temperature + 0.1)
 
@@ -337,13 +375,15 @@ class LLMClient:
 
                 raise ValueError("No tool call or parseable JSON in response")
 
-            except (openai.APIError, ValueError, Exception) as e:
+            except Exception as e:
+                retryable = _is_retryable_error(e)
                 _call_dur = _time.monotonic() - _call_t0
                 logger.warning(
                     f"Structured generation attempt {attempt + 1}/{self.max_retries + 1} "
-                    f"failed after {_call_dur:.1f}s: {type(e).__name__}: {e}"
+                    f"failed after {_call_dur:.1f}s ({'retryable' if retryable else 'non-retryable'}): "
+                    f"{type(e).__name__}: {e}"
                 )
-                if attempt == self.max_retries:
+                if attempt == self.max_retries or not retryable:
                     raise
                 temperature = min(1.0, temperature + 0.1)
 
@@ -449,12 +489,13 @@ class LLMClient:
 
                 raise ValueError("No tool_use block in response")
 
-            except (anthropic.APIError, ValueError, Exception) as e:
+            except Exception as e:
+                retryable = _is_retryable_error(e)
                 logger.warning(
                     f"Chat structured attempt {attempt + 1}/{self.max_retries + 1} "
-                    f"failed: {type(e).__name__}: {e}"
+                    f"failed ({'retryable' if retryable else 'non-retryable'}): {type(e).__name__}: {e}"
                 )
-                if attempt == self.max_retries:
+                if attempt == self.max_retries or not retryable:
                     raise
                 temperature = min(1.0, temperature + 0.1)
 
@@ -506,12 +547,13 @@ class LLMClient:
 
                 raise ValueError("No tool call or parseable JSON in response")
 
-            except (openai.APIError, ValueError, Exception) as e:
+            except Exception as e:
+                retryable = _is_retryable_error(e)
                 logger.warning(
                     f"Chat structured attempt {attempt + 1}/{self.max_retries + 1} "
-                    f"failed: {type(e).__name__}: {e}"
+                    f"failed ({'retryable' if retryable else 'non-retryable'}): {type(e).__name__}: {e}"
                 )
-                if attempt == self.max_retries:
+                if attempt == self.max_retries or not retryable:
                     raise
                 temperature = min(1.0, temperature + 0.1)
 

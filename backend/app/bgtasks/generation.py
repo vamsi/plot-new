@@ -27,7 +27,7 @@ from app.ai.schemas import Classification
 from app.ai.client import track_usage, record_llm_usage, UsageTracker
 from app.ai.config import (
     COMPLEXITY_TARGETS, compute_time_horizon, get_group_target, PHASE_COLORS_STR,
-    ENRICHER_BATCH_SIZE_STREAMING,
+    ENRICHER_BATCH_SIZE_STREAMING, ENRICHER_MAX_CONCURRENT,
     TEMP_CLASSIFICATION, TEMP_MODIFICATION, TEMP_STRUCTURE,
 )
 
@@ -644,8 +644,16 @@ async def _run_generation(
 
             heartbeat_task = asyncio.create_task(_heartbeat())
             try:
-                enricher_agent = EnricherAgent(client=LLMClient(timeout=180.0))
+                from app.core.config import settings as _settings
+                enricher_model = _settings.LLM_FAST_MODEL or None
+                enricher_client = (
+                    LLMClient(model=enricher_model, timeout=180.0)
+                    if enricher_model
+                    else LLMClient(timeout=180.0)
+                )
+                enricher_agent = EnricherAgent(client=enricher_client)
                 enricher_agent.BATCH_SIZE = ENRICHER_BATCH_SIZE_STREAMING
+                enrich_semaphore = asyncio.Semaphore(ENRICHER_MAX_CONCURRENT)
 
                 # Build enricher system prompt (replicates EnricherAgent.run)
                 from app.ai.schemas import EnricherOutput
@@ -677,7 +685,7 @@ async def _run_generation(
                 )
                 all_titles = [s["title"] for s in skeletons_list]
 
-                # Create batches of 5
+                # Create batches for parallel enrichment.
                 batches = []
                 for i in range(0, len(skeletons_list), enricher_agent.BATCH_SIZE):
                     batches.append(skeletons_list[i:i + enricher_agent.BATCH_SIZE])
@@ -688,34 +696,35 @@ async def _run_generation(
                 _enrich_trackers: list[UsageTracker] = []
 
                 async def _enrich_and_emit(idx: int, batch: list[dict]) -> list[EnrichedTask]:
-                    batch_titles = [s["title"] for s in batch]
-                    logger.info(f"[BG]   Batch {idx + 1}/{len(batches)}: starting enrichment for {len(batch)} tasks")
-                    enriched_ok = False
-                    _enrich_t0 = time.monotonic()
-                    try:
-                        with track_usage() as _t_enrich:
-                            batch_tasks = await enricher_agent._enrich_single_batch(
-                                enricher_system, prompt, batch, all_titles, idx
+                    async with enrich_semaphore:
+                        batch_titles = [s["title"] for s in batch]
+                        logger.info(f"[BG]   Batch {idx + 1}/{len(batches)}: starting enrichment for {len(batch)} tasks")
+                        enriched_ok = False
+                        _enrich_t0 = time.monotonic()
+                        try:
+                            with track_usage() as _t_enrich:
+                                batch_tasks = await enricher_agent._enrich_single_batch(
+                                    enricher_system, prompt, batch, all_titles, idx
+                                )
+                            _enrich_trackers.append(_t_enrich)
+                            logger.info(f"[BG]   Batch {idx + 1}/{len(batches)}: enriched {len(batch_tasks)} tasks in {time.monotonic() - _enrich_t0:.1f}s")
+                            enriched_ok = True
+                            return batch_tasks
+                        except Exception as e:
+                            logger.warning(
+                                f"[BG]   Batch {idx + 1}/{len(batches)} failed: {type(e).__name__}: {e} "
+                                f"(tasks: {batch_titles})",
+                                exc_info=True,
                             )
-                        _enrich_trackers.append(_t_enrich)
-                        logger.info(f"[BG]   Batch {idx + 1}/{len(batches)}: enriched {len(batch_tasks)} tasks in {time.monotonic() - _enrich_t0:.1f}s")
-                        enriched_ok = True
-                        return batch_tasks
-                    except Exception as e:
-                        logger.warning(
-                            f"[BG]   Batch {idx + 1}/{len(batches)} failed: {type(e).__name__}: {e} "
-                            f"(tasks: {batch_titles})",
-                            exc_info=True,
-                        )
-                        return []
-                    finally:
-                        # Always emit — tasks should glow whether enrichment succeeded or not
-                        if not enriched_ok:
-                            logger.info(f"[BG]   Batch {idx + 1}/{len(batches)}: emitting task_enriched despite failure (fallback will fill gaps)")
-                        task.emit({
-                            "type": "task_enriched",
-                            "data": {"titles": batch_titles},
-                        })
+                            return []
+                        finally:
+                            # Always emit — tasks should glow whether enrichment succeeded or not
+                            if not enriched_ok:
+                                logger.info(f"[BG]   Batch {idx + 1}/{len(batches)}: emitting task_enriched despite failure (fallback will fill gaps)")
+                            task.emit({
+                                "type": "task_enriched",
+                                "data": {"titles": batch_titles},
+                            })
 
                 results = await asyncio.gather(
                     *[_enrich_and_emit(idx, batch) for idx, batch in enumerate(batches)]

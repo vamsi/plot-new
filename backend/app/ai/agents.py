@@ -188,7 +188,8 @@ class EnricherAgent:
     MAX_CONCURRENT = ENRICHER_MAX_CONCURRENT
 
     def __init__(self, client: LLMClient | None = None):
-        self.llm = client or llm
+        # Default to the fast model for enrichment-heavy workloads.
+        self.llm = client or fast_llm
 
     async def run(
         self,
@@ -281,8 +282,8 @@ class EnricherAgent:
             + f"\n\nProject: {prompt}"
         )
 
-        # Use fast model for enrichment batches
-        client = fast_llm
+        # Respect the injected client (streaming path can override timeout/model).
+        client = self.llm
 
         result = await client.generate_structured(
             system=system,
