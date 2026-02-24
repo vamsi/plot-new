@@ -88,7 +88,7 @@ export function MessageBubble({
             className={cn(
               'inline-block rounded-xl px-3.5 py-2.5 text-sm leading-relaxed max-w-full wrap-break-word',
               isUser
-                ? 'bg-primary text-primary-foreground rounded-br-sm'
+                ? 'bg-primary/10 text-foreground border border-primary/15 rounded-br-sm'
                 : 'bg-card border border-border rounded-bl-sm'
             )}
           >

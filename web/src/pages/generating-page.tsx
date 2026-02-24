@@ -25,11 +25,8 @@ import { GenerationSidecar } from '@/components/generation-sidecar'
 import type { GenSidecarMessage, CompletionData, GenStage } from '@/components/generation-sidecar'
 import { cn } from '@/lib/utils'
 import { TASK, AGENT_PANEL } from '@/constants'
-import { KitReadyView } from '@/components/kit-ready-view'
-import { ShareDialog } from '@/components/plot/share-dialog'
-import { ArtifactEditorModal } from '@/components/task-detail/artifact-editor-modal'
-import type { KitArtifact } from '@/components/kit-ready-view'
-import type { AIGeneratePlotRequest, AIProposedPhase, Task, Phase, Artifact } from '@/types'
+import { getStatusConfig, getPriorityConfig } from '@/components/plot-views/shared/constants'
+import type { AIGeneratePlotRequest, AIProposedPhase, Task, Phase } from '@/types'
 
 // =============================================================================
 // TYPES
@@ -115,11 +112,11 @@ function createTimelineStages(confirmedStartedAt: number): GenStage[] {
   const now = Date.now()
   return [
     { id: 'confirmed', label: 'Structure confirmed', status: 'done', startedAt: confirmedStartedAt, completedAt: now },
-    { id: 'tasks', label: 'Creating tasks', status: 'active', startedAt: now },
-    { id: 'enriching', label: 'Adding details', status: 'pending' },
-    { id: 'scheduling', label: 'Scheduling timeline', status: 'pending' },
-    { id: 'validating', label: 'Validating quality', status: 'pending' },
-    { id: 'saving', label: 'Saving plot', status: 'pending' },
+    { id: 'tasks', label: 'Building task breakdown', status: 'active', startedAt: now },
+    { id: 'enriching', label: 'Enriching descriptions & context', status: 'pending' },
+    { id: 'scheduling', label: 'Planning timeline & dependencies', status: 'pending' },
+    { id: 'validating', label: 'Quality check & validation', status: 'pending' },
+    { id: 'saving', label: 'Finalizing your plot', status: 'pending' },
   ]
 }
 
@@ -241,6 +238,132 @@ function PhasePreviewBoard({ phases }: { phases: AIProposedPhase[] }) {
 }
 
 // =============================================================================
+// LIVE TASK CARD — Expandable card with metadata for live generation board
+// =============================================================================
+
+interface LiveTaskCardProps {
+  task: Task
+  phase: Phase | undefined
+  isExpanded: boolean
+  isEnriched: boolean
+  onClick: () => void
+}
+
+function LiveTaskCard({ task, phase, isExpanded, isEnriched, onClick }: LiveTaskCardProps) {
+  const statusCfg = getStatusConfig(task.status || 'todo')
+  const priorityCfg = getPriorityConfig(task.priority || 'medium')
+  // Tags come from SSE data but aren't in the Task type — safe cast
+  const tags: string[] = (task as unknown as Record<string, unknown>).tags as string[] || []
+  const visibleTags = tags.slice(0, 3)
+  const overflowCount = tags.length - 3
+
+  return (
+    <div
+      onClick={onClick}
+      className={cn(
+        "relative animate-card-entrance rounded-lg border bg-card cursor-pointer transition-all duration-200",
+        isExpanded
+          ? "ring-1 ring-primary/20 shadow-md border-border-hover"
+          : "border-border hover:border-border-hover"
+      )}
+    >
+      {/* Title — always visible */}
+      <div className="p-4 pb-3">
+        <h4 className="text-sm font-medium text-foreground leading-snug">
+          {task.title}
+        </h4>
+      </div>
+
+      {/* Expandable metadata area */}
+      <div className={cn(
+        'grid transition-[grid-template-rows] duration-200',
+        isExpanded ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
+      )}>
+        <div className="overflow-hidden">
+          <div className="px-4 pb-3 space-y-2.5">
+            {/* Phase */}
+            {phase && (
+              <div className="flex items-center gap-1.5">
+                <span className="color-dot" style={{ backgroundColor: phase.color }} />
+                <span className="text-xs text-muted-foreground">{phase.name}</span>
+              </div>
+            )}
+
+            {/* Priority + Status row */}
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
+                <span className={cn('priority-dot', `priority-dot-${task.priority || 'medium'}`)} />
+                <span className={cn('text-xs', priorityCfg.className)}>{priorityCfg.label}</span>
+              </div>
+              <span className="text-muted-foreground/30 text-xs">&middot;</span>
+              <span className={cn('status-badge', statusCfg.badgeClass)}>{statusCfg.label}</span>
+            </div>
+
+            {/* Tags */}
+            {visibleTags.length > 0 && (
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {visibleTags.map(tag => (
+                  <span key={tag} className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
+                    {tag}
+                  </span>
+                ))}
+                {overflowCount > 0 && (
+                  <span className="text-[10px] text-muted-foreground">+{overflowCount}</span>
+                )}
+              </div>
+            )}
+
+            {/* Enrichment indicator */}
+            <div className="flex items-center gap-1.5">
+              {isEnriched ? (
+                <>
+                  <CheckIcon size={10} className="text-success" />
+                  <span className="text-[10px] text-success">Details added</span>
+                </>
+              ) : (
+                <>
+                  <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
+                  <span className="text-[10px] text-muted-foreground">Generating details...</span>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Glow overlay — layered effect: outer glow + border highlight + shimmer */}
+      {isEnriched && (
+        <>
+          <div
+            className="absolute inset-0 rounded-[inherit] pointer-events-none"
+            style={{ animation: 'cardGlow 2.4s ease-out forwards' }}
+          />
+          <div
+            className="absolute inset-0 rounded-[inherit] pointer-events-none"
+            style={{
+              border: '1.5px solid rgba(99, 102, 241, 0.5)',
+              animation: 'cardGlowBorder 2.4s ease-out forwards',
+            }}
+          />
+          <div
+            className="absolute inset-0 rounded-[inherit] pointer-events-none overflow-hidden"
+            style={{ animation: 'cardGlowBorder 2.4s ease-out forwards' }}
+          >
+            <div
+              className="absolute inset-0"
+              style={{
+                background: 'linear-gradient(90deg, transparent 0%, rgba(139, 92, 246, 0.12) 40%, rgba(99, 102, 241, 0.18) 50%, rgba(139, 92, 246, 0.12) 60%, transparent 100%)',
+                animation: 'cardGlowShimmer 1.2s ease-in-out 0.2s forwards',
+              }}
+            />
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+// =============================================================================
 // LIVE BOARD — Real columns + animated tasks during generation
 // =============================================================================
 
@@ -253,6 +376,8 @@ interface LiveBoardProps {
 }
 
 function LiveBoard({ phases, tasks, enrichedTitles, taskRefs, isGenerating }: LiveBoardProps) {
+  const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null)
+
   return (
     <div className="p-5 pb-8 overflow-x-auto h-full">
       <div className="flex gap-6">
@@ -262,7 +387,10 @@ function LiveBoard({ phases, tasks, enrichedTitles, taskRefs, isGenerating }: Li
             <div
               key={phase.id}
               style={{ width: TASK.COLUMN_WIDTH, animationDelay: `${idx * 60}ms` }}
-              className="flex-shrink-0 flex flex-col animate-in fade-in slide-in-from-bottom-2 duration-300"
+              className={cn(
+                "flex-shrink-0 flex flex-col animate-in fade-in slide-in-from-bottom-2 duration-300 rounded-lg transition-shadow",
+                phaseTasks.length === 1 && "ring-1 ring-primary/10"
+              )}
             >
               {/* Column Header */}
               <div className="flex items-center gap-2 mb-4 px-1">
@@ -272,13 +400,17 @@ function LiveBoard({ phases, tasks, enrichedTitles, taskRefs, isGenerating }: Li
                 >
                   {phase.name}
                 </span>
-                <span className="text-sm text-muted-foreground">{phaseTasks.length}</span>
+                <span
+                  key={phaseTasks.length}
+                  className="text-sm text-muted-foreground animate-count-pop"
+                >
+                  {phaseTasks.length}
+                </span>
               </div>
 
               {/* Tasks or skeleton shimmers */}
               <div className="flex-1 space-y-2">
                 {phaseTasks.length === 0 && isGenerating ? (
-                  /* Skeleton shimmer tasks — bridge the gap while tasks generate */
                   Array.from({ length: 3 + (idx % 2) }).map((_, j) => (
                     <div
                       key={`skel-${j}`}
@@ -296,44 +428,14 @@ function LiveBoard({ phases, tasks, enrichedTitles, taskRefs, isGenerating }: Li
                       key={task.id}
                       ref={(el) => { if (el) taskRefs.current.set(task.title, el) }}
                       style={{ animationDelay: `${taskIdx * 40}ms` }}
-                      className="relative animate-in fade-in slide-in-from-bottom-1 duration-200 rounded-lg border border-border bg-card p-4 cursor-default"
                     >
-                      <h4 className="text-sm font-medium text-foreground leading-snug">
-                        {task.title}
-                      </h4>
-                      {/* Glow overlay — layered effect: outer glow + border highlight + shimmer */}
-                      {enrichedTitles.has(task.title) && (
-                        <>
-                          {/* Outer glow */}
-                          <div
-                            className="absolute inset-0 rounded-[inherit] pointer-events-none"
-                            style={{
-                              animation: 'cardGlow 2.4s ease-out forwards',
-                            }}
-                          />
-                          {/* Border highlight */}
-                          <div
-                            className="absolute inset-0 rounded-[inherit] pointer-events-none"
-                            style={{
-                              border: '1.5px solid rgba(99, 102, 241, 0.5)',
-                              animation: 'cardGlowBorder 2.4s ease-out forwards',
-                            }}
-                          />
-                          {/* Shimmer sweep */}
-                          <div
-                            className="absolute inset-0 rounded-[inherit] pointer-events-none overflow-hidden"
-                            style={{ animation: 'cardGlowBorder 2.4s ease-out forwards' }}
-                          >
-                            <div
-                              className="absolute inset-0"
-                              style={{
-                                background: 'linear-gradient(90deg, transparent 0%, rgba(139, 92, 246, 0.12) 40%, rgba(99, 102, 241, 0.18) 50%, rgba(139, 92, 246, 0.12) 60%, transparent 100%)',
-                                animation: 'cardGlowShimmer 1.2s ease-in-out 0.2s forwards',
-                              }}
-                            />
-                          </div>
-                        </>
-                      )}
+                      <LiveTaskCard
+                        task={task}
+                        phase={phase}
+                        isExpanded={expandedTaskId === task.id}
+                        isEnriched={enrichedTitles.has(task.title)}
+                        onClick={() => setExpandedTaskId(prev => prev === task.id ? null : task.id)}
+                      />
                     </div>
                   ))
                 )}
@@ -342,7 +444,6 @@ function LiveBoard({ phases, tasks, enrichedTitles, taskRefs, isGenerating }: Li
           )
         })}
       </div>
-
     </div>
   )
 }
@@ -392,24 +493,14 @@ export function GeneratingPage() {
 
   // Chat-narrated sidecar state
   const [sidecarMessages, setSidecarMessages] = useState<GenSidecarMessage[]>([])
-  const [progressStatus, setProgressStatus] = useState<string | null>(null)
   const [isConfirmWaiting, setIsConfirmWaiting] = useState(false)
-  const [showTips, setShowTips] = useState(false)
+  const [currentStage, setCurrentStage] = useState<string | null>(null)
+  const [activityCount, setActivityCount] = useState<string | null>(null)
   const [completionData, setCompletionData] = useState<CompletionData | null>(null)
   const generationStartTimeRef = useRef<number>(Date.now())
   const phaseProposedAtRef = useRef<number>(Date.now())
   const taskCountRef = useRef(0)
   const enrichedCountRef = useRef(0)
-
-  // Kit Ready state
-  const [kitArtifacts, setKitArtifacts] = useState<KitArtifact[]>([])
-  const [kitTotal, setKitTotal] = useState(0)
-  const [kitReady, setKitReady] = useState(false)
-  const kitFailedRef = useRef(0)
-  const [kitDurationDays, setKitDurationDays] = useState(0)
-  const [kitScore, setKitScore] = useState(0)
-  const [previewArtifact, setPreviewArtifact] = useState<Artifact | null>(null)
-  const [shareDialogOpen, setShareDialogOpen] = useState(false)
 
   // Preview mode (anonymous try-before-signup)
   const isPreview = location.state?.isPreview === true
@@ -561,9 +652,7 @@ export function GeneratingPage() {
     setElapsed(0)
     generationStartTimeRef.current = Date.now()
     setSidecarMessages([{ id: 'loading-init', role: 'loading', content: 'Analyzing your plot...' }])
-    setProgressStatus(null)
     setIsConfirmWaiting(false)
-    setShowTips(false)
     taskCountRef.current = 0
     enrichedCountRef.current = 0
 
@@ -606,16 +695,19 @@ export function GeneratingPage() {
           case 'status': {
             setState(prev => ({ ...prev, statusMessage: message || '' }))
             const msg = (message || '').toLowerCase()
-            if (message) setProgressStatus(message)
-            // Advance timeline stages based on status keywords
+            // Advance timeline stages + footer stage label based on status keywords
             if (msg.includes('detail') || msg.includes('enrich')) {
               setSidecarMessages(prev => updateTimelineMsg(prev, stages => advanceToStage(stages, 'enriching')))
+              setCurrentStage('Enriching descriptions & context')
             } else if (msg.includes('schedul') || msg.includes('timeline')) {
               setSidecarMessages(prev => updateTimelineMsg(prev, stages => advanceToStage(stages, 'scheduling')))
+              setCurrentStage('Planning timeline & dependencies')
             } else if (msg.includes('validat') || msg.includes('quality')) {
               setSidecarMessages(prev => updateTimelineMsg(prev, stages => advanceToStage(stages, 'validating')))
+              setCurrentStage('Quality check & validation')
             } else if (msg.includes('sav') || msg.includes('final')) {
               setSidecarMessages(prev => updateTimelineMsg(prev, stages => advanceToStage(stages, 'saving')))
+              setCurrentStage('Finalizing your plot')
             }
             break
           }
@@ -657,7 +749,6 @@ export function GeneratingPage() {
             setAwaitingConfirmation(false)
             setProposedPhases(null)
             setIsConfirmWaiting(false)
-            setShowTips(true)
             // Populate state.phases atomically from confirmed data (don't wait for individual phase events)
             setState(prev => ({
               ...prev,
@@ -675,7 +766,8 @@ export function GeneratingPage() {
               content: '',
               stages: createTimelineStages(phaseProposedAtRef.current),
             }))
-            setProgressStatus('Generating tasks...')
+            setCurrentStage('Building task breakdown')
+            setActivityCount(null)
             break
           }
           case 'phase':
@@ -726,7 +818,7 @@ export function GeneratingPage() {
                 }],
               }
             })
-            setProgressStatus(`${count} tasks created`)
+            setActivityCount(`${count} tasks`)
             setSidecarMessages(prev => updateTimelineMsg(prev, stages =>
               updateTimelineDetail(stages, 'tasks', `${count} tasks`)
             ))
@@ -749,7 +841,7 @@ export function GeneratingPage() {
                   el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
                 }
               }, 100)
-              setProgressStatus(`${enriched} tasks enriched`)
+              setActivityCount(`${enriched} / ${taskCountRef.current} enriched`)
               setSidecarMessages(prev => updateTimelineMsg(prev, stages =>
                 updateTimelineDetail(stages, 'enriching', `${enriched} tasks`)
               ))
@@ -767,8 +859,9 @@ export function GeneratingPage() {
                 statusMessage: 'Plot ready!',
               }))
               clearSession()
+              setCurrentStage(null)
+              setActivityCount(null)
 
-              setProgressStatus(null)
               const duration = Date.now() - generationStartTimeRef.current
               const totalTasks = taskCountRef.current
 
@@ -782,43 +875,15 @@ export function GeneratingPage() {
                 },
               ])
               setCompletionData({ totalTasks, duration })
-
-              // Kit Ready: show immediately, artifacts stream in after
-              const kitCount = (data?.kit_total as number) || 0
-              setKitTotal(kitCount)
-              setKitDurationDays((data?.duration_days as number) || 0)
-              setKitScore((data?.score as number) || 0)
-              setKitReady(true)
             }
             break
           }
           case 'kit_started':
-            // Already handled via kit_total in complete event
-            break
-          case 'kit_artifact_complete': {
-            const artifact: KitArtifact = {
-              artifact_id: data?.artifact_id as string,
-              artifact_title: data?.artifact_title as string,
-              artifact_type: data?.artifact_type as string,
-              type_label: data?.type_label as string,
-              type_color: data?.type_color as string,
-              task_title: data?.task_title as string,
-              preview_content: data?.preview_content as Record<string, unknown> | undefined,
-            }
-            setKitArtifacts(prev => [...prev, artifact])
-            break
-          }
+          case 'kit_artifact_complete':
           case 'kit_artifact_failed':
-            kitFailedRef.current += 1
+          case 'kit_complete':
+            // Kit events handled server-side; artifacts available when user opens tasks
             break
-          case 'kit_complete': {
-            // All artifacts done — update sidecar completion data with artifact count
-            const totalGenerated = (data?.total_generated as number) || 0
-            if (totalGenerated > 0) {
-              setCompletionData(prev => prev ? { ...prev, kitArtifactsGenerated: totalGenerated } : prev)
-            }
-            break
-          }
           case 'error':
             setState(prev => ({ ...prev, status: 'error', error: message || 'Generation failed' }))
             clearSession()
@@ -893,16 +958,15 @@ export function GeneratingPage() {
     navigate('/', { replace: true })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Navigate to plot when complete — only auto-redirect for polling recovery (no kit view)
-  // For live generation, Kit Ready view handles navigation via CTA buttons
+  // Navigate to plot when complete — always redirect to outline view
   useEffect(() => {
-    if (state.status === 'complete' && state.plotId && !isPreview && !kitReady) {
+    if (state.status === 'complete' && state.plotId && !isPreview) {
       const timer = setTimeout(() => {
         navigate(`/plots/${state.plotId}?view=outline`, { replace: true })
       }, 2000)
       return () => clearTimeout(timer)
     }
-  }, [state.status, state.plotId, navigate, isPreview, kitReady])
+  }, [state.status, state.plotId, navigate, isPreview])
 
   // Sidecar callbacks
   const handleConfirm = useCallback(async () => {
@@ -964,18 +1028,6 @@ export function GeneratingPage() {
       setIsConfirmWaiting(false)
     }
   }, [state.plotId, isPreview, previewToken])
-
-  // Kit share handler — opens share dialog
-  const handleKitShare = useCallback(async () => {
-    if (!state.plotId) return
-    try {
-      // Ensure a share link exists (creates if needed)
-      await api.createShare(state.plotId)
-    } catch (err) {
-      console.error('[GeneratingPage] Failed to create share:', err)
-    }
-    setShareDialogOpen(true)
-  }, [state.plotId])
 
   // Get current params for display
   const params = getParams()
@@ -1135,11 +1187,11 @@ export function GeneratingPage() {
           />
           <GenerationSidecar
             messages={sidecarMessages}
-            progressStatus={progressStatus}
             completionData={completionData}
             awaitingConfirmation={awaitingConfirmation}
             isWaiting={isConfirmWaiting}
-            showTips={showTips}
+            currentStage={currentStage}
+            activityCount={activityCount}
             onConfirm={handleConfirm}
             onCorrection={handleCorrection}
           />
@@ -1147,40 +1199,7 @@ export function GeneratingPage() {
 
         {/* Board area / Kit Ready view */}
         <div className="flex-1 overflow-y-auto">
-          {kitReady && !isPreview ? (
-            <KitReadyView
-              plotId={state.plotId || ''}
-              plotTitle={state.plotTitle}
-              totalTasks={state.tasks.length}
-              phaseNames={state.phases.map(p => p.name)}
-              durationDays={kitDurationDays}
-              score={kitScore}
-              kitTotal={kitTotal}
-              artifacts={kitArtifacts}
-              onShare={handleKitShare}
-              onOpenPlan={() => navigate(`/plots/${state.plotId}?view=outline`, { replace: true })}
-              onArtifactClick={(artifactId) => {
-                const kit = kitArtifacts.find(a => a.artifact_id === artifactId)
-                if (kit) {
-                  setPreviewArtifact({
-                    id: kit.artifact_id,
-                    title: kit.artifact_title,
-                    artifact_type: kit.artifact_type as Artifact['artifact_type'],
-                    type_label: kit.type_label,
-                    type_color: kit.type_color,
-                    content: kit.preview_content || {},
-                    preview_content: kit.preview_content,
-                    is_generated: true,
-                    is_suggested: false,
-                    metadata: {},
-                    task_id: '',
-                    created_at: '',
-                    updated_at: '',
-                  })
-                }
-              }}
-            />
-          ) : awaitingConfirmation && proposedPhases ? (
+          {awaitingConfirmation && proposedPhases ? (
             <PhasePreviewBoard phases={proposedPhases} />
           ) : hasBoard ? (
             <LiveBoard
@@ -1195,39 +1214,6 @@ export function GeneratingPage() {
           )}
         </div>
       </div>
-
-      {/* T-Rex walking bar — position synced with progress bar */}
-      {state.status === 'generating' && !kitReady && (
-        <div className="h-12 relative overflow-hidden flex-shrink-0 bg-emerald-50/60 dark:bg-emerald-950/30 border-t border-emerald-200/40 dark:border-emerald-800/20">
-          <div className="absolute bottom-0 left-0 right-0 h-3 bg-emerald-100/50 dark:bg-emerald-950/40" />
-          <div className="absolute bottom-3 left-0 right-0 h-px bg-emerald-400/25 dark:bg-emerald-500/15" />
-          <div
-            className="absolute bottom-2 text-2xl leading-none select-none transition-[left] duration-700 ease-out"
-            style={{ left: `${progressPercent ?? 0}%`, transform: 'scaleX(-1)' }}
-          >
-            🦖
-          </div>
-        </div>
-      )}
-
-      {/* Share dialog — triggered from Kit Ready view */}
-      {state.plotId && (
-        <ShareDialog
-          open={shareDialogOpen}
-          onOpenChange={setShareDialogOpen}
-          plotId={state.plotId}
-          plotName={state.plotTitle}
-        />
-      )}
-
-      {/* Artifact preview modal — triggered from Kit Ready view */}
-      {previewArtifact && (
-        <ArtifactEditorModal
-          artifact={previewArtifact}
-          open={!!previewArtifact}
-          onClose={() => setPreviewArtifact(null)}
-        />
-      )}
 
       {/* Signup CTA overlay — shown when preview generation completes */}
       {isPreview && isComplete && (

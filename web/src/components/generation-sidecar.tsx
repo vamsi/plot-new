@@ -45,11 +45,11 @@ export interface CompletionData {
 
 interface GenerationSidecarProps {
   messages: GenSidecarMessage[]
-  progressStatus: string | null
   completionData: CompletionData | null
   awaitingConfirmation: boolean
   isWaiting: boolean
-  showTips: boolean
+  currentStage: string | null
+  activityCount: string | null
   onConfirm: () => void
   onCorrection: (correction: string) => void
 }
@@ -65,19 +65,6 @@ function formatDuration(ms: number): string {
   const s = Math.round(seconds % 60)
   return `${m}m ${s}s`
 }
-
-// =============================================================================
-// TIPS
-// =============================================================================
-
-const TIPS = [
-  'You can invite collaborators to any plan via the Share button',
-  'Use the timeline view to visualize task dependencies',
-  'Tasks support rich markdown descriptions with checklists',
-  'Pin important tasks to keep them visible at the top of your board',
-  'Use the board view to drag and drop tasks between phases',
-  'Every task has its own AI thread for detailed planning',
-]
 
 // =============================================================================
 // STAGE TIMELINE — live-updating progress stages as a chat message
@@ -203,7 +190,7 @@ function GenMessageBubble({ message }: { message: GenSidecarMessage }) {
           className={cn(
             'inline-block rounded-xl px-3.5 py-2.5 text-sm leading-relaxed max-w-full wrap-break-word',
             isUser
-              ? 'bg-primary text-primary-foreground rounded-br-sm'
+              ? 'bg-primary/10 text-foreground border border-primary/15 rounded-br-sm'
               : 'bg-card border border-border rounded-bl-sm'
           )}
         >
@@ -276,47 +263,53 @@ function GenLoadingMessage({ content }: { content: string }) {
 }
 
 // =============================================================================
-// GEN PROGRESS STATUS — thin bar with spinning logo + status text
+// GEN ACTIVITY FOOTER — fixed-height pinned bar with stage + count + tips
 // =============================================================================
 
-function GenProgressStatus({ status }: { status: string }) {
-  return (
-    <div className="flex items-center gap-2 px-4 py-2.5 border-t border-border bg-muted/20">
-      <Logo size={14} className="text-primary animate-spin-slow flex-shrink-0" />
-      <span className="text-xs text-muted-foreground font-medium truncate">{status}</span>
-    </div>
-  )
-}
+const TIPS = [
+  'You can invite collaborators to any plan via the Share button',
+  'Use the timeline view to visualize task dependencies',
+  'Tasks support rich markdown descriptions with checklists',
+  'Pin important tasks to keep them visible at the top of your board',
+  'Use the board view to drag and drop tasks between phases',
+  'Every task has its own AI thread for detailed planning',
+]
 
-// =============================================================================
-// GEN TIP CARD — rotating platform feature tips
-// =============================================================================
-
-function GenTipCard() {
-  const [tipIndex, setTipIndex] = useState(0)
-  const [visible, setVisible] = useState(true)
+function GenActivityFooter({ stage, count }: { stage: string; count: string | null }) {
+  const [tipIndex, setTipIndex] = useState(() => Math.floor(Math.random() * TIPS.length))
+  const [tipVisible, setTipVisible] = useState(true)
 
   useEffect(() => {
     const interval = setInterval(() => {
-      setVisible(false)
+      setTipVisible(false)
       setTimeout(() => {
         setTipIndex(prev => (prev + 1) % TIPS.length)
-        setVisible(true)
+        setTipVisible(true)
       }, 300)
     }, 8000)
     return () => clearInterval(interval)
   }, [])
 
   return (
-    <div className="px-4 pb-3">
-      <div className="bg-muted/30 border border-border rounded-xl px-3 py-2.5">
-        <div className={cn(
-          'flex items-start gap-2 transition-opacity duration-300',
-          visible ? 'opacity-100' : 'opacity-0'
-        )}>
-          <span className="text-xs flex-shrink-0 mt-0.5">✨</span>
-          <span className="text-xs text-muted-foreground leading-relaxed">{TIPS[tipIndex]}</span>
-        </div>
+    <div className="flex-shrink-0 border-t border-border px-4 py-2.5 h-[56px]">
+      {/* Activity line */}
+      <div className="flex items-center gap-2">
+        <Logo size={12} className="text-primary animate-spin-slow flex-shrink-0" />
+        <span className="text-xs font-medium text-foreground truncate">{stage}</span>
+        {count && (
+          <span className="text-xs text-muted-foreground tabular-nums flex-shrink-0 ml-auto">{count}</span>
+        )}
+      </div>
+      {/* Tip line */}
+      <div className="mt-1.5 h-4 overflow-hidden">
+        <span
+          className={cn(
+            'text-[11px] text-muted-foreground/50 block truncate transition-opacity duration-300',
+            tipVisible ? 'opacity-100' : 'opacity-0'
+          )}
+        >
+          Tip: {TIPS[tipIndex]}
+        </span>
       </div>
     </div>
   )
@@ -395,18 +388,19 @@ function GenInputFooter({
   }
 
   return (
-    <div className="px-3 pb-3 pt-2 flex-shrink-0 border-t border-border space-y-2">
+    <div className="px-3 pb-3 pt-2 flex-shrink-0 border-t border-border bg-background/80 backdrop-blur-xl shadow-[0_-4px_16px_rgba(0,0,0,0.06)] space-y-2">
       <Button
         onClick={onConfirm}
         disabled={isWaiting}
-        className="w-full"
+        className="w-full bg-emerald-600 hover:bg-emerald-700 text-white shadow-md shadow-emerald-500/25"
+        style={{ animation: 'ctaPulse 2s ease-in-out infinite' }}
         size="sm"
       >
         <CheckIcon size={14} className="mr-1.5" />
         Looks good, continue
       </Button>
 
-      <div className="flex items-end gap-2 bg-secondary rounded-xl border border-transparent focus-within:border-border-hover transition-colors">
+      <div className="flex items-end gap-2 bg-card rounded-xl border border-border focus-within:border-border-hover transition-colors">
         <textarea
           ref={textareaRef}
           value={input}
@@ -448,11 +442,11 @@ function GenInputFooter({
 
 export function GenerationSidecar({
   messages,
-  progressStatus,
   completionData,
   awaitingConfirmation,
   isWaiting,
-  showTips,
+  currentStage,
+  activityCount,
   onConfirm,
   onCorrection,
 }: GenerationSidecarProps) {
@@ -463,7 +457,7 @@ export function GenerationSidecar({
   // Auto-scroll when messages change
   useEffect(() => {
     scrollRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages, progressStatus])
+  }, [messages])
 
   return (
     <div className="h-full flex flex-col bg-background border-r border-border overflow-hidden">
@@ -495,14 +489,9 @@ export function GenerationSidecar({
         </div>
       </div>
 
-      {/* Progress status bar */}
-      {progressStatus && !isComplete && (
-        <GenProgressStatus status={progressStatus} />
-      )}
-
-      {/* Tip card */}
-      {showTips && progressStatus && !isComplete && !awaitingConfirmation && (
-        <GenTipCard />
+      {/* Activity footer — persistent during active generation */}
+      {currentStage && !isComplete && !awaitingConfirmation && (
+        <GenActivityFooter stage={currentStage} count={activityCount} />
       )}
 
       {/* Input footer — only during phase confirmation */}
