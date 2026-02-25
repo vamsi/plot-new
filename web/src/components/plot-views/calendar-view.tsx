@@ -228,9 +228,9 @@ function SelectedDatePanel({ date, tasks, phases, onTaskClick, onClose }: DatePa
   }
 
   return (
-    <div className="mt-5 border border-border rounded-lg bg-card overflow-hidden">
+    <div className="mt-5 border border-border/50 rounded-xl bg-card/80 backdrop-blur-sm overflow-hidden shadow-sm">
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-card">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-border/50 bg-card/50">
         <h3 className="text-sm font-medium text-foreground">
           {date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
         </h3>
@@ -490,9 +490,9 @@ export function CalendarView({ phases, tasks, onTaskClick }: LayoutProps) {
     <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
       <div className="h-full flex flex-col">
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3 border-b border-border flex-shrink-0">
+        <div className="flex items-center justify-between px-5 py-3 border-b border-border/50 flex-shrink-0">
           <div className="flex items-center gap-4">
-            <h2 className="text-sm font-medium text-foreground">
+            <h2 className="text-sm font-semibold tracking-tight text-foreground">
               {MONTHS[month]} {year}
             </h2>
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -522,15 +522,15 @@ export function CalendarView({ phases, tasks, onTaskClick }: LayoutProps) {
         <ScrollArea className="flex-1">
           <div className="p-5">
             {/* Calendar Grid */}
-            <div className="border border-border rounded-lg overflow-hidden">
+            <div className="border border-border/50 rounded-xl overflow-hidden shadow-sm">
               {/* Day Headers */}
-              <div className="grid grid-cols-7 bg-card border-b border-border">
+              <div className="grid grid-cols-7 bg-card/80 backdrop-blur-sm border-b border-border">
                 {DAYS_SHORT.map((day, i) => (
                   <div
                     key={day}
                     className={cn(
-                      'px-3 py-2.5 text-xs font-medium text-center',
-                      i === 0 || i === 6 ? 'text-muted-foreground/50' : 'text-muted-foreground'
+                      'px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-center',
+                      i === 0 || i === 6 ? 'text-muted-foreground/40' : 'text-muted-foreground/70'
                     )}
                   >
                     {day}

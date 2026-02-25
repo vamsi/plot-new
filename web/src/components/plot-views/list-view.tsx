@@ -334,7 +334,7 @@ function GroupSection({
     <div
       ref={setNodeRef}
       className={cn(
-        'mb-4 rounded-lg transition-colors border border-border/50 bg-card overflow-hidden',
+        'mb-4 rounded-xl transition-colors border border-border/40 bg-card/80 backdrop-blur-sm overflow-hidden shadow-sm',
         isOver && 'bg-primary/5 ring-2 ring-primary/20 border-primary/30'
       )}
     >
@@ -348,21 +348,21 @@ function GroupSection({
           className={cn('text-muted-foreground transition-transform duration-200', isExpanded && 'rotate-90')}
         />
         {group.color && (
-          <div className="color-dot-lg" style={{ backgroundColor: group.color }} />
+          <div className="w-3 h-3 rounded-md flex-shrink-0" style={{ backgroundColor: group.color }} />
         )}
-        <span className={cn('text-sm font-medium', !group.color && colorClass)}>{group.label}</span>
+        <span className={cn('text-sm font-semibold tracking-tight', !group.color && colorClass)}>{group.label}</span>
 
         {/* Right-aligned: count + progress bar + percentage */}
         <div className="flex-1 flex items-center justify-end gap-3">
-          <span className="text-xs text-muted-foreground">{group.tasks.length} task{group.tasks.length !== 1 ? 's' : ''}</span>
+          <span className="text-[11px] text-muted-foreground tabular-nums bg-muted/50 rounded-full px-1.5 py-0.5">{group.tasks.length} task{group.tasks.length !== 1 ? 's' : ''}</span>
           <div className="flex items-center gap-2">
-            <div className="progress-track w-20">
+            <div className="progress-track w-24 h-1.5 rounded-full">
               <div
-                className="progress-fill"
+                className="progress-fill h-full rounded-full transition-all duration-300"
                 style={{ width: `${group.progress}%`, backgroundColor: group.color || undefined }}
               />
             </div>
-            <span className="text-[10px] text-muted-foreground w-7 text-right">{group.progress}%</span>
+            <span className="text-[10px] text-muted-foreground tabular-nums w-7 text-right font-medium">{group.progress}%</span>
           </div>
         </div>
         {typeof group.meta?.weeks === 'string' && (

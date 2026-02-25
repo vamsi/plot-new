@@ -152,18 +152,18 @@ export function TimelineLeftPanel({
                   className="flex items-center gap-2 px-4 border-b border-border bg-card"
                 >
                   {group.color && (
-                    <div className="color-dot" style={{ backgroundColor: group.color }} />
+                    <div className="w-2.5 h-2.5 rounded-md flex-shrink-0" style={{ backgroundColor: group.color }} />
                   )}
-                  <span className={cn('group-label truncate', !group.color && colorClass)}>{group.label}</span>
-                  <span className="text-xs text-muted-foreground flex-shrink-0">{group.tasks.length}</span>
+                  <span className={cn('group-label truncate font-semibold', !group.color && colorClass)}>{group.label}</span>
+                  <span className="text-[10px] text-muted-foreground tabular-nums bg-muted/50 rounded-full px-1.5 py-0.5 flex-shrink-0">{group.tasks.length}</span>
                   <div className="flex-1 flex items-center gap-2 ml-1">
-                    <div className="progress-track max-w-20">
+                    <div className="progress-track max-w-20 h-1.5 rounded-full">
                       <div
-                        className="progress-fill"
+                        className="progress-fill h-full rounded-full transition-all duration-300"
                         style={{ width: `${group.progress}%`, backgroundColor: group.color || undefined }}
                       />
                     </div>
-                    <span className="text-[10px] text-muted-foreground">{group.progress}%</span>
+                    <span className="text-[10px] text-muted-foreground tabular-nums font-medium">{group.progress}%</span>
                   </div>
                 </div>
 

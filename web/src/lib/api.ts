@@ -1585,6 +1585,30 @@ class ApiClient {
   async exportArtifact(artifactId: string, formatKey: string): Promise<Blob> {
     return this.requestBlob(`/artifacts/${artifactId}/export/${formatKey}`)
   }
+
+  // =========================================================================
+  // NOTIFICATIONS
+  // =========================================================================
+
+  async getNotifications(opts?: { limit?: number; unreadOnly?: boolean }): Promise<NotificationListResponse> {
+    const params = new URLSearchParams()
+    if (opts?.limit) params.set('limit', String(opts.limit))
+    if (opts?.unreadOnly) params.set('unread_only', 'true')
+    const qs = params.toString()
+    return this.request<NotificationListResponse>(`/notifications${qs ? `?${qs}` : ''}`)
+  }
+
+  async markNotificationRead(notificationId: string): Promise<void> {
+    await this.request(`/notifications/${notificationId}/read`, { method: 'POST' })
+  }
+
+  async markAllNotificationsRead(): Promise<void> {
+    await this.request('/notifications/read-all', { method: 'POST' })
+  }
+
+  async scanNotifications(): Promise<{ new_notifications: number }> {
+    return this.request<{ new_notifications: number }>('/notifications/scan', { method: 'POST' })
+  }
 }
 
 // Block types for API responses
@@ -1604,6 +1628,26 @@ export interface ExporterInfo {
   label: string
   mime_type: string
   extension: string
+}
+
+// Notification types
+export interface NotificationItem {
+  id: string
+  plot_id: string
+  task_id: string | null
+  notification_type: string
+  title: string
+  body: string
+  action_label: string | null
+  action_url: string | null
+  metadata: Record<string, unknown>
+  is_read: boolean
+  created_at: string
+}
+
+export interface NotificationListResponse {
+  notifications: NotificationItem[]
+  unread_count: number
 }
 
 export const api = new ApiClient()

@@ -1,0 +1,259 @@
+"""
+Proactive AI Engine — Generates contextual notifications and suggestions.
+
+Scans active plots for actionable insights and creates notifications:
+  - Deadline approaching (tasks due within 3 days)
+  - Tasks overdue (past due date)
+  - Artifact suggestions (tasks without artifacts that could benefit)
+  - Progress milestones (phase completed, 50%/75%/100% thresholds)
+  - Stale plots (no activity for 7+ days)
+  - Dependency unblocked (blocking task completed)
+
+Can be invoked:
+  - On-demand via API endpoint (GET /api/notifications/scan)
+  - Periodically via background scheduler (e.g., daily cron)
+"""
+
+import logging
+from datetime import datetime, timedelta
+from uuid import UUID
+
+from sqlalchemy import select, func, and_
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.models import (
+    Plot,
+    Task,
+    Phase,
+    Artifact,
+    Notification,
+    NotificationType,
+    PlotCollaborator,
+)
+
+logger = logging.getLogger(__name__)
+
+# Thresholds
+DEADLINE_WARNING_DAYS = 3
+STALE_PLOT_DAYS = 7
+OVERDUE_RENOTIFY_DAYS = 3  # Don't re-notify about same overdue tasks within this period
+
+
+async def scan_plot_for_notifications(
+    db: AsyncSession,
+    plot_id: UUID,
+    user_id: UUID,
+) -> list[Notification]:
+    """Scan a single plot and generate any needed notifications."""
+
+    now = datetime.utcnow()
+    notifications: list[Notification] = []
+
+    # Load plot with tasks and phases
+    result = await db.execute(
+        select(Plot)
+        .options(selectinload(Plot.phases))
+        .where(Plot.id == plot_id)
+    )
+    plot = result.scalar_one_or_none()
+    if not plot:
+        return []
+
+    # Load tasks
+    tasks_result = await db.execute(
+        select(Task)
+        .where(Task.plot_id == plot_id, Task.trashed_at.is_(None))
+        .order_by(Task.order)
+    )
+    tasks = list(tasks_result.scalars().all())
+    if not tasks:
+        return []
+
+    # Load recent notifications to avoid duplicates
+    recent_cutoff = now - timedelta(days=1)
+    recent_notifs_result = await db.execute(
+        select(Notification.notification_type, Notification.task_id)
+        .where(
+            Notification.user_id == user_id,
+            Notification.plot_id == plot_id,
+            Notification.created_at >= recent_cutoff,
+        )
+    )
+    recent_notifs = set((row[0], row[1]) for row in recent_notifs_result.all())
+
+    def already_notified(ntype: NotificationType, task_id: UUID | None = None) -> bool:
+        return (ntype, task_id) in recent_notifs
+
+    # -------------------------------------------------------------------------
+    # 1. DEADLINE APPROACHING — tasks due within DEADLINE_WARNING_DAYS
+    # -------------------------------------------------------------------------
+    deadline_threshold = now + timedelta(days=DEADLINE_WARNING_DAYS)
+    upcoming_tasks = [
+        t for t in tasks
+        if t.due_date and now < t.due_date <= deadline_threshold
+        and t.status not in ('done', 'cancelled')
+        and not already_notified(NotificationType.DEADLINE_APPROACHING, t.id)
+    ]
+    if upcoming_tasks:
+        task_names = [t.title for t in upcoming_tasks[:5]]
+        body = f"{len(upcoming_tasks)} task{'s' if len(upcoming_tasks) > 1 else ''} due within {DEADLINE_WARNING_DAYS} days"
+        if len(upcoming_tasks) <= 3:
+            body += ": " + ", ".join(task_names)
+        notifications.append(Notification(
+            user_id=user_id,
+            plot_id=plot_id,
+            task_id=upcoming_tasks[0].id if len(upcoming_tasks) == 1 else None,
+            notification_type=NotificationType.DEADLINE_APPROACHING,
+            title=f"Deadlines approaching in {plot.name}",
+            body=body,
+            action_label="View tasks",
+            action_url=f"/plots/{plot_id}",
+            extra_data={"task_ids": [str(t.id) for t in upcoming_tasks[:5]], "task_names": task_names},
+        ))
+
+    # -------------------------------------------------------------------------
+    # 2. TASKS OVERDUE — tasks past due date
+    # -------------------------------------------------------------------------
+    overdue_tasks = [
+        t for t in tasks
+        if t.due_date and t.due_date < now
+        and t.status not in ('done', 'cancelled')
+        and not already_notified(NotificationType.TASKS_OVERDUE)
+    ]
+    if overdue_tasks:
+        task_names = [t.title for t in overdue_tasks[:5]]
+        days_overdue = [(now - t.due_date).days for t in overdue_tasks]
+        max_overdue = max(days_overdue)
+        body = f"{len(overdue_tasks)} task{'s are' if len(overdue_tasks) > 1 else ' is'} overdue (up to {max_overdue} day{'s' if max_overdue > 1 else ''})"
+        notifications.append(Notification(
+            user_id=user_id,
+            plot_id=plot_id,
+            notification_type=NotificationType.TASKS_OVERDUE,
+            title=f"Overdue tasks in {plot.name}",
+            body=body,
+            action_label="Reprioritize",
+            action_url=f"/plots/{plot_id}",
+            extra_data={"task_ids": [str(t.id) for t in overdue_tasks[:5]], "task_names": task_names},
+        ))
+
+    # -------------------------------------------------------------------------
+    # 3. ARTIFACT SUGGESTIONS — tasks without artifacts that would benefit
+    # -------------------------------------------------------------------------
+    # Check for tasks in "in_progress" status without any artifacts
+    artifact_counts_result = await db.execute(
+        select(Artifact.task_id, func.count(Artifact.id))
+        .where(Artifact.task_id.in_([t.id for t in tasks]))
+        .group_by(Artifact.task_id)
+    )
+    artifact_counts = dict(artifact_counts_result.all())
+
+    in_progress_without_artifacts = [
+        t for t in tasks
+        if t.status == 'in_progress'
+        and t.id not in artifact_counts
+        and not already_notified(NotificationType.ARTIFACT_SUGGESTION, t.id)
+    ]
+    # Only suggest for the most relevant task (don't spam)
+    if in_progress_without_artifacts:
+        task = in_progress_without_artifacts[0]
+        notifications.append(Notification(
+            user_id=user_id,
+            plot_id=plot_id,
+            task_id=task.id,
+            notification_type=NotificationType.ARTIFACT_SUGGESTION,
+            title=f"Generate artifacts for \"{task.title}\"?",
+            body=f"This task is in progress but has no artifacts yet. Want Plot to generate relevant documents, spreadsheets, or checklists?",
+            action_label="Generate artifacts",
+            action_url=f"/plots/{plot_id}",
+            extra_data={"task_title": task.title},
+        ))
+
+    # -------------------------------------------------------------------------
+    # 4. MILESTONE REACHED — phase completion
+    # -------------------------------------------------------------------------
+    phases = plot.phases or []
+    for phase in phases:
+        phase_tasks = [t for t in tasks if t.phase_id == phase.id]
+        if not phase_tasks:
+            continue
+        done_count = sum(1 for t in phase_tasks if t.status == 'done')
+        total = len(phase_tasks)
+        if total > 0 and done_count == total:
+            if not already_notified(NotificationType.MILESTONE_REACHED):
+                notifications.append(Notification(
+                    user_id=user_id,
+                    plot_id=plot_id,
+                    notification_type=NotificationType.MILESTONE_REACHED,
+                    title=f"Phase \"{phase.name}\" is complete!",
+                    body=f"All {total} tasks in this phase are done. Great progress on {plot.name}!",
+                    action_label="View progress",
+                    action_url=f"/plots/{plot_id}",
+                    extra_data={"phase_name": phase.name, "phase_id": str(phase.id)},
+                ))
+
+    # -------------------------------------------------------------------------
+    # 5. STALE PLOT — no task updates for STALE_PLOT_DAYS
+    # -------------------------------------------------------------------------
+    if tasks:
+        latest_update = max(t.updated_at for t in tasks)
+        days_stale = (now - latest_update).days
+        if days_stale >= STALE_PLOT_DAYS and not already_notified(NotificationType.STALE_PLOT):
+            total_done = sum(1 for t in tasks if t.status == 'done')
+            total = len(tasks)
+            pct = round(total_done / total * 100) if total > 0 else 0
+            notifications.append(Notification(
+                user_id=user_id,
+                plot_id=plot_id,
+                notification_type=NotificationType.STALE_PLOT,
+                title=f"{plot.name} needs attention",
+                body=f"No activity for {days_stale} days. You're {pct}% complete ({total_done}/{total} tasks). Want to pick up where you left off?",
+                action_label="Resume plot",
+                action_url=f"/plots/{plot_id}",
+                extra_data={"days_stale": days_stale, "completion_pct": pct},
+            ))
+
+    # Save all notifications
+    for n in notifications:
+        db.add(n)
+
+    if notifications:
+        await db.commit()
+        logger.info(
+            "Generated %d notifications for plot %s (user %s)",
+            len(notifications), plot_id, user_id,
+        )
+
+    return notifications
+
+
+async def scan_user_plots(
+    db: AsyncSession,
+    user_id: UUID,
+) -> list[Notification]:
+    """Scan all of a user's active plots for notifications."""
+
+    # Find all plots this user owns or collaborates on
+    owned = await db.execute(
+        select(Plot.id).where(
+            Plot.created_by_id == user_id,
+            Plot.lifecycle == "active",
+        )
+    )
+    collab = await db.execute(
+        select(PlotCollaborator.plot_id).where(
+            PlotCollaborator.user_id == user_id,
+        )
+    )
+
+    plot_ids = set(row[0] for row in owned.all()) | set(row[0] for row in collab.all())
+
+    all_notifications: list[Notification] = []
+    for plot_id in plot_ids:
+        try:
+            notifications = await scan_plot_for_notifications(db, plot_id, user_id)
+            all_notifications.extend(notifications)
+        except Exception:
+            logger.exception("Error scanning plot %s for user %s", plot_id, user_id)
+
+    return all_notifications

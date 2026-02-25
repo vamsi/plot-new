@@ -7,6 +7,7 @@ import { Logo } from '@/components/icons'
 import { useAuthStore } from '@/stores/auth-store'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { ProfileDropdown } from '@/components/profile-dropdown'
+import { NotificationCenter } from '@/components/notification-center'
 import { api } from '@/lib/api'
 import { formatTokens } from '@/lib/utils'
 
@@ -105,6 +106,7 @@ function LoggedInHeader() {
             {formatTokens(totalTokens)} tokens
           </Link>
         </Button>
+        <NotificationCenter />
         <ProfileDropdown />
       </div>
     </header>

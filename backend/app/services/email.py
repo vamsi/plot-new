@@ -39,6 +39,40 @@ def send_verification_code(email: str, code: str) -> bool:
         return False
 
 
+def send_proactive_notification(to_email: str, user_name: str, title: str, body: str, action_label: str, action_url: str) -> bool:
+    """Send a proactive AI notification email. Returns True on success."""
+    if not settings.RESEND_API_KEY:
+        logger.info("PROACTIVE NOTIFICATION for %s — %s: %s", to_email, title, body)
+        return True
+
+    resend.api_key = settings.RESEND_API_KEY
+    full_url = f"{settings.FRONTEND_URL}{action_url}" if action_url.startswith("/") else action_url
+
+    try:
+        resend.Emails.send({
+            "from": settings.EMAIL_FROM,
+            "to": [to_email],
+            "subject": title,
+            "html": (
+                f'<div style="font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 480px; margin: 0 auto; padding: 40px 20px;">'
+                f'<p style="margin: 0 0 4px; color: #9ca3af; font-size: 12px;">Plot AI Assistant</p>'
+                f'<h2 style="margin: 0 0 16px; font-size: 18px; font-weight: 600;">{title}</h2>'
+                f'<p style="margin: 0 0 24px; color: #374151; font-size: 14px; line-height: 1.6;">{body}</p>'
+                f'<a href="{full_url}" style="display: inline-block; background: #2563EB; color: #fff; '
+                f'padding: 10px 24px; border-radius: 8px; text-decoration: none; font-size: 14px; font-weight: 500;">'
+                f'{action_label}</a>'
+                f'<p style="margin: 24px 0 0; color: #9ca3af; font-size: 11px;">'
+                f'This is an automated suggestion from your Plot AI assistant. '
+                f'<a href="{settings.FRONTEND_URL}/settings" style="color: #6b7280;">Manage notifications</a></p>'
+                f'</div>'
+            ),
+        })
+        return True
+    except Exception as e:
+        logger.error(f"Failed to send proactive notification to {to_email}: {e}")
+        return False
+
+
 def send_collaborator_invite(to_email: str, inviter_name: str, plot_name: str, plot_url: str) -> bool:
     """Send a collaborator invite email. Returns True on success, False on failure."""
     if not settings.RESEND_API_KEY:

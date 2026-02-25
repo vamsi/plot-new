@@ -88,7 +88,8 @@ function TaskCard({ task, onClick, onUpdate, onDelete, isDragging, isHighlighted
     <div
       tabIndex={0}
       className={cn(
-        'task-card transition-all duration-300 group focus-ring',
+        'task-card transition-all duration-300 group focus-ring rounded-xl',
+        'shadow-sm hover:shadow-md',
         isDragging && 'shadow-lg scale-[1.02] border-border-hover',
         isDone && 'task-done',
         isHighlighted && 'ring-2 ring-primary shadow-lg shadow-primary/30 scale-[1.02] z-10 animate-card-glow'
@@ -248,7 +249,7 @@ function GroupColumn({ group, onTaskClick, onTaskUpdate, onInlineCreate, onOpenC
       ref={setNodeRef}
       style={isNoneGroup ? undefined : { width: TASK.COLUMN_WIDTH }}
       className={cn(
-        'flex-shrink-0 flex flex-col h-full rounded-lg transition-colors border border-border/50 bg-card p-3',
+        'flex-shrink-0 flex flex-col h-full rounded-xl transition-colors border border-border/40 bg-card/80 backdrop-blur-sm p-3',
         isNoneGroup && 'flex-1 min-w-[300px]',
         isOver && 'bg-primary/5 ring-2 ring-primary/20 border-primary/30'
       )}
@@ -256,10 +257,10 @@ function GroupColumn({ group, onTaskClick, onTaskUpdate, onInlineCreate, onOpenC
       {/* Column Header */}
       <div className="flex items-center gap-2 mb-3">
         {group.color && (
-          <div className="color-dot-lg" style={{ backgroundColor: group.color }} />
+          <div className="w-3 h-3 rounded-md flex-shrink-0" style={{ backgroundColor: group.color }} />
         )}
-        <span className={cn('text-sm font-medium', !group.color && colorClass)}>{group.label}</span>
-        <span className="text-xs text-muted-foreground">{group.tasks.length}</span>
+        <span className={cn('text-sm font-semibold tracking-tight', !group.color && colorClass)}>{group.label}</span>
+        <span className="text-[11px] text-muted-foreground tabular-nums bg-muted/50 rounded-full px-1.5 py-0.5 min-w-[20px] text-center">{group.tasks.length}</span>
       </div>
 
       {/* Tasks */}

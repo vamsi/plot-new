@@ -1,9 +1,10 @@
 // =============================================================================
 // ARTIFACT GRID
-// Inline grid of artifact tiles with type-appropriate mini previews
+// Inline grid of artifact tiles with rich type-appropriate mini previews
 // =============================================================================
 
 import { useState } from 'react'
+import { cn } from '@/lib/utils'
 import { ARTIFACT_ICONS } from '@/constants'
 import type { ArtifactIconType } from '@/constants'
 import { extractText } from '@/lib/artifact-text'
@@ -14,12 +15,25 @@ import { api } from '@/lib/api'
 import type { Artifact, ReviewResult } from '@/types'
 
 // =============================================================================
+// TYPE ACCENT COLORS — gives each artifact type a distinct visual identity
+// =============================================================================
+
+const TYPE_ACCENTS: Record<string, { bg: string; border: string }> = {
+  spreadsheet: { bg: 'bg-emerald-500/5', border: 'border-emerald-500/10' },
+  document: { bg: 'bg-blue-500/5', border: 'border-blue-500/10' },
+  checklist: { bg: 'bg-amber-500/5', border: 'border-amber-500/10' },
+  email: { bg: 'bg-purple-500/5', border: 'border-purple-500/10' },
+  visual: { bg: 'bg-pink-500/5', border: 'border-pink-500/10' },
+  code: { bg: 'bg-indigo-500/5', border: 'border-indigo-500/10' },
+}
+
+// =============================================================================
 // MINI PREVIEWS
 // =============================================================================
 
 function TextPreview({ content }: { content: Record<string, unknown> | undefined }) {
   const text = extractText(content)
-  if (!text) return <span className="text-muted-foreground/50 italic text-[11px]">Empty</span>
+  if (!text) return <span className="text-muted-foreground/40 italic text-[11px]">Empty</span>
   return (
     <p className="text-[11px] leading-relaxed text-muted-foreground line-clamp-3">
       {text}
@@ -32,24 +46,41 @@ function ChecklistPreview({ content }: { content: Record<string, unknown> | unde
   const items = (content.items as { text?: string; title?: string; checked?: boolean }[])
   const displayed = items.slice(0, 3)
   const checkedCount = items.filter(i => i.checked).length
+
   return (
     <div className="space-y-1">
+      {/* Progress bar */}
+      <div className="flex items-center gap-1.5 mb-1">
+        <div className="flex-1 h-1 rounded-full bg-border/50 overflow-hidden">
+          <div
+            className="h-full rounded-full bg-emerald-500 transition-all"
+            style={{ width: `${items.length > 0 ? (checkedCount / items.length) * 100 : 0}%` }}
+          />
+        </div>
+        <span className="text-[9px] text-muted-foreground/60 tabular-nums font-medium">{checkedCount}/{items.length}</span>
+      </div>
       {displayed.map((item, i) => (
         <div key={i} className="flex items-center gap-1.5">
-          <div className={`w-3 h-3 rounded-sm border flex-shrink-0 flex items-center justify-center ${item.checked ? 'bg-primary border-primary' : 'border-muted-foreground/30'}`}>
+          <div className={cn(
+            'w-3 h-3 rounded-sm border flex-shrink-0 flex items-center justify-center',
+            item.checked ? 'bg-emerald-500 border-emerald-500' : 'border-muted-foreground/25',
+          )}>
             {item.checked && (
               <svg width="8" height="8" viewBox="0 0 12 12" fill="none" className="text-white">
                 <path d="M2 6l3 3 5-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
               </svg>
             )}
           </div>
-          <span className={`text-[11px] truncate ${item.checked ? 'text-muted-foreground line-through' : 'text-muted-foreground'}`}>
+          <span className={cn(
+            'text-[11px] truncate',
+            item.checked ? 'text-muted-foreground/50 line-through' : 'text-muted-foreground',
+          )}>
             {item.text ?? item.title}
           </span>
         </div>
       ))}
       {items.length > 3 && (
-        <span className="text-[10px] text-muted-foreground/60">{checkedCount}/{items.length} complete</span>
+        <span className="text-[10px] text-muted-foreground/50 pl-4">+{items.length - 3} more</span>
       )}
     </div>
   )
@@ -60,16 +91,17 @@ function TablePreview({ content }: { content: Record<string, unknown> | undefine
   const headers = (content.headers as string[]).slice(0, 3)
   const rows = (content.rows as string[][]).slice(0, 2)
   const totalRows = (content.total_rows as number) ?? (content.rows as string[][]).length
+
   return (
     <div className="space-y-1">
-      <div className="overflow-hidden rounded border border-border/50">
-        <div className="flex bg-muted/30">
+      <div className="overflow-hidden rounded-md border border-border/40">
+        <div className="flex bg-muted/40 border-b border-border/40">
           {headers.map((h, i) => (
-            <span key={i} className="flex-1 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground truncate">{h}</span>
+            <span key={i} className="flex-1 px-1.5 py-1 text-[10px] font-semibold text-foreground/60 truncate">{h}</span>
           ))}
         </div>
         {rows.map((row, ri) => (
-          <div key={ri} className="flex border-t border-border/30">
+          <div key={ri} className="flex border-b border-border/20 last:border-0">
             {row.slice(0, 3).map((cell, ci) => (
               <span key={ci} className="flex-1 px-1.5 py-0.5 text-[10px] text-muted-foreground truncate">{cell}</span>
             ))}
@@ -77,7 +109,7 @@ function TablePreview({ content }: { content: Record<string, unknown> | undefine
         ))}
       </div>
       {totalRows > 2 && (
-        <span className="text-[10px] text-muted-foreground/60">{totalRows} rows</span>
+        <span className="text-[10px] text-muted-foreground/50 font-medium">{totalRows} rows total</span>
       )}
     </div>
   )
@@ -86,11 +118,20 @@ function TablePreview({ content }: { content: Record<string, unknown> | undefine
 function EmailPreview({ content }: { content: Record<string, unknown> | undefined }) {
   if (!content || typeof content.subject !== 'string') return <TextPreview content={content} />
   const bodyPreview = (content.body_preview as string) ?? (typeof content.body === 'string' ? content.body.slice(0, 80) : '')
+
   return (
     <div className="space-y-0.5">
-      <p className="text-[11px] font-medium text-muted-foreground truncate">{content.subject}</p>
-      {typeof content.to === 'string' && <p className="text-[10px] text-muted-foreground/60 truncate">To: {content.to}</p>}
-      {bodyPreview && <p className="text-[10px] text-muted-foreground/50 line-clamp-1 mt-0.5">{bodyPreview}</p>}
+      <div className="rounded-md border border-border/40 overflow-hidden">
+        <div className="px-2 py-1 bg-muted/30 border-b border-border/30">
+          <p className="text-[10px] font-semibold text-foreground/70 truncate">{content.subject}</p>
+          {typeof content.to === 'string' && (
+            <p className="text-[9px] text-muted-foreground/50 truncate">To: {content.to}</p>
+          )}
+        </div>
+        {bodyPreview && (
+          <p className="text-[10px] text-muted-foreground/60 line-clamp-1 px-2 py-1">{bodyPreview}</p>
+        )}
+      </div>
     </div>
   )
 }
@@ -103,15 +144,21 @@ function CodePreview({ content }: { content: Record<string, unknown> | undefined
 
   return (
     <div className="space-y-1">
-      <div className="flex items-center gap-1.5">
-        {filename && <span className="text-[10px] font-mono text-muted-foreground truncate">{filename}</span>}
-        {language && <span className="text-[9px] text-muted-foreground/50 uppercase">{language}</span>}
+      <div className="rounded-md border border-border/40 overflow-hidden">
+        {filename && (
+          <div className="flex items-center gap-1.5 px-2 py-0.5 bg-muted/30 border-b border-border/30">
+            <span className="text-[9px] font-mono text-muted-foreground/70 truncate">{filename}</span>
+            {language && (
+              <span className="text-[8px] text-muted-foreground/40 uppercase font-bold flex-shrink-0">{language}</span>
+            )}
+          </div>
+        )}
+        {previewLines.length > 0 && (
+          <pre className="text-[9px] font-mono text-muted-foreground/50 leading-tight line-clamp-2 whitespace-pre overflow-hidden px-2 py-1 bg-muted/10">
+            {previewLines.join('\n')}
+          </pre>
+        )}
       </div>
-      {previewLines.length > 0 && (
-        <pre className="text-[10px] font-mono text-muted-foreground/60 leading-tight line-clamp-2 whitespace-pre overflow-hidden">
-          {previewLines.join('\n')}
-        </pre>
-      )}
     </div>
   )
 }
@@ -124,6 +171,7 @@ function ArtifactTile({ artifact, onClick, onReview }: { artifact: Artifact; onC
   const iconKey = (artifact.artifact_type.charAt(0).toUpperCase() + artifact.artifact_type.slice(1)) as ArtifactIconType
   const Icon = ARTIFACT_ICONS[iconKey] || ARTIFACT_ICONS.Document
   const previewContent = artifact.preview_content ?? artifact.content
+  const accent = TYPE_ACCENTS[artifact.artifact_type]
 
   // Use type-specific preview
   let Preview: React.ReactNode = null
@@ -167,25 +215,29 @@ function ArtifactTile({ artifact, onClick, onReview }: { artifact: Artifact; onC
       {/* Review button — visible on hover */}
       <button
         onClick={(e) => { e.stopPropagation(); onReview(artifact.id) }}
-        className="absolute top-2 right-2 z-10 opacity-0 group-hover:opacity-100 p-1 rounded-md bg-background/80 border border-border hover:bg-muted transition-all"
+        className="absolute top-2 right-2 z-10 opacity-0 group-hover:opacity-100 p-1 rounded-md bg-background/90 border border-border hover:bg-muted transition-all shadow-xs"
         title="AI Review"
       >
         <SparkIcon size={12} />
       </button>
       <button
         onClick={onClick}
-        className="text-left w-full rounded-lg border border-border hover:border-primary/30 hover:bg-muted/30 transition-colors p-3 flex flex-col gap-2 h-[140px]"
+        className={cn(
+          'text-left w-full rounded-xl border hover:border-primary/30 hover:shadow-sm',
+          'transition-all p-3.5 flex flex-col gap-2 h-[150px]',
+          accent ? cn(accent.bg, accent.border) : 'border-border bg-card',
+        )}
       >
       {/* Top: icon + type */}
       <div className="flex items-center gap-1.5">
         <Icon size={13} style={{ color: artifact.type_color || '#6B7280' }} className="flex-shrink-0" />
-        <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider truncate">
+        <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider truncate">
           {artifact.type_label || artifact.artifact_type}
         </span>
       </div>
 
       {/* Title — right below the type label, wraps up to 2 lines */}
-      <div className="text-xs font-medium text-foreground line-clamp-2">
+      <div className="text-xs font-semibold text-foreground line-clamp-2">
         {artifact.title}
       </div>
 

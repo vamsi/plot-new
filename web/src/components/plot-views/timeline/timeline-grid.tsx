@@ -127,10 +127,16 @@ export function TimelineGrid({
     <div className="relative">
       {/* Today line */}
       {todayPos !== null && (
-        <div
-          className="absolute top-0 bottom-0 w-px bg-primary/60 z-[5] pointer-events-none"
-          style={{ left: todayPos }}
-        />
+        <>
+          <div
+            className="absolute top-0 bottom-0 w-0.5 bg-primary/70 z-[5] pointer-events-none"
+            style={{ left: todayPos }}
+          />
+          <div
+            className="absolute top-0 w-2 h-2 rounded-full bg-primary z-[6] pointer-events-none -translate-x-[3px]"
+            style={{ left: todayPos }}
+          />
+        </>
       )}
 
       {/* Month divider lines (quarter/year zoom only) */}

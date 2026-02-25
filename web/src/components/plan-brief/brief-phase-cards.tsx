@@ -1,6 +1,6 @@
 // =============================================================================
 // PLAN BRIEF PHASE CARDS
-// Beautiful phase cards with progress visualization and key tasks
+// Professional phase cards with progress visualization and key tasks
 // =============================================================================
 
 import { cn } from '@/lib/utils'
@@ -21,7 +21,7 @@ export function BriefPhaseCards({ phases }: BriefPhaseCardsProps) {
       ref={ref}
       className={`transition-all duration-700 ease-out ${isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'}`}
     >
-      <div className="brief-container py-12">
+      <div className="brief-container py-14">
         <h2 className="brief-section-heading mb-8">Phase Breakdown</h2>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -40,28 +40,34 @@ function PhaseCard({ phase, index }: { phase: OutlinePhase; index: number }) {
 
   return (
     <div
-      className="brief-card p-5 hover:shadow-md transition-shadow"
+      className="brief-card p-6 hover:shadow-md transition-all group relative overflow-hidden"
       style={{ animationDelay: `${index * 50}ms` }}
     >
+      {/* Top color accent bar */}
+      <div
+        className="absolute top-0 left-0 right-0 h-1 rounded-t-2xl"
+        style={{ backgroundColor: phase.color }}
+      />
+
       {/* Header */}
       <div className="flex items-center gap-3 mb-4">
         <div
-          className="w-10 h-10 rounded-xl flex items-center justify-center text-white text-sm font-bold flex-shrink-0"
+          className="w-10 h-10 rounded-xl flex items-center justify-center text-white text-sm font-bold flex-shrink-0 shadow-md"
           style={{ backgroundColor: phase.color }}
         >
           {index + 1}
         </div>
         <div className="flex-1 min-w-0">
-          <h3 className="text-sm font-semibold text-foreground truncate">{phase.name}</h3>
+          <h3 className="text-sm font-bold text-foreground truncate">{phase.name}</h3>
           {phase.weeksLabel && (
-            <p className="text-xs text-muted-foreground">{phase.weeksLabel}</p>
+            <p className="text-xs text-muted-foreground font-medium">{phase.weeksLabel}</p>
           )}
         </div>
       </div>
 
       {/* Description */}
       {phase.description && (
-        <p className="text-xs text-muted-foreground mb-4 line-clamp-2">{phase.description}</p>
+        <p className="text-xs text-muted-foreground mb-4 line-clamp-2 leading-relaxed">{phase.description}</p>
       )}
 
       {/* Progress ring + stats */}
@@ -69,11 +75,11 @@ function PhaseCard({ phase, index }: { phase: OutlinePhase; index: number }) {
         <ProgressRing
           percentage={phase.progressPct}
           color={phase.color}
-          size={48}
+          size={52}
         />
         <div>
-          <p className="text-lg font-semibold text-foreground">{phase.progressPct}%</p>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-xl font-bold text-foreground tabular-nums">{phase.progressPct}%</p>
+          <p className="text-xs text-muted-foreground font-medium">
             {phase.completedCount}/{phase.taskCount} tasks
           </p>
         </div>
@@ -81,24 +87,24 @@ function PhaseCard({ phase, index }: { phase: OutlinePhase; index: number }) {
 
       {/* Key tasks */}
       {topTasks.length > 0 && (
-        <div className="space-y-1.5 pt-3 border-t border-border">
+        <div className="space-y-1.5 pt-4 border-t border-border/60">
           {topTasks.map(task => {
             const isDone = task.status === 'done'
             return (
-              <div key={task.id} className="flex items-center gap-2">
+              <div key={task.id} className="flex items-center gap-2.5">
                 <div className={cn(
-                  'w-3 h-3 rounded-sm border flex-shrink-0 flex items-center justify-center',
-                  isDone ? 'bg-green-500 border-green-500' : 'border-border',
+                  'w-3.5 h-3.5 rounded border flex-shrink-0 flex items-center justify-center transition-colors',
+                  isDone ? 'bg-emerald-500 border-emerald-500' : 'border-border/80',
                 )}>
                   {isDone && (
-                    <svg width="7" height="7" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="4" strokeLinecap="round">
+                    <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="4" strokeLinecap="round">
                       <path d="M20 6L9 17l-5-5" />
                     </svg>
                   )}
                 </div>
                 <span className={cn(
                   'text-xs truncate',
-                  isDone ? 'text-muted-foreground line-through' : 'text-foreground',
+                  isDone ? 'text-muted-foreground/60 line-through' : 'text-foreground/80',
                 )}>
                   {task.title}
                 </span>
@@ -106,7 +112,7 @@ function PhaseCard({ phase, index }: { phase: OutlinePhase; index: number }) {
             )
           })}
           {remaining > 0 && (
-            <p className="text-[10px] text-muted-foreground pl-5">+{remaining} more</p>
+            <p className="text-[10px] text-muted-foreground/50 pl-6 font-medium">+{remaining} more</p>
           )}
         </div>
       )}
@@ -117,13 +123,13 @@ function PhaseCard({ phase, index }: { phase: OutlinePhase; index: number }) {
 function ProgressRing({
   percentage,
   color,
-  size = 48,
+  size = 52,
 }: {
   percentage: number
   color: string
   size?: number
 }) {
-  const strokeWidth = 4
+  const strokeWidth = 5
   const radius = (size - strokeWidth) / 2
   const circumference = 2 * Math.PI * radius
   const offset = circumference - (percentage / 100) * circumference
@@ -137,7 +143,7 @@ function ProgressRing({
         fill="none"
         stroke="currentColor"
         strokeWidth={strokeWidth}
-        className="text-border"
+        className="text-border/50"
       />
       <circle
         cx={size / 2}

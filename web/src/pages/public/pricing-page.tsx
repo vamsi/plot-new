@@ -18,8 +18,9 @@ const PLANS = [
     period: 'forever',
     description: 'For individuals getting started',
     features: [
-      '3 plans per workspace',
-      'Basic AI generation',
+      '3 plots per account',
+      'AI-powered plan generation',
+      'Artifact generation (docs, spreadsheets, checklists)',
       'Export to PDF',
       'Community support',
     ],
@@ -33,12 +34,13 @@ const PLANS = [
     period: 'per month',
     description: 'For professionals and small teams',
     features: [
-      'Unlimited plans',
-      'Advanced AI generation',
+      'Unlimited plots',
+      'Advanced AI generation with artifact kit',
+      'AI chat on tasks and plots',
       'Priority support',
       'Custom templates',
-      'Collaboration features',
-      'Export to all formats',
+      'Collaboration and sharing',
+      'Export to all formats (PDF, DOCX, XLSX, CSV)',
     ],
     cta: 'Start Free Trial',
     href: '/login',
@@ -48,13 +50,14 @@ const PLANS = [
     name: 'Team',
     price: '$29',
     period: 'per user/month',
-    description: 'For growing teams',
+    description: 'For growing teams and organizations',
     features: [
       'Everything in Pro',
-      'Team workspaces',
-      'Admin controls',
+      'Team spaces with shared plots',
+      'Admin controls and permissions',
       'SSO integration',
-      'Advanced analytics',
+      'Proactive AI assistant (deadline reminders, progress reports)',
+      'Advanced analytics and insights',
       'Dedicated support',
     ],
     cta: 'Contact Sales',
@@ -77,8 +80,8 @@ export function PricingPage() {
           {/* Header */}
           <div className="text-center mb-12">
             <h1 className="text-3xl font-semibold mb-3">Simple, transparent pricing</h1>
-            <p className="text-muted-foreground max-w-md mx-auto">
-              Start for free, upgrade when you need more power.
+            <p className="text-muted-foreground max-w-lg mx-auto">
+              Start for free. Get complete execution plans with AI-generated artifacts, timelines, and everything you need to execute.
             </p>
           </div>
 

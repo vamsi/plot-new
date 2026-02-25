@@ -25,16 +25,16 @@ import {
 } from 'lucide-react'
 
 const TAGLINES = [
-  "Describe any goal. Get a real plan with tasks, phases, and deadlines.",
-  "Not a to-do list. Not a doc. A plan you can actually execute.",
-  "Tell us what you're planning. We'll break it into steps you can start today.",
-  "One goal in, a full plan out \u2014 tasks, timelines, and priorities.",
-  "You bring the goal. We turn it into a plan you can run with.",
-  "Skip the blank page. Describe what you want to do and get straight to it.",
-  "Plans that move. Tasks, phases, priorities \u2014 ready to go.",
-  "From \u201CI want to...\u201D to a structured plan in seconds.",
-  "Describe it. We'll plan it. You'll make it happen.",
-  "The fastest way from idea to actionable plan.",
+  "Describe any goal. Get a complete execution plan with everything you need.",
+  "From idea to execution in 60 seconds \u2014 tasks, timelines, and ready-to-use artifacts.",
+  "Tell us what you're building. Get a plan, a timeline, and all the artifacts to execute it.",
+  "One goal in. A full execution kit out \u2014 tasks, docs, spreadsheets, and emails.",
+  "Skip the blank page. Describe your goal and get everything you need to make it happen.",
+  "Not a to-do list. An AI execution engine that generates everything you need.",
+  "Your AI project partner. Describe any goal \u2014 get a complete plan with real deliverables.",
+  "From \u201CI want to...\u201D to a structured plan with artifacts in seconds.",
+  "Describe it. We'll plan it, build the artifacts, and help you execute it.",
+  "The fastest way from idea to execution \u2014 plans, timelines, and ready-to-use content.",
 ] as const
 
 const INTENT_CATEGORIES = [
@@ -215,9 +215,9 @@ export function WelcomePage() {
 
           {/* Headline */}
           <h1 className="display-title mb-3">
-            AI planner for life and work
+            Describe any goal. Get everything you need to execute it.
           </h1>
-          <p className="display-subtitle mb-8 max-w-[440px] mx-auto">
+          <p className="display-subtitle mb-8 max-w-[480px] mx-auto">
             {tagline}
           </p>
 
@@ -235,7 +235,7 @@ export function WelcomePage() {
               onFocus={() => setIsFocused(true)}
               onBlur={() => setIsFocused(false)}
               onKeyDown={handleKeyDown}
-              placeholder="Plan a product launch, a study curriculum, a team offsite..."
+              placeholder="Launch a product, plan a wedding, build an app, study for a certification..."
               rows={2}
               className="w-full bg-transparent border-none outline-hidden text-foreground text-sm leading-relaxed px-4 py-3 resize-none placeholder:text-muted-foreground"
             />

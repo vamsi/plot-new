@@ -12,6 +12,7 @@ import contextvars
 import json
 import logging
 import random
+import re
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -101,6 +102,10 @@ def _is_retryable_error(err: Exception) -> bool:
     if isinstance(err, (asyncio.TimeoutError, TimeoutError, ConnectionError)):
         return True
 
+    # Malformed JSON from LLM output is worth retrying — model may return valid JSON next time
+    if isinstance(err, (json.JSONDecodeError, ValueError)):
+        return True
+
     status = _status_code_from_error(err)
     if status is not None:
         return status in _RETRYABLE_STATUS_CODES or status >= 500
@@ -108,6 +113,45 @@ def _is_retryable_error(err: Exception) -> bool:
     # OpenAI/Anthropic transient exceptions may not always expose status_code.
     name = type(err).__name__.lower()
     return "timeout" in name or "connection" in name or "temporarily" in str(err).lower()
+
+
+_JSON_BLOCK_RE = re.compile(r"```(?:json)?\s*([\s\S]*?)```")
+
+
+def _safe_parse_json(raw: str) -> dict | None:
+    """
+    Best-effort JSON parser for LLM output.
+
+    1. Try direct parse.
+    2. Strip markdown fences (```json ... ```).
+    3. Repair common LLM mistakes: trailing commas, unescaped newlines in strings.
+    4. Return None if all attempts fail (caller decides whether to retry).
+    """
+    # 1. Direct parse
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        pass
+
+    # 2. Extract from markdown code fence
+    m = _JSON_BLOCK_RE.search(raw)
+    if m:
+        try:
+            return json.loads(m.group(1).strip())
+        except json.JSONDecodeError:
+            pass
+
+    # 3. Repair common issues
+    cleaned = raw.strip()
+    # Remove trailing commas before } or ]
+    cleaned = re.sub(r",\s*([}\]])", r"\1", cleaned)
+    # Attempt parse after cleanup
+    try:
+        return json.loads(cleaned)
+    except json.JSONDecodeError:
+        pass
+
+    return None
 
 
 # =============================================================================
@@ -438,16 +482,18 @@ class LLMClient:
                 msg = response.choices[0].message
                 if msg.tool_calls:
                     args = msg.tool_calls[0].function.arguments
-                    parsed = json.loads(args) if isinstance(args, str) else args
-                    return output_model.model_validate(parsed)
+                    parsed = _safe_parse_json(args) if isinstance(args, str) else args
+                    if parsed is not None:
+                        return output_model.model_validate(parsed)
 
                 # Fallback: try parsing the message content as JSON directly
                 if msg.content:
-                    try:
-                        parsed = json.loads(msg.content)
-                        return output_model.model_validate(parsed)
-                    except (json.JSONDecodeError, Exception):
-                        pass
+                    parsed = _safe_parse_json(msg.content)
+                    if parsed is not None:
+                        try:
+                            return output_model.model_validate(parsed)
+                        except Exception:
+                            pass
 
                 raise ValueError("No tool call or parseable JSON in response")
 

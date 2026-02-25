@@ -28,6 +28,7 @@ from app.models.integration_instance import IntegrationInstance
 from app.models.domain_event import DomainEvent
 from app.models.webhook_delivery import WebhookDelivery
 from app.models.agent_memory import AgentMemory
+from app.models.notification import Notification, NotificationType
 
 __all__ = [
     # Base
@@ -41,6 +42,7 @@ __all__ = [
     "MessageRole",
     "CollaboratorRole",
     "PropertyType",
+    "NotificationType",
     # User
     "User",
     "UserTokenAccount",
@@ -61,6 +63,7 @@ __all__ = [
     "Artifact",
     "ArtifactVersion",
     "Asset",
+    "Notification",
     # LLM
     "LLMUsage",
     "LLMPromptTemplate",

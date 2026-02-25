@@ -227,8 +227,8 @@ function GridRow({
   return (
     <div
       className={cn(
-        'flex items-center border-b border-border group',
-        isEven ? 'bg-background' : 'bg-muted/30',
+        'flex items-center border-b border-border/40 group transition-colors',
+        isEven ? 'bg-background' : 'bg-muted/20',
         isSelected && 'bg-primary/5',
         isDone && !isSelected && 'task-done',
         !isSelected && 'hover:bg-card-hover',
@@ -830,7 +830,7 @@ export function GridView({
       <ScrollArea className="flex-1 min-h-0">
         <div ref={tableRefCallback} className="min-w-[900px]">
           {/* Header */}
-          <div className="flex items-center bg-card border-b border-border sticky top-0 z-10" style={{ height: HEADER_H }}>
+          <div className="flex items-center bg-card/90 backdrop-blur-sm border-b border-border/60 sticky top-0 z-10" style={{ height: HEADER_H }}>
             {/* Select All */}
             <div
               className="flex-shrink-0 h-full flex items-center justify-center cursor-pointer border-r border-border"
@@ -1054,7 +1054,7 @@ export function GridView({
           )}
 
           {/* Footer */}
-          <div className="flex items-center bg-card border-t border-border sticky bottom-0" style={{ height: HEADER_H }}>
+          <div className="flex items-center bg-card/90 backdrop-blur-sm border-t border-border/60 sticky bottom-0" style={{ height: HEADER_H }}>
             <div className="flex-shrink-0 border-r border-border" style={{ width: SELECT_W }} />
             <div className="flex-shrink-0 border-r border-border" style={{ width: DONE_W }} />
             <div

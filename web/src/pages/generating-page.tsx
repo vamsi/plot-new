@@ -23,6 +23,8 @@ import { Button } from '@/components/ui/button'
 import { Logo, CheckIcon } from '@/components/icons'
 import { GenerationSidecar } from '@/components/generation-sidecar'
 import type { GenSidecarMessage, CompletionData, GenStage } from '@/components/generation-sidecar'
+import { KitReadyView } from '@/components/kit-ready-view'
+import type { KitArtifact } from '@/components/kit-ready-view'
 import { cn } from '@/lib/utils'
 import { TASK, AGENT_PANEL } from '@/constants'
 import { getStatusConfig, getPriorityConfig } from '@/components/plot-views/shared/constants'
@@ -497,6 +499,12 @@ export function GeneratingPage() {
   const [currentStage, setCurrentStage] = useState<string | null>(null)
   const [activityCount, setActivityCount] = useState<string | null>(null)
   const [completionData, setCompletionData] = useState<CompletionData | null>(null)
+
+  // Kit (artifact generation) tracking
+  const [kitArtifacts, setKitArtifacts] = useState<KitArtifact[]>([])
+  const [kitTotal, setKitTotal] = useState(0)
+  const [showKit, setShowKit] = useState(false)
+
   const generationStartTimeRef = useRef<number>(Date.now())
   const phaseProposedAtRef = useRef<number>(Date.now())
   const taskCountRef = useRef(0)
@@ -878,11 +886,31 @@ export function GeneratingPage() {
             }
             break
           }
-          case 'kit_started':
-          case 'kit_artifact_complete':
+          case 'kit_started': {
+            const total = (data?.total as number) || 0
+            setKitTotal(total)
+            setShowKit(true)
+            break
+          }
+          case 'kit_artifact_complete': {
+            const artifact: KitArtifact = {
+              artifact_id: String(data?.artifact_id || ''),
+              artifact_title: String(data?.artifact_title || 'Artifact'),
+              artifact_type: String(data?.artifact_type || 'document'),
+              type_label: String(data?.type_label || data?.artifact_type || 'Document'),
+              type_color: String(data?.type_color || ''),
+              task_title: String(data?.task_title || ''),
+              preview_content: data?.preview_content as Record<string, unknown> | undefined,
+            }
+            setKitArtifacts(prev => [...prev, artifact])
+            break
+          }
           case 'kit_artifact_failed':
+            // Decrement expected total so progress stays accurate
+            setKitTotal(prev => Math.max(0, prev - 1))
+            break
           case 'kit_complete':
-            // Kit events handled server-side; artifacts available when user opens tasks
+            // All artifacts generated — kit total is finalized
             break
           case 'error':
             setState(prev => ({ ...prev, status: 'error', error: message || 'Generation failed' }))
@@ -958,15 +986,16 @@ export function GeneratingPage() {
     navigate('/', { replace: true })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Navigate to plot when complete — always redirect to outline view
+  // Show KitReadyView on completion (no auto-redirect — user clicks "Start executing")
   useEffect(() => {
     if (state.status === 'complete' && state.plotId && !isPreview) {
+      // If no kit events arrived after 3s, show kit view anyway (no artifacts to display)
       const timer = setTimeout(() => {
-        navigate(`/plots/${state.plotId}?view=outline`, { replace: true })
-      }, 2000)
+        setShowKit(true)
+      }, 3000)
       return () => clearTimeout(timer)
     }
-  }, [state.status, state.plotId, navigate, isPreview])
+  }, [state.status, state.plotId, isPreview])
 
   // Sidecar callbacks
   const handleConfirm = useCallback(async () => {
@@ -1199,7 +1228,28 @@ export function GeneratingPage() {
 
         {/* Board area / Kit Ready view */}
         <div className="flex-1 overflow-y-auto">
-          {awaitingConfirmation && proposedPhases ? (
+          {isComplete && showKit && state.plotId ? (
+            <KitReadyView
+              plotId={state.plotId}
+              plotTitle={state.plotTitle}
+              totalTasks={totalTasks}
+              phaseNames={state.phases.map(p => p.name)}
+              durationDays={completionData?.duration ? Math.round(completionData.duration / 1000 / 60) : 0}
+              kitTotal={kitTotal}
+              artifacts={kitArtifacts}
+              onShare={() => {
+                // Copy share link
+                const url = `${window.location.origin}/plots/${state.plotId}`
+                navigator.clipboard.writeText(url)
+              }}
+              onOpenPlan={() => {
+                navigate(`/plots/${state.plotId}?view=outline`, { replace: true })
+              }}
+              onArtifactClick={(artifactId) => {
+                navigate(`/plots/${state.plotId}?view=outline`, { replace: true })
+              }}
+            />
+          ) : awaitingConfirmation && proposedPhases ? (
             <PhasePreviewBoard phases={proposedPhases} />
           ) : hasBoard ? (
             <LiveBoard

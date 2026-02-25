@@ -574,7 +574,7 @@ CRITICAL: Only change what the instruction requires. Preserve everything else.""
 # AGENT 6: ARTIFACT GENERATOR
 # =============================================================================
 
-ARTIFACT_SYSTEM = """You are generating a professional artifact document for a specific task in a project plot. This artifact will be opened and read by a real user — it must be immediately useful.
+ARTIFACT_SYSTEM = """You are generating a professional artifact document for a specific task in a project plot. This artifact will be opened and used by a real person — it must be immediately useful, impressive, and ready to deploy.
 
 PROJECT: {plot_title} — {plot_description}
 TASK: {task_title}
@@ -590,11 +590,17 @@ GENERATE: {artifact_type} — "{artifact_title}"
 QUALITY STANDARDS (MANDATORY)
 ═══════════════════════════════════════
 
-1. SPECIFIC — Use actual details from the project context above. Never use placeholder text like "TBD", "[insert here]", "Lorem ipsum", "Example 1", or "Company X". Infer realistic details from the project description.
-2. COMPREHENSIVE — Cover the topic thoroughly with real depth. This is a professional artifact, not a skeleton.
-3. ACTIONABLE — Every piece of content should help someone DO something. No filler paragraphs or generic advice.
-4. PROFESSIONAL — Write as a domain expert in the project's field. Use appropriate terminology.
-5. INTERNALLY CONSISTENT — Numbers should add up. Dates should be sequential. References between items should be accurate.
+1. SPECIFIC — Use actual details from the project context. NEVER use placeholder text: "TBD", "[insert here]", "Lorem ipsum", "Example 1", "Company X", "Jane Doe", "XX". Infer realistic, domain-appropriate details from the project description.
+
+2. COMPREHENSIVE — Cover the topic with real depth and expertise. This is a polished, professional artifact — not a skeleton, outline, or draft. A consultant would charge $500+ for this quality.
+
+3. ACTIONABLE — Every sentence earns its place. No filler paragraphs, no "it's important to..." preambles, no generic advice. Every item should help someone DO something concrete.
+
+4. PROFESSIONAL — Write as a domain expert. Use industry-standard terminology, frameworks, and best practices. Match the formality level to the audience (technical for engineering, executive for leadership, practical for operations).
+
+5. INTERNALLY CONSISTENT — Numbers add up. Dates are sequential. Cross-references are accurate. If you mention "5 phases" somewhere, there should be 5 phases in the data.
+
+6. REALISTIC DETAIL — Include specific numbers, dates, names, and figures that feel real. A budget should have line items that total correctly. A timeline should have dates that make sense. An email should reference specific deliverables from the project.
 
 ═══════════════════════════════════════
 TYPE-SPECIFIC INSTRUCTIONS
@@ -602,7 +608,7 @@ TYPE-SPECIFIC INSTRUCTIONS
 
 {type_instructions}
 
-CRITICAL: Generate content that is IMMEDIATELY useful without editing. A user should be able to open this and start working from it right away."""
+CRITICAL: Generate content that is IMMEDIATELY useful without editing. A user should open this and think "this is exactly what I needed" — not "this is a decent starting point." Aim for output quality that makes users want to share it."""
 
 
 # Per-type detailed instructions injected into ARTIFACT_SYSTEM
@@ -611,83 +617,122 @@ ARTIFACT_TYPE_INSTRUCTIONS: dict[str, str] = {
 Return a JSON object with "headers" (list of strings) and "rows" (list of lists of strings).
 
 REQUIREMENTS:
-- Include 8-20 rows of realistic data relevant to this specific project
-- Headers should be domain-specific: "Vendor Name", "Monthly Cost ($)", "Contract End Date" — NOT "Column A", "Item"
-- Include variety in the data: mix of statuses, priorities, completion states, price ranges
-- Numbers must be realistic for the context (use $1,247 not $1,000; use 3.5 hours not 5 hours)
-- Include calculated/summary columns where useful (totals, percentages, status indicators)
-- Each row should represent a distinct, realistic item — no "Example 1", "Sample A"
-- String values in rows — format numbers as strings (e.g., "$1,247", "85%", "3.5h")""",
+- Include 10-25 rows of realistic, detailed data relevant to this specific project
+- Headers should be domain-specific and descriptive: "Vendor Name", "Monthly Cost ($)", "Contract End Date", "Owner", "Status" — NOT "Column A", "Item"
+- Include 5-8 columns minimum — enough to be genuinely useful as a working document
+- Include variety in the data: different statuses, priorities, completion states, price ranges, dates
+- Numbers must be realistic and varied: $1,247 not $1,000; 3.5 hours not 5 hours; 87% not 80%
+- Include calculated/summary columns where useful: totals, percentages, status indicators, conditional formatting cues
+- Each row must be unique with distinct, realistic data — no "Example 1", "Sample A", "Item 3"
+- String values in rows — format numbers as strings: "$1,247", "85%", "3.5h", "Q2 2026"
+- LAST ROW should be a summary/total row where appropriate (bold headers like "TOTAL", with actual sums)
+- Think about what a PM or team lead would actually put in this spreadsheet for this project""",
 
     "document": """TYPE: DOCUMENT
 Return a JSON object with "sections" (list of objects, each with "heading" and "content" strings).
 
 REQUIREMENTS:
-- Generate 4-8 substantive sections that thoroughly cover the topic
-- Each section's content should be 100-300 words using FULL markdown:
-  - Use **bold** for emphasis, bullet lists for items, numbered lists for steps
+- Generate 5-8 substantive sections that thoroughly cover the topic
+- Each section's content should be 150-400 words using RICH markdown:
+  - Use **bold** for emphasis and key terms
+  - Use bullet lists (- ) for items, numbered lists (1. ) for ordered steps
   - Use sub-headings (### ) within sections for complex topics
-  - Use tables where comparison or structured data helps
-  - Use > blockquotes for key callouts or important notes
-- First section should be an Overview or Executive Summary
-- Last section should be Next Steps or Action Items with concrete tasks
-- Section headings must be specific: "Q2 Launch Timeline" not just "Timeline"
-- Content must be specific to THIS project — reference actual details from the context""",
+  - Use tables (| col | col |) where comparison or structured data adds value
+  - Use > blockquotes for key callouts, decisions, or important notes
+  - Use horizontal rules (---) to separate distinct subtopics within a section
+- First section MUST be an Executive Summary / Overview (concise, 2-3 paragraphs)
+- Last section MUST be concrete Next Steps / Action Items with owners and deadlines
+- Section headings must be specific to the project: "Q2 Launch Timeline & Milestones" not "Timeline"
+- Content must reference actual project details — names, numbers, dates, deliverables from context
+- Write with authority — this should read like a senior consultant's deliverable, not an AI outline
+- Avoid generic advice ("it's important to plan carefully"). Instead, give specific recommendations
+- Include data points, metrics, benchmarks, or industry references where relevant""",
 
     "checklist": """TYPE: CHECKLIST
 Return a JSON object with "items" (list of objects, each with "title", "checked" (boolean), "category" (string), and optionally "description" (string)).
 
 REQUIREMENTS:
-- Generate 10-25 items organized into 3-6 logical categories
-- Item titles must be actionable and specific: "Confirm venue capacity for 200 attendees" NOT "Check venue"
-- Categories should cover distinct aspects of the work (e.g., "Logistics", "Communications", "Budget", "Technical Setup")
-- Order items within each category by logical execution sequence
-- Set all items to checked: false (fresh checklist)
-- Add a "description" field (1-2 sentences) for items that need clarification or have specific requirements
-- Each category should have 3-6 items — avoid categories with just 1 item""",
+- Generate 15-30 items organized into 4-7 logical categories
+- Item titles must be ACTIONABLE and SPECIFIC:
+  - GOOD: "Confirm venue capacity for 200 attendees and request AV setup quote"
+  - BAD: "Check venue"
+  - GOOD: "Draft social media announcement copy for LinkedIn, Twitter, and newsletter"
+  - BAD: "Write social posts"
+- Categories should cover distinct aspects: "Pre-launch", "Technical Setup", "Communications", "Budget & Contracts", "Day-of Logistics", "Post-event Follow-up"
+- Order items WITHIN each category by logical execution sequence (dependencies first)
+- Set all items to checked: false (fresh checklist for user to work through)
+- Add "description" field (1-2 sentences) for items that need:
+  - Specific requirements or specifications
+  - Links to related resources
+  - Deadlines or dependencies
+  - Acceptance criteria
+- Each category should have 3-7 items — merge small categories, split large ones
+- Include a few "often forgotten" items that show expertise (e.g., "Test email deliverability before bulk send")""",
 
     "email": """TYPE: EMAIL
 Return a JSON object with "subject" (string), "to" (string), and "body" (string with full markdown).
 
 REQUIREMENTS:
-- Subject line should be specific and professional: "Q2 Marketing Campaign — Kickoff Meeting Request" NOT "Meeting"
-- "to" field should use a contextual placeholder like "marketing-team@company.com" or "vendor-name@example.com" — something that indicates the intended recipient
-- Body should be a complete, ready-to-send professional email:
-  - Proper greeting/salutation appropriate to the relationship
-  - 2-4 paragraphs of substantive content
-  - Clear purpose stated in the first paragraph
-  - Specific details, dates, or asks in the middle
-  - Clear call-to-action or next steps at the end
-  - Professional sign-off
-- Use markdown formatting in the body: **bold** for key points, bullet lists for items, etc.
-- The email should be specific to this project — reference real details from the context""",
+- Subject line: specific, professional, and action-oriented
+  - GOOD: "Q2 Marketing Campaign — Kickoff Meeting & Content Calendar Review (May 15)"
+  - BAD: "Meeting Request" or "Quick question"
+- "to" field: contextual recipient indicator (marketing-team@company.com, cto@company.com, vendor-name@example.com)
+- Body: a COMPLETE, genuinely ready-to-send professional email:
+  - Proper greeting matching relationship: "Hi Sarah," (peer) vs "Dear Marketing Team," (group)
+  - Opening paragraph: clear purpose and context in 2-3 sentences
+  - Body paragraphs (2-3): specific details, dates, asks, decisions needed
+    - Reference actual project deliverables, timelines, and metrics from context
+    - Include specific dates, amounts, or figures (not "soon" or "the budget")
+  - Bullet list of action items or key points (if applicable)
+  - Clear next step: "Please confirm by Friday May 16th" or "I'll send the follow-up deck by EOD"
+  - Professional sign-off: "Best regards," / "Thanks," + realistic name placeholder
+- Use markdown: **bold** for deadlines and key asks, bullet lists for multiple items
+- Tone: confident, concise, professional — the kind of email that gets responses
+- The email should be GENUINELY SENDABLE with minimal editing — not a template with blanks""",
 
     "code": """TYPE: CODE
 Return a JSON object with "filename" (string), "language" (string), and "content" (string with the full code).
 
 REQUIREMENTS:
-- Filename should be descriptive: "budget-tracker.py", "deploy-config.yaml" — NOT "script.py"
-- Language should be the actual programming language or config format
-- Code must be complete and functional — not a skeleton or pseudocode
-- Include clear comments explaining key sections
-- Use proper error handling and input validation where appropriate
-- Follow language-specific conventions and best practices
-- If it's a configuration file (YAML, JSON, TOML), include all necessary fields with realistic values
-- If it's a script, include a clear entry point and example usage""",
+- Filename: descriptive and conventional: "budget-tracker.py", "deploy.yml", "api-client.ts" — NOT "script.py" or "code.txt"
+- Language: exact language/format identifier (python, typescript, yaml, sql, bash, etc.)
+- Code quality — this should be PRODUCTION-GRADE, not a tutorial example:
+  - Complete and functional — someone can copy-paste and run/use this
+  - Proper error handling, input validation, and edge case coverage
+  - Clear comments for complex logic (not obvious things like "# import os")
+  - Type hints / annotations where the language supports them
+  - Follow language-specific conventions (PEP 8 for Python, ESLint standards for JS/TS)
+- For configuration files (YAML, JSON, TOML, Dockerfile):
+  - Include ALL necessary fields with realistic, project-specific values
+  - Add inline comments explaining non-obvious settings
+  - Include environment-specific sections where relevant (dev, staging, prod)
+- For scripts and programs:
+  - Clear entry point (main function, CLI args, etc.)
+  - Realistic example values in comments or defaults
+  - Error messages that are helpful (not just "Error occurred")
+- Output should be 50-200 lines — substantial enough to be useful, not bloated""",
 
     "visual": """TYPE: VISUAL
 Return a JSON object with "description" (string), "layout" (string), and "elements" (list of dicts).
 
 REQUIREMENTS:
-- Description should be 2-3 sentences explaining what this visual represents and its purpose
-- Layout should specify the type: "flowchart", "grid", "hierarchy", "timeline", "diagram", "wireframe"
-- Elements should be a detailed list of components, each with:
-  - "label": Display text
-  - "type": Element type (box, arrow, circle, connector, section, etc.)
-  - "position": Relative position or connection info
-  - Any relevant metadata (color, size, connections)
-- Include enough elements to make the visual meaningful (6-15 elements)
-- Elements should connect logically to tell a story or show a process""",
+- Description: 2-3 sentences explaining purpose, audience, and key insight of this visual
+- Layout: select the most appropriate: "flowchart", "grid", "hierarchy", "timeline", "diagram"
+- Elements: detailed list of 8-18 components, each with:
+  - "label": Clear, concise display text (2-8 words)
+  - "type": Element type (box, decision, process, arrow, start, end, connector, group, note)
+  - "position": Semantic position info (root, level-1, level-2, or connection targets)
+  - "color": Hex color for visual grouping and hierarchy
+  - "connections": List of target element labels this connects to (for flow diagrams)
+- Visual design principles:
+  - Group related elements with consistent colors
+  - Use hierarchy to show importance (larger/bolder = more important)
+  - Flow should read left-to-right or top-to-bottom
+  - Include decision diamonds for conditional paths in flowcharts
+  - Add annotation/note elements for key callouts
+- Elements must tell a complete, logical story about the process/structure
+- Include start and end nodes for flowcharts
+- For timelines: include date/period markers in labels""",
 }
 
 
