@@ -2,7 +2,7 @@ import { server } from '@/test/mocks/server'
 import { http, HttpResponse } from 'msw'
 import { CONFIG } from '@/config'
 import { createMockPlot, createMockTask } from '@/test/mocks/factories'
-import { api, ApiError, AuthError, RateLimitError, ValidationError } from '@/lib/api'
+import { api, AuthError, RateLimitError, ValidationError } from '@/lib/api'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -214,6 +214,32 @@ describe('ApiClient core request', () => {
     // Tokens should be cleared after failed refresh
     expect(localStorage.getItem(CONFIG.STORAGE_KEYS.ACCESS_TOKEN)).toBeNull()
     expect(localStorage.getItem(CONFIG.STORAGE_KEYS.REFRESH_TOKEN)).toBeNull()
+  })
+
+  it('exportArtifact retries on 401 after refresh', async () => {
+    let exportCallCount = 0
+
+    server.use(
+      http.get('/api/artifacts/:artifactId/export/:formatKey', () => {
+        exportCallCount++
+        if (exportCallCount === 1) {
+          return HttpResponse.json({ detail: 'Token expired' }, { status: 401 })
+        }
+        return new HttpResponse('export-content', { status: 200, headers: { 'Content-Type': 'text/plain' } })
+      }),
+      http.post('/api/auth/refresh', () =>
+        HttpResponse.json({
+          access_token: 'new-access-token',
+          refresh_token: 'new-refresh-token',
+          token_type: 'bearer',
+        })
+      )
+    )
+
+    setToken('expired-token', 'valid-refresh')
+    const blob = await api.exportArtifact('artifact-1', 'txt')
+    expect(await blob.text()).toBe('export-content')
+    expect(exportCallCount).toBe(2)
   })
 })
 

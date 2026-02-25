@@ -12,6 +12,7 @@ class ArtifactCreate(BaseSchema):
     title: str = Field(..., min_length=1, max_length=255)
     description: Optional[str] = None
     artifact_type: ArtifactType
+    artifact_type_key: Optional[str] = Field(None, min_length=1, max_length=100)
     content: dict
     preview_content: Optional[dict] = None
     type_label: Optional[str] = None
@@ -30,6 +31,7 @@ class ArtifactUpdate(BaseSchema):
     preview_content: Optional[dict] = None
     type_label: Optional[str] = None
     type_color: Optional[str] = None
+    artifact_type_key: Optional[str] = Field(None, min_length=1, max_length=100)
     metadata: Optional[dict] = None
 
 
@@ -39,6 +41,7 @@ class ArtifactResponse(BaseResponseSchema):
     title: str
     description: Optional[str]
     artifact_type: ArtifactType
+    artifact_type_key: str
     content: dict
     preview_content: Optional[dict]
     type_label: Optional[str]
@@ -58,6 +61,7 @@ class ArtifactListResponse(BaseResponseSchema):
     title: str
     description: Optional[str]
     artifact_type: ArtifactType
+    artifact_type_key: str
     preview_content: Optional[dict] = None
     type_label: Optional[str]
     type_color: Optional[str]
@@ -73,6 +77,7 @@ class ArtifactListWithContext(BaseResponseSchema):
     title: str
     description: Optional[str]
     artifact_type: ArtifactType
+    artifact_type_key: str
     preview_content: Optional[dict] = None
     type_label: Optional[str]
     type_color: Optional[str]

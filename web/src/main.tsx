@@ -5,6 +5,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App from './App'
 import './styles/globals.css'
 
+// Register all built-in blocks (artifact renderers, views) at startup
+import '@/blocks/builtin'
+import { hydrateRemoteBlocks } from '@/blocks/hydrate-remote-blocks'
+
+void hydrateRemoteBlocks()
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {

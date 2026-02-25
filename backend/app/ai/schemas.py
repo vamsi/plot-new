@@ -353,16 +353,6 @@ class VisualContent(BaseModel):
     elements: list[dict] = Field(default_factory=list, description="Visual elements")
 
 
-# Map artifact type → Pydantic model
-ARTIFACT_TYPE_MODELS: dict[str, type[BaseModel]] = {
-    "spreadsheet": SpreadsheetContent,
-    "document": DocumentContent,
-    "checklist": ChecklistContent,
-    "email": EmailContent,
-    "code": CodeContent,
-    "visual": VisualContent,
-}
-
 
 class ChatAction(BaseModel):
     """A single action the AI wants to perform on the task."""

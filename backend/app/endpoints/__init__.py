@@ -17,6 +17,7 @@ from app.endpoints import (
 )
 from app.ai import endpoints as ai
 from app.ai import preview as ai_preview
+from app.blocks import endpoints as blocks_api
 
 router = APIRouter()
 
@@ -42,3 +43,4 @@ router.include_router(usage.router, tags=["usage"])
 router.include_router(integrations.router, tags=["integrations"])
 router.include_router(ai.router, tags=["ai"])
 router.include_router(ai_preview.router, tags=["ai-preview"])
+router.include_router(blocks_api.router, tags=["blocks"])

@@ -15,6 +15,8 @@ class Artifact(BaseModel):
     title = Column(String(255), nullable=False)
     description = Column(Text, nullable=True)
     artifact_type = Column(Enum(ArtifactType), nullable=False)
+    # Canonical block type key (supports community/custom types beyond enum).
+    artifact_type_key = Column(String(100), nullable=True)
 
     # Content
     content = Column(json_type, nullable=False)  # The actual artifact content

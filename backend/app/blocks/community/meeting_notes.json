@@ -1,0 +1,40 @@
+{
+  "type_key": "meeting_notes",
+  "label": "Meeting Notes",
+  "color": "#8B5CF6",
+  "icon": "users",
+
+  "schema": {
+    "title": { "type": "string", "label": "Meeting Title" },
+    "date": { "type": "string", "label": "Date" },
+    "attendees": { "type": "list", "items": "string", "label": "Attendees" },
+    "agenda": { "type": "list", "items": "string", "label": "Agenda Items" },
+    "notes": {
+      "type": "list",
+      "label": "Discussion Notes",
+      "items": {
+        "topic": { "type": "string", "label": "Topic" },
+        "discussion": { "type": "string", "label": "Discussion" },
+        "decisions": { "type": "list", "items": "string", "label": "Decisions" }
+      }
+    },
+    "action_items": { "type": "list", "items": "string", "label": "Action Items" }
+  },
+
+  "prompt": "Generate detailed meeting notes. Include all attendees, a clear agenda, thorough discussion notes organized by topic with decisions made, and specific action items with owners.",
+
+  "preview": {
+    "show_fields": ["title", "date"],
+    "list_field": "action_items",
+    "list_limit": 3
+  },
+
+  "render": [
+    { "field": "title", "as": "heading" },
+    { "field": "date", "as": "text", "label": "Date" },
+    { "field": "attendees", "as": "tags", "label": "Attendees" },
+    { "field": "agenda", "as": "numbered-list", "label": "Agenda" },
+    { "field": "notes", "as": "cards", "title": "topic", "body": "discussion" },
+    { "field": "action_items", "as": "checklist", "label": "Action Items" }
+  ]
+}

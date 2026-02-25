@@ -65,6 +65,7 @@ class SharedArtifactResponse(BaseSchema):
     title: str
     description: Optional[str]
     artifact_type: ArtifactType
+    artifact_type_key: str
     content: dict
     preview_content: Optional[dict]
     type_label: Optional[str]

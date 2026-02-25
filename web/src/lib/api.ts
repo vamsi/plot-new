@@ -338,6 +338,18 @@ class ApiClient {
    * @throws {ValidationError} On 400 bad request
    * @throws {ApiError} On other HTTP errors
    */
+  private async parseErrorDetail(response: Response, fallback: string): Promise<string> {
+    const contentType = response.headers.get('Content-Type') || ''
+    if (contentType.includes('application/json')) {
+      const error = await response.json().catch(() => ({ detail: fallback }))
+      if (typeof error?.detail === 'string' && error.detail.trim().length > 0) {
+        return error.detail
+      }
+    }
+    const text = await response.text().catch(() => '')
+    return text || fallback
+  }
+
   private async request<T>(
     endpoint: string,
     options: RequestInit = {},
@@ -359,8 +371,8 @@ class ApiClient {
     // Handle rate limiting
     if (response.status === 429) {
       const retryAfter = parseInt(response.headers.get('Retry-After') || '60', 10)
-      const error = await response.json().catch(() => ({ detail: 'Too many requests' }))
-      throw new RateLimitError(error.detail, retryAfter)
+      const detail = await this.parseErrorDetail(response, 'Too many requests')
+      throw new RateLimitError(detail, retryAfter)
     }
 
     // Handle authentication errors
@@ -376,26 +388,26 @@ class ApiClient {
           throw new AuthError('Session expired. Please log in again.')
         }
       }
-      const error = await response.json().catch(() => ({ detail: 'Authentication required' }))
-      throw new AuthError(error.detail)
+      const detail = await this.parseErrorDetail(response, 'Authentication required')
+      throw new AuthError(detail)
     }
 
     // Handle forbidden
     if (response.status === 403) {
-      const error = await response.json().catch(() => ({ detail: 'Access denied' }))
-      throw new ApiError(error.detail, 403, 'FORBIDDEN')
+      const detail = await this.parseErrorDetail(response, 'Access denied')
+      throw new ApiError(detail, 403, 'FORBIDDEN')
     }
 
     // Handle validation errors
     if (response.status === 400) {
-      const error = await response.json().catch(() => ({ detail: 'Invalid request' }))
-      throw new ValidationError(error.detail)
+      const detail = await this.parseErrorDetail(response, 'Invalid request')
+      throw new ValidationError(detail)
     }
 
     // Handle other errors
     if (!response.ok) {
-      const error = await response.json().catch(() => ({ detail: `HTTP error ${response.status}` }))
-      throw new ApiError(error.detail, response.status)
+      const detail = await this.parseErrorDetail(response, `HTTP error ${response.status}`)
+      throw new ApiError(detail, response.status)
     }
 
     // Handle no content
@@ -404,6 +416,61 @@ class ApiClient {
     }
 
     return response.json()
+  }
+
+  private async requestBlob(
+    endpoint: string,
+    options: RequestInit = {},
+    retry = true
+  ): Promise<Blob> {
+    const url = `${this.baseUrl}${endpoint}`
+    const headers: Record<string, string> = {
+      ...(options.headers as Record<string, string>),
+    }
+
+    const token = tokenManager.getAccessToken()
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`
+    }
+
+    const response = await fetch(url, { ...options, headers })
+
+    if (response.status === 429) {
+      const retryAfter = parseInt(response.headers.get('Retry-After') || '60', 10)
+      const detail = await this.parseErrorDetail(response, 'Too many requests')
+      throw new RateLimitError(detail, retryAfter)
+    }
+
+    if (response.status === 401) {
+      if (retry && tokenManager.getRefreshToken()) {
+        try {
+          await tokenManager.refreshTokens()
+          return this.requestBlob(endpoint, options, false)
+        } catch {
+          tokenManager.clearTokens()
+          throw new AuthError('Session expired. Please log in again.')
+        }
+      }
+      const detail = await this.parseErrorDetail(response, 'Authentication required')
+      throw new AuthError(detail)
+    }
+
+    if (response.status === 403) {
+      const detail = await this.parseErrorDetail(response, 'Access denied')
+      throw new ApiError(detail, 403, 'FORBIDDEN')
+    }
+
+    if (response.status === 400) {
+      const detail = await this.parseErrorDetail(response, 'Invalid request')
+      throw new ValidationError(detail)
+    }
+
+    if (!response.ok) {
+      const detail = await this.parseErrorDetail(response, `HTTP error ${response.status}`)
+      throw new ApiError(detail, response.status)
+    }
+
+    return response.blob()
   }
 
   // ---------------------------------------------------------------------------
@@ -1501,6 +1568,42 @@ class ApiClient {
       body: JSON.stringify(data),
     })
   }
+
+  // =========================================================================
+  // BLOCKS
+  // =========================================================================
+
+  async getArtifactTypes(): Promise<ArtifactTypeInfo[]> {
+    return this.request<ArtifactTypeInfo[]>('/blocks/artifact-types')
+  }
+
+  async getExporters(artifactType?: string): Promise<ExporterInfo[]> {
+    const params = artifactType ? `?artifact_type=${encodeURIComponent(artifactType)}` : ''
+    return this.request<ExporterInfo[]>(`/blocks/exporters${params}`)
+  }
+
+  async exportArtifact(artifactId: string, formatKey: string): Promise<Blob> {
+    return this.requestBlob(`/artifacts/${artifactId}/export/${formatKey}`)
+  }
+}
+
+// Block types for API responses
+export interface ArtifactTypeInfo {
+  type_key: string
+  label: string
+  color: string
+  icon: string
+  has_schema: boolean
+  render_config: unknown[] | null
+  is_builtin: boolean
+}
+
+export interface ExporterInfo {
+  artifact_type: string
+  format_key: string
+  label: string
+  mime_type: string
+  extension: string
 }
 
 export const api = new ApiClient()

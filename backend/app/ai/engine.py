@@ -25,6 +25,7 @@ from app.models.property_value import PropertyValue
 from app.models.enum import ArtifactType, MessageRole
 
 from app.services.events import emit_events_batch
+from app.blocks import block_registry
 from app.ai.client import LLMClient, llm, track_usage, record_llm_usage
 from app.ai.mcp import mcp_manager
 from app.ai.mcp.tools import mcp_tools_to_anthropic
@@ -83,57 +84,12 @@ _ARTIFACT_TYPE_MAP = {
 }
 
 
-def _build_preview(artifact_type: str, content: dict) -> dict | None:
-    """Extract lightweight preview data from full artifact content for grid display."""
-    try:
-        if artifact_type == "spreadsheet":
-            headers = content.get("headers", [])
-            rows = content.get("rows", [])
-            return {
-                "headers": headers[:4],
-                "rows": [r[:4] for r in rows[:3]],
-                "total_rows": len(rows),
-            }
-        elif artifact_type == "checklist":
-            items = content.get("items", [])
-            return {
-                "items": items[:4],
-                "total_items": len(items),
-                "checked_count": sum(1 for i in items if i.get("checked")),
-            }
-        elif artifact_type == "document":
-            sections = content.get("sections", [])
-            preview_sections = []
-            for s in sections[:2]:
-                preview_sections.append({
-                    "heading": s.get("heading", ""),
-                    "content": (s.get("content", "") or "")[:200],
-                })
-            return {"sections": preview_sections, "total_sections": len(sections)}
-        elif artifact_type == "email":
-            return {
-                "subject": content.get("subject", ""),
-                "to": content.get("to", ""),
-                "body_preview": (content.get("body", "") or "")[:150],
-            }
-        elif artifact_type == "code":
-            code_content = content.get("content", "")
-            lines = code_content.split("\n") if code_content else []
-            return {
-                "filename": content.get("filename", ""),
-                "language": content.get("language", ""),
-                "preview_lines": lines[:5],
-                "total_lines": len(lines),
-            }
-        elif artifact_type == "visual":
-            return {
-                "description": (content.get("description", "") or "")[:200],
-                "layout": content.get("layout", ""),
-                "element_count": len(content.get("elements", [])),
-            }
-    except Exception:
-        logger.debug("Failed to build artifact preview for type=%s", artifact_type)
-    return None
+def _resolve_artifact_type_enum(type_key: str) -> ArtifactType:
+    """Resolve artifact type string to ArtifactType enum via registry, with fallback."""
+    block = block_registry.get_artifact_type(type_key)
+    if block and block.enum_value:
+        return _ARTIFACT_TYPE_MAP.get(block.enum_value, ArtifactType.CUSTOM)
+    return _ARTIFACT_TYPE_MAP.get(type_key, ArtifactType.CUSTOM)
 
 
 class DecompositionEngine:
@@ -566,25 +522,18 @@ class DecompositionEngine:
                 mcp_tool_executor=_mcp_executor if mcp_tools else None,
             )
 
-        # Type label and color mapping
-        type_config = {
-            "spreadsheet": {"label": "Spreadsheet", "color": "#10B981", "icon": "table"},
-            "document": {"label": "Document", "color": "#3B82F6", "icon": "file-text"},
-            "checklist": {"label": "Checklist", "color": "#F59E0B", "icon": "check-square"},
-            "email": {"label": "Email", "color": "#8B5CF6", "icon": "mail"},
-            "visual": {"label": "Visual", "color": "#EC4899", "icon": "image"},
-            "code": {"label": "Code", "color": "#6366F1", "icon": "code"},
-        }
-        config = type_config.get(artifact_type, {"label": "Custom", "color": "#6B7280", "icon": "file"})
+        # Type label and color mapping (from block registry)
+        config = block_registry.get_artifact_config(artifact_type)
 
-        # Build lightweight preview for grid display
-        preview = _build_preview(artifact_type, content)
+        # Build lightweight preview for grid display (from block registry)
+        preview = block_registry.build_preview(artifact_type, content)
 
         # Write to DB
         artifact = Artifact(
             title=artifact_title,
             description=f"AI-generated {artifact_type} for: {task.title}",
-            artifact_type=_ARTIFACT_TYPE_MAP.get(artifact_type, ArtifactType.CUSTOM),
+            artifact_type=_resolve_artifact_type_enum(artifact_type),
+            artifact_type_key=artifact_type,
             content=content,
             preview_content=preview,
             type_label=config["label"],
@@ -656,21 +605,14 @@ class DecompositionEngine:
                 mcp_tool_executor=mcp_tool_executor if mcp_tools else None,
             )
 
-        type_config = {
-            "spreadsheet": {"label": "Spreadsheet", "color": "#10B981", "icon": "table"},
-            "document": {"label": "Document", "color": "#3B82F6", "icon": "file-text"},
-            "checklist": {"label": "Checklist", "color": "#F59E0B", "icon": "check-square"},
-            "email": {"label": "Email", "color": "#8B5CF6", "icon": "mail"},
-            "visual": {"label": "Visual", "color": "#EC4899", "icon": "image"},
-            "code": {"label": "Code", "color": "#6366F1", "icon": "code"},
-        }
-        config = type_config.get(artifact_type, {"label": "Custom", "color": "#6B7280", "icon": "file"})
-        preview = _build_preview(artifact_type, content)
+        config = block_registry.get_artifact_config(artifact_type)
+        preview = block_registry.build_preview(artifact_type, content)
 
         artifact = Artifact(
             title=artifact_title,
             description=f"AI-generated {artifact_type} for: {task_title}",
-            artifact_type=_ARTIFACT_TYPE_MAP.get(artifact_type, ArtifactType.CUSTOM),
+            artifact_type=_resolve_artifact_type_enum(artifact_type),
+            artifact_type_key=artifact_type,
             content=content,
             preview_content=preview,
             type_label=config["label"],
@@ -876,108 +818,19 @@ class DecompositionEngine:
         action_data: dict,
         user_id,
     ) -> dict | None:
-        """Execute a single chat action on a task. Returns action result or None."""
+        """Execute a single chat action on a task via the block registry."""
         action = action_data.get("action", "")
         params = action_data.get("params", {})
 
-        if action == "update_status":
-            new_status_str = params.get("status", "")
-            new_status = _STATUS_MAP.get(new_status_str)
-            if not new_status:
-                return None
-            old_status = task.status
-            task.status = new_status
-            task.is_done = (new_status == "done")
-            # Update plot completed_tasks count
-            if plot and task.is_done and old_status != "done":
-                plot.completed_tasks = (plot.completed_tasks or 0) + 1
-            elif plot and not task.is_done and old_status == "done":
-                plot.completed_tasks = max(0, (plot.completed_tasks or 0) - 1)
-            return {"action": "update_status", "old": old_status, "new": new_status_str}
-
-        elif action == "update_priority":
-            new_priority_str = params.get("priority", "")
-            new_priority = _PRIORITY_MAP.get(new_priority_str)
-            if not new_priority:
-                return None
-            old_priority = task.priority
-            task.priority = new_priority
-            return {"action": "update_priority", "old": old_priority, "new": new_priority_str}
-
-        elif action == "toggle_checklist_item":
-            index = params.get("index")
-            if index is None:
-                return None
-            suggestions = task.ai_suggestions or {}
-            checklist = suggestions.get("checklist", [])
-            if 0 <= index < len(checklist):
-                checklist[index]["checked"] = not checklist[index].get("checked", False)
-                suggestions["checklist"] = checklist
-                task.ai_suggestions = suggestions
-                from sqlalchemy.orm.attributes import flag_modified
-                flag_modified(task, "ai_suggestions")
-                return {
-                    "action": "toggle_checklist_item",
-                    "index": index,
-                    "title": checklist[index].get("title", ""),
-                    "checked": checklist[index]["checked"],
-                }
+        handler = block_registry.get_chat_action_handler(action)
+        if handler is None:
+            logger.warning("[Engine] Unknown chat action: %s", action)
             return None
 
-        elif action == "add_checklist_item":
-            title = params.get("title", "").strip()
-            if not title:
-                return None
-            suggestions = task.ai_suggestions or {}
-            checklist = suggestions.get("checklist", [])
-            checklist.append({"title": title, "checked": False})
-            suggestions["checklist"] = checklist
-            task.ai_suggestions = suggestions
-            from sqlalchemy.orm.attributes import flag_modified
-            flag_modified(task, "ai_suggestions")
-            return {"action": "add_checklist_item", "title": title}
-
-        elif action == "update_description":
-            new_desc = params.get("description", "").strip()
-            if not new_desc:
-                return None
-            task.description = new_desc
-            return {"action": "update_description"}
-
-        elif action == "generate_artifact":
-            att_type = params.get("artifact_type", "document")
-            att_title = params.get("title", "Generated Document")
-            try:
-                artifact = await self.generate_artifact(
-                    db=db,
-                    task_id=task.id,
-                    user_id=user_id,
-                    artifact_type=att_type,
-                    artifact_title=att_title,
-                )
-                return {
-                    "action": "generate_artifact",
-                    "artifact_id": str(artifact.id),
-                    "title": att_title,
-                    "type": att_type,
-                }
-            except Exception as e:
-                logger.warning(f"[Engine] Artifact generation failed in chat action: {e}")
-                return None
-
-        elif action == "update_due_date":
-            due_date_str = params.get("due_date", "")
-            if not due_date_str:
-                return None
-            try:
-                new_date = date.fromisoformat(due_date_str)
-                old_date = str(task.due_date) if task.due_date else None
-                task.due_date = new_date
-                return {"action": "update_due_date", "old": old_date, "new": due_date_str}
-            except ValueError:
-                return None
-
-        return None
+        return await handler(
+            db=db, task=task, plot=plot, params=params, user_id=user_id,
+            engine=self,
+        )
 
     # =========================================================================
     # PLOT CHAT (Read / Clarify / Propose flow)

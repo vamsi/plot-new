@@ -29,7 +29,6 @@ from app.ai.schemas import (
     ResearchResult,
     ReviewResult,
     CommunicationOutput,
-    ARTIFACT_TYPE_MODELS,
 )
 from app.ai.prompts import (
     ROUTER_SYSTEM,
@@ -40,7 +39,6 @@ from app.ai.prompts import (
     SURGEON_IDENTIFY_SYSTEM,
     SURGEON_UPDATE_SYSTEM,
     ARTIFACT_SYSTEM,
-    ARTIFACT_TYPE_INSTRUCTIONS,
     _DEFAULT_TYPE_INSTRUCTIONS,
     CHAT_SYSTEM,
     PLOT_INTENT_ROUTER_SYSTEM,
@@ -51,6 +49,7 @@ from app.ai.prompts import (
     REVIEW_SYSTEM,
     COMMUNICATION_SYSTEM,
 )
+from app.blocks import block_registry
 from app.ai.domains import get_intent_adapter
 from app.ai.graph import build_dag, topological_schedule, critical_path, validate_dag, add_workdays
 from app.ai.shapes import get_shape_spec
@@ -913,9 +912,7 @@ class ArtifactGenAgent:
         mcp_tool_executor=None,
     ) -> dict:
         """Returns the artifact content as a parsed JSON dict."""
-        type_instructions = ARTIFACT_TYPE_INSTRUCTIONS.get(
-            artifact_type, _DEFAULT_TYPE_INSTRUCTIONS
-        )
+        type_instructions = block_registry.get_artifact_instructions(artifact_type) or _DEFAULT_TYPE_INSTRUCTIONS
 
         system = ARTIFACT_SYSTEM.format(
             plot_title=plot_title,
@@ -931,8 +928,8 @@ class ArtifactGenAgent:
 
         user_msg = f"Generate the {artifact_type}: {artifact_title}"
 
-        # Use structured output when a schema exists for the type
-        output_model = ARTIFACT_TYPE_MODELS.get(artifact_type)
+        # Use structured output when a schema exists for the type (from block registry)
+        output_model = block_registry.get_artifact_schema(artifact_type)
         if output_model:
             try:
                 if mcp_tools and mcp_tool_executor:

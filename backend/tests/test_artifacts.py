@@ -11,6 +11,8 @@ from app.models.task import Task
 from app.models.artifact import Artifact
 from app.models.plot_collaborator import PlotCollaborator
 from app.models.enum import CollaboratorRole, ArtifactType
+from app.blocks import block_registry
+from app.blocks.registry import ExporterBlock
 from tests.conftest import auth_headers
 
 
@@ -108,6 +110,7 @@ class TestCreateArtifact:
         assert body["title"] == "My Document"
         assert body["description"] == "A test document"
         assert body["artifact_type"] == "document"
+        assert body["artifact_type_key"] == "document"
         assert body["task_id"] == str(test_task.id)
         assert body["created_by_id"] == str(test_user.id)
 
@@ -177,6 +180,7 @@ class TestGetArtifact:
         body = resp.json()
         assert body["id"] == str(test_artifact.id)
         assert body["title"] == test_artifact.title
+        assert body["artifact_type_key"] == "document"
         assert body["content"] == test_artifact.content
 
     async def test_get_artifact_non_member(
@@ -351,3 +355,110 @@ class TestCopyArtifact:
         assert body["task_id"] == target_task_id
         assert body["title"] == f"{test_artifact.title} (Copy)"
         assert body["content"] == test_artifact.content
+        assert body["artifact_type_key"] == "document"
+
+
+# =============================================================================
+# GET /api/artifacts/{artifact_id}/export/{format_key} -- export artifact
+# =============================================================================
+
+
+class TestExportArtifact:
+    """Tests for artifact export endpoint."""
+
+    async def test_export_artifact_sanitizes_filename(
+        self, client: AsyncClient, test_user: User, test_artifact: Artifact, monkeypatch
+    ):
+        """Export returns bytes and a safe Content-Disposition filename."""
+
+        async def _handler(content: dict, metadata: dict | None = None) -> bytes:
+            return b"ok-bytes"
+
+        exporter = ExporterBlock(
+            artifact_type="document",
+            format_key="txt",
+            label="Text",
+            mime_type="text/plain",
+            extension=".txt",
+            handler=_handler,
+            availability_check=lambda: (True, None),
+        )
+
+        monkeypatch.setattr(block_registry, "get_exporter", lambda *_args, **_kwargs: exporter)
+        monkeypatch.setattr(block_registry, "check_exporter_availability", lambda *_args, **_kwargs: (True, None))
+
+        update_resp = await client.patch(
+            f"/api/artifacts/{test_artifact.id}",
+            json={"title": 'Quarterly "Plan" / 2026'},
+            headers=auth_headers(test_user),
+        )
+        assert update_resp.status_code == 200
+
+        resp = await client.get(
+            f"/api/artifacts/{test_artifact.id}/export/txt",
+            headers=auth_headers(test_user),
+        )
+        assert resp.status_code == 200
+        assert resp.content == b"ok-bytes"
+        assert resp.headers["content-type"].startswith("text/plain")
+        assert resp.headers["content-disposition"] == 'attachment; filename="Quarterly_Plan_ _ 2026.txt"'
+
+    async def test_export_artifact_unavailable_exporter(
+        self, client: AsyncClient, test_user: User, test_artifact: Artifact, monkeypatch
+    ):
+        """Unavailable exporters return 501 with a user-safe message."""
+
+        async def _handler(content: dict, metadata: dict | None = None) -> bytes:
+            return b"unused"
+
+        exporter = ExporterBlock(
+            artifact_type="document",
+            format_key="pdf",
+            label="PDF",
+            mime_type="application/pdf",
+            extension=".pdf",
+            handler=_handler,
+            availability_check=lambda: (False, "PDF export requires reportlab"),
+        )
+
+        monkeypatch.setattr(block_registry, "get_exporter", lambda *_args, **_kwargs: exporter)
+        monkeypatch.setattr(
+            block_registry,
+            "check_exporter_availability",
+            lambda *_args, **_kwargs: (False, "PDF export requires reportlab"),
+        )
+
+        resp = await client.get(
+            f"/api/artifacts/{test_artifact.id}/export/pdf",
+            headers=auth_headers(test_user),
+        )
+        assert resp.status_code == 501
+        assert resp.json()["detail"] == "PDF export requires reportlab"
+
+    async def test_export_artifact_internal_error_is_not_leaked(
+        self, client: AsyncClient, test_user: User, test_artifact: Artifact, monkeypatch
+    ):
+        """Unexpected exporter exceptions do not leak raw exception text."""
+
+        async def _handler(content: dict, metadata: dict | None = None) -> bytes:
+            raise ValueError("boom-internal-details")
+
+        exporter = ExporterBlock(
+            artifact_type="document",
+            format_key="docx",
+            label="Word",
+            mime_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            extension=".docx",
+            handler=_handler,
+            availability_check=lambda: (True, None),
+        )
+
+        monkeypatch.setattr(block_registry, "get_exporter", lambda *_args, **_kwargs: exporter)
+        monkeypatch.setattr(block_registry, "check_exporter_availability", lambda *_args, **_kwargs: (True, None))
+
+        resp = await client.get(
+            f"/api/artifacts/{test_artifact.id}/export/docx",
+            headers=auth_headers(test_user),
+        )
+        assert resp.status_code == 500
+        assert resp.json()["detail"] == "Export failed"

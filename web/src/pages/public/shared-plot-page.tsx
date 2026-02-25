@@ -245,7 +245,7 @@ function TaskDetailPanel({ task, artifacts, phaseName, phaseColor, onClose }: Ta
                       {/* Artifact content */}
                       <div className="p-4">
                         <ArtifactRenderer
-                          type={artifact.artifact_type}
+                          type={artifact.artifact_type_key ?? String(artifact.artifact_type)}
                           content={artifact.content as Record<string, unknown> | null | undefined}
                         />
                       </div>

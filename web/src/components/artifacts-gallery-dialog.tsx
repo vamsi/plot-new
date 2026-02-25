@@ -237,7 +237,8 @@ export function ArtifactsGalleryDialog({ open, onOpenChange, plotId, tasks }: Ar
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                 {filtered.map((artifact) => {
-                  const config = TYPE_CONFIG[artifact.artifact_type] || TYPE_CONFIG.custom
+                  const artifactTypeKey = artifact.artifact_type_key ?? artifact.artifact_type
+                  const config = TYPE_CONFIG[artifactTypeKey] || TYPE_CONFIG.custom
                   const preview = artifact.preview_content || artifact.content || {}
                   const taskName = taskMap.get(artifact.task_id)
 
@@ -263,7 +264,7 @@ export function ArtifactsGalleryDialog({ open, onOpenChange, plotId, tasks }: Ar
                       </div>
 
                       {/* Preview */}
-                      <ArtifactPreview type={artifact.artifact_type} content={preview} />
+                      <ArtifactPreview type={artifactTypeKey} content={preview} />
 
                       {/* Parent task */}
                       {taskName && (

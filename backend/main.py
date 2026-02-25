@@ -57,6 +57,13 @@ async def lifespan(app: FastAPI):
     logging.getLogger("openai._base_client").setLevel(logging.WARNING)
     # Startup
     await init_db()
+
+    # Register all built-in blocks (artifact types, exporters, chat actions)
+    import app.blocks.builtin  # noqa: F401
+    # Load JSON-declarative blocks from community directory
+    from app.blocks.json_loader import load_community_blocks
+    load_community_blocks()
+
     # Seed integration providers
     from app.core.database import async_session_maker
     from app.fixtures.integration_providers import seed_providers

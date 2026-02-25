@@ -4,10 +4,13 @@ Artifact Endpoints
 All artifact operations. Plot-first architecture.
 """
 
+import logging
+import re
 from typing import List
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi.responses import Response
 from sqlalchemy import select
 
 from app.core.auth_context import AuthContext, require_auth
@@ -25,11 +28,33 @@ from app.schemas import (
 )
 
 router = APIRouter()
+logger = logging.getLogger("app.endpoints.artifacts")
 
 
 # =============================================================================
 # RESPONSE CONVERTERS
 # =============================================================================
+
+_FILENAME_SAFE_RE = re.compile(r"[^A-Za-z0-9._ -]+")
+
+
+def _artifact_type_key(artifact: Artifact) -> str:
+    """Return canonical artifact type key, falling back to enum value."""
+    if artifact.artifact_type_key:
+        return artifact.artifact_type_key
+    artifact_type = artifact.artifact_type
+    if hasattr(artifact_type, "value"):
+        return artifact_type.value
+    return str(artifact_type)
+
+
+def _safe_download_filename(title: str, extension: str) -> str:
+    """Build a safe ASCII filename for Content-Disposition."""
+    safe_base = _FILENAME_SAFE_RE.sub("_", (title or "").strip()).strip(" .")
+    if not safe_base:
+        safe_base = "artifact"
+    return f"{safe_base}{extension}"
+
 
 def artifact_to_response(artifact: Artifact) -> ArtifactResponse:
     return ArtifactResponse(
@@ -38,6 +63,7 @@ def artifact_to_response(artifact: Artifact) -> ArtifactResponse:
         title=artifact.title,
         description=artifact.description,
         artifact_type=artifact.artifact_type,
+        artifact_type_key=_artifact_type_key(artifact),
         content=artifact.content,
         preview_content=artifact.preview_content,
         type_label=artifact.type_label,
@@ -59,6 +85,7 @@ def artifact_to_list_response(artifact: Artifact) -> ArtifactListResponse:
         title=artifact.title,
         description=artifact.description,
         artifact_type=artifact.artifact_type,
+        artifact_type_key=_artifact_type_key(artifact),
         preview_content=artifact.preview_content,
         type_label=artifact.type_label,
         type_color=artifact.type_color,
@@ -99,6 +126,7 @@ async def list_user_artifacts(
             title=artifact.title,
             description=artifact.description,
             artifact_type=artifact.artifact_type,
+            artifact_type_key=_artifact_type_key(artifact),
             preview_content=artifact.preview_content,
             type_label=artifact.type_label,
             type_color=artifact.type_color,
@@ -171,6 +199,7 @@ async def create_artifact(
         title=data.title,
         description=data.description,
         artifact_type=data.artifact_type,
+        artifact_type_key=data.artifact_type_key or data.artifact_type.value,
         content=data.content,
         preview_content=data.preview_content,
         type_label=data.type_label,
@@ -260,6 +289,7 @@ async def copy_artifact(
         title=f"{artifact.title} (Copy)",
         description=artifact.description,
         artifact_type=artifact.artifact_type,
+        artifact_type_key=_artifact_type_key(artifact),
         content=artifact.content,
         preview_content=artifact.preview_content,
         type_label=artifact.type_label,
@@ -276,3 +306,66 @@ async def copy_artifact(
     await auth.db.refresh(copy)
 
     return artifact_to_response(copy)
+
+
+# =============================================================================
+# EXPORT (download as file)
+# =============================================================================
+
+@router.get("/artifacts/{artifact_id}/export/{format_key}")
+async def export_artifact(
+    format_key: str,
+    artifact: ArtifactDep,
+    auth: AuthContext = Depends(require_auth),
+):
+    """Export an artifact as a downloadable file."""
+    from app.blocks import block_registry
+
+    artifact_type = _artifact_type_key(artifact)
+
+    exporter = block_registry.get_exporter(artifact_type, format_key)
+    if not exporter:
+        raise HTTPException(
+            status_code=404,
+            detail=f"No exporter found for {artifact_type} → {format_key}",
+        )
+
+    if not exporter.handler:
+        raise HTTPException(
+            status_code=501,
+            detail=f"Exporter {format_key} has no handler",
+        )
+
+    is_available, unavailable_reason = block_registry.check_exporter_availability(exporter)
+    if not is_available:
+        raise HTTPException(
+            status_code=501,
+            detail=unavailable_reason or f"Exporter {format_key} is unavailable",
+        )
+
+    content = artifact.content or {}
+    metadata = {"title": artifact.title}
+
+    try:
+        file_bytes = await exporter.handler(content, metadata)
+    except RuntimeError as e:
+        raise HTTPException(status_code=501, detail=str(e))
+    except Exception:
+        logger.exception(
+            "Artifact export failed",
+            extra={
+                "artifact_id": str(artifact.id),
+                "artifact_type": artifact_type,
+                "format_key": format_key,
+            },
+        )
+        raise HTTPException(status_code=500, detail="Export failed")
+
+    filename = _safe_download_filename(artifact.title, exporter.extension)
+    return Response(
+        content=file_bytes,
+        media_type=exporter.mime_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+        },
+    )

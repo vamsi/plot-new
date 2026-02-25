@@ -26,6 +26,7 @@ import {
 import { ArtifactsGalleryDialog } from '@/components/artifacts-gallery-dialog'
 import { Logo } from '@/components/icons'
 import { cn } from '@/lib/utils'
+import { blockRegistry } from '@/lib/block-registry'
 import { AGENT_PANEL } from '@/constants'
 import { useActivePlotStore } from '@/stores/active-plot-store'
 import { usePlotCollaborationStore } from '@/stores/plot-collaboration-store'
@@ -39,13 +40,23 @@ import type { Task, Artifact, CommunicationOutput } from '@/types'
 // LAYOUT COMPONENTS MAP
 // =============================================================================
 
-const LAYOUT_COMPONENTS = {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const LAYOUT_COMPONENTS: Record<string, React.ComponentType<any>> = {
   board: BoardView,
   list: ListView,
   calendar: CalendarView,
   timeline: TimelineView,
   grid: GridView,
-} as const
+}
+
+/**
+ * Resolve a layout key to a view component.
+ * Checks the block registry first (for community views), falls back to built-in map.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function getLayoutComponent(key: string): React.ComponentType<any> | undefined {
+  return blockRegistry.getViewComponent(key) ?? LAYOUT_COMPONENTS[key]
+}
 
 // =============================================================================
 // COMPONENT
@@ -423,7 +434,7 @@ export function PlotPage() {
   const isInlineTaskOpen = !!agentContext.taskId
 
   // Layout component based on active view's layout
-  const LayoutComponent = activeView ? LAYOUT_COMPONENTS[activeView.layout] : LAYOUT_COMPONENTS.board
+  const LayoutComponent = activeView ? getLayoutComponent(activeView.layout) ?? LAYOUT_COMPONENTS.board : LAYOUT_COMPONENTS.board
   const layoutProps = {
     plotId,
     phases: plot.phases,

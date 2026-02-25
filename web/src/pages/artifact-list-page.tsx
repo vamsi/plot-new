@@ -10,7 +10,7 @@ import { AppLayout } from '@/components/app-layout'
 import { api } from '@/lib/api'
 import { ARTIFACT_ICONS } from '@/constants'
 import type { ArtifactIconType } from '@/constants'
-import { extractText } from '@/components/task-detail/artifact-editor-modal'
+import { extractText } from '@/lib/artifact-text'
 import type { ArtifactListItem } from '@/types'
 
 // =============================================================================

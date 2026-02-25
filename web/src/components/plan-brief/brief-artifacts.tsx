@@ -69,7 +69,8 @@ export function BriefArtifacts({ artifacts }: BriefArtifactsProps) {
 }
 
 function ArtifactCard({ artifact, index }: { artifact: SharedArtifact; index: number }) {
-  const config = TYPE_CONFIG[artifact.artifact_type] || TYPE_CONFIG.custom
+  const artifactTypeKey = artifact.artifact_type_key ?? artifact.artifact_type
+  const config = TYPE_CONFIG[artifactTypeKey] || TYPE_CONFIG.custom
   const preview = artifact.preview_content || artifact.content || {}
 
   return (
@@ -89,7 +90,7 @@ function ArtifactCard({ artifact, index }: { artifact: SharedArtifact; index: nu
       </div>
 
       {/* Type-specific preview */}
-      <ArtifactPreview type={artifact.artifact_type} content={preview} />
+      <ArtifactPreview type={artifactTypeKey} content={preview} />
     </div>
   )
 }

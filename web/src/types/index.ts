@@ -6,7 +6,7 @@
 
 export type TaskStatus = 'todo' | 'in_progress' | 'done' | 'blocked' | 'cancelled'
 export type TaskPriority = 'critical' | 'high' | 'medium' | 'low'
-export type ArtifactType = 'spreadsheet' | 'document' | 'checklist' | 'email' | 'visual' | 'code' | 'custom'
+export type ArtifactType = 'spreadsheet' | 'document' | 'checklist' | 'email' | 'visual' | 'code' | 'custom' | (string & {})
 export type MessageRole = 'user' | 'assistant' | 'system'
 export type PlotIntent = 'build' | 'launch' | 'campaign' | 'pipeline' | 'roadmap' | 'ops' | 'event' | 'create' | 'learn' | 'personal'
 
@@ -198,6 +198,7 @@ export interface Artifact {
   title: string
   description?: string
   artifact_type: ArtifactType
+  artifact_type_key?: string
   content: Record<string, unknown>
   preview_content?: Record<string, unknown>
   type_label?: string
@@ -224,6 +225,7 @@ export interface ArtifactListItem {
   title: string
   description?: string
   artifact_type: ArtifactType
+  artifact_type_key?: string
   preview_content?: Record<string, unknown>
   type_label?: string
   type_color?: string
@@ -634,6 +636,7 @@ export interface SharedArtifact {
   title: string
   description?: string
   artifact_type: ArtifactType
+  artifact_type_key?: string
   content: Record<string, unknown>
   preview_content?: Record<string, unknown>
   type_label?: string

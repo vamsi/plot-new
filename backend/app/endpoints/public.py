@@ -118,11 +118,17 @@ def _shared_task_response(task: Task) -> SharedTaskResponse:
 
 def _shared_artifact_response(artifact: Artifact) -> SharedArtifactResponse:
     """Convert Artifact to public response - excludes created_by_id."""
+    artifact_type = artifact.artifact_type
+    artifact_type_key = artifact.artifact_type_key
+    if artifact_type_key is None:
+        artifact_type_key = artifact_type.value if hasattr(artifact_type, "value") else str(artifact_type)
+
     return SharedArtifactResponse(
         id=artifact.id,
         title=artifact.title,
         description=artifact.description,
-        artifact_type=artifact.artifact_type,
+        artifact_type=artifact_type,
+        artifact_type_key=artifact_type_key,
         content=artifact.content,
         preview_content=artifact.preview_content,
         type_label=artifact.type_label,
