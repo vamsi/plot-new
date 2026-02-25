@@ -52,6 +52,9 @@ async def lifespan(app: FastAPI):
         level=logging.INFO if settings.DEBUG else logging.WARNING,
         format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
     )
+    # Keep third-party SDK chatter from polluting app logs.
+    logging.getLogger("openai").setLevel(logging.WARNING)
+    logging.getLogger("openai._base_client").setLevel(logging.WARNING)
     # Startup
     await init_db()
     # Seed integration providers

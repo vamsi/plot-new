@@ -21,6 +21,20 @@ router = APIRouter()
 # =============================================================================
 
 
+def _percentile(values: list[int], p: float) -> int | None:
+    """Linear-interpolated percentile for a sorted or unsorted value list."""
+    if not values:
+        return None
+    if len(values) == 1:
+        return int(values[0])
+    xs = sorted(values)
+    rank = (len(xs) - 1) * p
+    lo = int(rank)
+    hi = min(lo + 1, len(xs) - 1)
+    frac = rank - lo
+    return int(round(xs[lo] + (xs[hi] - xs[lo]) * frac))
+
+
 async def _get_usage_summary(db, user_id: UUID) -> dict:
     """Return aggregate token totals for a user."""
     result = await db.execute(
@@ -54,13 +68,54 @@ async def _get_usage_by_type(db, user_id: UUID) -> dict:
         .where(LLMUsage.user_id == user_id)
         .group_by(LLMUsage.request_type)
     )
+    latency_result = await db.execute(
+        select(LLMUsage.request_type, LLMUsage.latency_ms)
+        .where(
+            LLMUsage.user_id == user_id,
+            LLMUsage.latency_ms > 0,
+        )
+    )
+    latencies_by_type: dict[str, list[int]] = {}
+    for req_type, latency_ms in latency_result.all():
+        key = req_type or "unknown"
+        latencies_by_type.setdefault(key, []).append(int(latency_ms))
+
     return {
-        r.request_type or "unknown": {
+        (r.request_type or "unknown"): {
             "tokens": int(r.tokens or 0),
             "cost_cents": int(r.cost_cents or 0),
             "count": r.count,
+            "p50_latency_ms": _percentile(latencies_by_type.get(r.request_type or "unknown", []), 0.5),
+            "p95_latency_ms": _percentile(latencies_by_type.get(r.request_type or "unknown", []), 0.95),
         }
         for r in type_result.all()
+    }
+
+
+async def _get_latency_summary(db, user_id: UUID) -> dict:
+    """Return overall request latency percentiles for the current user."""
+    result = await db.execute(
+        select(LLMUsage.latency_ms).where(
+            LLMUsage.user_id == user_id,
+            LLMUsage.latency_ms > 0,
+        )
+    )
+    latencies = [int(r.latency_ms) for r in result.all()]
+    avg = int(round(sum(latencies) / len(latencies))) if latencies else None
+    result = await db.execute(
+        select(
+            func.max(LLMUsage.latency_ms).label("max_latency_ms"),
+        ).where(
+            LLMUsage.user_id == user_id,
+            LLMUsage.latency_ms > 0,
+        )
+    )
+    row = result.one_or_none()
+    return {
+        "p50_latency_ms": _percentile(latencies, 0.5),
+        "p95_latency_ms": _percentile(latencies, 0.95),
+        "avg_latency_ms": avg,
+        "max_latency_ms": int(row.max_latency_ms) if row and row.max_latency_ms is not None else None,
     }
 
 
@@ -75,6 +130,7 @@ async def get_usage(
 ):
     """Get aggregated token usage for the current user."""
     summary = await _get_usage_summary(auth.db, auth.user_id)
+    summary["latency"] = await _get_latency_summary(auth.db, auth.user_id)
     summary["by_type"] = await _get_usage_by_type(auth.db, auth.user_id)
     return summary
 
@@ -89,6 +145,7 @@ async def get_detailed_usage(
 
     # ── Summary totals + by type (shared helpers) ──
     summary = await _get_usage_summary(auth.db, auth.user_id)
+    latency = await _get_latency_summary(auth.db, auth.user_id)
     by_type = await _get_usage_by_type(auth.db, auth.user_id)
 
     # ── Per-plot breakdown (using direct plot_id FK) ──
@@ -208,6 +265,7 @@ async def get_detailed_usage(
 
     return {
         **summary,
+        "latency": latency,
         "by_type": by_type,
         "by_plot": by_plot,
         "daily": daily,
@@ -237,6 +295,16 @@ async def get_plot_usage(
         .where(LLMUsage.plot_id == plot.id)
         .group_by(LLMUsage.request_type)
     )
+    latency_result = await auth.db.execute(
+        select(LLMUsage.request_type, LLMUsage.latency_ms).where(
+            LLMUsage.plot_id == plot.id,
+            LLMUsage.latency_ms > 0,
+        )
+    )
+    latencies_by_type: dict[str, list[int]] = {}
+    for req_type, latency_ms in latency_result.all():
+        key = req_type or "unknown"
+        latencies_by_type.setdefault(key, []).append(int(latency_ms))
     by_type = {}
     total_tokens = 0
     total_input = 0
@@ -251,6 +319,8 @@ async def get_plot_usage(
             "output_tokens": int(r.output_tokens or 0),
             "cost_cents": int(r.cost_cents or 0),
             "request_count": r.count,
+            "p50_latency_ms": _percentile(latencies_by_type.get(req_type, []), 0.5),
+            "p95_latency_ms": _percentile(latencies_by_type.get(req_type, []), 0.95),
         }
         total_tokens += int(r.total_tokens or 0)
         total_input += int(r.input_tokens or 0)

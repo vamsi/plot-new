@@ -11,9 +11,10 @@ import asyncio
 import contextvars
 import json
 import logging
+import random
 import time
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Type, TypeVar, AsyncIterator, Generator
 
 import anthropic
@@ -36,6 +37,22 @@ ANTHROPIC_FAST_MODEL = "claude-3-5-haiku-20241022"
 # =============================================================================
 
 _RETRYABLE_STATUS_CODES = {408, 409, 429}
+_PROVIDER_SEMAPHORES: dict[str, asyncio.Semaphore] = {}
+_RAW_SCHEMA_CACHE: dict[type[BaseModel], dict] = {}
+_CLEAN_SCHEMA_CACHE: dict[type[BaseModel], dict] = {}
+
+
+def _retry_delay_seconds(attempt: int, err: Exception) -> float:
+    """Compute backoff delay for retryable errors with jitter and Retry-After support."""
+    retry_after = _extract_retry_after(err)
+    if retry_after is not None:
+        return max(0.0, retry_after)
+
+    base = max(0.05, float(settings.LLM_RETRY_BASE_DELAY_SECONDS))
+    max_delay = max(base, float(settings.LLM_RETRY_MAX_DELAY_SECONDS))
+    exp = min(max_delay, base * (2 ** attempt))
+    # Full jitter to avoid synchronized thundering-herd retries.
+    return random.uniform(0.0, exp)
 
 
 def _status_code_from_error(err: Exception) -> int | None:
@@ -51,6 +68,32 @@ def _status_code_from_error(err: Exception) -> int | None:
             return response_status
 
     return None
+
+
+def _extract_retry_after(err: Exception) -> float | None:
+    """Return Retry-After in seconds when available."""
+    response = getattr(err, "response", None)
+    headers = getattr(response, "headers", None)
+    if not headers:
+        return None
+
+    retry_after = headers.get("retry-after") or headers.get("Retry-After")
+    if not retry_after:
+        return None
+
+    # Retry-After can be seconds or HTTP date.
+    try:
+        return float(retry_after)
+    except (TypeError, ValueError):
+        pass
+
+    try:
+        from email.utils import parsedate_to_datetime
+        dt = parsedate_to_datetime(retry_after)
+        now = time.time()
+        return max(0.0, dt.timestamp() - now)
+    except Exception:
+        return None
 
 
 def _is_retryable_error(err: Exception) -> bool:
@@ -168,6 +211,10 @@ class LLMClient:
     def __init__(self, model: str | None = None, max_retries: int = 1, timeout: float = 60.0):
         self.provider = settings.LLM_PROVIDER.lower()
         self.max_retries = max(0, max_retries)
+        provider_limit = max(1, int(settings.LLM_MAX_CONCURRENT_REQUESTS))
+        self._request_semaphore = _PROVIDER_SEMAPHORES.setdefault(
+            self.provider, asyncio.Semaphore(provider_limit)
+        )
 
         if self.provider == "openai":
             api_key = settings.OPENAI_API_KEY
@@ -195,6 +242,27 @@ class LLMClient:
             )
             self.model = model or ANTHROPIC_DEFAULT_MODEL
 
+    async def _call_with_capacity(self, coro):
+        """Run a provider request under a shared process-level semaphore."""
+        async with self._request_semaphore:
+            return await coro
+
+    def _schema_for_model(self, output_model: Type[T]) -> dict:
+        """Return cached JSON schema for an output model."""
+        schema = _RAW_SCHEMA_CACHE.get(output_model)
+        if schema is None:
+            schema = output_model.model_json_schema()
+            _RAW_SCHEMA_CACHE[output_model] = schema
+        return schema
+
+    def _clean_schema_for_model(self, output_model: Type[T]) -> dict:
+        """Return cached cleaned schema for Anthropic tool_use compatibility."""
+        schema = _CLEAN_SCHEMA_CACHE.get(output_model)
+        if schema is None:
+            schema = self._clean_schema(self._schema_for_model(output_model))
+            _CLEAN_SCHEMA_CACHE[output_model] = schema
+        return schema
+
     # -------------------------------------------------------------------------
     # generate() → Raw text
     # -------------------------------------------------------------------------
@@ -212,12 +280,14 @@ class LLMClient:
         return await self._generate_anthropic(system, user, max_tokens, temperature)
 
     async def _generate_anthropic(self, system, user, max_tokens, temperature) -> str:
-        response = await self.anthropic_client.messages.create(
-            model=self.model,
-            max_tokens=max_tokens,
-            temperature=temperature,
-            system=system,
-            messages=[{"role": "user", "content": user}],
+        response = await self._call_with_capacity(
+            self.anthropic_client.messages.create(
+                model=self.model,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                system=system,
+                messages=[{"role": "user", "content": user}],
+            )
         )
         text = response.content[0].text
         _record_usage(
@@ -229,14 +299,16 @@ class LLMClient:
         return text
 
     async def _generate_openai(self, system, user, max_tokens, temperature) -> str:
-        response = await self.openai_client.chat.completions.create(
-            model=self.model,
-            max_tokens=max_tokens,
-            temperature=temperature,
-            messages=[
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
-            ],
+        response = await self._call_with_capacity(
+            self.openai_client.chat.completions.create(
+                model=self.model,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                messages=[
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": user},
+                ],
+            )
         )
         text = response.choices[0].message.content
         usage = response.usage
@@ -271,8 +343,7 @@ class LLMClient:
         return await self._structured_anthropic(system, user, output_model, max_tokens, temperature)
 
     async def _structured_anthropic(self, system, user, output_model, max_tokens, temperature):
-        schema = output_model.model_json_schema()
-        cleaned_schema = self._clean_schema(schema)
+        cleaned_schema = self._clean_schema_for_model(output_model)
 
         tool = {
             "name": "output",
@@ -282,14 +353,16 @@ class LLMClient:
 
         for attempt in range(self.max_retries + 1):
             try:
-                response = await self.anthropic_client.messages.create(
-                    model=self.model,
-                    max_tokens=max_tokens,
-                    temperature=temperature,
-                    system=system,
-                    messages=[{"role": "user", "content": user}],
-                    tools=[tool],
-                    tool_choice={"type": "tool", "name": "output"},
+                response = await self._call_with_capacity(
+                    self.anthropic_client.messages.create(
+                        model=self.model,
+                        max_tokens=max_tokens,
+                        temperature=temperature,
+                        system=system,
+                        messages=[{"role": "user", "content": user}],
+                        tools=[tool],
+                        tool_choice={"type": "tool", "name": "output"},
+                    )
                 )
 
                 _record_usage(
@@ -313,11 +386,12 @@ class LLMClient:
                 )
                 if attempt == self.max_retries or not retryable:
                     raise
+                await asyncio.sleep(_retry_delay_seconds(attempt, e))
                 temperature = min(1.0, temperature + 0.1)
 
     async def _structured_openai(self, system, user, output_model, max_tokens, temperature):
         import time as _time
-        schema = output_model.model_json_schema()
+        schema = self._schema_for_model(output_model)
 
         tool = {
             "type": "function",
@@ -331,16 +405,18 @@ class LLMClient:
         for attempt in range(self.max_retries + 1):
             _call_t0 = _time.monotonic()
             try:
-                response = await self.openai_client.chat.completions.create(
-                    model=self.model,
-                    max_tokens=max_tokens,
-                    temperature=temperature,
-                    messages=[
-                        {"role": "system", "content": system},
-                        {"role": "user", "content": user},
-                    ],
-                    tools=[tool],
-                    tool_choice={"type": "function", "function": {"name": "output"}},
+                response = await self._call_with_capacity(
+                    self.openai_client.chat.completions.create(
+                        model=self.model,
+                        max_tokens=max_tokens,
+                        temperature=temperature,
+                        messages=[
+                            {"role": "system", "content": system},
+                            {"role": "user", "content": user},
+                        ],
+                        tools=[tool],
+                        tool_choice={"type": "function", "function": {"name": "output"}},
+                    )
                 )
 
                 usage = response.usage
@@ -385,6 +461,7 @@ class LLMClient:
                 )
                 if attempt == self.max_retries or not retryable:
                     raise
+                await asyncio.sleep(_retry_delay_seconds(attempt, e))
                 temperature = min(1.0, temperature + 0.1)
 
     # -------------------------------------------------------------------------
@@ -407,30 +484,32 @@ class LLMClient:
                 yield chunk
 
     async def _stream_anthropic(self, system, user, max_tokens, temperature):
-        async with self.anthropic_client.messages.stream(
-            model=self.model,
-            max_tokens=max_tokens,
-            temperature=temperature,
-            system=system,
-            messages=[{"role": "user", "content": user}],
-        ) as stream:
-            async for text in stream.text_stream:
-                yield text
+        async with self._request_semaphore:
+            async with self.anthropic_client.messages.stream(
+                model=self.model,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                system=system,
+                messages=[{"role": "user", "content": user}],
+            ) as stream:
+                async for text in stream.text_stream:
+                    yield text
 
     async def _stream_openai(self, system, user, max_tokens, temperature):
-        stream = await self.openai_client.chat.completions.create(
-            model=self.model,
-            max_tokens=max_tokens,
-            temperature=temperature,
-            messages=[
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
-            ],
-            stream=True,
-        )
-        async for chunk in stream:
-            if chunk.choices and chunk.choices[0].delta.content:
-                yield chunk.choices[0].delta.content
+        async with self._request_semaphore:
+            stream = await self.openai_client.chat.completions.create(
+                model=self.model,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                messages=[
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": user},
+                ],
+                stream=True,
+            )
+            async for chunk in stream:
+                if chunk.choices and chunk.choices[0].delta.content:
+                    yield chunk.choices[0].delta.content
 
     # -------------------------------------------------------------------------
     # generate_chat_structured() → Multi-turn chat with structured output
@@ -455,8 +534,7 @@ class LLMClient:
         return await self._chat_structured_anthropic(system, messages, output_model, max_tokens, temperature)
 
     async def _chat_structured_anthropic(self, system, messages, output_model, max_tokens, temperature):
-        schema = output_model.model_json_schema()
-        cleaned_schema = self._clean_schema(schema)
+        cleaned_schema = self._clean_schema_for_model(output_model)
 
         tool = {
             "name": "output",
@@ -466,14 +544,16 @@ class LLMClient:
 
         for attempt in range(self.max_retries + 1):
             try:
-                response = await self.anthropic_client.messages.create(
-                    model=self.model,
-                    max_tokens=max_tokens,
-                    temperature=temperature,
-                    system=system,
-                    messages=messages,
-                    tools=[tool],
-                    tool_choice={"type": "tool", "name": "output"},
+                response = await self._call_with_capacity(
+                    self.anthropic_client.messages.create(
+                        model=self.model,
+                        max_tokens=max_tokens,
+                        temperature=temperature,
+                        system=system,
+                        messages=messages,
+                        tools=[tool],
+                        tool_choice={"type": "tool", "name": "output"},
+                    )
                 )
 
                 _record_usage(
@@ -497,10 +577,11 @@ class LLMClient:
                 )
                 if attempt == self.max_retries or not retryable:
                     raise
+                await asyncio.sleep(_retry_delay_seconds(attempt, e))
                 temperature = min(1.0, temperature + 0.1)
 
     async def _chat_structured_openai(self, system, messages, output_model, max_tokens, temperature):
-        schema = output_model.model_json_schema()
+        schema = self._schema_for_model(output_model)
 
         tool = {
             "type": "function",
@@ -515,13 +596,15 @@ class LLMClient:
 
         for attempt in range(self.max_retries + 1):
             try:
-                response = await self.openai_client.chat.completions.create(
-                    model=self.model,
-                    max_tokens=max_tokens,
-                    temperature=temperature,
-                    messages=openai_messages,
-                    tools=[tool],
-                    tool_choice={"type": "function", "function": {"name": "output"}},
+                response = await self._call_with_capacity(
+                    self.openai_client.chat.completions.create(
+                        model=self.model,
+                        max_tokens=max_tokens,
+                        temperature=temperature,
+                        messages=openai_messages,
+                        tools=[tool],
+                        tool_choice={"type": "function", "function": {"name": "output"}},
+                    )
                 )
 
                 usage = response.usage
@@ -555,6 +638,7 @@ class LLMClient:
                 )
                 if attempt == self.max_retries or not retryable:
                     raise
+                await asyncio.sleep(_retry_delay_seconds(attempt, e))
                 temperature = min(1.0, temperature + 0.1)
 
     # -------------------------------------------------------------------------
@@ -579,12 +663,14 @@ class LLMClient:
         return await self._chat_anthropic(system, messages, max_tokens, temperature)
 
     async def _chat_anthropic(self, system, messages, max_tokens, temperature) -> str:
-        response = await self.anthropic_client.messages.create(
-            model=self.model,
-            max_tokens=max_tokens,
-            temperature=temperature,
-            system=system,
-            messages=messages,
+        response = await self._call_with_capacity(
+            self.anthropic_client.messages.create(
+                model=self.model,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                system=system,
+                messages=messages,
+            )
         )
         text = response.content[0].text
         _record_usage(
@@ -597,11 +683,13 @@ class LLMClient:
 
     async def _chat_openai(self, system, messages, max_tokens, temperature) -> str:
         openai_messages = [{"role": "system", "content": system}] + messages
-        response = await self.openai_client.chat.completions.create(
-            model=self.model,
-            max_tokens=max_tokens,
-            temperature=temperature,
-            messages=openai_messages,
+        response = await self._call_with_capacity(
+            self.openai_client.chat.completions.create(
+                model=self.model,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                messages=openai_messages,
+            )
         )
         text = response.choices[0].message.content
         usage = response.usage
@@ -623,7 +711,7 @@ class LLMClient:
         messages: list[dict],
         tools: list[dict],
         tool_executor,
-        max_iterations: int = 10,
+        max_iterations: int | None = None,
         max_tokens: int = 4096,
         temperature: float = 0.7,
     ) -> str:
@@ -638,6 +726,8 @@ class LLMClient:
 
         Returns the final text response.
         """
+        if max_iterations is None:
+            max_iterations = max(1, int(settings.LLM_TOOL_MAX_ITERATIONS))
         if self.provider == "openai":
             return await self._tools_loop_openai(
                 system, messages, tools, tool_executor, max_iterations, max_tokens, temperature
@@ -651,16 +741,24 @@ class LLMClient:
     ) -> str:
         msgs = list(messages)
         last_text = ""
+        loop_start = time.monotonic()
+        max_seconds = max(1.0, float(settings.LLM_TOOL_MAX_SECONDS))
 
         for iteration in range(max_iterations):
-            response = await self.anthropic_client.messages.create(
-                model=self.model,
-                max_tokens=max_tokens,
-                temperature=temperature,
-                system=system,
-                messages=msgs,
-                tools=tools,
-                tool_choice={"type": "auto"},
+            if (time.monotonic() - loop_start) >= max_seconds:
+                logger.warning(f"[LLM] Tool loop timed out after {max_seconds:.1f}s")
+                break
+
+            response = await self._call_with_capacity(
+                self.anthropic_client.messages.create(
+                    model=self.model,
+                    max_tokens=max_tokens,
+                    temperature=temperature,
+                    system=system,
+                    messages=msgs,
+                    tools=tools,
+                    tool_choice={"type": "auto"},
+                )
             )
 
             _record_usage(
@@ -699,8 +797,7 @@ class LLMClient:
 
             msgs.append({"role": "user", "content": tool_results})
 
-        # Hit max iterations
-        logger.warning(f"[LLM] Tool loop hit max iterations ({max_iterations})")
+        logger.warning(f"[LLM] Tool loop ended before final response (iterations={max_iterations})")
         return last_text or "I was unable to complete the request within the allowed number of steps."
 
     async def _tools_loop_openai(
@@ -708,6 +805,8 @@ class LLMClient:
     ) -> str:
         msgs = [{"role": "system", "content": system}] + list(messages)
         last_text = ""
+        loop_start = time.monotonic()
+        max_seconds = max(1.0, float(settings.LLM_TOOL_MAX_SECONDS))
 
         # Convert tools to OpenAI format if they're in Anthropic format
         openai_tools = []
@@ -725,13 +824,19 @@ class LLMClient:
                 })
 
         for iteration in range(max_iterations):
-            response = await self.openai_client.chat.completions.create(
-                model=self.model,
-                max_tokens=max_tokens,
-                temperature=temperature,
-                messages=msgs,
-                tools=openai_tools,
-                tool_choice="auto",
+            if (time.monotonic() - loop_start) >= max_seconds:
+                logger.warning(f"[LLM] Tool loop timed out after {max_seconds:.1f}s")
+                break
+
+            response = await self._call_with_capacity(
+                self.openai_client.chat.completions.create(
+                    model=self.model,
+                    max_tokens=max_tokens,
+                    temperature=temperature,
+                    messages=msgs,
+                    tools=openai_tools,
+                    tool_choice="auto",
+                )
             )
 
             usage = response.usage
@@ -764,7 +869,7 @@ class LLMClient:
                     "content": content,
                 })
 
-        logger.warning(f"[LLM] Tool loop hit max iterations ({max_iterations})")
+        logger.warning(f"[LLM] Tool loop ended before final response (iterations={max_iterations})")
         return last_text or "I was unable to complete the request within the allowed number of steps."
 
     # -------------------------------------------------------------------------
@@ -778,7 +883,7 @@ class LLMClient:
         output_model: Type[T],
         tools: list[dict],
         tool_executor,
-        max_iterations: int = 10,
+        max_iterations: int | None = None,
         max_tokens: int = 4096,
         temperature: float = 0.7,
     ) -> T:
@@ -789,6 +894,8 @@ class LLMClient:
         When the LLM calls the "output" tool, it's parsed and returned.
         When the LLM calls an MCP tool, it's executed and the loop continues.
         """
+        if max_iterations is None:
+            max_iterations = max(1, int(settings.LLM_TOOL_MAX_ITERATIONS))
         if self.provider == "openai":
             return await self._structured_tools_loop_openai(
                 system, messages, output_model, tools, tool_executor,
@@ -803,8 +910,7 @@ class LLMClient:
         self, system, messages, output_model, mcp_tools, tool_executor,
         max_iterations, max_tokens, temperature
     ) -> T:
-        schema = output_model.model_json_schema()
-        cleaned_schema = self._clean_schema(schema)
+        cleaned_schema = self._clean_schema_for_model(output_model)
 
         output_tool = {
             "name": "output",
@@ -813,16 +919,23 @@ class LLMClient:
         }
         all_tools = list(mcp_tools) + [output_tool]
         msgs = list(messages)
+        loop_start = time.monotonic()
+        max_seconds = max(1.0, float(settings.LLM_TOOL_MAX_SECONDS))
 
         for iteration in range(max_iterations):
-            response = await self.anthropic_client.messages.create(
-                model=self.model,
-                max_tokens=max_tokens,
-                temperature=temperature,
-                system=system,
-                messages=msgs,
-                tools=all_tools,
-                tool_choice={"type": "auto"},
+            if (time.monotonic() - loop_start) >= max_seconds:
+                raise ValueError(f"Structured tool loop timed out after {max_seconds:.1f}s")
+
+            response = await self._call_with_capacity(
+                self.anthropic_client.messages.create(
+                    model=self.model,
+                    max_tokens=max_tokens,
+                    temperature=temperature,
+                    system=system,
+                    messages=msgs,
+                    tools=all_tools,
+                    tool_choice={"type": "auto"},
+                )
             )
 
             _record_usage(
@@ -867,7 +980,7 @@ class LLMClient:
         self, system, messages, output_model, mcp_tools, tool_executor,
         max_iterations, max_tokens, temperature
     ) -> T:
-        schema = output_model.model_json_schema()
+        schema = self._schema_for_model(output_model)
         output_tool = {
             "type": "function",
             "function": {
@@ -893,15 +1006,22 @@ class LLMClient:
         openai_tools.append(output_tool)
 
         msgs = [{"role": "system", "content": system}] + list(messages)
+        loop_start = time.monotonic()
+        max_seconds = max(1.0, float(settings.LLM_TOOL_MAX_SECONDS))
 
         for iteration in range(max_iterations):
-            response = await self.openai_client.chat.completions.create(
-                model=self.model,
-                max_tokens=max_tokens,
-                temperature=temperature,
-                messages=msgs,
-                tools=openai_tools,
-                tool_choice="auto",
+            if (time.monotonic() - loop_start) >= max_seconds:
+                raise ValueError(f"Structured tool loop timed out after {max_seconds:.1f}s")
+
+            response = await self._call_with_capacity(
+                self.openai_client.chat.completions.create(
+                    model=self.model,
+                    max_tokens=max_tokens,
+                    temperature=temperature,
+                    messages=msgs,
+                    tools=openai_tools,
+                    tool_choice="auto",
+                )
             )
 
             usage = response.usage
@@ -1108,4 +1228,11 @@ async def record_llm_usage(
 
 # Module-level singletons
 llm = LLMClient()
-fast_llm = LLMClient(model=settings.LLM_FAST_MODEL) if settings.LLM_FAST_MODEL else llm
+if settings.LLM_FAST_MODEL:
+    fast_llm = LLMClient(model=settings.LLM_FAST_MODEL)
+else:
+    logger.warning(
+        "LLM_FAST_MODEL is not configured; fast-path agents will use the primary model '%s'.",
+        llm.model,
+    )
+    fast_llm = llm

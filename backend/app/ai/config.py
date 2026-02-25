@@ -105,6 +105,10 @@ ENRICHER_BATCH_SIZE_STREAMING = 10
 # Max concurrent enrichment API calls (Anthropic rate limit friendly)
 ENRICHER_MAX_CONCURRENT = 5
 
+# Max concurrent phase skeleton generations in streaming pipeline.
+# Keeping this lower than number of phases reduces provider-side throttling.
+SKELETON_MAX_CONCURRENT = 3
+
 # Default estimate_hours for fallback tasks (when enrichment fails)
 FALLBACK_ESTIMATE_HOURS: dict[str, float] = {
     "simple": 2.0,
@@ -112,3 +116,41 @@ FALLBACK_ESTIMATE_HOURS: dict[str, float] = {
     "complex": 6.0,
     "massive": 8.0,
 }
+
+
+# =============================================================================
+# TOKEN BUDGETS
+# =============================================================================
+
+# Lightweight classification/style tasks
+MAX_TOKENS_ROUTER = 768
+MAX_TOKENS_INTENT_ROUTER = 256
+MAX_TOKENS_ROUTER_WITH_PHASES = 2048
+MAX_TOKENS_PHASE_PROPOSAL = 1536
+MAX_TOKENS_SKELETON_PHASE = 2048
+
+# Planning / update tasks
+MAX_TOKENS_ARCHITECT = 4096
+MAX_TOKENS_PLANNER = 16384
+MAX_TOKENS_SURGEON = 6144
+
+# Detail generation tasks
+MAX_TOKENS_ENRICHER_MIN = 2048
+MAX_TOKENS_ENRICHER_PER_TASK = 768
+MAX_TOKENS_ENRICHER_MAX = 8192
+
+# Assistant + analysis tasks
+MAX_TOKENS_CHAT = 2048
+MAX_TOKENS_PROGRESS = 3072
+MAX_TOKENS_RESEARCH = 3072
+MAX_TOKENS_REVIEW = 3072
+MAX_TOKENS_COMMUNICATION = 3072
+MAX_TOKENS_ARTIFACT = 6144
+
+
+# =============================================================================
+# CONTEXT COMPACTION
+# =============================================================================
+
+# Hard cap for how many tasks are serialized into prompt context blocks.
+MAX_CONTEXT_TASKS = 80

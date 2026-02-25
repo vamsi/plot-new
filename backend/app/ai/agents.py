@@ -57,6 +57,11 @@ from app.ai.shapes import get_shape_spec
 from app.ai.config import (
     get_group_target, PHASE_COLORS_STR, HOURS_PER_WORKDAY,
     ENRICHER_BATCH_SIZE, ENRICHER_MAX_CONCURRENT,
+    MAX_TOKENS_ROUTER, MAX_TOKENS_ARCHITECT, MAX_TOKENS_ENRICHER_MIN,
+    MAX_TOKENS_ENRICHER_PER_TASK, MAX_TOKENS_ENRICHER_MAX, MAX_TOKENS_PLANNER,
+    MAX_TOKENS_SURGEON, MAX_TOKENS_ARTIFACT, MAX_TOKENS_CHAT,
+    MAX_TOKENS_INTENT_ROUTER, MAX_TOKENS_PROGRESS, MAX_TOKENS_RESEARCH,
+    MAX_TOKENS_REVIEW, MAX_TOKENS_COMMUNICATION,
     TEMP_CLASSIFICATION, TEMP_MODIFICATION, TEMP_DETAILS,
     TEMP_STRUCTURE, TEMP_CREATIVE,
 )
@@ -90,6 +95,7 @@ class RouterAgent:
             system=ROUTER_SYSTEM,
             user=user_msg,
             output_model=Classification,
+            max_tokens=MAX_TOKENS_ROUTER,
             temperature=TEMP_CLASSIFICATION,
         )
         logger.info(
@@ -149,6 +155,7 @@ class ArchitectAgent:
             system=system,
             user=f"Generate the plot structure for: {prompt}",
             output_model=ArchitectOutput,
+            max_tokens=MAX_TOKENS_ARCHITECT,
             temperature=TEMP_STRUCTURE,
         )
 
@@ -165,6 +172,7 @@ class ArchitectAgent:
                     f"You only generated {len(result.tasks)} last time."
                 ),
                 output_model=ArchitectOutput,
+                max_tokens=MAX_TOKENS_ARCHITECT,
                 temperature=TEMP_CREATIVE,
             )
 
@@ -284,12 +292,16 @@ class EnricherAgent:
 
         # Respect the injected client (streaming path can override timeout/model).
         client = self.llm
+        token_budget = min(
+            MAX_TOKENS_ENRICHER_MAX,
+            max(MAX_TOKENS_ENRICHER_MIN, len(batch) * MAX_TOKENS_ENRICHER_PER_TASK),
+        )
 
         result = await client.generate_structured(
             system=system,
             user=user_msg,
             output_model=EnricherOutput,
-            max_tokens=8192,  # Reduced for smaller batches
+            max_tokens=token_budget,
             temperature=TEMP_DETAILS,
         )
 
@@ -370,7 +382,7 @@ class PlannerAgent:
             system=system,
             user=f"Generate the complete plot (phases + detailed tasks) for: {prompt}",
             output_model=PlannerOutput,
-            max_tokens=16384,
+            max_tokens=MAX_TOKENS_PLANNER,
             temperature=TEMP_STRUCTURE,
         )
 
@@ -387,7 +399,7 @@ class PlannerAgent:
                     f"You only generated {len(result.tasks)} last time."
                 ),
                 output_model=PlannerOutput,
-                max_tokens=16384,
+                max_tokens=MAX_TOKENS_PLANNER,
                 temperature=TEMP_CREATIVE,
             )
 
@@ -458,7 +470,13 @@ class PlannerAgent:
                     system=enricher_system,
                     user=user_msg,
                     output_model=EnricherOutput,
-                    max_tokens=8192,
+                    max_tokens=min(
+                        MAX_TOKENS_ENRICHER_MAX,
+                        max(
+                            MAX_TOKENS_ENRICHER_MIN,
+                            len(skeletons) * MAX_TOKENS_ENRICHER_PER_TASK,
+                        ),
+                    ),
                     temperature=TEMP_DETAILS,
                 )
                 return result.tasks
@@ -814,6 +832,7 @@ class SurgeonAgent:
             system=system,
             user=instruction,
             output_model=ChangeClassification,
+            max_tokens=MAX_TOKENS_ROUTER,
             temperature=TEMP_CLASSIFICATION,
         )
 
@@ -831,6 +850,7 @@ class SurgeonAgent:
             system=system,
             user=f"Identify affected tasks for: {instruction}",
             output_model=SurgeonAssessmentOutput,
+            max_tokens=MAX_TOKENS_ROUTER,
             temperature=TEMP_CLASSIFICATION,
         )
 
@@ -860,7 +880,7 @@ class SurgeonAgent:
             system=system,
             user=f"Apply change: {instruction}",
             output_model=SurgeonUpdateOutput,
-            max_tokens=8192,
+            max_tokens=MAX_TOKENS_SURGEON,
             temperature=TEMP_MODIFICATION,
         )
 
@@ -923,7 +943,7 @@ class ArtifactGenAgent:
                         tools=mcp_tools,
                         tool_executor=mcp_tool_executor,
                         temperature=TEMP_STRUCTURE,
-                        max_tokens=8192,
+                        max_tokens=MAX_TOKENS_ARTIFACT,
                     )
                 else:
                     result = await self.llm.generate_structured(
@@ -931,7 +951,7 @@ class ArtifactGenAgent:
                         user=user_msg,
                         output_model=output_model,
                         temperature=TEMP_STRUCTURE,
-                        max_tokens=8192,
+                        max_tokens=MAX_TOKENS_ARTIFACT,
                     )
                 content = result.model_dump()
                 logger.info(f"[ArtifactGen] Generated {artifact_type} (structured): {artifact_title}")
@@ -950,14 +970,14 @@ class ArtifactGenAgent:
                 tools=mcp_tools,
                 tool_executor=mcp_tool_executor,
                 temperature=TEMP_STRUCTURE,
-                max_tokens=8192,
+                max_tokens=MAX_TOKENS_ARTIFACT,
             )
         else:
             raw = await self.llm.generate(
                 system=system,
                 user=user_msg,
                 temperature=TEMP_STRUCTURE,
-                max_tokens=8192,
+                max_tokens=MAX_TOKENS_ARTIFACT,
             )
 
         import json
@@ -1069,7 +1089,7 @@ class ChatAgent:
                 output_model=ChatResponse,
                 tools=mcp_tools,
                 tool_executor=mcp_tool_executor,
-                max_tokens=2048,
+                max_tokens=MAX_TOKENS_CHAT,
                 temperature=TEMP_CREATIVE,
             )
         else:
@@ -1077,7 +1097,7 @@ class ChatAgent:
                 system=system,
                 messages=messages,
                 output_model=ChatResponse,
-                max_tokens=2048,
+                max_tokens=MAX_TOKENS_CHAT,
                 temperature=TEMP_CREATIVE,
             )
         logger.info(
@@ -1116,7 +1136,7 @@ class PlotIntentRouter:
             system=system,
             user=user_message,
             output_model=PlotChatIntent,
-            max_tokens=256,
+            max_tokens=MAX_TOKENS_INTENT_ROUTER,
             temperature=TEMP_CLASSIFICATION,
         )
         logger.info(
@@ -1169,14 +1189,14 @@ class PlotReadAgent:
                 messages=messages,
                 tools=mcp_tools,
                 tool_executor=mcp_tool_executor,
-                max_tokens=2048,
+                max_tokens=MAX_TOKENS_CHAT,
                 temperature=TEMP_CREATIVE,
             )
         else:
             result = await self.llm.generate_chat(
                 system=system,
                 messages=messages,
-                max_tokens=2048,
+                max_tokens=MAX_TOKENS_CHAT,
                 temperature=TEMP_CREATIVE,
             )
         logger.info(f"[ReadAgent] Response generated ({len(result)} chars)")
@@ -1216,7 +1236,7 @@ class UnifiedSurgeonAgent:
             system=system,
             user=f"Apply change: {instruction}",
             output_model=UnifiedSurgeonOutput,
-            max_tokens=8192,
+            max_tokens=MAX_TOKENS_SURGEON,
             temperature=TEMP_MODIFICATION,
         )
         logger.info(
@@ -1267,7 +1287,7 @@ class ProgressAgent:
             system=system,
             user="Generate a progress report for this plot.",
             output_model=ProgressReport,
-            max_tokens=4096,
+            max_tokens=MAX_TOKENS_PROGRESS,
             temperature=TEMP_CLASSIFICATION,
         )
         logger.info(
@@ -1329,7 +1349,7 @@ class ResearchAgent:
                 output_model=ResearchResult,
                 tools=mcp_tools,
                 tool_executor=mcp_tool_executor,
-                max_tokens=4096,
+                max_tokens=MAX_TOKENS_RESEARCH,
                 temperature=TEMP_DETAILS,
             )
         else:
@@ -1337,7 +1357,7 @@ class ResearchAgent:
                 system=system,
                 user=user_msg,
                 output_model=ResearchResult,
-                max_tokens=4096,
+                max_tokens=MAX_TOKENS_RESEARCH,
                 temperature=TEMP_DETAILS,
             )
 
@@ -1396,7 +1416,7 @@ class ReviewAgent:
             system=system,
             user=f"Review this {artifact_type}: {artifact_title}",
             output_model=ReviewResult,
-            max_tokens=4096,
+            max_tokens=MAX_TOKENS_REVIEW,
             temperature=TEMP_CLASSIFICATION,
         )
 
@@ -1450,7 +1470,7 @@ class CommunicationAgent:
             system=system,
             user=f"Draft a {comm_type} for {audience}.",
             output_model=CommunicationOutput,
-            max_tokens=4096,
+            max_tokens=MAX_TOKENS_COMMUNICATION,
             temperature=TEMP_CREATIVE,
         )
 

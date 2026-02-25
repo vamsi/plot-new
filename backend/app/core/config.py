@@ -92,6 +92,14 @@ class Settings(BaseSettings):
     # Provider-agnostic — e.g. "claude-3-5-haiku-20241022" or "gpt-4o-mini"
     # When None, falls back to the default model.
     LLM_FAST_MODEL: Optional[str] = None
+    # Global concurrency guard for outbound LLM API requests (per provider process-wide)
+    LLM_MAX_CONCURRENT_REQUESTS: int = 12
+    # App-level retry backoff tuning (seconds)
+    LLM_RETRY_BASE_DELAY_SECONDS: float = 0.5
+    LLM_RETRY_MAX_DELAY_SECONDS: float = 8.0
+    # Tool loop safeguards
+    LLM_TOOL_MAX_ITERATIONS: int = 12
+    LLM_TOOL_MAX_SECONDS: float = 120.0
 
     # Storage
     STORAGE_BACKEND: str = "local"  # local, s3

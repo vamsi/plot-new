@@ -27,7 +27,9 @@ from app.ai.schemas import Classification
 from app.ai.client import track_usage, record_llm_usage, UsageTracker
 from app.ai.config import (
     COMPLEXITY_TARGETS, compute_time_horizon, get_group_target, PHASE_COLORS_STR,
-    ENRICHER_BATCH_SIZE_STREAMING, ENRICHER_MAX_CONCURRENT,
+    ENRICHER_BATCH_SIZE_STREAMING, ENRICHER_MAX_CONCURRENT, SKELETON_MAX_CONCURRENT,
+    MAX_TOKENS_ROUTER_WITH_PHASES, MAX_TOKENS_PHASE_PROPOSAL,
+    MAX_TOKENS_SKELETON_PHASE,
     TEMP_CLASSIFICATION, TEMP_MODIFICATION, TEMP_STRUCTURE,
 )
 
@@ -251,6 +253,7 @@ async def _run_generation(
                         ),
                         user=f"Propose phases for: {prompt}",
                         output_model=PhaseProposalOutput,
+                        max_tokens=MAX_TOKENS_PHASE_PROPOSAL,
                         temperature=TEMP_STRUCTURE,
                     )
                 _usage_entries.append(("plot_generation:classify", _t_classify))
@@ -273,6 +276,7 @@ async def _run_generation(
                         system=ROUTER_WITH_PHASES_SYSTEM.format(phase_colors=PHASE_COLORS_STR),
                         user=user_msg,
                         output_model=ClassificationWithPhases,
+                        max_tokens=MAX_TOKENS_ROUTER_WITH_PHASES,
                         temperature=TEMP_MODIFICATION,
                     )
                 _usage_entries.append(("plot_generation:classify", _t_classify))
@@ -396,6 +400,7 @@ async def _run_generation(
                                 ),
                                 user=f"Propose phases for: {prompt}\n\nUser correction: {task._phase_correction}",
                                 output_model=PhaseProposalOutput,
+                                max_tokens=MAX_TOKENS_PHASE_PROPOSAL,
                                 temperature=TEMP_STRUCTURE,
                             )
                         _usage_entries.append(("plot_generation:phase_correct", _t_correct))
@@ -473,7 +478,8 @@ async def _run_generation(
                 f"- Task details should emphasize: {shape_spec.task_detail_focus}"
             )
 
-            skeleton_semaphore = asyncio.Semaphore(num_phases)  # all phases in parallel
+            skeleton_parallelism = max(1, min(num_phases, SKELETON_MAX_CONCURRENT))
+            skeleton_semaphore = asyncio.Semaphore(skeleton_parallelism)
 
             _skeleton_trackers: list[UsageTracker] = []
 
@@ -501,6 +507,7 @@ async def _run_generation(
                             ),
                             user=f"Generate {phase_target} task titles for phase \"{phase.name}\" in the project: {prompt}",
                             output_model=TaskSkeletonOutput,
+                            max_tokens=MAX_TOKENS_SKELETON_PHASE,
                             temperature=TEMP_STRUCTURE,
                         )
                     _skeleton_trackers.append(_t_skel)

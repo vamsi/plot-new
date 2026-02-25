@@ -6,6 +6,7 @@ using your existing SQLAlchemy models.
 """
 
 import logging
+import re
 import uuid
 from datetime import date, datetime, timezone
 
@@ -24,7 +25,7 @@ from app.models.property_value import PropertyValue
 from app.models.enum import ArtifactType, MessageRole
 
 from app.services.events import emit_events_batch
-from app.ai.client import LLMClient, track_usage, record_llm_usage
+from app.ai.client import LLMClient, llm, track_usage, record_llm_usage
 from app.ai.mcp import mcp_manager
 from app.ai.mcp.tools import mcp_tools_to_anthropic
 from app.ai.agents import (
@@ -47,7 +48,7 @@ from app.ai.agents import (
 from app.ai.schemas import Classification
 from app.ai.shapes import get_shape_spec, infer_output_shape
 from app.ai.views import generate_views
-from app.ai.config import COMPLEXITY_TARGETS, compute_time_horizon, TEMP_CLASSIFICATION
+from app.ai.config import COMPLEXITY_TARGETS, MAX_CONTEXT_TASKS, compute_time_horizon, TEMP_CLASSIFICATION
 
 logger = logging.getLogger("app.ai.engine")
 
@@ -155,6 +156,8 @@ class DecompositionEngine:
         self.artifact_gen = ArtifactGenAgent()
         self.chat_agent = ChatAgent()
         self.intent_router = PlotIntentRouter()
+        # Escalation router uses the primary model when fast-router confidence is borderline.
+        self.intent_router_precise = PlotIntentRouter(client=llm)
         self.read_agent = PlotReadAgent()
         self.unified_surgeon = UnifiedSurgeonAgent()
         self.progress_agent = ProgressAgent()
@@ -1033,11 +1036,24 @@ class DecompositionEngine:
             {"role": m.role.value if hasattr(m.role, 'value') else m.role, "content": m.content}
             for m in existing_messages
         ]
+        # The endpoint persists the current user message before calling this method.
+        # Drop that final duplicate so we don't append the same user turn twice.
+        if (
+            history
+            and history[-1]["role"] == "user"
+            and str(history[-1]["content"]).strip() == message.strip()
+        ):
+            history = history[:-1]
 
         # Pre-compute shared context once (used by multiple skill handlers)
         from app.services.agent_memory import get_memory_context
         memory_context = await get_memory_context(db, user_id, plot_id)
-        context_blocks = self._build_plot_context_blocks(plot_phases, tasks, phase_id_to_name)
+        context_blocks = self._build_plot_context_blocks(
+            plot_phases,
+            tasks,
+            phase_id_to_name,
+            focus_text=message,
+        )
 
         # Fetch MCP tools for user (zero overhead if none configured)
         mcp_tools = await mcp_manager.get_tools_for_user(db, user_id)
@@ -1056,12 +1072,27 @@ class DecompositionEngine:
                 user_message=message,
             )
 
+            # Confidence-gated escalation: rerun intent routing on the primary model
+            # when fast-router confidence is borderline.
+            if (
+                intent_result.intent == "AMBIGUOUS" or intent_result.confidence < 0.7
+            ) and intent_result.confidence >= 0.45:
+                precise_intent = await self.intent_router_precise.run(
+                    plot_title=plot.name,
+                    total_tasks=len(tasks),
+                    phase_names=phase_names,
+                    user_message=message,
+                )
+                if precise_intent.intent != "AMBIGUOUS" and precise_intent.confidence >= 0.7:
+                    intent_result = precise_intent
+
             # Step 2: Route based on intent
             if intent_result.intent == "AMBIGUOUS" or intent_result.confidence < 0.7:
                 # Still record usage for the intent classification call
+                usage_model = tracker.records[-1].model if tracker.records else self.intent_router.llm.model
                 await record_llm_usage(
                     db, tracker=tracker,
-                    model=self.intent_router.llm.model,
+                    model=usage_model,
                     provider=self.intent_router.llm.provider,
                     request_type="plot_chat",
                     user_id=user_id, plot_id=plot_id, thread_id=thread_id,
@@ -1113,9 +1144,10 @@ class DecompositionEngine:
                     "clarification": None,
                 }
 
+        usage_model = tracker.records[-1].model if tracker.records else self.intent_router.llm.model
         await record_llm_usage(
             db, tracker=tracker,
-            model=self.intent_router.llm.model,
+            model=usage_model,
             provider=self.intent_router.llm.provider,
             request_type="plot_chat",
             user_id=user_id, plot_id=plot_id, thread_id=thread_id,
@@ -1214,7 +1246,58 @@ class DecompositionEngine:
     # CHAT SKILL HANDLERS (delegate to specialized agents)
     # =========================================================================
 
-    def _build_plot_context_blocks(self, phases, tasks, phase_id_to_name):
+    def _select_context_tasks(
+        self,
+        tasks,
+        phase_id_to_name: dict,
+        *,
+        focus_text: str = "",
+        max_tasks: int = MAX_CONTEXT_TASKS,
+    ) -> tuple[list, int]:
+        """Select a compact but high-signal task subset for prompt context."""
+        if len(tasks) <= max_tasks:
+            return list(tasks), 0
+
+        focus_tokens = set(re.findall(r"[a-z0-9]{3,}", (focus_text or "").lower()))
+        today = date.today()
+
+        def _score(task) -> int:
+            score = 0
+            if task.status == "blocked":
+                score += 8
+            if task.due_date and task.due_date < today and task.status != "done":
+                score += 7
+            if (task.priority or "").lower() == "critical":
+                score += 4
+            elif (task.priority or "").lower() == "high":
+                score += 2
+
+            if focus_tokens:
+                hay = (
+                    f"{task.title} {task.description or ''} "
+                    f"{phase_id_to_name.get(task.phase_id, '')}"
+                ).lower()
+                score += sum(1 for tok in focus_tokens if tok in hay)
+            return score
+
+        ranked = sorted(
+            tasks,
+            key=lambda t: (
+                -_score(t),
+                t.order or 0,
+                t.created_at.timestamp() if t.created_at else 0.0,
+            ),
+        )
+        selected = ranked[:max_tasks]
+        selected.sort(
+            key=lambda t: (
+                t.order or 0,
+                t.created_at.timestamp() if t.created_at else 0.0,
+            )
+        )
+        return selected, max(0, len(tasks) - len(selected))
+
+    def _build_plot_context_blocks(self, phases, tasks, phase_id_to_name, focus_text: str = ""):
         """Build reusable statistics/phases/tasks blocks for skill handlers."""
         from collections import Counter
 
@@ -1253,11 +1336,18 @@ class DecompositionEngine:
             phases_lines.append(f"- {p.name} ({count} tasks): {p.description or 'No description'}")
         phases_block = "PHASES:\n" + "\n".join(phases_lines)
 
+        tasks_for_context, omitted_count = self._select_context_tasks(
+            tasks,
+            phase_id_to_name,
+            focus_text=focus_text,
+        )
         tasks_lines = []
-        for t in tasks:
+        for t in tasks_for_context:
             phase_name = phase_id_to_name.get(t.phase_id, "Unassigned")
             due = f", due {t.due_date}" if t.due_date else ""
             tasks_lines.append(f"- [{phase_name}] {t.title} ({t.status}, {t.priority or 'medium'}{due})")
+        if omitted_count:
+            tasks_lines.append(f"- ... {omitted_count} additional tasks omitted for brevity")
         tasks_block = "TASKS:\n" + "\n".join(tasks_lines)
 
         return statistics_block, phases_block, tasks_block
@@ -2192,11 +2282,17 @@ Keep it under 250 words.""",
             phases_lines.append(f"- {p.name} ({count} tasks): {p.description or 'No description'}")
         phases_block = "PHASES:\n" + "\n".join(phases_lines)
 
+        tasks_for_context, omitted_count = self._select_context_tasks(
+            tasks,
+            phase_id_to_name,
+        )
         tasks_lines = []
-        for t in tasks:
+        for t in tasks_for_context:
             phase_name = phase_id_to_name.get(t.phase_id, "Unassigned")
             due = f", due {t.due_date}" if t.due_date else ""
             tasks_lines.append(f"- [{phase_name}] {t.title} ({t.status}, {t.priority or 'medium'}{due})")
+        if omitted_count:
+            tasks_lines.append(f"- ... {omitted_count} additional tasks omitted for brevity")
         tasks_block = "TASKS:\n" + "\n".join(tasks_lines)
 
         memory_context = await get_memory_context(db, user_id, plot_id)
@@ -2408,10 +2504,17 @@ Keep it under 250 words.""",
         phases_lines = [f"- {p.name}: {p.description or 'No description'}" for p in phases]
         phases_block = "PHASES:\n" + "\n".join(phases_lines)
 
+        tasks_for_context, omitted_count = self._select_context_tasks(
+            tasks,
+            phase_id_to_name,
+            focus_text=instructions,
+        )
         tasks_lines = []
-        for t in tasks:
+        for t in tasks_for_context:
             phase_name = phase_id_to_name.get(t.phase_id, "Unassigned")
             tasks_lines.append(f"- [{phase_name}] {t.title} ({t.status})")
+        if omitted_count:
+            tasks_lines.append(f"- ... {omitted_count} additional tasks omitted for brevity")
         tasks_block = "TASKS:\n" + "\n".join(tasks_lines)
 
         # Recent activity (last 10 completed tasks)
