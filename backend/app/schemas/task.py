@@ -16,6 +16,7 @@ class TaskCreate(BaseSchema):
     priority: str = "medium"
     phase_id: Optional[UUID] = None
     order: int = 0
+    start_date: Optional[date] = None
     due_date: Optional[date] = None
     assigned_to_id: Optional[UUID] = None
     parent_task_id: Optional[UUID] = None
@@ -31,6 +32,7 @@ class TaskUpdate(BaseSchema):
     priority: Optional[str] = None
     phase_id: Optional[UUID] = None
     order: Optional[int] = None
+    start_date: Optional[date] = None
     due_date: Optional[date] = None
     assigned_to_id: Optional[UUID] = None
     settings: Optional[dict] = None
@@ -46,6 +48,7 @@ class TaskResponse(BaseResponseSchema):
     priority: str
     phase_id: Optional[UUID]
     order: int
+    start_date: Optional[date]
     due_date: Optional[date]
     ai_generated: bool
     ai_suggestions: dict
@@ -66,6 +69,7 @@ class TaskListResponse(BaseResponseSchema):
     priority: str
     phase_id: Optional[UUID]
     order: int
+    start_date: Optional[date]
     due_date: Optional[date]
     is_done: bool
     trashed_at: Optional[datetime] = None
@@ -84,6 +88,7 @@ class TaskListWithContext(BaseResponseSchema):
     priority: str
     phase_id: Optional[UUID]
     order: int
+    start_date: Optional[date]
     due_date: Optional[date]
     is_done: bool
     ai_suggestions: dict = {}

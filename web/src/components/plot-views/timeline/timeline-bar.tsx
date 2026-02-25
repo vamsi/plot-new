@@ -32,7 +32,7 @@ export function TimelineBar({ task, phaseColor, left, width, isDragging, onMouse
     <div
       data-task-id={task.id}
       className={cn(
-        'absolute top-1/2 -translate-y-1/2 h-6 rounded-sm group/bar',
+        'absolute top-1/2 -translate-y-1/2 h-7 rounded-sm group/bar',
         'hover:brightness-110 hover:shadow-sm',
         isDone && 'task-done',
         isDragging ? 'cursor-grabbing opacity-80 shadow-lg z-20' : 'cursor-grab',

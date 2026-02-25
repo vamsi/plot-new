@@ -27,6 +27,7 @@ class Task(BaseModel):
     order = Column(Integer, default=0)
 
     # Timeline
+    start_date = Column(Date, nullable=True)
     due_date = Column(Date, nullable=True)
 
     # Done toggle

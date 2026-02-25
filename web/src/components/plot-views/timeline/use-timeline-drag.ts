@@ -98,23 +98,37 @@ export function useTimelineDrag({
       }
     }
 
+    function formatDate(date: Date): string {
+      const yyyy = date.getFullYear()
+      const mm = String(date.getMonth() + 1).padStart(2, '0')
+      const dd = String(date.getDate()).padStart(2, '0')
+      return `${yyyy}-${mm}-${dd}`
+    }
+
     function onUp() {
       const d = dragRef.current
       if (d) {
         if (d.deltaDays !== 0) {
-          // Update due_date by shifting the end day
-          const newEndDay = d.type === 'resize-left'
-            ? d.originalEndDay  // resize-left doesn't change due_date
-            : d.type === 'resize-right'
-              ? Math.max(d.originalEndDay + d.deltaDays, d.originalStartDay + 1)
-              : d.originalEndDay + d.deltaDays  // move shifts everything
-          const newDueDate = addDays(anchorRef.current, newEndDay)
-          const yyyy = newDueDate.getFullYear()
-          const mm = String(newDueDate.getMonth() + 1).padStart(2, '0')
-          const dd = String(newDueDate.getDate()).padStart(2, '0')
-          const updates: Partial<Task> = {
-            due_date: `${yyyy}-${mm}-${dd}`,
+          const updates: Partial<Task> = {}
+
+          if (d.type === 'move') {
+            // Shift both dates by deltaDays
+            updates.start_date = formatDate(addDays(anchorRef.current, d.originalStartDay + d.deltaDays))
+            updates.due_date = formatDate(addDays(anchorRef.current, d.originalEndDay + d.deltaDays))
+          } else if (d.type === 'resize-left') {
+            // Only change start_date, clamp so it stays before endDay
+            const newStartDay = Math.min(d.originalStartDay + d.deltaDays, d.originalEndDay - 1)
+            updates.start_date = formatDate(addDays(anchorRef.current, newStartDay))
+            // Lock due_date so width persists
+            updates.due_date = formatDate(addDays(anchorRef.current, d.originalEndDay))
+          } else if (d.type === 'resize-right') {
+            // Only change due_date, clamp so it stays after startDay
+            const newEndDay = Math.max(d.originalEndDay + d.deltaDays, d.originalStartDay + 1)
+            updates.due_date = formatDate(addDays(anchorRef.current, newEndDay))
+            // Lock start_date so width persists
+            updates.start_date = formatDate(addDays(anchorRef.current, d.originalStartDay))
           }
+
           onCommitRef.current(d.taskId, updates)
         }
         setDragState(null)

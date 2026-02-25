@@ -37,17 +37,21 @@ export function parseDateLocal(str: string): Date {
 
 /**
  * Determines the anchor date from which all day offsets are computed.
- * Priority: plot.start_date > earliest task due_date > today.
+ * Priority: plot.start_date > earliest task date (start_date or due_date) > today.
  */
 export function resolveAnchor(plotStartDate?: string, tasks?: Task[]): Date {
   if (plotStartDate) {
     return parseDateLocal(plotStartDate)
   }
 
-  // Fall back to earliest due_date across tasks
+  // Fall back to earliest date across tasks (considering both start_date and due_date)
   if (tasks && tasks.length > 0) {
     let earliest: Date | null = null
     for (const c of tasks) {
+      if (c.start_date) {
+        const d = parseDateLocal(c.start_date)
+        if (!earliest || d < earliest) earliest = d
+      }
       if (c.due_date) {
         const d = parseDateLocal(c.due_date)
         if (!earliest || d < earliest) earliest = d
@@ -64,15 +68,34 @@ export function resolveAnchor(plotStartDate?: string, tasks?: Task[]): Date {
 
 /**
  * Converts a task to its day range (integer offsets from anchor).
- * Uses due_date to compute a span. Returns null for tasks with no date info.
+ * Uses start_date and due_date when available; falls back to a default span.
+ * Returns null for tasks with no date info.
  */
 export function taskToDayRange(task: Task, anchor: Date): DayRange | null {
+  if (task.start_date && task.due_date) {
+    const start = parseDateLocal(task.start_date)
+    const due = parseDateLocal(task.due_date)
+    return {
+      startDay: daysBetween(anchor, start),
+      endDay: daysBetween(anchor, due),
+    }
+  }
+
   if (task.due_date) {
     const due = parseDateLocal(task.due_date)
     const endDay = daysBetween(anchor, due)
     return {
       startDay: endDay - TIMELINE_CONFIG.defaultDueDateSpan,
       endDay,
+    }
+  }
+
+  if (task.start_date) {
+    const start = parseDateLocal(task.start_date)
+    const startDay = daysBetween(anchor, start)
+    return {
+      startDay,
+      endDay: startDay + TIMELINE_CONFIG.defaultDueDateSpan,
     }
   }
 

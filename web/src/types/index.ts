@@ -150,6 +150,7 @@ export interface Task {
   priority: string
   phase_id?: string
   order: number
+  start_date?: string
   due_date?: string
   ai_generated: boolean
   ai_suggestions: Record<string, unknown>
@@ -618,6 +619,7 @@ export interface SharedTask {
   priority: string
   phase_id?: string
   order: number
+  start_date?: string
   due_date?: string
   is_done: boolean
   plot_id: string

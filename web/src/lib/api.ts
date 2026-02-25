@@ -181,6 +181,7 @@ interface CreateTaskData {
   phase_id?: string
   priority?: Task['priority']
   status?: Task['status']
+  start_date?: string
   due_date?: string
 }
 
