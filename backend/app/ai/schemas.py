@@ -80,11 +80,36 @@ class ArchitectOutput(BaseModel):
     """Agent 1 output: plot structure."""
     phases: list[PhaseDef]
     tasks: list[TaskSkeleton]
+    custom_properties: list["CustomPropertyDef"] = Field(
+        default_factory=list,
+        description="2-5 contextually relevant custom properties for the plot"
+    )
+
+
+class CustomPropertyDef(BaseModel):
+    """A custom property definition the AI wants to create for the plot."""
+    name: str = Field(description="Human-readable name like 'Budget' or 'Sprint'")
+    slug: str = Field(description="URL-safe slug like 'budget' or 'sprint'")
+    property_type: str = Field(description="One of: text, number, select, date, checkbox, url")
+    options: list[str] = Field(
+        default_factory=list,
+        description="For select type only: option labels e.g. ['Small', 'Medium', 'Large']"
+    )
+
+
+class TaskPropertyValue(BaseModel):
+    """A value for a custom property on a task."""
+    slug: str = Field(description="Property slug referencing a CustomPropertyDef")
+    value: str | float | bool = Field(description="The value (type depends on property_type)")
 
 
 class PhaseProposalOutput(BaseModel):
     """Lightweight output: just phases, no tasks. Used for fast phase proposal."""
     phases: list[PhaseDef]
+    custom_properties: list[CustomPropertyDef] = Field(
+        default_factory=list,
+        description="2-5 contextually relevant custom properties for the plot"
+    )
 
 
 class ClassificationWithPhases(BaseModel):
@@ -134,6 +159,10 @@ class ClassificationWithPhases(BaseModel):
     )
     phases: list[PhaseDef] = Field(
         description="Proposed phases for the plot"
+    )
+    custom_properties: list[CustomPropertyDef] = Field(
+        default_factory=list,
+        description="2-5 contextually relevant custom properties for the plot"
     )
 
 
@@ -188,6 +217,10 @@ class EnrichedTask(BaseModel):
         description="Who does this: engineer, designer, pm, vendor, you, etc."
     )
     artifact_hints: list[ArtifactHint] = Field(default_factory=list)
+    custom_property_values: list[TaskPropertyValue] = Field(
+        default_factory=list,
+        description="Values for custom properties defined at the plot level"
+    )
 
 
 class EnricherOutput(BaseModel):
@@ -199,6 +232,10 @@ class PlannerOutput(BaseModel):
     """Single-pass output: phases + fully-detailed tasks."""
     phases: list[PhaseDef]
     tasks: list[EnrichedTask]
+    custom_properties: list[CustomPropertyDef] = Field(
+        default_factory=list,
+        description="2-5 contextually relevant custom properties for the plot"
+    )
 
 
 # =============================================================================
@@ -262,6 +299,10 @@ class ModifiedTask(BaseModel):
     phase_slug: str
     checklist: list[ChecklistItemInput] = Field(default_factory=list)
     acceptance_criteria: list[str] = Field(default_factory=list)
+    custom_property_values: list[TaskPropertyValue] = Field(
+        default_factory=list,
+        description="Values for custom properties on this modified task"
+    )
 
 
 class NewTask(BaseModel):
@@ -278,6 +319,10 @@ class NewTask(BaseModel):
     acceptance_criteria: list[str] = Field(default_factory=list)
     role: str | None = None
     artifact_hints: list[ArtifactHint] = Field(default_factory=list)
+    custom_property_values: list[TaskPropertyValue] = Field(
+        default_factory=list,
+        description="Values for custom properties on this new task"
+    )
 
 
 class SurgeonUpdateOutput(BaseModel):
@@ -293,6 +338,10 @@ class UnifiedSurgeonOutput(BaseModel):
     removed_titles: list[str] = Field(default_factory=list, description="Exact titles to remove")
     modified_tasks: list[ModifiedTask] = Field(default_factory=list)
     new_tasks: list[NewTask] = Field(default_factory=list)
+    new_custom_properties: list[CustomPropertyDef] = Field(
+        default_factory=list,
+        description="New custom property definitions to add (only when change introduces new dimensions)"
+    )
 
 
 # =============================================================================

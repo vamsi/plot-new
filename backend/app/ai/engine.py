@@ -22,7 +22,7 @@ from app.models.thread import Thread, Message
 from app.models.property_definition import PropertyDefinition
 from app.models.select_option import SelectOption
 from app.models.property_value import PropertyValue
-from app.models.enum import ArtifactType, MessageRole
+from app.models.enum import ArtifactType, MessageRole, PropertyType
 
 from app.services.events import emit_events_batch
 from app.blocks import block_registry
@@ -90,6 +90,260 @@ def _resolve_artifact_type_enum(type_key: str) -> ArtifactType:
     if block and block.enum_value:
         return _ARTIFACT_TYPE_MAP.get(block.enum_value, ArtifactType.CUSTOM)
     return _ARTIFACT_TYPE_MAP.get(type_key, ArtifactType.CUSTOM)
+
+
+# =============================================================================
+# CUSTOM PROPERTY HELPERS
+# =============================================================================
+
+_PROPERTY_TYPE_MAP = {
+    "text": PropertyType.TEXT,
+    "number": PropertyType.NUMBER,
+    "select": PropertyType.SELECT,
+    "date": PropertyType.DATE,
+    "checkbox": PropertyType.CHECKBOX,
+    "url": PropertyType.URL,
+}
+
+_SELECT_OPTION_COLORS = [
+    "#3b82f6", "#22c55e", "#f97316", "#ef4444", "#8b5cf6",
+    "#ec4899", "#14b8a6", "#eab308", "#6366f1", "#06b6d4",
+]
+
+_SYSTEM_PROPERTY_KEYS = {"phase", "status", "priority", "due_date", "assigned_to"}
+_SYSTEM_PROPERTY_SLUGS = {"phase", "status", "priority", "due-date", "assigned-to"}
+
+
+def _normalize_property_slug(raw_slug) -> str:
+    """Normalize any slug-like value to URL-safe lowercase-hyphen format."""
+    slug = re.sub(r"[^a-z0-9]+", "-", str(raw_slug or "").lower()).strip("-")
+    return slug
+
+
+def _normalize_property_type(raw_type) -> str:
+    """Normalize property type values from str/enum variants."""
+    if hasattr(raw_type, "value"):
+        return str(raw_type.value).lower().strip()
+    ptype = str(raw_type or "").lower().strip()
+    if "." in ptype:
+        ptype = ptype.split(".")[-1]
+    return ptype
+
+
+def _coerce_checkbox_value(raw_val):
+    """Coerce bool-like values safely. Raises ValueError for ambiguous strings."""
+    if isinstance(raw_val, bool):
+        return raw_val
+    if isinstance(raw_val, (int, float)):
+        return bool(raw_val)
+    if isinstance(raw_val, str):
+        normalized = raw_val.strip().lower()
+        if normalized in {"true", "1", "yes", "y", "on"}:
+            return True
+        if normalized in {"false", "0", "no", "n", "off"}:
+            return False
+    raise ValueError(f"Invalid checkbox value: {raw_val!r}")
+
+
+def _build_custom_properties_block(prop_defs) -> str:
+    """Format custom property definitions into a prompt-friendly string."""
+    if not prop_defs:
+        return "No custom properties defined yet."
+    lines = ["EXISTING CUSTOM PROPERTIES:"]
+    for pd in prop_defs:
+        # Handle both schema objects and ORM objects
+        name = pd.name if hasattr(pd, "name") else pd.get("name", "")
+        slug = pd.slug if hasattr(pd, "slug") else pd.get("slug", "")
+        raw_ptype = pd.property_type if hasattr(pd, "property_type") else pd.get("property_type", "")
+        ptype = _normalize_property_type(raw_ptype)
+        line = f"- {name} (slug: {slug}, type: {ptype})"
+        # Add options for select types
+        options = getattr(pd, "options", None)
+        if options:
+            if isinstance(options, list) and options:
+                first = options[0]
+                if hasattr(first, "label"):
+                    # ORM SelectOption objects
+                    labels = [o.label for o in options]
+                elif isinstance(first, str):
+                    labels = options
+                else:
+                    labels = []
+                if labels:
+                    line += f" options: [{', '.join(labels)}]"
+        lines.append(line)
+    return "\n".join(lines)
+
+
+async def _create_custom_property_defs(
+    db,
+    plot_id,
+    custom_properties,
+    start_order,
+    existing_slugs=None,
+):
+    """Batch-create custom PropertyDefinitions + SelectOptions in 1 flush.
+
+    Returns (slug_to_propdef, slug_to_option_map) dicts for value lookups.
+    """
+    slug_to_propdef = {}
+    slug_to_option_map = {}
+    existing_slugs_norm = {
+        _normalize_property_slug(slug)
+        for slug in (existing_slugs or set())
+        if _normalize_property_slug(slug)
+    }
+    seen_slugs = set(existing_slugs_norm)
+
+    valid_props = []
+    for cp in custom_properties[:8]:  # Hard cap at 8
+        raw_slug = cp.slug if hasattr(cp, "slug") else cp.get("slug", "")
+        slug = _normalize_property_slug(raw_slug)
+        raw_ptype = cp.property_type if hasattr(cp, "property_type") else cp.get("property_type", "")
+        ptype_str = _normalize_property_type(raw_ptype)
+        raw_name = cp.name if hasattr(cp, "name") else cp.get("name", "")
+        options = cp.options if hasattr(cp, "options") else cp.get("options", [])
+
+        if not slug:
+            continue
+        if slug in seen_slugs or slug in _SYSTEM_PROPERTY_SLUGS or slug in _SYSTEM_PROPERTY_KEYS:
+            continue
+        prop_type = _PROPERTY_TYPE_MAP.get(ptype_str)
+        if not prop_type:
+            continue
+
+        option_labels = []
+        seen_labels = set()
+        for opt in options or []:
+            label = str(opt or "").strip()
+            if not label:
+                continue
+            key = label.lower()
+            if key in seen_labels:
+                continue
+            seen_labels.add(key)
+            option_labels.append(label)
+        if ptype_str == "select" and not option_labels:
+            continue
+
+        name = str(raw_name or "").strip() or slug.replace("-", " ").title()
+        seen_slugs.add(slug)
+        valid_props.append((name, slug, ptype_str, prop_type, option_labels))
+
+    if not valid_props:
+        return slug_to_propdef, slug_to_option_map
+
+    # Batch-add all PropertyDefinitions (in-memory)
+    pd_objects = []
+    for i, (name, slug, ptype_str, prop_type, options) in enumerate(valid_props):
+        pd = PropertyDefinition(
+            id=uuid.uuid4(),
+            plot_id=plot_id,
+            name=name,
+            slug=slug,
+            property_type=prop_type,
+            is_system=False,
+            order=start_order + i,
+        )
+        db.add(pd)
+        pd_objects.append((slug, ptype_str, options, pd))
+        slug_to_propdef[slug] = pd
+
+    # Batch-add all SelectOptions (in-memory, pre-generated UUIDs)
+    for slug, ptype_str, options, pd in pd_objects:
+        if ptype_str == "select" and options:
+            opt_map = {}
+            for j, label in enumerate(options[:10]):
+                opt_id = uuid.uuid4()
+                opt_value = re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-")
+                db.add(SelectOption(
+                    id=opt_id,
+                    property_id=pd.id,
+                    value=opt_value,
+                    label=label,
+                    color=_SELECT_OPTION_COLORS[j % len(_SELECT_OPTION_COLORS)],
+                    order=j,
+                ))
+                opt_map[label.lower().strip()] = opt_id
+                opt_map[opt_value] = opt_id
+            slug_to_option_map[slug] = opt_map
+
+    await db.flush()
+    return slug_to_propdef, slug_to_option_map
+
+
+def _write_custom_property_values(
+    db,
+    task_id,
+    values,
+    slug_to_propdef,
+    slug_to_option_map,
+    existing_pv_map=None,
+):
+    """Add PropertyValue objects to session for a single task. No flush."""
+    for cpv in values:
+        raw_slug = cpv.get("slug") if isinstance(cpv, dict) else cpv.slug
+        slug = _normalize_property_slug(raw_slug)
+        pd = slug_to_propdef.get(slug)
+        if not pd:
+            continue
+
+        raw_val = cpv.get("value") if isinstance(cpv, dict) else cpv.value
+        value_fields = {}
+
+        if pd.property_type == PropertyType.SELECT:
+            opt_map = (
+                slug_to_option_map.get(pd.slug)
+                or slug_to_option_map.get(_normalize_property_slug(pd.slug), {})
+            )
+            opt_id = opt_map.get(str(raw_val).lower().strip())
+            if not opt_id:
+                continue
+            value_fields["value_option_id"] = opt_id
+        elif pd.property_type == PropertyType.TEXT:
+            value_fields["value_text"] = str(raw_val)
+        elif pd.property_type == PropertyType.NUMBER:
+            try:
+                value_fields["value_number"] = float(raw_val)
+            except (ValueError, TypeError):
+                continue
+        elif pd.property_type == PropertyType.DATE:
+            try:
+                value_fields["value_date"] = date.fromisoformat(str(raw_val))
+            except ValueError:
+                continue
+        elif pd.property_type == PropertyType.CHECKBOX:
+            try:
+                value_fields["value_bool"] = _coerce_checkbox_value(raw_val)
+            except ValueError:
+                continue
+        elif pd.property_type == PropertyType.URL:
+            value_fields["value_text"] = str(raw_val)
+        else:
+            continue
+
+        existing_pv = None
+        if existing_pv_map is not None:
+            existing_pv = existing_pv_map.get((task_id, pd.id))
+
+        if existing_pv:
+            existing_pv.value_text = None
+            existing_pv.value_number = None
+            existing_pv.value_date = None
+            existing_pv.value_bool = None
+            existing_pv.value_option_id = None
+            existing_pv.value_user_id = None
+            for field, value in value_fields.items():
+                setattr(existing_pv, field, value)
+        else:
+            new_pv = PropertyValue(
+                task_id=task_id,
+                property_id=pd.id,
+                **value_fields,
+            )
+            db.add(new_pv)
+            if existing_pv_map is not None:
+                existing_pv_map[(task_id, pd.id)] = new_pv
 
 
 class DecompositionEngine:
@@ -205,6 +459,7 @@ class DecompositionEngine:
                 "acceptance_criteria": ec.acceptance_criteria,
                 "role": ec.role,
                 "artifact_hints": [h.model_dump() for h in ec.artifact_hints],
+                "custom_property_values": [v.model_dump() for v in ec.custom_property_values],
             })
 
         # ── Resolve dependencies (title → ID) ──
@@ -257,6 +512,7 @@ class DecompositionEngine:
             dependencies=dependencies,
             sched_result=sched_result,
             validation=validation,
+            custom_properties=planner_result.custom_properties or None,
         )
 
         logger.info(
@@ -316,6 +572,20 @@ class DecompositionEngine:
         task_list = "\n".join(task_lines)
         max_order = max((c.order or 0 for c in tasks), default=0)
 
+        # Load existing custom properties (single query with options eager-loaded)
+        existing_custom_props = []
+        custom_properties_block = "No custom properties defined yet."
+        try:
+            cp_result = await db.execute(
+                select(PropertyDefinition)
+                .where(PropertyDefinition.plot_id == plot_id, PropertyDefinition.is_system == False)
+                .options(selectinload(PropertyDefinition.options))
+            )
+            existing_custom_props = cp_result.scalars().all()
+            custom_properties_block = _build_custom_properties_block(existing_custom_props)
+        except Exception:
+            logger.warning("[Engine] Failed to load custom properties for surgeon", exc_info=True)
+
         # Run unified surgeon (1 LLM call instead of 3)
         with track_usage() as tracker:
             surgeon_result = await self.unified_surgeon.run(
@@ -326,6 +596,7 @@ class DecompositionEngine:
                 task_list=task_list,
                 instruction=instruction,
                 max_order=max_order,
+                custom_properties_block=custom_properties_block,
             )
 
         if user_id:
@@ -410,6 +681,93 @@ class DecompositionEngine:
 
         # Flush to get IDs for new tasks
         await db.flush()
+
+        # Custom property handling (all wrapped in try/except for safety)
+        try:
+            from app.services.system_properties import SYSTEM_PROPERTY_DEFS
+
+            # Create new custom properties (if any)
+            new_prop_defs, new_option_maps = {}, {}
+            if surgeon_result.new_custom_properties:
+                max_prop_order = max(
+                    (pd.order for pd in existing_custom_props),
+                    default=len(SYSTEM_PROPERTY_DEFS),
+                )
+                async with db.begin_nested():
+                    new_prop_defs, new_option_maps = await _create_custom_property_defs(
+                        db,
+                        plot_id,
+                        surgeon_result.new_custom_properties,
+                        start_order=max_prop_order + 1,
+                        existing_slugs={pd.slug for pd in existing_custom_props},
+                    )
+
+            # Merge with existing for value lookups
+            all_prop_defs = {
+                _normalize_property_slug(pd.slug): pd
+                for pd in existing_custom_props
+            }
+            all_prop_defs.update(new_prop_defs)
+            all_option_maps = {}
+            for pd in existing_custom_props:
+                if pd.options:
+                    all_option_maps[pd.slug] = {
+                        key: o.id
+                        for o in pd.options
+                        for key in (o.label.lower().strip(), str(o.value).lower().strip())
+                    }
+            all_option_maps.update(new_option_maps)
+
+            # Set values on new tasks
+            if all_prop_defs:
+                candidate_task_ids = [item["task"].id for item in added_tasks]
+                for mod in surgeon_result.modified_tasks:
+                    if mod.custom_property_values:
+                        mod_task = title_to_task.get(mod.original_title.lower().strip())
+                        if mod_task:
+                            candidate_task_ids.append(mod_task.id)
+
+                existing_pv_map = {}
+                if candidate_task_ids:
+                    pv_result = await db.execute(
+                        select(PropertyValue).where(
+                            PropertyValue.task_id.in_(candidate_task_ids),
+                            PropertyValue.property_id.in_([pd.id for pd in all_prop_defs.values()]),
+                        )
+                    )
+                    existing_pv_map = {
+                        (pv.task_id, pv.property_id): pv
+                        for pv in pv_result.scalars().all()
+                    }
+
+                for item in added_tasks:
+                    nc_task_obj = item["task"]
+                    nc_title = item["title"]
+                    # Find matching NewTask data
+                    nc_data = next(
+                        (nc for nc in surgeon_result.new_tasks
+                         if nc.title.lower().strip() == nc_title.lower().strip()),
+                        None,
+                    )
+                    if nc_data and nc_data.custom_property_values:
+                        _write_custom_property_values(
+                            db, nc_task_obj.id,
+                            [v.model_dump() for v in nc_data.custom_property_values],
+                            all_prop_defs, all_option_maps, existing_pv_map=existing_pv_map,
+                        )
+
+                # Set values on modified tasks
+                for mod in surgeon_result.modified_tasks:
+                    if mod.custom_property_values:
+                        mod_task = title_to_task.get(mod.original_title.lower().strip())
+                        if mod_task:
+                            _write_custom_property_values(
+                                db, mod_task.id,
+                                [v.model_dump() for v in mod.custom_property_values],
+                                all_prop_defs, all_option_maps, existing_pv_map=existing_pv_map,
+                            )
+        except Exception:
+            logger.warning("[Engine] Custom property handling failed in update_plot, continuing", exc_info=True)
 
         # Build added_tasks list with IDs now available
         added_tasks_result = [
@@ -1828,6 +2186,7 @@ Keep it under 250 words.""",
         validation,
         existing_plot_id=None,
         phase_id_map: dict[str, object] | None = None,
+        custom_properties=None,
     ) -> Plot:
         """Write the complete generated plot to the database.
 
@@ -1926,9 +2285,24 @@ Keep it under 250 words.""",
             slug_to_phase_id = {p.slug: p.id for p in phase_objects}
 
         # Create all system properties (phase, status, priority, etc.)
-        from app.services.system_properties import ensure_system_properties
+        from app.services.system_properties import ensure_system_properties, SYSTEM_PROPERTY_DEFS
         sys_props, option_maps = await ensure_system_properties(db, plot.id)
         phase_prop = sys_props["phase"]
+
+        # Create custom properties (1 flush for all definitions + options)
+        custom_prop_defs, custom_option_maps = {}, {}
+        if custom_properties:
+            try:
+                async with db.begin_nested():
+                    custom_prop_defs, custom_option_maps = await _create_custom_property_defs(
+                        db,
+                        plot.id,
+                        custom_properties,
+                        start_order=len(SYSTEM_PROPERTY_DEFS),
+                        existing_slugs={pd.slug for pd in sys_props.values()},
+                    )
+            except Exception:
+                logger.warning("[Engine] Failed to create custom properties, continuing without", exc_info=True)
 
         for i, phase_def in enumerate(phases):
             opt_id = slug_to_phase_id.get(phase_def.slug)
@@ -2001,6 +2375,19 @@ Keep it under 250 words.""",
                 opt_id = priority_option_map.get(task_obj.priority)
                 if opt_id:
                     db.add(PropertyValue(task_id=task_obj.id, property_id=priority_prop.id, value_option_id=opt_id))
+
+            # Custom property values — pure in-memory adds, no extra queries
+            if custom_prop_defs:
+                # Find the task data dict for this task
+                td_match = next((td for td in task_data_list if td["id"] == td_id), None)
+                cpv_data = td_match.get("custom_property_values", []) if td_match else []
+                if cpv_data:
+                    try:
+                        _write_custom_property_values(
+                            db, task_obj.id, cpv_data, custom_prop_defs, custom_option_maps
+                        )
+                    except Exception:
+                        logger.warning(f"[Engine] Failed to write custom props for task '{task_obj.title}'", exc_info=True)
 
         # Create TaskDependency records
         for task_temp_id, depends_on_temp_id in dependencies:

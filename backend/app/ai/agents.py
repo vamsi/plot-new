@@ -204,6 +204,7 @@ class EnricherAgent:
         classification: Classification,
         skeletons: list[dict],
         memory_context: str = "",
+        custom_properties_block: str = "",
     ) -> EnricherOutput:
         adapter = get_intent_adapter(classification.intent)
         intent_block = adapter.to_prompt_block() if adapter else ""
@@ -229,6 +230,7 @@ class EnricherAgent:
             intent_knowledge=intent_block,
             shape_guidance=shape_guidance,
             memory_context=memory_context,
+            custom_properties_block=custom_properties_block,
         )
 
         # Always use parallel processing for speed
@@ -447,6 +449,7 @@ class PlannerAgent:
             intent_knowledge=intent_block,
             shape_guidance=shape_guidance,
             memory_context=memory_context,
+            custom_properties_block="",
         )
 
         semaphore = asyncio.Semaphore(5)
@@ -496,7 +499,11 @@ class PlannerAgent:
                 all_tasks.extend(result)
 
         logger.info(f"[Planner] {len(skeleton.phases)} phases, {len(all_tasks)} tasks (parallel)")
-        return PlannerOutput(phases=skeleton.phases, tasks=all_tasks)
+        return PlannerOutput(
+            phases=skeleton.phases,
+            tasks=all_tasks,
+            custom_properties=skeleton.custom_properties or [],
+        )
 
 
 # =============================================================================
@@ -1219,6 +1226,7 @@ class UnifiedSurgeonAgent:
         task_list: str,
         instruction: str,
         max_order: int,
+        custom_properties_block: str = "No custom properties defined yet.",
     ) -> UnifiedSurgeonOutput:
         system = UNIFIED_SURGEON_SYSTEM.format(
             plot_title=plot_title,
@@ -1228,6 +1236,7 @@ class UnifiedSurgeonAgent:
             task_list=task_list,
             instruction=instruction,
             max_order=max_order,
+            custom_properties_block=custom_properties_block,
         )
         result = await self.llm.generate_structured(
             system=system,

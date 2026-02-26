@@ -258,6 +258,7 @@ async def _run_generation(
                     )
                 _usage_entries.append(("plot_generation:classify", _t_classify))
                 proposed_phases = phase_proposal.phases
+                proposed_custom_properties = getattr(phase_proposal, "custom_properties", []) or []
 
                 logger.info(f"[BG] Using pre-selected: intent={intent}, complexity={complexity}, tasks={final_task_target}")
             else:
@@ -296,6 +297,7 @@ async def _run_generation(
                     icon=combined.icon,
                 )
                 proposed_phases = combined.phases
+                proposed_custom_properties = getattr(combined, "custom_properties", []) or []
 
                 shape_spec = get_shape_spec(classification.output_shape)
                 adapter = get_intent_adapter(classification.intent)
@@ -405,6 +407,7 @@ async def _run_generation(
                             )
                         _usage_entries.append(("plot_generation:phase_correct", _t_correct))
                         proposed_phases = phase_proposal.phases
+                        proposed_custom_properties = getattr(phase_proposal, "custom_properties", []) or []
                         logger.info(f"[BG]   Re-proposed {len(proposed_phases)} phases")
                         continue
                     else:
@@ -679,6 +682,10 @@ async def _run_generation(
                 skeleton_list_str = "\n".join(
                     f"{s['order']}. [{s['phase_slug']}] {s['title']}" for s in skeletons_list
                 )
+                # Build custom properties prompt block for enricher
+                from app.ai.engine import _build_custom_properties_block
+                _custom_props_block = _build_custom_properties_block(proposed_custom_properties) if proposed_custom_properties else ""
+
                 enricher_system = ENRICHER_SYSTEM.format(
                     prompt=prompt,
                     intent=classification.intent,
@@ -689,6 +696,7 @@ async def _run_generation(
                     intent_knowledge=intent_block,
                     shape_guidance=shape_guidance,
                     memory_context=memory_context,
+                    custom_properties_block=_custom_props_block,
                 )
                 all_titles = [s["title"] for s in skeletons_list]
 
@@ -862,6 +870,7 @@ async def _run_generation(
                     "acceptance_criteria": et.acceptance_criteria,
                     "role": et.role,
                     "artifact_hints": [h.model_dump() for h in et.artifact_hints],
+                    "custom_property_values": [v.model_dump() for v in et.custom_property_values] if et.custom_property_values else [],
                 })
 
             dependencies: list[tuple[str, str]] = []
@@ -928,6 +937,7 @@ async def _run_generation(
                 validation=validation,
                 existing_plot_id=plot_id_uuid,
                 phase_id_map=phase_id_map,
+                custom_properties=proposed_custom_properties or None,
             )
 
             logger.info(f"[BG]   Plot saved: {plot.id}")

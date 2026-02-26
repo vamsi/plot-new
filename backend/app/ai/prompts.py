@@ -228,7 +228,25 @@ RULE: If the user's prompt mentions specific days, time periods, channels, categ
 Priority order:
 1. Explicit user structure cues (highest priority)
 2. Output shape semantics (schedule → time periods, itinerary → days)
-3. Generic intent templates (lowest priority — only if nothing else applies)"""
+3. Generic intent templates (lowest priority — only if nothing else applies)
+
+═══════════════════════════════════════
+CUSTOM PROPERTIES
+═══════════════════════════════════════
+
+Generate 2-5 contextually relevant custom properties for this plot. These become filterable/sortable columns.
+
+ALLOWED TYPES: text, number, select, date, checkbox, url
+DO NOT duplicate system properties (status, priority, phase, due_date, assigned_to).
+For select types: provide 3-6 meaningful option labels.
+Slugs: lowercase, hyphens (e.g. "budget-range"). Names: human-readable (e.g. "Budget Range").
+
+Choose properties that add genuine value for THIS project domain:
+- Wedding/Event → Budget Range, Vendor, Booking Status, Guest Impact
+- Software → Story Points, Component, Sprint, Tech Stack
+- Marketing → Channel, Target Audience, Campaign Budget
+- Learning → Difficulty, Resource Type, Time Commitment
+- Personal → Cost, Location, Category"""
 
 
 # =============================================================================
@@ -266,7 +284,14 @@ RULES FOR TASKS:
 5. Each phase should have 3-10 tasks. No single-task phases.
 6. Order values should represent logical execution sequence across the ENTIRE plot (1-based, sequential).
 7. phase_slug must match one of the phase slugs you defined.
-8. Think like a domain expert, not a generic AI."""
+8. Think like a domain expert, not a generic AI.
+
+CUSTOM PROPERTIES:
+- Generate 2-5 contextually relevant custom properties for this plot.
+- Allowed types: text, number, select, date, checkbox, url.
+- Do NOT duplicate system properties (status, priority, phase, due_date, assigned_to).
+- For select types, provide 3-6 meaningful option labels.
+- Slugs: lowercase + hyphens. Names: human-readable."""
 
 
 # =============================================================================
@@ -312,7 +337,12 @@ RULE: If the user's prompt mentions specific days, time periods, channels, categ
 Priority order:
 1. Explicit user structure cues (highest priority)
 2. Output shape semantics (schedule → time periods, itinerary → days)
-3. Generic intent templates (lowest priority — only if nothing else applies)"""
+3. Generic intent templates (lowest priority — only if nothing else applies)
+
+Also generate 2-5 contextually relevant custom_properties for the plot.
+ALLOWED TYPES: text, number, select, date, checkbox, url. DO NOT duplicate system properties (status, priority, phase, due_date, assigned_to).
+For select types: provide 3-6 meaningful option labels. Slugs: lowercase, hyphens. Names: human-readable.
+Choose properties that add genuine value for THIS project domain."""
 
 
 # =============================================================================
@@ -409,6 +439,18 @@ FOR EACH TASK, provide:
     - Prefer document and spreadsheet for most artifacts
     - Use email only for actual communications/drafts, code only for scripts/configs
 
+10. CUSTOM_PROPERTY_VALUES: Set values for the custom properties defined for this plot.
+    - Use the property slug as the key
+    - For select properties, the value MUST exactly match one of the defined option labels
+    - For number properties, provide a numeric value
+    - For date properties, use ISO format (YYYY-MM-DD)
+    - For checkbox properties, use true/false
+    - For text/url properties, provide a string
+    - Only set values that are relevant and meaningful for this specific task
+    - It's OK to omit properties that don't apply to a task
+
+{custom_properties_block}
+
 {memory_context}"""
 
 
@@ -494,6 +536,34 @@ TASK DETAIL RULES (for EVERY task)
     - Only suggest artifacts that would genuinely help execute this task
     - Prefer document and spreadsheet for most artifacts
     - Use email only for actual communications/drafts, code only for scripts/configs
+
+═══════════════════════════════════════
+CUSTOM PROPERTIES
+═══════════════════════════════════════
+
+Generate 2-5 contextually relevant custom properties for this plot. These become filterable/sortable columns in the task table.
+
+ALLOWED TYPES: text, number, select, date, checkbox, url
+DO NOT duplicate system properties (status, priority, phase, due_date, assigned_to).
+
+PROPERTY GUIDELINES:
+- Choose properties that add genuine value for THIS specific project domain
+- For select types: provide 3-6 meaningful option labels
+- Slugs must be URL-safe (lowercase, hyphens): "story-points", "budget-range", "vendor-name"
+- Names should be human-readable: "Story Points", "Budget Range", "Vendor Name"
+
+DOMAIN EXAMPLES:
+- Wedding/Event → Budget Range (select: Under $1K, $1K-$5K, $5K-$10K, $10K+), Vendor (text), Booking Status (select: Not Started, Contacted, Booked, Confirmed), Guest Impact (select: High, Medium, Low)
+- Software → Story Points (number), Component (select: Frontend, Backend, API, Database, DevOps), Sprint (select: Sprint 1, Sprint 2, Sprint 3), Tech Stack (text)
+- Marketing → Channel (select: Email, Social, Paid, SEO, Content), Target Audience (text), Campaign Budget (number), ROI Metric (text)
+- Learning → Difficulty (select: Beginner, Intermediate, Advanced), Resource Type (select: Video, Article, Book, Course), Time Commitment (number)
+- Personal → Cost (number), Location (text), Category (select based on project context)
+
+FOR EACH TASK, set custom_property_values:
+- Use the property slug as the key
+- For select properties, the value MUST exactly match one of the option labels you defined
+- Only set values that are relevant and meaningful for the specific task
+- It's OK to omit properties that don't apply to a particular task
 
 {memory_context}"""
 
@@ -951,7 +1021,17 @@ RULES
 - Do NOT create new tasks that duplicate or closely match any existing task. If the requested work already has a matching task, mention it in your summary instead of recreating it.
 - A SCOPE_ADD typically adds tasks without removing existing ones.
 - A SCOPE_REMOVE typically removes one group of tasks.
-- A PARAMETER_CHANGE typically modifies 15-30% of tasks."""
+- A PARAMETER_CHANGE typically modifies 15-30% of tasks.
+
+═══════════════════════════════════════
+CUSTOM PROPERTIES
+═══════════════════════════════════════
+
+{custom_properties_block}
+
+You MAY add new_custom_properties when the change introduces genuinely new dimensions that don't exist yet (e.g., adding a "Budget" track to a project that didn't have one).
+For new/modified tasks, set custom_property_values using the property slug as key. For select properties, values MUST exactly match defined option labels.
+Allowed types: text, number, select, date, checkbox, url. Do NOT duplicate system properties (status, priority, phase, due_date, assigned_to)."""
 
 
 # =============================================================================
