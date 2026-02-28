@@ -27,7 +27,7 @@ from sqlalchemy.orm import selectinload
 from app.core.auth_context import AuthContext, require_auth
 from app.models.plot import Plot
 from app.models.phase import Phase
-from app.models.task import Task
+from app.models.task import Task, TaskDependency
 from app.models.thread import Thread
 from app.models.artifact import Artifact
 from app.models.plot_collaborator import PlotCollaborator
@@ -178,6 +178,8 @@ async def _get_task(
             selectinload(Task.dependencies),
             selectinload(Task.property_values).selectinload(PropertyValue.option),
             selectinload(Task.multi_select_values).selectinload(MultiSelectValue.option),
+            selectinload(Task.blocked_by_links).selectinload(TaskDependency.depends_on_ref),
+            selectinload(Task.blocking_links).selectinload(TaskDependency.task_ref),
         )
         .where(
             Task.id == task_id,
@@ -202,6 +204,8 @@ async def _get_task_write(
             selectinload(Task.dependencies),
             selectinload(Task.property_values).selectinload(PropertyValue.option),
             selectinload(Task.multi_select_values).selectinload(MultiSelectValue.option),
+            selectinload(Task.blocked_by_links).selectinload(TaskDependency.depends_on_ref),
+            selectinload(Task.blocking_links).selectinload(TaskDependency.task_ref),
         )
         .where(
             Task.id == task_id,

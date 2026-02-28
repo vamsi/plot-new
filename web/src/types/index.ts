@@ -160,6 +160,8 @@ export interface Task {
   is_done: boolean
   trashed_at?: string | null
   dependency_ids: string[]
+  blocked_by?: DependencyInfo[]
+  blocking?: DependencyInfo[]
   artifact_count?: number
   properties: Record<string, PropertyValueData>
   created_at: string
@@ -272,6 +274,14 @@ export interface Dependency {
   done: boolean
 }
 
+export interface DependencyInfo {
+  id: string
+  task_id: string
+  title: string
+  status: string
+  is_done: boolean
+}
+
 export interface TaskDetail {
   id: string
   title: string
@@ -281,7 +291,6 @@ export interface TaskDetail {
   status: string
   priority: string
   dueDate: string
-  estimatedTime: string
   description: string
   labels: Label[]
   checklist: ChecklistItem[]
@@ -289,7 +298,6 @@ export interface TaskDetail {
   blocking: Dependency[]
   acceptanceCriteria?: string[]
   artifactHints?: Array<{ type: string; title: string }>
-  role?: string
 }
 
 // Layout types for plot views (how data is displayed)

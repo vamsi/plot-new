@@ -32,6 +32,7 @@ import { PrimaryPropertiesBar } from './primary-properties-bar'
 import { ExtendedProperties } from './extended-properties'
 import { ArtifactCanvas } from './artifact-canvas'
 import { ResearchPanel } from './research-panel'
+import { DependencySection } from './dependency-section'
 import type { TaskDetail, ChecklistItem as ChecklistItemType, Artifact, PhaseConfig, PropertyDefinition, PlotCollaborator, Task, ResearchResult } from '@/types'
 import { Loader2 } from 'lucide-react'
 
@@ -46,6 +47,7 @@ interface TaskDetailsProps {
   artifacts?: Artifact[]
   phases?: PhaseConfig[]
   onArtifactGenerated?: () => void
+  onDependencyChanged?: () => void
   propertyDefinitions?: PropertyDefinition[]
   onPropertyValueChange?: (taskId: string, propertyId: string, data: Record<string, unknown> | null) => void
   plotId?: string
@@ -396,6 +398,7 @@ export function TaskDetails({
   artifacts,
   phases = [],
   onArtifactGenerated,
+  onDependencyChanged,
   propertyDefinitions = [],
   onPropertyValueChange,
   plotId,
@@ -405,6 +408,10 @@ export function TaskDetails({
   const [localTask, setLocalTask] = useState(task)
   const [researchResult, setResearchResult] = useState<ResearchResult | null>(null)
   const [researchLoading, setResearchLoading] = useState(false)
+
+  useEffect(() => {
+    setLocalTask(task)
+  }, [task])
 
   const handleUpdate = (updates: Partial<TaskDetail>) => {
     setLocalTask((prev) => ({ ...prev, ...updates }))
@@ -521,7 +528,17 @@ export function TaskDetails({
           />
         </div>
 
-        {/* 6. SUB-TASKS — compact, collapsible */}
+        {/* 6. DEPENDENCIES — blocked-by / blocking */}
+        {taskId && (
+          <DependencySection
+            taskId={taskId}
+            dependsOn={localTask.dependsOn}
+            blocking={localTask.blocking}
+            onDependencyChange={onDependencyChanged}
+          />
+        )}
+
+        {/* 7. SUB-TASKS — compact, collapsible */}
         {localTask.checklist.length > 0 && (
           <ChecklistSection
             items={localTask.checklist}

@@ -3,7 +3,7 @@
 // Task detail view rendered inline within the PlotPage (no separate page)
 // =============================================================================
 
-import { useState, useEffect } from 'react'
+import { useCallback, useState, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { ChevronLeftIcon } from '@/components/icons'
 import { TaskDetails } from './task-details'
@@ -20,10 +20,8 @@ import type { Task, Artifact, TaskDetail, PhaseConfig } from '@/types'
 function taskToTaskDetail(task: Task, phaseConfig?: { name: string; color: string }): TaskDetail {
   const suggestions = (task.ai_suggestions || {}) as Record<string, unknown>
   const aiChecklist = (suggestions.checklist as Array<{ title: string; checked: boolean }>) || []
-  const estimateHours = suggestions.estimate_hours as number | undefined
   const acceptanceCriteria = (suggestions.acceptance_criteria as string[]) || []
   const artifactHints = (suggestions.artifact_hints as Array<{ type: string; title: string }>) || []
-  const role = suggestions.role as string | undefined
 
   return {
     id: task.id,
@@ -34,15 +32,17 @@ function taskToTaskDetail(task: Task, phaseConfig?: { name: string; color: strin
     status: task.status,
     priority: task.priority,
     dueDate: task.due_date || '',
-    estimatedTime: estimateHours ? `${estimateHours}h` : '',
     description: task.description || '',
     labels: [],
     checklist: aiChecklist.map((item, i) => ({ id: `ai-${i}`, text: item.title, checked: item.checked })),
-    dependsOn: [],
-    blocking: [],
+    dependsOn: (task.blocked_by || []).map((d: { id: string; task_id: string; title: string; status: string; is_done: boolean }) => ({
+      id: d.task_id, title: d.title, done: d.is_done
+    })),
+    blocking: (task.blocking || []).map((d: { id: string; task_id: string; title: string; status: string; is_done: boolean }) => ({
+      id: d.task_id, title: d.title, done: d.is_done
+    })),
     acceptanceCriteria: acceptanceCriteria.length > 0 ? acceptanceCriteria : undefined,
     artifactHints: artifactHints.length > 0 ? artifactHints : undefined,
-    role: role || undefined,
   }
 }
 
@@ -85,6 +85,17 @@ export function InlineTaskDetail({
   // Subscribe to store task so optimistic property updates flow through
   const storeTask = useActivePlotStore((s) => s.tasks.find(t => t.id === taskId))
 
+  const refreshTask = useCallback(async () => {
+    const taskData = await api.getTask(taskId)
+    setTask(taskData)
+    useActivePlotStore.getState().updateTask(taskId, taskData)
+  }, [taskId])
+
+  const refreshArtifacts = useCallback(async () => {
+    const artifactsData = await api.getArtifacts(taskId)
+    setArtifacts(artifactsData)
+  }, [taskId])
+
   // Fetch task data
   useEffect(() => {
     if (!taskId) return
@@ -94,13 +105,7 @@ export function InlineTaskDetail({
       setError(null)
 
       try {
-        const [taskData, artifactsData] = await Promise.all([
-          api.getTask(taskId),
-          api.getArtifacts(taskId),
-        ])
-
-        setTask(taskData)
-        setArtifacts(artifactsData)
+        await Promise.all([refreshTask(), refreshArtifacts()])
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load task')
       } finally {
@@ -109,7 +114,7 @@ export function InlineTaskDetail({
     }
 
     fetchData()
-  }, [taskId, refreshKey])
+  }, [taskId, refreshKey, refreshTask, refreshArtifacts])
 
   const handleUpdate = async (updates: Partial<TaskDetail>) => {
     if (!task) return
@@ -130,7 +135,9 @@ export function InlineTaskDetail({
     useActivePlotStore.getState().updateTask(taskId, apiUpdates as Partial<Task>)
 
     try {
-      await api.updateTask(taskId, apiUpdates)
+      const updatedTask = await api.updateTask(taskId, apiUpdates)
+      setTask(updatedTask)
+      useActivePlotStore.getState().updateTask(taskId, updatedTask)
     } catch {
       toast.error('Failed to update task')
       setTask(task)
@@ -209,9 +216,13 @@ export function InlineTaskDetail({
           artifacts={artifacts}
           phases={phases}
           onUpdate={handleUpdate}
-          onArtifactGenerated={async () => {
-            const updated = await api.getArtifacts(taskId)
-            setArtifacts(updated)
+          onArtifactGenerated={refreshArtifacts}
+          onDependencyChanged={async () => {
+            try {
+              await refreshTask()
+            } catch {
+              toast.error('Failed to refresh task dependencies')
+            }
           }}
           propertyDefinitions={propertyDefinitions}
           onPropertyValueChange={onPropertyValueChange}

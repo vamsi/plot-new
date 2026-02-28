@@ -736,6 +736,19 @@ class ApiClient {
     })
   }
 
+  async addDependency(taskId: string, dependsOnId: string): Promise<Task> {
+    return this.request<Task>(`/tasks/${taskId}/dependencies`, {
+      method: 'POST',
+      body: JSON.stringify({ depends_on_id: dependsOnId }),
+    })
+  }
+
+  async removeDependency(taskId: string, dependsOnId: string): Promise<void> {
+    return this.request<void>(`/tasks/${taskId}/dependencies/${dependsOnId}`, {
+      method: 'DELETE',
+    })
+  }
+
   async getTrashedTasks(plotId: string): Promise<Task[]> {
     return this.request<Task[]>(`/plots/${plotId}/tasks/trash`)
   }

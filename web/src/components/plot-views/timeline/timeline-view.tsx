@@ -281,6 +281,7 @@ export function TimelineView({
             />
             <TimelineGrid
               groups={groups}
+              tasks={localTasks}
               days={days}
               anchor={anchor}
               viewStartDay={viewStartDay}

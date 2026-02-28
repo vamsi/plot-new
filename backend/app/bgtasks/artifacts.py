@@ -147,6 +147,7 @@ class _TaskContext:
     task_description: str
     acceptance_criteria: list[str]
     neighbor_titles: list[str]
+    role: str = ""
 
 
 async def _generate_single_artifact(
@@ -175,6 +176,7 @@ async def _generate_single_artifact(
             acceptance_criteria=task_ctx.acceptance_criteria,
             neighbor_titles=task_ctx.neighbor_titles,
             plot_id=plot_id,
+            role=task_ctx.role,
         )
     return artifact
 
@@ -252,6 +254,7 @@ async def _run_batch(
                     task_description=t.description or "",
                     acceptance_criteria=suggestions.get("acceptance_criteria", []),
                     neighbor_titles=neighbor_titles,
+                    role=suggestions.get("role", ""),
                 )
 
             # ── Build work queue ─────────────────────────────────────────

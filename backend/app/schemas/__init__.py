@@ -42,6 +42,8 @@ from app.schemas.task import (
     TaskListWithContext,
     TaskActivityResponse,
     TaskDependencyUpdate,
+    DependencyInfo,
+    AddDependencyRequest,
 )
 from app.schemas.thread import (
     ThreadCreate,
@@ -127,6 +129,8 @@ __all__ = [
     "TaskListWithContext",
     "TaskActivityResponse",
     "TaskDependencyUpdate",
+    "DependencyInfo",
+    "AddDependencyRequest",
     # Thread
     "ThreadCreate",
     "ThreadUpdate",

@@ -1,6 +1,6 @@
 // =============================================================================
 // EXTENDED PROPERTIES
-// Collapsible section for labels, estimate, role, and custom properties.
+// Collapsible section for labels and custom properties.
 // "Show N more properties" toggle. Uses existing PropertyRow layout.
 // =============================================================================
 
@@ -54,8 +54,6 @@ export function ExtendedProperties({
   // Count how many extended properties exist
   const extendedCount =
     (hasLabels ? 1 : 0) +
-    (task.estimatedTime ? 1 : 0) +
-    (task.role ? 1 : 0) +
     customProps.length
 
   // Nothing to show
@@ -95,18 +93,6 @@ export function ExtendedProperties({
       {/* Collapsible content */}
       {expanded && (
         <div className="mt-1 border border-border rounded-xl py-1">
-          {task.estimatedTime && (
-            <PropertyRow label="Estimate">
-              <span className="text-sm text-foreground">{task.estimatedTime}</span>
-            </PropertyRow>
-          )}
-
-          {task.role && (
-            <PropertyRow label="Role">
-              <span className="text-sm text-foreground">{task.role}</span>
-            </PropertyRow>
-          )}
-
           {hasLabels && (
             <PropertyRow label="Labels">
               <div className="flex items-center gap-2 flex-wrap">

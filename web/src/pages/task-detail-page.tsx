@@ -43,6 +43,13 @@ export function TaskFullPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
+  const refreshTask = useCallback(async () => {
+    if (!taskId) return null
+    const updated = await api.getTask(taskId)
+    setTask(updated)
+    return updated
+  }, [taskId])
+
   useEffect(() => {
     if (!taskId) return
     setLoading(true)
@@ -162,6 +169,13 @@ export function TaskFullPage() {
             if (!taskId) return
             const updated = await api.getArtifacts(taskId)
             setArtifacts(updated)
+          }}
+          onDependencyChanged={async () => {
+            try {
+              await refreshTask()
+            } catch {
+              toast.error('Failed to refresh task dependencies')
+            }
           }}
           propertyDefinitions={plot?.property_definitions}
           onPropertyValueChange={handlePropertyValueChange}

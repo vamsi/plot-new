@@ -878,6 +878,7 @@ class DecompositionEngine:
                 artifact_title=artifact_title,
                 mcp_tools=mcp_tool_defs,
                 mcp_tool_executor=_mcp_executor if mcp_tools else None,
+                role=suggestions.get("role", ""),
             )
 
         # Type label and color mapping (from block registry)
@@ -942,6 +943,7 @@ class DecompositionEngine:
         plot_id=None,
         mcp_tools: list[dict] | None = None,
         mcp_tool_executor=None,
+        role: str = "",
     ) -> Artifact:
         """Generate an artifact using pre-loaded context (no extra DB reads).
 
@@ -961,6 +963,7 @@ class DecompositionEngine:
                 artifact_title=artifact_title,
                 mcp_tools=mcp_tools,
                 mcp_tool_executor=mcp_tool_executor if mcp_tools else None,
+                role=role,
             )
 
         config = block_registry.get_artifact_config(artifact_type)

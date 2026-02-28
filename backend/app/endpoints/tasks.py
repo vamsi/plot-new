@@ -8,12 +8,12 @@ from datetime import datetime, timezone
 from typing import List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from sqlalchemy import select, func
 from sqlalchemy.orm import selectinload
 
 from app.core.auth_context import AuthContext, require_auth
-from app.models.task import Task, TaskActivity
+from app.models.task import Task, TaskActivity, TaskDependency
 from app.models.artifact import Artifact
 from app.models.plot import Plot
 from app.models.property_value import PropertyValue
@@ -26,6 +26,8 @@ from app.schemas import (
     TaskListResponse,
     TaskListWithContext,
     TaskActivityResponse,
+    DependencyInfo,
+    AddDependencyRequest,
 )
 from app.services.events import emit_event
 
@@ -96,6 +98,38 @@ def _build_properties_dict(task: Task) -> dict:
     return props
 
 
+def _build_blocked_by(task: Task) -> list[DependencyInfo]:
+    """Build blocked_by list from task.blocked_by_links (this task depends on ...)."""
+    result = []
+    for link in (task.blocked_by_links or []):
+        ref = link.depends_on_ref
+        if ref:
+            result.append(DependencyInfo(
+                id=link.id,
+                task_id=ref.id,
+                title=ref.title,
+                status=ref.status,
+                is_done=ref.is_done or False,
+            ))
+    return result
+
+
+def _build_blocking(task: Task) -> list[DependencyInfo]:
+    """Build blocking list from task.blocking_links (... depends on this task)."""
+    result = []
+    for link in (task.blocking_links or []):
+        ref = link.task_ref
+        if ref:
+            result.append(DependencyInfo(
+                id=link.id,
+                task_id=ref.id,
+                title=ref.title,
+                status=ref.status,
+                is_done=ref.is_done or False,
+            ))
+    return result
+
+
 def task_to_response(task: Task) -> TaskResponse:
     return TaskResponse(
         id=task.id,
@@ -115,6 +149,8 @@ def task_to_response(task: Task) -> TaskResponse:
         assigned_to_id=task.assigned_to_id,
         parent_task_id=task.parent_task_id,
         dependency_ids=[dep.id for dep in task.dependencies] if task.dependencies else [],
+        blocked_by=_build_blocked_by(task),
+        blocking=_build_blocking(task),
         properties=_build_properties_dict(task),
         created_at=task.created_at,
         updated_at=task.updated_at,
@@ -137,6 +173,8 @@ def task_to_list_response(task: Task, artifact_count: int = 0) -> TaskListRespon
         assigned_to_id=task.assigned_to_id,
         dependency_count=len(task.dependencies) if task.dependencies else 0,
         artifact_count=artifact_count,
+        blocked_by=_build_blocked_by(task),
+        blocking=_build_blocking(task),
         properties=_build_properties_dict(task),
         created_at=task.created_at,
         updated_at=task.updated_at,
@@ -171,6 +209,8 @@ async def list_tasks(
             selectinload(Task.dependencies),
             selectinload(Task.property_values).selectinload(PropertyValue.option),
             selectinload(Task.multi_select_values).selectinload(MultiSelectValue.option),
+            selectinload(Task.blocked_by_links).selectinload(TaskDependency.depends_on_ref),
+            selectinload(Task.blocking_links).selectinload(TaskDependency.task_ref),
         )
         .where(Task.plot_id == plot.id, Task.trashed_at.is_(None))
     )
@@ -237,6 +277,8 @@ async def create_task(
             selectinload(Task.dependencies),
             selectinload(Task.property_values).selectinload(PropertyValue.option),
             selectinload(Task.multi_select_values).selectinload(MultiSelectValue.option),
+            selectinload(Task.blocked_by_links).selectinload(TaskDependency.depends_on_ref),
+            selectinload(Task.blocking_links).selectinload(TaskDependency.task_ref),
         )
         .where(Task.id == task.id)
     )
@@ -333,6 +375,7 @@ async def update_task(
 ):
     """Update a task."""
     was_done = task.is_done
+    old_due_date = task.due_date
     update_data = data.model_dump(exclude_unset=True)
 
     # Snapshot original fields for memory capture
@@ -369,9 +412,13 @@ async def update_task(
         changed_fields=set(update_data.keys()),
     )
 
+    # Cascade due_date changes to dependent tasks
+    if "due_date" in update_data and task.due_date and old_due_date:
+        from app.services.dependency_cascade import cascade_due_date_change
+        await cascade_due_date_change(auth.db, task, old_due_date, task.due_date)
+
     # Detect status change for conditional event
     status_changed = "status" in update_data
-    old_status = was_done  # approximate — was_done tracks the done flag
 
     await auth.db.commit()
     await auth.db.refresh(task)
@@ -458,6 +505,8 @@ async def list_trashed_tasks(
             selectinload(Task.dependencies),
             selectinload(Task.property_values).selectinload(PropertyValue.option),
             selectinload(Task.multi_select_values).selectinload(MultiSelectValue.option),
+            selectinload(Task.blocked_by_links).selectinload(TaskDependency.depends_on_ref),
+            selectinload(Task.blocking_links).selectinload(TaskDependency.task_ref),
         )
         .where(Task.plot_id == plot.id, Task.trashed_at.isnot(None))
         .order_by(Task.trashed_at.desc())
@@ -554,3 +603,128 @@ async def list_task_activities(
         )
         for a in activities
     ]
+
+
+# =============================================================================
+# DEPENDENCIES (blocked-by / blocking)
+# =============================================================================
+
+@router.post("/tasks/{task_id}/dependencies", response_model=TaskResponse)
+async def add_dependency(
+    data: AddDependencyRequest,
+    task: TaskWriteDep,
+    auth: AuthContext = Depends(require_auth),
+):
+    """Add a blocked-by dependency: task is blocked by depends_on_id."""
+    # Self-dependency check
+    if data.depends_on_id == task.id:
+        raise HTTPException(status_code=400, detail="A task cannot depend on itself")
+
+    # Validate target exists in same plot
+    target = await auth.db.execute(
+        select(Task).where(Task.id == data.depends_on_id, Task.plot_id == task.plot_id)
+    )
+    target_task = target.scalar_one_or_none()
+    if not target_task:
+        raise HTTPException(status_code=404, detail="Target task not found in this plot")
+
+    # Duplicate check
+    existing = await auth.db.execute(
+        select(TaskDependency).where(
+            TaskDependency.task_id == task.id,
+            TaskDependency.depends_on_id == data.depends_on_id,
+        )
+    )
+    if existing.scalar_one_or_none():
+        raise HTTPException(status_code=400, detail="Dependency already exists")
+
+    # Circular dependency check via DFS
+    # Load all edges for the plot and check if depends_on_id can reach task_id
+    all_deps = await auth.db.execute(
+        select(TaskDependency.task_id, TaskDependency.depends_on_id)
+        .join(Task, TaskDependency.task_id == Task.id)
+        .where(Task.plot_id == task.plot_id)
+    )
+    # Build adjacency: depends_on_id -> [task_ids that depend on it]
+    # We want to check: starting from task.id, following depends_on edges, can we reach depends_on_id?
+    # Actually we need: starting from depends_on_id, following blocked_by edges, can we reach task_id?
+    # Graph: task_id -> depends_on_id means "task_id is blocked by depends_on_id"
+    # If we add task_id blocked by depends_on_id, we need to check:
+    # does depends_on_id eventually depend on task_id? (cycle)
+    adjacency: dict[UUID, list[UUID]] = {}
+    for row in all_deps.all():
+        adjacency.setdefault(row[0], []).append(row[1])
+
+    # DFS from depends_on_id following blocked-by edges
+    visited: set[UUID] = set()
+    stack = [data.depends_on_id]
+    while stack:
+        current = stack.pop()
+        if current == task.id:
+            raise HTTPException(status_code=400, detail="Adding this dependency would create a cycle")
+        if current in visited:
+            continue
+        visited.add(current)
+        stack.extend(adjacency.get(current, []))
+
+    # Create dependency
+    dep = TaskDependency(task_id=task.id, depends_on_id=data.depends_on_id)
+    auth.db.add(dep)
+
+    # Auto date cascade
+    if target_task.due_date and task.due_date and task.due_date <= target_task.due_date:
+        old_task_due_date = task.due_date
+        from datetime import timedelta
+        from app.services.dependency_cascade import cascade_due_date_change
+        from app.services.system_properties import sync_task_columns_to_properties
+
+        shift = (target_task.due_date - task.due_date).days + 1
+        task.due_date = task.due_date + timedelta(days=shift)
+        if task.start_date:
+            task.start_date = task.start_date + timedelta(days=shift)
+
+        await sync_task_columns_to_properties(
+            db=auth.db,
+            task=task,
+            plot_id=task.plot_id,
+            changed_fields={"due_date"},
+        )
+        await cascade_due_date_change(auth.db, task, old_task_due_date, task.due_date)
+
+    await auth.db.commit()
+
+    # Re-fetch with all relationships
+    result = await auth.db.execute(
+        select(Task)
+        .options(
+            selectinload(Task.dependencies),
+            selectinload(Task.property_values).selectinload(PropertyValue.option),
+            selectinload(Task.multi_select_values).selectinload(MultiSelectValue.option),
+            selectinload(Task.blocked_by_links).selectinload(TaskDependency.depends_on_ref),
+            selectinload(Task.blocking_links).selectinload(TaskDependency.task_ref),
+        )
+        .where(Task.id == task.id)
+    )
+    task = result.scalar_one()
+    return task_to_response(task)
+
+
+@router.delete("/tasks/{task_id}/dependencies/{depends_on_id}", status_code=204)
+async def remove_dependency(
+    task: TaskWriteDep,
+    depends_on_id: UUID = Path(...),
+    auth: AuthContext = Depends(require_auth),
+):
+    """Remove a blocked-by dependency."""
+    result = await auth.db.execute(
+        select(TaskDependency).where(
+            TaskDependency.task_id == task.id,
+            TaskDependency.depends_on_id == depends_on_id,
+        )
+    )
+    dep = result.scalar_one_or_none()
+    if not dep:
+        raise HTTPException(status_code=404, detail="Dependency not found")
+
+    await auth.db.delete(dep)
+    await auth.db.commit()

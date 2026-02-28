@@ -7,11 +7,14 @@ import type { DayInfo, DragState, ZoomLevel } from './timeline-types'
 import { TIMELINE_CONFIG } from './timeline-types'
 import { taskToDayRange, dayRangeToPixels } from './timeline-utils'
 import type { MonthDivider } from './timeline-utils'
+import type { Task } from '@/types'
 import type { TaskGroup } from '../shared'
 import { TimelineBar } from './timeline-bar'
+import { DependencyArrows } from './dependency-arrows'
 
 interface TimelineGridProps {
   groups: TaskGroup[]
+  tasks: Task[]
   days: DayInfo[]
   anchor: Date
   viewStartDay: number
@@ -30,6 +33,7 @@ function useCellGrid(zoom: ZoomLevel): boolean {
 
 export function TimelineGrid({
   groups,
+  tasks,
   days,
   anchor,
   viewStartDay,
@@ -147,6 +151,15 @@ export function TimelineGrid({
           style={{ left: d.px }}
         />
       ))}
+
+      {/* Dependency arrows overlay */}
+      <DependencyArrows
+        groups={groups}
+        tasks={tasks}
+        anchor={anchor}
+        viewStartDay={viewStartDay}
+        dayWidth={dayWidth}
+      />
 
       {isNoneGrouping ? (
         // Flat — no group headers, just task rows

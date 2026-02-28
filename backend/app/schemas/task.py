@@ -39,6 +39,20 @@ class TaskUpdate(BaseSchema):
     is_done: Optional[bool] = None
 
 
+class DependencyInfo(BaseSchema):
+    """Info about a related task in a dependency relationship."""
+    id: UUID
+    task_id: UUID
+    title: str
+    status: str
+    is_done: bool
+
+
+class AddDependencyRequest(BaseSchema):
+    """Request to add a dependency (blocked-by relationship)."""
+    depends_on_id: UUID
+
+
 class TaskResponse(BaseResponseSchema):
     """Task response schema."""
 
@@ -58,6 +72,8 @@ class TaskResponse(BaseResponseSchema):
     assigned_to_id: Optional[UUID]
     parent_task_id: Optional[UUID]
     dependency_ids: List[UUID] = []
+    blocked_by: List[DependencyInfo] = []
+    blocking: List[DependencyInfo] = []
     properties: dict = {}
 
 
@@ -77,6 +93,8 @@ class TaskListResponse(BaseResponseSchema):
     assigned_to_id: Optional[UUID]
     dependency_count: int = 0
     artifact_count: int = 0
+    blocked_by: List[DependencyInfo] = []
+    blocking: List[DependencyInfo] = []
     properties: dict = {}
 
 

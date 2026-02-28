@@ -917,9 +917,15 @@ class ArtifactGenAgent:
         artifact_title: str,
         mcp_tools: list[dict] | None = None,
         mcp_tool_executor=None,
+        role: str = "",
     ) -> dict:
         """Returns the artifact content as a parsed JSON dict."""
         type_instructions = block_registry.get_artifact_instructions(artifact_type) or _DEFAULT_TYPE_INSTRUCTIONS
+
+        persona_block = (
+            f"\n\nASSUME THE ROLE: You are a {role}. Write from this expert perspective "
+            f"— use the vocabulary, priorities, and quality standards of a {role}."
+        ) if role else ""
 
         system = ARTIFACT_SYSTEM.format(
             plot_title=plot_title,
@@ -931,7 +937,7 @@ class ArtifactGenAgent:
             artifact_type=artifact_type,
             artifact_title=artifact_title,
             type_instructions=type_instructions,
-        )
+        ) + persona_block
 
         user_msg = f"Generate the {artifact_type}: {artifact_title}"
 

@@ -68,7 +68,20 @@ class Task(BaseModel):
         secondary="task_dependencies",
         primaryjoin="Task.id == TaskDependency.task_id",
         secondaryjoin="Task.id == TaskDependency.depends_on_id",
-        backref="dependents"
+        backref="dependents",
+        overlaps="blocked_by_links,blocking_links,task_ref,depends_on_ref",
+    )
+
+    # Explicit link relationships for richer loading (includes TaskDependency.id)
+    blocked_by_links = relationship(
+        "TaskDependency", foreign_keys="TaskDependency.task_id",
+        cascade="all, delete-orphan", lazy="selectin",
+        overlaps="dependencies,dependents,task_ref,depends_on_ref",
+    )
+    blocking_links = relationship(
+        "TaskDependency", foreign_keys="TaskDependency.depends_on_id",
+        cascade="all, delete-orphan", lazy="selectin",
+        overlaps="dependencies,dependents,task_ref,depends_on_ref",
     )
 
 
@@ -82,6 +95,10 @@ class TaskDependency(BaseModel):
 
     task_id = Column(uuid_fk_type, ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False, index=True)
     depends_on_id = Column(uuid_fk_type, ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False, index=True)
+
+    # Relationships to load related task data
+    task_ref = relationship("Task", foreign_keys=[task_id], overlaps="blocked_by_links,blocking_links,dependencies,dependents")
+    depends_on_ref = relationship("Task", foreign_keys=[depends_on_id], overlaps="blocked_by_links,blocking_links,dependencies,dependents")
 
 
 class TaskActivity(BaseModel):
