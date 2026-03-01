@@ -22,6 +22,7 @@ COMPLEXITY_TARGETS: dict[str, tuple[int, int]] = {
 # Shapes that force a specific group_target
 SHAPE_GROUP_OVERRIDES: dict[str, int] = {
     "checklist": 1,
+    "document": 1,
 }
 
 

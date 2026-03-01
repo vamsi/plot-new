@@ -77,6 +77,12 @@ SHAPES: dict[str, ShapeSpec] = {
         task_detail_focus="current status, date logged, key notes, next action, contact info, priority",
         scheduler_mode="pass",
     ),
+    "document": ShapeSpec(
+        name="document",
+        phase_semantics='Document sections in logical order — use a single group called "Sections"',
+        task_detail_focus="substantive section content (200-500 words), supporting data, key arguments, professional prose",
+        scheduler_mode="pass",
+    ),
 }
 
 
@@ -106,6 +112,8 @@ _INTENT_SHAPE_DEFAULTS: dict[str, str] = {
 _PROMPT_SHAPE_PATTERNS: list[tuple[str, str]] = [
     # Checklist (specific multi-word patterns — check before travel keywords)
     (r"\b(checklist|packing\s+list|grocery|shopping\s+list|to[\s-]?do\s+list|moving\s+checklist|cleaning\s+list)", "checklist"),
+    # Document / long-form writing (check before comparison)
+    (r"\b(write\s+(a|an|my|the)|draft\s+(a|an|my|the)|business\s+plan\b|pitch\s+deck|white\s*paper|strategy\s+document|marketing\s+plan|project\s+proposal|grant\s+proposal|policy\s+document|handbook\b|playbook\b|manifesto\b|report\s+on|memo\s+on)", "document"),
     # Comparison / evaluation (check before generic patterns)
     (r"\b(compare|vs\.?|versus|pros?\s+and\s+cons?|evaluate\s+\w|which\s+(is|are)\s+better|decide\s+between|choose\s+between|head[\s-]to[\s-]head|benchmark|side[\s-]by[\s-]side|rank\s+\w|score\s+\w|rate\s+\w|assess\s+\w)", "comparison"),
     # Tracker / registry (check before pipeline keywords)
@@ -148,7 +156,27 @@ _CONTENT_MODE_PATTERNS: list[str] = [
     # Recommendations / ideas pattern
     r"\b(recommend|suggestion|idea.?\s+for|pick.?\s+for|best\s+\w+\s+for)",
     # "give me" / "list of" / "what are" patterns
-    r"\b(give\s+me|list\s+of|what\s+(are|should)|suggest)\b.*\b(meal|recipe|book|movie|show|place|exercise|gift|idea|name|song|podcast|restaurant|activity|game|app|tool|question|theme|topic)",
+    r"\b(give\s+me|list\s+of|what\s+(are|should)|suggest)\b.*\b(meal|recipe|book|movie|show|place|exercise|gift|idea|name|song|podcast|restaurant|activity|game|app|tool|question|theme|topic|blog|article|email|tweet|headline|tip|hack|example)",
+    # Blog / article / post titles (quantity signals content items)
+    r"\b\d+\s+(blog|article|post|essay|piece|column|editorial|op[\s-]?ed|story|storie)s?\b",
+    # Email / newsletter subjects
+    r"\b\d+\s+(email|subject\s+line|newsletter|drip\s+(email|sequence)|cold\s+email)s?\b",
+    # Social media content ideas
+    r"\b\d+\s+(tweet|reel|stor(y|ies)|caption|hook|headline|tagline|slogan|tiktok|instagram\s+post|linkedin\s+post)s?\b",
+    # Creative titles / topics / themes
+    r"\b\d+\s+(title|topic|theme|prompt|concept|pitch|angle|talking\s+point)s?\b",
+    # Generic "N things" — tips, tricks, hacks, ways, reasons, etc.
+    r"\b\d+\s+(?:\w+\s+){0,3}(idea|tip|trick|hack|way|reason|example|strateg(?:y|ies)|tactic|step|lesson|rule|principle|mistake|myth|fact|stat|quote|insight|takeaway|benefit|feature|use\s+case)s?\b",
+    # "top N" / "best N" / "list of N" — strong content-list signals
+    r"\b(list\s+of\s+\d+|top\s+\d+|best\s+\d+|\d+\s+best)\b",
+]
+
+
+# Phrases that signal action/process mode even when quantity patterns match.
+# Checked BEFORE content patterns — if present, force content_mode=false.
+_ACTION_MODE_OVERRIDES: list[str] = [
+    r"\b(help\s+me|help\s+us|how\s+to|how\s+do\s+i|plan\s+to|guide\s+me|walk\s+me\s+through)",
+    r"\b(outline|draft|edit|review|publish|coordinate|manage|organize|schedule)\s+.{0,20}\d+\s+\w+",
 ]
 
 
@@ -157,8 +185,16 @@ def infer_content_mode(intent: str, prompt: str) -> bool:
 
     Content mode = tasks ARE the items (meals, books, exercises, places).
     Action mode = tasks are steps to accomplish a goal.
+
+    Process-word overrides (e.g. "help me write 10 blogs") force action mode
+    even when quantity patterns would otherwise trigger content mode.
     """
     prompt_lower = prompt.lower()
+
+    # Check for action/process overrides first
+    for pattern in _ACTION_MODE_OVERRIDES:
+        if re.search(pattern, prompt_lower):
+            return False
 
     for pattern in _CONTENT_MODE_PATTERNS:
         if re.search(pattern, prompt_lower):
@@ -190,3 +226,66 @@ def infer_output_shape(intent: str, prompt: str, complexity: str = "medium") -> 
         return "checklist"
 
     return "project"
+
+
+# =============================================================================
+# CLASSIFICATION GUARDRAIL: Shape × Intent × Content Mode compatibility
+# =============================================================================
+
+# Shapes that ALWAYS force a specific content_mode regardless of inference.
+_SHAPE_CONTENT_MODE_FORCE: dict[str, bool] = {
+    "document": False,     # Documents are structured writing, not item lists
+    "comparison": False,   # Comparisons are analysis workflows
+    "tracker": False,      # Trackers manage items through status stages
+}
+
+# (intent, content_mode) → preferred shapes in priority order.
+# If the current shape isn't in this list, it gets corrected to the first entry.
+_PREFERRED_SHAPES: dict[tuple[str, bool], list[str]] = {
+    # Content mode (tasks = items)
+    ("create", True):    ["checklist", "calendar"],
+    ("learn", True):     ["checklist", "curriculum"],
+    ("research", True):  ["checklist"],
+    ("campaign", True):  ["calendar", "checklist"],
+    ("personal", True):  ["checklist", "routine"],
+    ("event", True):     ["checklist", "schedule"],
+    ("travel", True):    ["itinerary", "checklist"],
+    ("ops", True):       ["checklist", "routine"],
+
+    # Action mode (tasks = steps)
+    ("create", False):   ["project", "calendar", "document"],
+    ("build", False):    ["project", "checklist"],
+    ("launch", False):   ["project", "checklist"],
+    ("campaign", False): ["calendar", "project"],
+    ("pipeline", False): ["project", "tracker"],
+    ("roadmap", False):  ["project"],
+    ("ops", False):      ["routine", "project", "checklist", "tracker"],
+    ("event", False):    ["schedule", "project", "budget"],
+    ("learn", False):    ["curriculum", "project"],
+    ("research", False): ["comparison", "project"],
+    ("travel", False):   ["itinerary", "schedule"],
+    ("personal", False): ["routine", "project", "checklist", "tracker"],
+}
+
+
+def validate_classification(
+    intent: str,
+    output_shape: str,
+    content_mode: bool,
+) -> tuple[str, bool]:
+    """Correct contradictory shape × intent × content_mode combinations.
+
+    Returns (corrected_shape, corrected_content_mode). If the combination is
+    already valid, returns the inputs unchanged.
+    """
+    # 1. Shape-forced content_mode overrides
+    if output_shape in _SHAPE_CONTENT_MODE_FORCE:
+        content_mode = _SHAPE_CONTENT_MODE_FORCE[output_shape]
+
+    # 2. Check if current shape is compatible with (intent, content_mode)
+    key = (intent, content_mode)
+    allowed = _PREFERRED_SHAPES.get(key)
+    if allowed and output_shape not in allowed:
+        output_shape = allowed[0]
+
+    return output_shape, content_mode

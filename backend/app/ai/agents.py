@@ -689,7 +689,7 @@ class ValidatorAgent:
 
         # Single-task group warning: skip for checklist (1 group is expected)
         # and shapes where uneven distribution is natural (itinerary, budget)
-        if output_shape not in ("checklist", "itinerary", "budget"):
+        if output_shape not in ("checklist", "document", "itinerary", "budget"):
             single = [g for g, n in group_counts.items() if n == 1]
             if single:
                 warnings.append(f"Groups with only 1 task: {single}")
@@ -718,8 +718,8 @@ class ValidatorAgent:
         if huge:
             warnings.append(f"{len(huge)} tasks with estimates >80h (should be split)")
 
-        # Priority distribution — skip for checklist/routine where uniform priority is fine
-        if output_shape not in ("checklist", "routine"):
+        # Priority distribution — skip for checklist/routine/document where uniform priority is fine
+        if output_shape not in ("checklist", "routine", "document"):
             priorities = [c.get("priority") for c in tasks]
             if len(set(priorities)) <= 1 and count > 5:
                 warnings.append("All tasks have the same priority — should be distributed")
@@ -765,6 +765,19 @@ class ValidatorAgent:
             if count > 0 and missing_estimates / count > 0.3:
                 warnings.append(
                     f"Budget shape has {missing_estimates}/{count} tasks missing cost estimates"
+                )
+        if output_shape == "document":
+            if len(group_counts) > 1:
+                warnings.append("Document shape should have only 1 group (Sections)")
+            if count < 4:
+                warnings.append(f"Document has only {count} sections — most documents need at least 4")
+            if count > 20:
+                warnings.append(f"Document has {count} sections — consider consolidating to under 20")
+            thin_sections = [c for c in tasks if len(c.get("description", "")) < 100]
+            if thin_sections:
+                warnings.append(
+                    f"{len(thin_sections)} section(s) have thin descriptions (<100 chars) — "
+                    f"document sections should be substantive prose (200-500 words)"
                 )
 
         # Score

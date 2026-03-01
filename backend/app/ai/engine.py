@@ -452,6 +452,7 @@ class DecompositionEngine:
         complexity: str | None = None,
         intent: str | None = None,
         task_target: int | None = None,
+        output_shape: str | None = None,
     ) -> Plot:
         """
         Generate a complete plot from a natural language prompt.
@@ -467,9 +468,21 @@ class DecompositionEngine:
 
         if complexity and intent:
             # Build synthetic classification from pre-selected values
+            from app.ai.shapes import _SHAPE_CONTENT_MODE_FORCE
             default_tasks, default_groups = COMPLEXITY_TARGETS.get(complexity, (20, 4))
             final_task_target = task_target or default_tasks
-            inferred_shape = infer_output_shape(intent, prompt, complexity)
+
+            if output_shape:
+                inferred_shape = output_shape
+                if output_shape in _SHAPE_CONTENT_MODE_FORCE:
+                    inferred_content_mode = _SHAPE_CONTENT_MODE_FORCE[output_shape]
+                elif output_shape in ("checklist", "calendar"):
+                    inferred_content_mode = True
+                else:
+                    inferred_content_mode = False
+            else:
+                inferred_shape = infer_output_shape(intent, prompt, complexity)
+                inferred_content_mode = infer_content_mode(intent, prompt)
 
             classification = Classification(
                 intent=intent,
@@ -483,7 +496,7 @@ class DecompositionEngine:
                 summary=prompt[:200],
                 assumptions=[],
                 output_shape=inferred_shape,
-                content_mode=infer_content_mode(intent, prompt),
+                content_mode=inferred_content_mode,
             )
             logger.info(f"[Engine] Using pre-selected: intent={intent}, complexity={complexity}, shape={inferred_shape}, tasks={final_task_target}")
         else:
@@ -492,6 +505,16 @@ class DecompositionEngine:
                 team_size=team_size,
                 target_date=target_date,
             )
+            # User-selected shape overrides LLM inference
+            if output_shape:
+                from app.ai.shapes import _SHAPE_CONTENT_MODE_FORCE
+                classification.output_shape = output_shape
+                if output_shape in _SHAPE_CONTENT_MODE_FORCE:
+                    classification.content_mode = _SHAPE_CONTENT_MODE_FORCE[output_shape]
+                elif output_shape in ("checklist", "calendar"):
+                    classification.content_mode = True
+                else:
+                    classification.content_mode = False
 
         # ── Step 2: Plan (single-pass: grouping + detailed tasks) ──
         from app.services.agent_memory import get_memory_context

@@ -49,7 +49,7 @@ class Classification(BaseModel):
     )
     output_shape: str = Field(
         default="project",
-        description="One of: project, schedule, itinerary, calendar, routine, budget, curriculum, checklist, comparison, tracker"
+        description="One of: project, schedule, itinerary, calendar, routine, budget, curriculum, checklist, comparison, tracker, document"
     )
     icon: str = Field(
         default="",

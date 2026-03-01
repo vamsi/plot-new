@@ -63,6 +63,7 @@ interface GenerationParams {
   intent?: string
   taskTarget?: number
   plotId?: string
+  shape?: string
 }
 
 // Session storage key for generation state
@@ -592,6 +593,7 @@ export function GeneratingPage() {
         complexity: location.state.complexity,
         intent: location.state.intent,
         taskTarget: location.state.taskTarget,
+        shape: location.state.shape,
       }
       saveToSession(params)
       return params
@@ -680,6 +682,7 @@ export function GeneratingPage() {
       complexity: params.complexity as AIGeneratePlotRequest['complexity'],
       intent: params.intent as AIGeneratePlotRequest['intent'],
       task_target: params.taskTarget,
+      output_shape: params.shape,
     }
 
     try {

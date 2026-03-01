@@ -138,6 +138,10 @@ _SHAPE_VIEWS: dict[str, list[_ViewDef]] = {
         ("Status List", "list"),
         ("Full Details", "grid"),
     ],
+    "document": [
+        ("Document Outline", "list"),
+        ("All Sections", "grid"),
+    ],
 }
 
 # Intent-specific name overrides: (shape, intent) → {view_index: new_name}

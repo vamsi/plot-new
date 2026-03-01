@@ -48,6 +48,8 @@ INTENT_ICONS: dict[str, str] = {
     "event": "🎉",
     "create": "✏️",
     "learn": "🎓",
+    "research": "🔍",
+    "travel": "✈️",
     "personal": "🌟",
 }
 
@@ -102,6 +104,7 @@ def start_generation(
     complexity: str | None = None,
     intent: str | None = None,
     task_target: int | None = None,
+    output_shape: str | None = None,
 ) -> GenerationTask:
     """Launch a background generation task. Returns immediately."""
     _cleanup_old_tasks()
@@ -118,6 +121,7 @@ def start_generation(
             complexity=complexity,
             intent=intent,
             task_target=task_target,
+            output_shape=output_shape,
         )
     )
     return task
@@ -163,6 +167,7 @@ async def _run_generation(
     complexity: str | None,
     intent: str | None,
     task_target: int | None,
+    output_shape: str | None = None,
 ):
     """
     Runs the full 6-step generation pipeline in the background.
@@ -211,11 +216,30 @@ async def _run_generation(
 
             if complexity and intent:
                 # Pre-selected: instant classification + fast organization proposal (Haiku)
-                from app.ai.shapes import infer_output_shape, infer_content_mode
+                from app.ai.shapes import infer_output_shape, infer_content_mode, validate_classification, _SHAPE_CONTENT_MODE_FORCE
 
                 default_tasks, default_groups = COMPLEXITY_TARGETS.get(complexity, (20, 4))
                 final_task_target = task_target or default_tasks
-                inferred_shape = infer_output_shape(intent, prompt, complexity)
+
+                if output_shape:
+                    # User explicitly selected a shape — skip inference
+                    inferred_shape = output_shape
+                    # Derive content_mode: checklist/calendar default to True (content items),
+                    # shapes with forced modes use that, everything else defaults to False
+                    if output_shape in _SHAPE_CONTENT_MODE_FORCE:
+                        inferred_content_mode = _SHAPE_CONTENT_MODE_FORCE[output_shape]
+                    elif output_shape in ("checklist", "calendar"):
+                        inferred_content_mode = True
+                    else:
+                        inferred_content_mode = False
+                else:
+                    inferred_shape = infer_output_shape(intent, prompt, complexity)
+                    inferred_content_mode = infer_content_mode(intent, prompt)
+
+                # Guardrail: fix contradictory shape × intent × content_mode combos
+                inferred_shape, inferred_content_mode = validate_classification(
+                    intent, inferred_shape, inferred_content_mode,
+                )
 
                 classification = Classification(
                     intent=intent,
@@ -230,7 +254,7 @@ async def _run_generation(
                     assumptions=[],
                     output_shape=inferred_shape,
                     icon=INTENT_ICONS.get(intent, "📋"),
-                    content_mode=infer_content_mode(intent, prompt),
+                    content_mode=inferred_content_mode,
                 )
 
                 shape_spec = get_shape_spec(classification.output_shape)
@@ -295,6 +319,24 @@ async def _run_generation(
                 async def _propose_org(cls_future):
                     # Wait for classification so we can inject intent/shape context
                     cls = await cls_future
+
+                    # User-selected shape overrides LLM inference
+                    if output_shape:
+                        from app.ai.shapes import _SHAPE_CONTENT_MODE_FORCE
+                        cls.output_shape = output_shape
+                        if output_shape in _SHAPE_CONTENT_MODE_FORCE:
+                            cls.content_mode = _SHAPE_CONTENT_MODE_FORCE[output_shape]
+                        elif output_shape in ("checklist", "calendar"):
+                            cls.content_mode = True
+                        else:
+                            cls.content_mode = False
+
+                    # Guardrail: fix contradictory shape × intent × content_mode combos
+                    from app.ai.shapes import validate_classification
+                    cls.output_shape, cls.content_mode = validate_classification(
+                        cls.intent, cls.output_shape, cls.content_mode,
+                    )
+
                     _shape_spec = get_shape_spec(cls.output_shape)
                     _adapter = get_intent_adapter(cls.intent)
                     _intent_block = _adapter.to_prompt_block() if _adapter else "No domain-specific knowledge available."
@@ -784,7 +826,7 @@ async def _run_generation(
                 from app.ai.engine import _build_custom_properties_block
                 _custom_props_block = _build_custom_properties_block(proposed_custom_properties) if proposed_custom_properties else ""
 
-                from app.ai.prompts import get_dependency_rules
+                from app.ai.prompts import get_dependency_rules, DOCUMENT_ENRICHER_ADDENDUM
                 enricher_system = ENRICHER_SYSTEM.format(
                     prompt=prompt,
                     intent=classification.intent,
@@ -798,6 +840,8 @@ async def _run_generation(
                     custom_properties_block=_custom_props_block,
                     dependency_rules=get_dependency_rules(classification.content_mode),
                 )
+                if classification.output_shape == "document":
+                    enricher_system += DOCUMENT_ENRICHER_ADDENDUM
                 all_titles = [s["title"] for s in skeletons_list]
 
                 # Create batches for parallel enrichment.
@@ -1159,6 +1203,20 @@ async def _run_generation(
 
             # ── Select kit artifacts before emitting complete ──
             kit_hints = _select_kit_artifacts(task_data_list)
+
+            # ── Document shape fallback: ensure hero artifact exists ──
+            if classification.output_shape == "document" and not kit_hints and task_data_list:
+                first_task = task_data_list[0]
+                kit_hints = [{
+                    "task_title": first_task["title"],
+                    "task_id": first_task["id"],
+                    "type": "document",
+                    "title": f"Complete {classification.title}",
+                    "group": first_task.get("grouping_value", ""),
+                    "priority": "high",
+                    "order": 1,
+                }]
+                logger.info("[BG]   Document shape: injected fallback hero artifact")
 
             # ── Complete ──
             logger.info("[BG] ══ Complete ══")

@@ -23,6 +23,18 @@ const COMPLEXITY_OPTIONS = [
   { value: 'complex', label: 'Complex', tasks: 45 },
 ] as const
 
+const SHAPE_OPTIONS = [
+  { value: 'auto', label: 'Auto' },
+  { value: 'project', label: 'Action plan' },
+  { value: 'checklist', label: 'List of items' },
+  { value: 'calendar', label: 'Content calendar' },
+  { value: 'schedule', label: 'Schedule' },
+  { value: 'curriculum', label: 'Curriculum' },
+  { value: 'comparison', label: 'Comparison' },
+  { value: 'tracker', label: 'Tracker' },
+  { value: 'document', label: 'Document' },
+] as const
+
 const INTENT_OPTIONS = [
   { value: 'auto', label: 'Auto', tagline: null },
   { value: 'build', label: 'Build', tagline: 'Make something new' },
@@ -41,6 +53,7 @@ const INTENT_OPTIONS = [
 
 type Complexity = typeof COMPLEXITY_OPTIONS[number]['value']
 type Intent = typeof INTENT_OPTIONS[number]['value']
+type Shape = typeof SHAPE_OPTIONS[number]['value']
 
 // =============================================================================
 // DROPDOWN COMPONENT
@@ -112,6 +125,7 @@ export function NewPlotPage() {
   const [value, setValue] = useState(templateName ? `Create a ${templateName}` : '')
   const [complexity, setComplexity] = useState<Complexity>('auto')
   const [intent, setIntent] = useState<Intent>('auto')
+  const [shape, setShape] = useState<Shape>('auto')
   const [isFocused, setIsFocused] = useState(false)
   const [isVisible, setIsVisible] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -146,6 +160,7 @@ export function NewPlotPage() {
           complexity: complexity !== 'auto' ? complexity : undefined,
           intent: intent !== 'auto' ? intent : undefined,
           taskTarget,
+          shape: shape !== 'auto' ? shape : undefined,
         }
       })
     }
@@ -194,11 +209,18 @@ export function NewPlotPage() {
               className="w-full bg-transparent border-none outline-hidden text-foreground text-sm leading-relaxed px-4 py-3 resize-none placeholder:text-muted-foreground"
             />
             <div className="flex justify-between items-center px-3 pb-3 border-t border-border pt-2">
-              <Dropdown
-                value={complexity}
-                options={COMPLEXITY_OPTIONS}
-                onChange={(v) => setComplexity(v as Complexity)}
-              />
+              <div className="flex items-center gap-1.5">
+                <Dropdown
+                  value={complexity}
+                  options={COMPLEXITY_OPTIONS}
+                  onChange={(v) => setComplexity(v as Complexity)}
+                />
+                <Dropdown
+                  value={shape}
+                  options={SHAPE_OPTIONS}
+                  onChange={(v) => setShape(v as Shape)}
+                />
+              </div>
               <Button
                 onClick={handleSubmit}
                 disabled={!value.trim() || isSubmitting}

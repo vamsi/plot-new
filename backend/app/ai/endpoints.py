@@ -53,6 +53,7 @@ class GeneratePlotRequest(BaseModel):
     complexity: Optional[str] = Field(None, description="Pre-selected complexity: simple, medium, complex, massive")
     intent: Optional[str] = Field(None, description="Pre-selected intent: build, launch, campaign, pipeline, roadmap, ops, event, create, learn, research, travel, personal")
     task_target: Optional[int] = Field(None, ge=5, le=100, description="Target number of tasks to generate")
+    output_shape: Optional[str] = Field(None, description="Pre-selected output shape: project, checklist, calendar, schedule, curriculum, comparison, tracker, document")
 
 
 class UpdatePlotRequest(BaseModel):
@@ -133,6 +134,7 @@ async def generate_plot(
                 complexity=data.complexity,
                 intent=data.intent,
                 task_target=data.task_target,
+                output_shape=data.output_shape,
             ),
             media_type="text/event-stream",
             headers={
@@ -151,6 +153,7 @@ async def generate_plot(
             complexity=data.complexity,
             intent=data.intent,
             task_target=data.task_target,
+            output_shape=data.output_shape,
         )
         return {"plot_id": str(plot.id), "title": plot.name}
 
@@ -163,6 +166,7 @@ async def _stream_generation(
     complexity: str | None = None,
     intent: str | None = None,
     task_target: int | None = None,
+    output_shape: str | None = None,
 ):
     """SSE generator for plot creation."""
     import uuid
@@ -200,6 +204,7 @@ async def _stream_generation(
             complexity=complexity,
             intent=intent,
             task_target=task_target,
+            output_shape=output_shape,
         )
 
         async for event_str in stream_events(plot_id):

@@ -151,6 +151,7 @@ OUTPUT SHAPE: Classify the best structural shape for this plot.
 - checklist: Flat task list, single group (moving checklist, packing list, to-do)
 - comparison: Evaluating options side by side (tool comparisons, vendor evaluations, pros/cons analysis, decision matrices)
 - tracker: Monitoring items through status stages (job applications, habit tracking, lead management, inventory)
+- document: Single cohesive document with sections (business plans, proposals, strategy docs, pitch decks, reports, handbooks)
 
 OUTPUT SHAPE EXAMPLES:
 - "Ship dark mode for our app" → project
@@ -166,6 +167,10 @@ OUTPUT SHAPE EXAMPLES:
 - "Pros and cons of buying vs renting" → comparison
 - "Track my job applications" → tracker
 - "Manage my reading list" → tracker
+- "Write a business plan for my startup" → document
+- "Draft a project proposal for the board" → document
+- "Create a marketing strategy document" → document
+- "Write a pitch deck outline" → document
 
 CONTENT MODE: Determine whether the user wants tasks to BE the actual items/decisions/recommendations rather than action steps.
 
@@ -188,8 +193,45 @@ CONTENT MODE EXAMPLES:
 - "Launch our new product" → content_mode=false (action steps: "Set up analytics", "Write press release")
 - "SOC 2 certification" → content_mode=false (action steps: "Document access policies", "Configure audit logging")
 - "Compare 5 CRM tools" → content_mode=false (action steps: "Define evaluation criteria", "Score each tool")
+- "Write 10 blogs on AI safety" → content_mode=true (tasks should be blog titles like "The Hidden Costs of AI Alignment")
+- "10 email subject lines for a product launch" → content_mode=true (tasks should be actual subject lines)
+- "15 social media post ideas for our brand" → content_mode=true (tasks should be actual post ideas/hooks)
+- "Top 10 productivity tips for remote workers" → content_mode=true (tasks should be the actual tips)
+- "5 headline options for our landing page" → content_mode=true (tasks should be the actual headlines)
+- "Write a blog post about AI safety" → content_mode=false (action steps to produce ONE blog post)
+- "Create and publish a newsletter" → content_mode=false (action steps: "Draft content", "Design template", "Send")
+- "Help me write 10 blogs" → content_mode=false (the word "help" signals they want a production plan)
 
-KEY DISTINCTION: If the user is asking "what should I [eat/read/watch/visit/do/use/ask/try]?" → content_mode=true. If they are asking "how do I accomplish [goal]?" → content_mode=false."""
+DISAMBIGUATION RULES (for ambiguous prompts):
+
+When a prompt could mean EITHER "give me the items" OR "give me a plan to create the items", apply these rules in order:
+
+1. QUANTITY + PLURAL NOUN: If the user specifies a number with a plural noun ("10 blogs", "5 recipes", "20 questions", "15 ideas"), they want that many ITEMS as output → content_mode=true.
+   - "10 blogs on AI" → 10 blog titles (content_mode=true)
+   - "5 email subject lines" → 5 actual subject lines (content_mode=true)
+   - "20 interview questions" → 20 actual questions (content_mode=true)
+
+2. SINGULAR + PROCESS: A singular noun or process language means they want a plan to produce ONE thing → content_mode=false.
+   - "Write a blog post" → plan to write one blog (content_mode=false)
+   - "Create a newsletter" → plan to create one newsletter (content_mode=false)
+   - "Develop a course" → plan to build one course (content_mode=false)
+
+3. "HELP ME" / "HOW TO" / PROCESS VERBS: Words like "help", "how to", "plan to", or process verbs (outline, draft, edit, review, publish, coordinate, manage) signal they want a production plan → content_mode=false.
+   - "Help me write 10 articles" → production plan (content_mode=false)
+   - "How to create a content calendar" → action plan (content_mode=false)
+
+4. "GIVE ME" / "LIST" / "TOP" / "BEST": These signal they want items → content_mode=true.
+   - "Give me 10 blog ideas" → 10 ideas (content_mode=true)
+   - "Top 5 marketing strategies" → 5 strategies (content_mode=true)
+
+5. DEFAULT: When still ambiguous after all rules, prefer content_mode=true. Users more often want the actual output than a meta-plan about producing it.
+
+SHAPE + CONTENT_MODE INTERACTION:
+- content_mode=true + quantity → shape=checklist (flat list of items) or calendar (if scheduling matters)
+- content_mode=true + no quantity → shape depends on intent (curriculum for learn, routine for fitness, etc.)
+- content_mode=false → shape=project (most common) or other shape based on domain
+
+KEY DISTINCTION: If the user is asking "what should I [eat/read/watch/visit/do/use/ask/try/write about]?" → content_mode=true. If they are asking "how do I accomplish [goal]?" → content_mode=false."""
 
 
 # =============================================================================
@@ -441,6 +483,30 @@ FOR EACH TASK, provide:
 {custom_properties_block}
 
 {memory_context}"""
+
+
+# =============================================================================
+# DOCUMENT SHAPE ENRICHER ADDENDUM
+# =============================================================================
+
+DOCUMENT_ENRICHER_ADDENDUM = """
+
+DOCUMENT SHAPE — SPECIAL INSTRUCTIONS:
+This is a DOCUMENT-shaped plot. Each task represents a SECTION of a cohesive document.
+
+DESCRIPTION OVERRIDE:
+- Each task description MUST be 200-500 words of publishable, professional prose.
+- Write as if drafting the actual document section — not planning notes or bullet points.
+- Include specific data points, arguments, examples, and analysis where relevant.
+- Maintain a consistent professional tone across all sections.
+- Each section should flow logically and build on previous sections.
+- Do NOT write short 2-4 sentence descriptions — these are full document sections.
+
+ARTIFACT HINT:
+- Add exactly ONE artifact_hint of type "document" on the FIRST task (section 1).
+- Title it as the full assembled document (e.g. "Complete Business Plan", "Full Project Proposal").
+- This hero artifact will assemble all sections into one cohesive document.
+- Do NOT add document artifacts on other tasks — one hero artifact only."""
 
 
 # =============================================================================

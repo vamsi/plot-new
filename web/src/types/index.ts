@@ -296,6 +296,7 @@ export interface AIGeneratePlotRequest {
   complexity?: 'simple' | 'medium' | 'complex' | 'massive'
   intent?: PlotIntent
   task_target?: number
+  output_shape?: string
 }
 
 export interface AIClassification {
