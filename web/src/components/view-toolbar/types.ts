@@ -92,7 +92,7 @@ export const PROPERTY_LABELS: Record<string, string> = {
 }
 
 export const DEFAULT_PROPERTIES: PropertiesVisibility = {
-  checkbox: true,
+  checkbox: false,
   status: true,
   priority: true,
   due_date: true,

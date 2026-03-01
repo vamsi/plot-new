@@ -47,6 +47,7 @@ def _make_config(
             "compactMode": compact,
             "groupBy": group_by,
             "properties": {
+                "checkbox": False,
                 "priority": True,
                 "due_date": has_dates,
                 "artifacts": show_artifacts,
