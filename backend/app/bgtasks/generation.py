@@ -26,11 +26,11 @@ from app.models.plot import Plot
 from app.ai.schemas import Classification
 from app.ai.client import track_usage, record_llm_usage, UsageTracker
 from app.ai.config import (
-    COMPLEXITY_TARGETS, compute_time_horizon, get_group_target, PHASE_COLORS_STR,
+    COMPLEXITY_TARGETS, compute_time_horizon, get_group_target, OPTION_COLORS_STR,
     ENRICHER_BATCH_SIZE_STREAMING, ENRICHER_MAX_CONCURRENT, SKELETON_MAX_CONCURRENT,
-    MAX_TOKENS_ROUTER_WITH_PHASES, MAX_TOKENS_PHASE_PROPOSAL,
-    MAX_TOKENS_SKELETON_PHASE,
-    TEMP_CLASSIFICATION, TEMP_MODIFICATION, TEMP_STRUCTURE,
+    MAX_TOKENS_ROUTER, MAX_TOKENS_ORG_PROPOSAL,
+    MAX_TOKENS_SKELETON_GROUP,
+    TEMP_CLASSIFICATION, TEMP_STRUCTURE,
 )
 
 from app.models.task import Task as TaskModel
@@ -67,8 +67,8 @@ class GenerationTask:
     error: str | None = None
     _asyncio_task: asyncio.Task | None = field(default=None, repr=False)
     _done_at: float | None = field(default=None, repr=False)
-    _phase_confirmed: asyncio.Event = field(default_factory=asyncio.Event, repr=False)
-    _phase_correction: str | None = field(default=None, repr=False)
+    _org_confirmed: asyncio.Event = field(default_factory=asyncio.Event, repr=False)
+    _org_correction: str | None = field(default=None, repr=False)
     _new_event: asyncio.Event = field(default_factory=asyncio.Event, repr=False)
 
     def emit(self, event: dict):
@@ -80,16 +80,16 @@ def get_task(plot_id: str) -> GenerationTask | None:
     return _tasks.get(plot_id)
 
 
-def confirm_phases(plot_id: str, correction: str | None = None) -> bool:
-    """Signal confirmation (or correction) of proposed phases for a running task.
+def confirm_organization(plot_id: str, correction: str | None = None) -> bool:
+    """Signal confirmation (or correction) of proposed organization for a running task.
 
     Returns True if a waiting task was found and signalled, False otherwise.
     """
     task = _tasks.get(plot_id)
     if not task or task.done:
         return False
-    task._phase_correction = correction
-    task._phase_confirmed.set()
+    task._org_correction = correction
+    task._org_confirmed.set()
     return True
 
 
@@ -177,11 +177,13 @@ async def _run_generation(
         SchedulerAgent,
         ValidatorAgent,
     )
-    from app.ai.client import LLMClient
+    from app.ai.client import LLMClient, fast_llm
     from app.ai.schemas import EnrichedTask, ArchitectOutput
 
     # Shared LLM client so we can read .model / .provider for usage records
     _llm = LLMClient()
+    # Fast model for classification + organization proposal (speed-critical first impression)
+    _fast = fast_llm
 
     async with async_session_maker() as db:
         try:
@@ -191,12 +193,14 @@ async def _run_generation(
 
             # Fetch user preference memories for injection into prompts
             from app.services.agent_memory import get_memory_context
+            _mem_t0 = time.monotonic()
             memory_context = await get_memory_context(db, user_id)
+            logger.info(f"[BG]   Memory context fetch: {time.monotonic() - _mem_t0:.1f}s")
 
             pipeline_start = time.monotonic()
 
-            # ── Step 1+2a: Classify + Propose Phases (ONE LLM call) ──
-            logger.info("[BG] ══ Step 1+2a: Classification + Phase Proposal ══")
+            # ── Step 1+2a: Classify + Propose Organization (ONE LLM call) ──
+            logger.info("[BG] ══ Step 1+2a: Classification + Organization Proposal ══")
             step_start = time.monotonic()
             task.emit({"type": "status", "message": "Understanding your plot..."})
 
@@ -206,8 +210,8 @@ async def _run_generation(
             from app.ai.shapes import get_shape_spec
 
             if complexity and intent:
-                # Pre-selected: instant classification + fast phase proposal (Haiku)
-                from app.ai.shapes import infer_output_shape
+                # Pre-selected: instant classification + fast organization proposal (Haiku)
+                from app.ai.shapes import infer_output_shape, infer_content_mode
 
                 default_tasks, default_groups = COMPLEXITY_TARGETS.get(complexity, (20, 4))
                 final_task_target = task_target or default_tasks
@@ -226,6 +230,7 @@ async def _run_generation(
                     assumptions=[],
                     output_shape=inferred_shape,
                     icon=INTENT_ICONS.get(intent, "📋"),
+                    content_mode=infer_content_mode(intent, prompt),
                 )
 
                 shape_spec = get_shape_spec(classification.output_shape)
@@ -235,12 +240,12 @@ async def _run_generation(
 
                 _group_target = get_group_target(classification.output_shape, classification.group_target)
 
-                from app.ai.schemas import PhaseProposalOutput
-                from app.ai.prompts import PHASE_PROPOSER_SYSTEM
+                from app.ai.schemas import OrganizationProposalOutput
+                from app.ai.prompts import ORGANIZATION_PROPOSER_SYSTEM
 
                 with track_usage() as _t_classify:
-                    phase_proposal = await _llm.generate_structured(
-                        system=PHASE_PROPOSER_SYSTEM.format(
+                    org_proposal = await _fast.generate_structured(
+                        system=ORGANIZATION_PROPOSER_SYSTEM.format(
                             prompt=prompt,
                             intent=classification.intent,
                             complexity=classification.complexity,
@@ -248,73 +253,96 @@ async def _run_generation(
                             time_horizon_days=classification.time_horizon_days,
                             intent_knowledge=intent_block,
                             assumptions_block=assumptions_block,
-                            shape_guidance=f"OUTPUT SHAPE: {shape_spec.name}\n- Phases represent: {shape_spec.phase_semantics}\n- Task details should emphasize: {shape_spec.task_detail_focus}",
-                            phase_colors=PHASE_COLORS_STR,
+                            shape_guidance=f"OUTPUT SHAPE: {shape_spec.name}\n- Groups represent: {shape_spec.phase_semantics}\n- Task details should emphasize: {shape_spec.task_detail_focus}",
+                            option_colors=OPTION_COLORS_STR,
                         ),
-                        user=f"Propose phases for: {prompt}",
-                        output_model=PhaseProposalOutput,
-                        max_tokens=MAX_TOKENS_PHASE_PROPOSAL,
+                        user=f"Propose organization for: {prompt}",
+                        output_model=OrganizationProposalOutput,
+                        max_tokens=MAX_TOKENS_ORG_PROPOSAL,
                         temperature=TEMP_STRUCTURE,
                     )
                 _usage_entries.append(("plot_generation:classify", _t_classify))
-                proposed_phases = phase_proposal.phases
-                proposed_custom_properties = getattr(phase_proposal, "custom_properties", []) or []
+                proposed_organization = org_proposal.organization
+                proposed_options = proposed_organization.primary.options
+                proposed_custom_properties = getattr(org_proposal, "custom_properties", []) or []
 
                 logger.info(f"[BG] Using pre-selected: intent={intent}, complexity={complexity}, tasks={final_task_target}")
             else:
-                # Normal flow: ONE combined call (classification + phase proposal)
-                from app.ai.schemas import ClassificationWithPhases
-                from app.ai.prompts import ROUTER_WITH_PHASES_SYSTEM
+                # Normal flow: TWO PARALLEL calls (classification + organization proposal)
+                # Splitting into parallel calls halves wall-clock time vs one combined call.
+                from app.ai.schemas import OrganizationProposalOutput
+                from app.ai.prompts import ROUTER_SYSTEM, ORGANIZATION_PROPOSER_SYSTEM
 
-                user_msg = f"Classify and propose phases for:\n\n{prompt}"
+                classify_user_msg = f"Classify this plot:\n\n{prompt}"
                 if team_size:
-                    user_msg += f"\n\nTeam size: {team_size}"
+                    classify_user_msg += f"\n\nTeam size: {team_size}"
                 if target_date:
-                    user_msg += f"\n\nTarget completion date: {target_date}"
+                    classify_user_msg += f"\n\nTarget completion date: {target_date}"
 
-                with track_usage() as _t_classify:
-                    combined = await _llm.generate_structured(
-                        system=ROUTER_WITH_PHASES_SYSTEM.format(phase_colors=PHASE_COLORS_STR),
-                        user=user_msg,
-                        output_model=ClassificationWithPhases,
-                        max_tokens=MAX_TOKENS_ROUTER_WITH_PHASES,
-                        temperature=TEMP_MODIFICATION,
-                    )
-                _usage_entries.append(("plot_generation:classify", _t_classify))
+                # Fire both LLM calls in parallel
+                async def _classify():
+                    with track_usage() as _t:
+                        result = await _fast.generate_structured(
+                            system=ROUTER_SYSTEM,
+                            user=classify_user_msg,
+                            output_model=Classification,
+                            max_tokens=MAX_TOKENS_ROUTER,
+                            temperature=TEMP_CLASSIFICATION,
+                        )
+                    _usage_entries.append(("plot_generation:classify", _t))
+                    return result
 
-                classification = Classification(
-                    intent=combined.intent,
-                    complexity=combined.complexity,
-                    certainty=combined.certainty,
-                    time_horizon_days=combined.time_horizon_days,
-                    is_work=combined.is_work,
-                    task_target=combined.task_target,
-                    group_target=combined.group_target,
-                    title=combined.title,
-                    summary=combined.summary,
-                    assumptions=combined.assumptions,
-                    output_shape=combined.output_shape,
-                    icon=combined.icon,
-                )
-                proposed_phases = combined.phases
-                proposed_custom_properties = getattr(combined, "custom_properties", []) or []
+                async def _propose_org(cls_future):
+                    # Wait for classification so we can inject intent/shape context
+                    cls = await cls_future
+                    _shape_spec = get_shape_spec(cls.output_shape)
+                    _adapter = get_intent_adapter(cls.intent)
+                    _intent_block = _adapter.to_prompt_block() if _adapter else "No domain-specific knowledge available."
+                    _assumptions_block = ""
+                    if cls.assumptions:
+                        _assumptions_block = "ASSUMPTIONS BEING MADE:\n" + "\n".join(
+                            f"- {a}" for a in cls.assumptions
+                        )
+                    _group_target = get_group_target(cls.output_shape, cls.group_target)
+                    with track_usage() as _t:
+                        result = await _fast.generate_structured(
+                            system=ORGANIZATION_PROPOSER_SYSTEM.format(
+                                prompt=prompt,
+                                intent=cls.intent,
+                                complexity=cls.complexity,
+                                group_target=_group_target,
+                                time_horizon_days=cls.time_horizon_days,
+                                intent_knowledge=_intent_block,
+                                assumptions_block=_assumptions_block,
+                                shape_guidance=f"OUTPUT SHAPE: {_shape_spec.name}\n- Groups represent: {_shape_spec.phase_semantics}\n- Task details should emphasize: {_shape_spec.task_detail_focus}",
+                                option_colors=OPTION_COLORS_STR,
+                            ),
+                            user=f"Propose organization for: {prompt}",
+                            output_model=OrganizationProposalOutput,
+                            max_tokens=MAX_TOKENS_ORG_PROPOSAL,
+                            temperature=TEMP_STRUCTURE,
+                        )
+                    _usage_entries.append(("plot_generation:org_propose", _t))
+                    return result, _shape_spec, _adapter, _intent_block, _assumptions_block
 
-                shape_spec = get_shape_spec(classification.output_shape)
-                adapter = get_intent_adapter(classification.intent)
-                intent_block = adapter.to_prompt_block() if adapter else "No domain-specific knowledge available."
-                assumptions_block = ""
-                if classification.assumptions:
-                    assumptions_block = "ASSUMPTIONS BEING MADE:\n" + "\n".join(
-                        f"- {a}" for a in classification.assumptions
-                    )
+                # Classification runs first, org proposal starts right after (sequential but smaller)
+                classify_task = asyncio.create_task(_classify())
+                org_result, shape_spec, adapter, intent_block, assumptions_block = await _propose_org(classify_task)
+                classification = await classify_task  # Already done by this point
 
-            # For potential phase re-proposals during confirmation
+                proposed_organization = org_result.organization
+                proposed_options = proposed_organization.primary.options
+                proposed_custom_properties = getattr(org_result, "custom_properties", []) or []
+
+            # For potential re-proposals during confirmation
             group_target = get_group_target(classification.output_shape, classification.group_target)
+            # Keep a reference to the primary grouping property def
+            proposed_grouping = proposed_organization.primary
 
             logger.info(
                 f"[BG]   intent={classification.intent}, complexity={classification.complexity}, "
                 f"tasks={classification.task_target}, groups={classification.group_target}, "
-                f"shape={classification.output_shape}, phases={len(proposed_phases)}"
+                f"shape={classification.output_shape}, options={len(proposed_options)}"
             )
             logger.info(f"[BG]   Duration: {time.monotonic() - step_start:.1f}s")
 
@@ -332,8 +360,8 @@ async def _run_generation(
                 },
             })
 
-            # ── Phase Confirmation Pause ──
-            logger.info("[BG] ══ Phase Confirmation ══")
+            # ── Organization Confirmation Pause ──
+            logger.info("[BG] ══ Organization Confirmation ══")
             import uuid as _uuid
 
             # Heartbeat keeps SSE alive during user think-time
@@ -354,16 +382,32 @@ async def _run_generation(
             try:
                 while True:
                     task.emit({
-                        "type": "phases_proposed",
+                        "type": "organization_proposed",
                         "data": {
-                            "phases": [
+                            "primary": {
+                                "property_name": proposed_grouping.property_name,
+                                "property_slug": proposed_grouping.property_slug,
+                                "description": proposed_grouping.description,
+                                "options": [
+                                    {
+                                        "label": o.label,
+                                        "color": o.color,
+                                        "description": o.description,
+                                    }
+                                    for o in proposed_options
+                                ],
+                            },
+                            "alternatives": [
                                 {
-                                    "name": p.name,
-                                    "slug": p.slug,
-                                    "color": p.color,
-                                    "description": p.description,
+                                    "property_name": alt.property_name,
+                                    "property_slug": alt.property_slug,
+                                    "description": alt.description,
+                                    "options": [
+                                        {"label": o.label, "color": o.color, "description": o.description}
+                                        for o in alt.options
+                                    ],
                                 }
-                                for p in proposed_phases
+                                for alt in proposed_organization.alternatives
                             ],
                             "classification": {
                                 "title": classification.title,
@@ -374,44 +418,46 @@ async def _run_generation(
                         },
                     })
 
-                    task._phase_confirmed.clear()
-                    task._phase_correction = None
+                    task._org_confirmed.clear()
+                    task._org_correction = None
 
                     try:
-                        await asyncio.wait_for(task._phase_confirmed.wait(), timeout=600)
+                        await asyncio.wait_for(task._org_confirmed.wait(), timeout=600)
                     except asyncio.TimeoutError:
-                        raise Exception("Phase confirmation timed out after 10 minutes")
+                        raise Exception("Organization confirmation timed out after 10 minutes")
 
-                    if task._phase_correction:
-                        logger.info(f"[BG]   Phase correction: {task._phase_correction!r}")
-                        task.emit({"type": "status", "message": "Adjusting phases..."})
-                        from app.ai.prompts import PHASE_PROPOSER_SYSTEM
-                        from app.ai.schemas import PhaseProposalOutput
+                    if task._org_correction:
+                        logger.info(f"[BG]   Organization correction: {task._org_correction!r}")
+                        task.emit({"type": "status", "message": "Adjusting organization..."})
+                        from app.ai.prompts import ORGANIZATION_PROPOSER_SYSTEM
+                        from app.ai.schemas import OrganizationProposalOutput
                         with track_usage() as _t_correct:
-                            phase_proposal = await _llm.generate_structured(
-                                system=PHASE_PROPOSER_SYSTEM.format(
-                                    prompt=f"{prompt}\n\nPHASE CORRECTION FROM USER: {task._phase_correction}",
+                            org_proposal = await _fast.generate_structured(
+                                system=ORGANIZATION_PROPOSER_SYSTEM.format(
+                                    prompt=f"{prompt}\n\nORGANIZATION CORRECTION FROM USER: {task._org_correction}",
                                     intent=classification.intent,
                                     complexity=classification.complexity,
                                     group_target=group_target,
                                     time_horizon_days=classification.time_horizon_days,
                                     intent_knowledge=intent_block,
                                     assumptions_block=assumptions_block,
-                                    shape_guidance=f"OUTPUT SHAPE: {shape_spec.name}\n- Phases represent: {shape_spec.phase_semantics}\n- Task details should emphasize: {shape_spec.task_detail_focus}",
-                                    phase_colors=PHASE_COLORS_STR,
+                                    shape_guidance=f"OUTPUT SHAPE: {shape_spec.name}\n- Groups represent: {shape_spec.phase_semantics}\n- Task details should emphasize: {shape_spec.task_detail_focus}",
+                                    option_colors=OPTION_COLORS_STR,
                                 ),
-                                user=f"Propose phases for: {prompt}\n\nUser correction: {task._phase_correction}",
-                                output_model=PhaseProposalOutput,
-                                max_tokens=MAX_TOKENS_PHASE_PROPOSAL,
+                                user=f"Propose organization for: {prompt}\n\nUser correction: {task._org_correction}",
+                                output_model=OrganizationProposalOutput,
+                                max_tokens=MAX_TOKENS_ORG_PROPOSAL,
                                 temperature=TEMP_STRUCTURE,
                             )
-                        _usage_entries.append(("plot_generation:phase_correct", _t_correct))
-                        proposed_phases = phase_proposal.phases
-                        proposed_custom_properties = getattr(phase_proposal, "custom_properties", []) or []
-                        logger.info(f"[BG]   Re-proposed {len(proposed_phases)} phases")
+                        _usage_entries.append(("plot_generation:org_correct", _t_correct))
+                        proposed_organization = org_proposal.organization
+                        proposed_grouping = proposed_organization.primary
+                        proposed_options = proposed_grouping.options
+                        proposed_custom_properties = getattr(org_proposal, "custom_properties", []) or []
+                        logger.info(f"[BG]   Re-proposed {len(proposed_options)} options")
                         continue
                     else:
-                        logger.info("[BG]   Phases confirmed")
+                        logger.info("[BG]   Organization confirmed")
                         break
             finally:
                 confirm_heartbeat_stop.set()
@@ -421,118 +467,225 @@ async def _run_generation(
                 except asyncio.CancelledError:
                     pass
 
-            # Build phase ID map from confirmed phases
-            phase_id_map: dict[str, str] = {}
-            for phase in proposed_phases:
-                phase_id_map[phase.slug] = str(_uuid.uuid4())
-            slug_to_phase_id = phase_id_map
+            # Build option ID map from confirmed options
+            def _opt_slug(label: str) -> str:
+                return label.lower().replace(" ", "-").replace("&", "and")
+
+            option_id_map: dict[str, str] = {}  # slug → pre-assigned UUID
+            for opt in proposed_options:
+                option_id_map[_opt_slug(opt.label)] = str(_uuid.uuid4())
 
             task.emit({
-                "type": "phases_confirmed",
+                "type": "organization_confirmed",
                 "data": {
-                    "phases": [
+                    "property_name": proposed_grouping.property_name,
+                    "property_id": None,  # Will be set after DB write
+                    "options": [
                         {
-                            "id": phase_id_map[p.slug],
-                            "name": p.name,
-                            "slug": p.slug,
-                            "color": p.color,
-                            "description": p.description,
+                            "id": option_id_map[_opt_slug(o.label)],
+                            "label": o.label,
+                            "color": o.color,
                         }
-                        for p in proposed_phases
+                        for o in proposed_options
                     ],
                 },
             })
 
-            # Emit phases — columns appear on the board
-            for phase in proposed_phases:
+            # Emit grouping options — columns appear on the board
+            for opt in proposed_options:
+                opt_slug = _opt_slug(opt.label)
                 task.emit({
-                    "type": "phase",
+                    "type": "grouping_option",
                     "data": {
-                        "id": phase_id_map[phase.slug],
-                        "name": phase.name,
-                        "slug": phase.slug,
-                        "color": phase.color,
-                        "description": phase.description,
+                        "id": option_id_map[opt_slug],
+                        "label": opt.label,
+                        "slug": opt_slug,
+                        "color": opt.color,
+                        "description": opt.description,
                     },
                 })
 
-            # ── Step 2b: Parallel Per-Phase Task Skeletons ──
-            logger.info("[BG] ══ Step 2b: Task Skeletons (parallel per-phase) ══")
+            # ── Step 2b: Task Skeletons ──
+            logger.info("[BG] ══ Step 2b: Task Skeletons ══")
             step_start = time.monotonic()
             task.emit({"type": "status", "message": "Generating tasks..."})
 
-            from app.ai.schemas import TaskSkeletonOutput
-            from app.ai.prompts import TASK_SKELETON_PHASE_SYSTEM
+            from app.ai.schemas import TaskSkeletonOutput, TaskSkeleton
+            from app.ai.prompts import TASK_SKELETON_GROUP_SYSTEM, CONTENT_SKELETON_SYSTEM, get_task_title_rules
 
-            # Distribute task target across phases (roughly equal, min 3 per phase)
-            num_phases = len(proposed_phases)
-            base_per_phase = max(3, classification.task_target // num_phases)
-            remainder = max(0, classification.task_target - (base_per_phase * num_phases))
-
-            # Build the full phase list string (shared context for all parallel calls)
-            all_phases_block = "\n".join(
-                f"- {p.name} (slug: {p.slug}) — {p.description}"
-                for p in proposed_phases
-            )
+            num_options = len(proposed_options)
+            # Ensure task_target is sufficient for the number of groups
+            effective_task_target = max(classification.task_target, num_options * 3)
 
             shape_guidance = (
                 f"OUTPUT SHAPE: {shape_spec.name}\n"
-                f"- Phases represent: {shape_spec.phase_semantics}\n"
+                f"- Groups represent: {shape_spec.phase_semantics}\n"
                 f"- Task details should emphasize: {shape_spec.task_detail_focus}"
             )
 
-            skeleton_parallelism = max(1, min(num_phases, SKELETON_MAX_CONCURRENT))
-            skeleton_semaphore = asyncio.Semaphore(skeleton_parallelism)
-
             _skeleton_trackers: list[UsageTracker] = []
 
-            async def _generate_phase_tasks(idx: int, phase) -> list:
-                """Generate task skeletons for a single phase."""
-                # First phases get +1 task to absorb remainder
-                phase_target = base_per_phase + (1 if idx < remainder else 0)
+            if classification.content_mode:
+                # ── Content mode: single call generates ALL skeletons at once ──
+                # Uses pre-defined groups so slugs match exactly. Ensures variety
+                # across groups (no duplicate meals across days, etc.)
+                valid_slugs = {_opt_slug(o.label) for o in proposed_options}
+                per_group_target = max(3, effective_task_target // num_options)
 
-                async with skeleton_semaphore:
-                    _skel_t0 = time.monotonic()
-                    with track_usage() as _t_skel:
-                        result = await _llm.generate_structured(
-                            system=TASK_SKELETON_PHASE_SYSTEM.format(
-                                prompt=prompt,
-                                intent=classification.intent,
-                                complexity=classification.complexity,
-                                time_horizon_days=classification.time_horizon_days,
-                                intent_knowledge=intent_block,
-                                shape_guidance=shape_guidance,
-                                all_phases_block=all_phases_block,
-                                target_phase_name=phase.name,
-                                target_phase_slug=phase.slug,
-                                target_phase_description=phase.description,
-                                phase_task_target=phase_target,
-                            ),
-                            user=f"Generate {phase_target} task titles for phase \"{phase.name}\" in the project: {prompt}",
-                            output_model=TaskSkeletonOutput,
-                            max_tokens=MAX_TOKENS_SKELETON_PHASE,
-                            temperature=TEMP_STRUCTURE,
+                groups_block = "\n".join(
+                    f"- {o.label} (slug: {_opt_slug(o.label)}) — {o.description}"
+                    for o in proposed_options
+                )
+
+                _skel_t0 = time.monotonic()
+                with track_usage() as _t_skel:
+                    content_result = await _fast.generate_structured(
+                        system=CONTENT_SKELETON_SYSTEM.format(
+                            prompt=prompt,
+                            intent=classification.intent,
+                            complexity=classification.complexity,
+                            time_horizon_days=classification.time_horizon_days,
+                            intent_knowledge=intent_block,
+                            shape_guidance=shape_guidance,
+                            groups_block=groups_block,
+                            task_target=effective_task_target,
+                            num_groups=num_options,
+                            per_group_target=per_group_target,
+                            task_title_rules=get_task_title_rules(True),
+                        ),
+                        user=f"Generate {effective_task_target} unique tasks across {num_options} groups for: {prompt}",
+                        output_model=TaskSkeletonOutput,
+                        max_tokens=max(4096, effective_task_target * 150),
+                        temperature=TEMP_STRUCTURE,
+                    )
+                _skeleton_trackers.append(_t_skel)
+                logger.info(f"[BG]   Content-mode single-call skeleton: {len(content_result.tasks)} tasks in {time.monotonic() - _skel_t0:.1f}s")
+
+                # Validate grouping_value slugs — fuzzy-match any that don't match exactly
+                all_skeleton_tasks = []
+                for t in content_result.tasks:
+                    gv = t.grouping_value
+                    if gv not in valid_slugs:
+                        from rapidfuzz import process as _rfp
+                        match = _rfp.extractOne(gv, list(valid_slugs), score_cutoff=60)
+                        gv = match[0] if match else list(valid_slugs)[0]
+                    all_skeleton_tasks.append(TaskSkeleton(
+                        title=t.title,
+                        grouping_value=gv,
+                        order=t.order,
+                    ))
+
+                # Re-number order globally
+                for i, t in enumerate(all_skeleton_tasks):
+                    t.order = i + 1
+
+            else:
+                # ── Action mode: parallel per-option skeleton generation ──
+                base_per_option = max(3, effective_task_target // num_options)
+                remainder = max(0, effective_task_target - (base_per_option * num_options))
+
+                all_groups_block = "\n".join(
+                    f"- {o.label} (slug: {_opt_slug(o.label)}) — {o.description}"
+                    for o in proposed_options
+                )
+
+                skeleton_parallelism = max(1, min(num_options, SKELETON_MAX_CONCURRENT))
+                skeleton_semaphore = asyncio.Semaphore(skeleton_parallelism)
+
+                async def _generate_option_tasks(idx: int, opt) -> list:
+                    """Generate task skeletons for a single grouping option."""
+                    opt_target = base_per_option + (1 if idx < remainder else 0)
+                    opt_s = _opt_slug(opt.label)
+
+                    async with skeleton_semaphore:
+                        _skel_t0 = time.monotonic()
+                        with track_usage() as _t_skel:
+                            result = await _fast.generate_structured(
+                                system=TASK_SKELETON_GROUP_SYSTEM.format(
+                                    prompt=prompt,
+                                    intent=classification.intent,
+                                    complexity=classification.complexity,
+                                    time_horizon_days=classification.time_horizon_days,
+                                    intent_knowledge=intent_block,
+                                    shape_guidance=shape_guidance,
+                                    all_groups_block=all_groups_block,
+                                    target_group_name=opt.label,
+                                    target_group_value=opt_s,
+                                    target_group_description=opt.description,
+                                    group_task_target=opt_target,
+                                    task_title_rules=get_task_title_rules(False),
+                                    group_index=idx + 1,
+                                    total_groups=num_options,
+                                    variety_hint="",
+                                ),
+                                user=f"Generate {opt_target} task titles for group \"{opt.label}\" in the project: {prompt}",
+                                output_model=TaskSkeletonOutput,
+                                max_tokens=MAX_TOKENS_SKELETON_GROUP,
+                                temperature=TEMP_STRUCTURE,
+                            )
+                        _skeleton_trackers.append(_t_skel)
+                        logger.info(f"[BG]   Option '{opt.label}' skeleton LLM call: {time.monotonic() - _skel_t0:.1f}s")
+                        tasks = []
+                        for t in result.tasks:
+                            tasks.append(TaskSkeleton(
+                                title=t.title,
+                                grouping_value=opt_s,
+                                order=t.order,
+                            ))
+                        logger.info(f"[BG]   Option '{opt.label}': {len(tasks)} tasks")
+                        return tasks
+
+                option_results = await asyncio.gather(
+                    *[_generate_option_tasks(idx, opt) for idx, opt in enumerate(proposed_options)],
+                    return_exceptions=True,
+                )
+
+                # Merge results, assign global ordering
+                all_skeleton_tasks = []
+                for idx, result in enumerate(option_results):
+                    if isinstance(result, Exception):
+                        logger.error(f"[BG]   Option {idx} skeleton failed: {result}")
+                    else:
+                        all_skeleton_tasks.extend(result)
+
+                # Re-number order globally
+                for i, t in enumerate(all_skeleton_tasks):
+                    t.order = i + 1
+
+                # Deduplicate titles globally (keep first occurrence)
+                seen_titles: set[str] = set()
+                unique_tasks = []
+                for t in all_skeleton_tasks:
+                    key = t.title.lower().strip()
+                    if key not in seen_titles:
+                        seen_titles.add(key)
+                        unique_tasks.append(t)
+                all_skeleton_tasks = unique_tasks
+
+                # Check for empty options and retry
+                options_with_tasks = {t.grouping_value for t in all_skeleton_tasks}
+                empty_options = [o for o in proposed_options if _opt_slug(o.label) not in options_with_tasks]
+
+                if empty_options:
+                    logger.warning(f"[BG]   {len(empty_options)} empty options, retrying: {[o.label for o in empty_options]}")
+                    retry_jobs = [
+                        _generate_option_tasks(
+                            next(i for i, o in enumerate(proposed_options) if o.label == eo.label),
+                            eo,
                         )
-                    _skeleton_trackers.append(_t_skel)
-                    logger.info(f"[BG]   Phase '{phase.name}' skeleton LLM call: {time.monotonic() - _skel_t0:.1f}s")
-                    # Force correct phase_slug on all tasks (defensive)
-                    from app.ai.schemas import TaskSkeleton
-                    tasks = []
-                    for t in result.tasks:
-                        tasks.append(TaskSkeleton(
-                            title=t.title,
-                            phase_slug=phase.slug,
-                            order=t.order,
-                        ))
-                    logger.info(f"[BG]   Phase '{phase.name}': {len(tasks)} tasks")
-                    return tasks
+                        for eo in empty_options
+                    ]
+                    retry_results = await asyncio.gather(*retry_jobs, return_exceptions=True)
+                    for idx, result in enumerate(retry_results):
+                        if isinstance(result, Exception):
+                            logger.error(f"[BG]   Retry for '{empty_options[idx].label}' failed: {result}")
+                        elif result:
+                            all_skeleton_tasks.extend(result)
 
-            phase_results = await asyncio.gather(
-                *[_generate_phase_tasks(idx, phase) for idx, phase in enumerate(proposed_phases)],
-                return_exceptions=True,
-            )
+                    for i, t in enumerate(all_skeleton_tasks):
+                        t.order = i + 1
 
-            # Merge skeleton usage trackers into a single combined tracker
+            # Merge skeleton usage trackers
             _combined_skel = UsageTracker()
             _total_skel_ms = 0
             for _st in _skeleton_trackers:
@@ -542,81 +695,26 @@ async def _run_generation(
             _combined_skel._end_time = _combined_skel._start_time + (_total_skel_ms / 1000.0)
             _usage_entries.append(("plot_generation:skeleton", _combined_skel))
 
-            # Merge results, assign global ordering
-            all_skeleton_tasks = []
-            for idx, result in enumerate(phase_results):
-                if isinstance(result, Exception):
-                    logger.error(f"[BG]   Phase {idx} skeleton failed: {result}")
-                else:
-                    all_skeleton_tasks.extend(result)
-
-            # Re-number order globally (1-based, phase-by-phase)
-            for i, t in enumerate(all_skeleton_tasks):
-                t.order = i + 1
-
-            # Deduplicate titles (keep first occurrence)
-            seen_titles: set[str] = set()
-            unique_tasks = []
-            for t in all_skeleton_tasks:
-                key = t.title.lower().strip()
-                if key not in seen_titles:
-                    seen_titles.add(key)
-                    unique_tasks.append(t)
-            all_skeleton_tasks = unique_tasks
-
-            # Check for empty phases and retry (max 1 retry per empty phase)
-            phases_with_tasks = {t.phase_slug for t in all_skeleton_tasks}
-            empty_phases = [p for p in proposed_phases if p.slug not in phases_with_tasks]
-
-            if empty_phases:
-                logger.warning(f"[BG]   {len(empty_phases)} empty phases detected, retrying: {[p.name for p in empty_phases]}")
-                retry_jobs = []
-                for ep in empty_phases:
-                    ep_idx = next(i for i, p in enumerate(proposed_phases) if p.slug == ep.slug)
-                    retry_jobs.append(_generate_phase_tasks(ep_idx, ep))
-
-                retry_results = await asyncio.gather(*retry_jobs, return_exceptions=True)
-                for idx, result in enumerate(retry_results):
-                    if isinstance(result, Exception):
-                        logger.error(f"[BG]   Retry for phase '{empty_phases[idx].name}' also failed: {result}")
-                    elif result:
-                        all_skeleton_tasks.extend(result)
-                        logger.info(f"[BG]   Retry for phase '{empty_phases[idx].name}': {len(result)} tasks")
-
-                # Re-number order globally after retry
-                for i, t in enumerate(all_skeleton_tasks):
-                    t.order = i + 1
-
-                # Re-deduplicate
-                seen_titles = set()
-                unique_tasks = []
-                for t in all_skeleton_tasks:
-                    key = t.title.lower().strip()
-                    if key not in seen_titles:
-                        seen_titles.add(key)
-                        unique_tasks.append(t)
-                all_skeleton_tasks = unique_tasks
-
-            # Final safety net: create fallback skeleton tasks for any still-empty phases
-            phases_with_tasks = {t.phase_slug for t in all_skeleton_tasks}
-            still_empty_phases = [p for p in proposed_phases if p.slug not in phases_with_tasks]
-            if still_empty_phases:
-                from app.ai.schemas import TaskSkeleton
+            # Final safety net: fallback for any still-empty options
+            options_with_tasks = {t.grouping_value for t in all_skeleton_tasks}
+            still_empty_options = [o for o in proposed_options if _opt_slug(o.label) not in options_with_tasks]
+            if still_empty_options:
                 fallback_order = len(all_skeleton_tasks) + 1
-                for ep in still_empty_phases:
-                    logger.warning(f"[BG]   Phase '{ep.name}' has no tasks after retry — creating fallback skeleton")
+                for eo in still_empty_options:
+                    logger.warning(f"[BG]   Option '{eo.label}' has no tasks — creating fallback skeleton")
+                    fallback_title = eo.description if eo.description else eo.label
                     all_skeleton_tasks.append(TaskSkeleton(
-                        title=f"Plan {ep.name} activities",
-                        phase_slug=ep.slug,
+                        title=fallback_title,
+                        grouping_value=_opt_slug(eo.label),
                         order=fallback_order,
                     ))
                     fallback_order += 1
 
             # Build ArchitectOutput for downstream compatibility
-            skeleton = ArchitectOutput(phases=proposed_phases, tasks=all_skeleton_tasks)
+            skeleton = ArchitectOutput(grouping=proposed_grouping, tasks=all_skeleton_tasks)
 
             logger.info(
-                f"[BG]   Total: {len(skeleton.tasks)} task skeletons across {num_phases} phases"
+                f"[BG]   Total: {len(skeleton.tasks)} task skeletons across {num_options} options"
             )
             logger.info(f"[BG]   Duration: {time.monotonic() - step_start:.1f}s")
 
@@ -626,7 +724,7 @@ async def _run_generation(
                     "type": "task",
                     "data": {
                         "title": skel_task.title,
-                        "phase_id": slug_to_phase_id.get(skel_task.phase_slug),
+                        "grouping_option_id": option_id_map.get(skel_task.grouping_value),
                         "priority": None,
                         "status": None,
                         "estimate_hours": None,
@@ -672,7 +770,7 @@ async def _run_generation(
 
                 shape_guidance = (
                     f"OUTPUT SHAPE: {shape_spec.name}\n"
-                    f"- Phases represent: {shape_spec.phase_semantics}\n"
+                    f"- Groups represent: {shape_spec.phase_semantics}\n"
                     f"- Task details should emphasize: {shape_spec.task_detail_focus}"
                 )
 
@@ -680,12 +778,13 @@ async def _run_generation(
                 intent_block = adapter.to_prompt_block() if adapter else ""
                 skeletons_list = [s.model_dump() for s in skeleton.tasks]
                 skeleton_list_str = "\n".join(
-                    f"{s['order']}. [{s['phase_slug']}] {s['title']}" for s in skeletons_list
+                    f"{s['order']}. [{s['grouping_value']}] {s['title']}" for s in skeletons_list
                 )
                 # Build custom properties prompt block for enricher
                 from app.ai.engine import _build_custom_properties_block
                 _custom_props_block = _build_custom_properties_block(proposed_custom_properties) if proposed_custom_properties else ""
 
+                from app.ai.prompts import get_dependency_rules
                 enricher_system = ENRICHER_SYSTEM.format(
                     prompt=prompt,
                     intent=classification.intent,
@@ -697,6 +796,7 @@ async def _run_generation(
                     shape_guidance=shape_guidance,
                     memory_context=memory_context,
                     custom_properties_block=_custom_props_block,
+                    dependency_rules=get_dependency_rules(classification.content_mode),
                 )
                 all_titles = [s["title"] for s in skeletons_list]
 
@@ -773,31 +873,46 @@ async def _run_generation(
 
             # Use enriched tasks for the rest of the pipeline.
             # If enrichment failed (partially or fully), fill gaps from skeletons
-            # so the plot still saves with at least titles and phases.
+            # so the plot still saves with at least titles and grouping values.
             enriched_tasks = enricher_result.tasks
 
-            # After enrichment, coerce phase_slugs back to skeleton ground truth
+            # After enrichment, coerce grouping_values back to skeleton ground truth
             title_to_skeleton_slug = {
-                s.title.lower().strip(): s.phase_slug for s in skeleton.tasks
+                s.title.lower().strip(): s.grouping_value for s in skeleton.tasks
             }
             order_to_skeleton_slug = {
-                s.order: s.phase_slug for s in skeleton.tasks
+                s.order: s.grouping_value for s in skeleton.tasks
             }
-            valid_slugs = set(slug_to_phase_id.keys())
+            valid_slugs = set(option_id_map.keys())
+            from rapidfuzz import process as _rfp
 
             for et in enriched_tasks:
-                if et.phase_slug not in valid_slugs:
-                    # Try title match first, then fall back to order match
+                if et.grouping_value not in valid_slugs:
+                    # Try exact title match first
                     correct_slug = title_to_skeleton_slug.get(et.title.lower().strip())
                     if not correct_slug:
+                        # Try order match
                         correct_slug = order_to_skeleton_slug.get(et.order)
+                    if not correct_slug:
+                        # Try fuzzy title match as last resort before dumping to first option
+                        skel_titles = list(title_to_skeleton_slug.keys())
+                        if skel_titles:
+                            match = _rfp.extractOne(et.title.lower().strip(), skel_titles, score_cutoff=50)
+                            if match:
+                                correct_slug = title_to_skeleton_slug[match[0]]
                     if correct_slug:
-                        logger.warning(f"[BG] Coerced phase_slug '{et.phase_slug}' → '{correct_slug}' for task '{et.title}'")
-                        et.phase_slug = correct_slug
+                        logger.warning(f"[BG] Coerced grouping_value '{et.grouping_value}' → '{correct_slug}' for task '{et.title}'")
+                        et.grouping_value = correct_slug
                     else:
-                        # Task title was also changed by enricher — assign to first phase
-                        logger.warning(f"[BG] Unknown slug '{et.phase_slug}' for task '{et.title}', assigning to first phase")
-                        et.phase_slug = proposed_phases[0].slug
+                        # Truly unrecognized — try to keep original slug if it's close to a valid one
+                        slug_match = _rfp.extractOne(et.grouping_value, list(valid_slugs), score_cutoff=50)
+                        if slug_match:
+                            logger.warning(f"[BG] Fuzzy-matched slug '{et.grouping_value}' → '{slug_match[0]}' for task '{et.title}'")
+                            et.grouping_value = slug_match[0]
+                        else:
+                            first_slug = _opt_slug(proposed_options[0].label)
+                            logger.warning(f"[BG] Unknown slug '{et.grouping_value}' for task '{et.title}', assigning to first option")
+                            et.grouping_value = first_slug
 
             if len(enriched_tasks) < len(skeleton.tasks):
                 from app.ai.config import FALLBACK_ESTIMATE_HOURS
@@ -812,7 +927,7 @@ async def _run_generation(
                         enriched_tasks.append(EnrichedTask(
                             title=skel.title,
                             description=f"Complete the task: {skel.title}.",
-                            phase_slug=skel.phase_slug,
+                            grouping_value=skel.grouping_value,
                             order=skel.order,
                             status="todo",
                             priority="medium",
@@ -824,27 +939,111 @@ async def _run_generation(
                             artifact_hints=[],
                         ))
 
-            # Final validation: ensure every phase has at least 1 enriched task
-            enriched_phase_slugs = {et.phase_slug for et in enriched_tasks}
-            for phase in proposed_phases:
-                if phase.slug not in enriched_phase_slugs:
+            # Final validation: ensure every option has at least 1 enriched task.
+            # If a group is empty, pull its skeleton tasks as fallback instead of
+            # creating a generic placeholder.
+            enriched_option_slugs = {et.grouping_value for et in enriched_tasks}
+            for opt in proposed_options:
+                opt_s = _opt_slug(opt.label)
+                if opt_s not in enriched_option_slugs:
                     from app.ai.config import FALLBACK_ESTIMATE_HOURS
                     _fb_hours = FALLBACK_ESTIMATE_HOURS.get(classification.complexity, 4.0)
-                    logger.warning(f"[BG]   Phase '{phase.name}' has no enriched tasks — creating minimal fallback")
-                    enriched_tasks.append(EnrichedTask(
-                        title=f"Plan {phase.name} activities",
-                        description=f"Plan and execute activities for the {phase.name} phase.",
-                        phase_slug=phase.slug,
-                        order=len(enriched_tasks) + 1,
-                        status="todo",
-                        priority="medium",
-                        estimate_hours=_fb_hours,
-                        blocked_by_titles=[],
-                        checklist=[],
-                        acceptance_criteria=[],
-                        role=None,
-                        artifact_hints=[],
-                    ))
+                    # Find skeleton tasks for this group
+                    group_skeletons = [s for s in skeleton.tasks if s.grouping_value == opt_s]
+                    if group_skeletons:
+                        logger.warning(f"[BG]   Option '{opt.label}' lost all enriched tasks — restoring {len(group_skeletons)} from skeletons")
+                        for gs in group_skeletons:
+                            enriched_tasks.append(EnrichedTask(
+                                title=gs.title,
+                                description=f"{gs.title}.",
+                                grouping_value=opt_s,
+                                order=gs.order,
+                                status="todo",
+                                priority="medium",
+                                estimate_hours=_fb_hours,
+                                blocked_by_titles=[],
+                                checklist=[],
+                                acceptance_criteria=[],
+                                role=None,
+                                artifact_hints=[],
+                            ))
+                    else:
+                        logger.warning(f"[BG]   Option '{opt.label}' has no skeleton or enriched tasks — creating minimal fallback")
+                        fallback_title = opt.description if opt.description else opt.label
+                        enriched_tasks.append(EnrichedTask(
+                            title=fallback_title,
+                            description=f"{fallback_title}.",
+                            grouping_value=opt_s,
+                            order=len(enriched_tasks) + 1,
+                            status="todo",
+                            priority="medium",
+                            estimate_hours=_fb_hours,
+                            blocked_by_titles=[],
+                            checklist=[],
+                            acceptance_criteria=[],
+                            role=None,
+                            artifact_hints=[],
+                        ))
+
+            # ── Post-enrichment: fill missing custom property values with defaults ──
+            if proposed_custom_properties:
+                _prop_slug_set = set()
+                for cpd in proposed_custom_properties:
+                    slug = cpd.slug if hasattr(cpd, "slug") else cpd.get("slug", "")
+                    if slug:
+                        _prop_slug_set.add(slug)
+
+                if _prop_slug_set:
+                    _filled_count = 0
+                    _tasks_with_gaps = 0
+                    for et in enriched_tasks:
+                        existing_slugs = {v.slug for v in et.custom_property_values}
+                        missing_slugs = _prop_slug_set - existing_slugs
+                        if missing_slugs:
+                            _tasks_with_gaps += 1
+                            logger.warning(
+                                f"[BG]   Task '{et.title}' missing properties: {missing_slugs} "
+                                f"(has: {existing_slugs})"
+                            )
+                            from app.ai.schemas import TaskPropertyValue as TPV
+                            for ms in missing_slugs:
+                                # Find the property def to determine default
+                                cpd_match = next(
+                                    (c for c in proposed_custom_properties
+                                     if (c.slug if hasattr(c, "slug") else c.get("slug")) == ms),
+                                    None,
+                                )
+                                if not cpd_match:
+                                    continue
+                                ptype = (cpd_match.property_type if hasattr(cpd_match, "property_type")
+                                         else cpd_match.get("property_type", "text"))
+                                ptype_str = ptype.value if hasattr(ptype, "value") else str(ptype)
+                                # Pick a sensible default by type
+                                if ptype_str == "select":
+                                    opts = (cpd_match.options if hasattr(cpd_match, "options")
+                                            else cpd_match.get("options", []))
+                                    if opts:
+                                        first = opts[0]
+                                        default_val = first if isinstance(first, str) else getattr(first, "label", str(first))
+                                    else:
+                                        continue
+                                elif ptype_str == "number":
+                                    default_val = 0
+                                elif ptype_str == "checkbox":
+                                    default_val = False
+                                elif ptype_str in ("text", "url"):
+                                    default_val = ""
+                                else:
+                                    continue  # skip date — no good default
+                                et.custom_property_values.append(TPV(slug=ms, value=default_val))
+                                _filled_count += 1
+                    if _filled_count:
+                        logger.info(
+                            f"[BG]   Filled {_filled_count} missing custom property values with defaults "
+                            f"across {_tasks_with_gaps}/{len(enriched_tasks)} tasks"
+                        )
+                    else:
+                        logger.info(f"[BG]   All {len(enriched_tasks)} tasks have all {len(_prop_slug_set)} custom properties ✓")
 
             # ── Step 3: Schedule ──
             logger.info("[BG] ══ Step 3: Schedule ══")
@@ -860,7 +1059,7 @@ async def _run_generation(
                     "id": task_id,
                     "title": et.title,
                     "description": et.description,
-                    "phase": et.phase_slug,
+                    "grouping_value": et.grouping_value,
                     "order": et.order,
                     "status": et.status,
                     "priority": et.priority,
@@ -909,7 +1108,7 @@ async def _run_generation(
             validator_agent = ValidatorAgent()
             validation = await validator_agent.run(
                 tasks=task_data_list,
-                phases=[p.model_dump() for p in skeleton.phases],
+                groups=[o.model_dump() for o in proposed_options],
                 classification=classification,
                 dag_issues=sched_result.get("dag_issues", []),
                 output_shape=classification.output_shape,
@@ -930,13 +1129,13 @@ async def _run_generation(
                 user_id=user_id,
                 prompt=prompt,
                 classification=classification,
-                phases=skeleton.phases,
+                grouping=proposed_grouping,
                 task_data_list=task_data_list,
                 dependencies=dependencies,
                 sched_result=sched_result,
                 validation=validation,
                 existing_plot_id=plot_id_uuid,
-                phase_id_map=phase_id_map,
+                grouping_option_id_map=option_id_map,
                 custom_properties=proposed_custom_properties or None,
             )
 
@@ -965,7 +1164,7 @@ async def _run_generation(
             logger.info("[BG] ══ Complete ══")
             logger.info(f"[BG]   Total pipeline: {time.monotonic() - pipeline_start:.1f}s")
             total_hours = sum(td.get("estimate_hours", 0) for td in task_data_list)
-            phase_names = [p.name for p in skeleton.phases]
+            option_labels = [o.label for o in proposed_options]
 
             task.emit({
                 "type": "complete",
@@ -979,7 +1178,7 @@ async def _run_generation(
                     "start_date": sched_result["start_date"].isoformat() if sched_result.get("start_date") else None,
                     "end_date": sched_result["end_date"].isoformat() if sched_result.get("end_date") else None,
                     "score": validation.score,
-                    "groups": phase_names,
+                    "groups": option_labels,
                     "warnings": validation.warnings,
                     "risks": validation.risks,
                     "kit_total": len(kit_hints),
@@ -1117,7 +1316,7 @@ async def _run_generation(
 
 
 def _select_kit_artifacts(task_data_list: list[dict], max_artifacts: int = 10) -> list[dict]:
-    """Select top artifacts for the execution kit, maximizing type and phase diversity."""
+    """Select top artifacts for the execution kit, maximizing type and group diversity."""
     candidates = []
     for td in task_data_list:
         for hint in td.get("artifact_hints", []):
@@ -1126,28 +1325,28 @@ def _select_kit_artifacts(task_data_list: list[dict], max_artifacts: int = 10) -
                 "task_id": td["id"],
                 "type": hint.get("type", "document"),
                 "title": hint.get("title", f"{td['title']} artifact"),
-                "phase": td.get("phase", ""),
+                "group": td.get("grouping_value", ""),
                 "priority": td.get("priority", "medium"),
             })
 
     if not candidates:
         return []
 
-    # Score: priority weight + type diversity + phase diversity
+    # Score: priority weight + type diversity + group diversity
     priority_weights = {"critical": 5, "high": 4, "medium": 3, "low": 2}
     types_seen: set[str] = set()
-    phases_seen: set[str] = set()
+    groups_seen: set[str] = set()
     scored = []
 
     for c in candidates:
         score = priority_weights.get(c["priority"], 3)
         if c["type"] not in types_seen:
             score += 2  # type diversity bonus
-        if c["phase"] not in phases_seen:
-            score += 1  # phase diversity bonus
+        if c["group"] not in groups_seen:
+            score += 1  # group diversity bonus
         scored.append((score, c))
         types_seen.add(c["type"])
-        phases_seen.add(c["phase"])
+        groups_seen.add(c["group"])
 
     # Sort by score descending, take top N
     scored.sort(key=lambda x: x[0], reverse=True)

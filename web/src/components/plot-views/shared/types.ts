@@ -2,7 +2,7 @@
 // SHARED TYPES FOR LAYOUT COMPONENTS
 // =============================================================================
 
-import type { Task, Phase, PlotCollaborator, PropertyDefinition, PropertyValueData } from '@/types'
+import type { Task, PlotCollaborator, PropertyDefinition, PropertyValueData } from '@/types'
 
 /** Variant for custom property editors: full (detail panel), compact (card), cell (grid) */
 export type EditorVariant = 'full' | 'compact' | 'cell'
@@ -23,8 +23,6 @@ import type { CreateTaskFormData } from '../create-task-dialog'
 export interface LayoutProps {
   /** Plot ID — needed for property CRUD */
   plotId?: string
-  /** Project phases for grouping/organizing tasks */
-  phases: Phase[]
   /** Tasks to display (already filtered/sorted by parent) */
   tasks: Task[]
   /** Callback when user clicks a task to view details */
@@ -35,8 +33,8 @@ export interface LayoutProps {
   highlightedCardId?: string | null
   /** Optional: Callback to persist task updates to the API */
   onTaskUpdate?: (taskId: string, updates: Partial<Task>) => void
-  /** Optional: Quick-add a task (title only) in a phase */
-  onTaskCreate?: (phase: string, title: string) => Promise<void>
+  /** Optional: Quick-add a task (title only) in a group */
+  onTaskCreate?: (groupValue: string, title: string) => Promise<void>
   /** Optional: Create a task with full details via modal */
   onTaskCreateFull?: (data: CreateTaskFormData) => Promise<void>
   /** Optional: Callback to delete a task */
@@ -53,6 +51,8 @@ export interface LayoutProps {
   viewSettings?: ViewSettings
   /** Optional: Callback to update a custom property value on a task */
   onPropertyValueChange?: (taskId: string, propertyId: string, data: Record<string, unknown> | null) => void
+  /** Optional: Callback when user wants to refine a group with AI */
+  onRefineGroup?: (group: TaskGroup) => void
 }
 
 /**
@@ -60,7 +60,7 @@ export interface LayoutProps {
  * Used by Board (columns), List (collapsible sections), and Grid (group header rows).
  */
 export interface TaskGroup {
-  /** Unique group identifier (phase id, status value, priority value, option id, or '__ungrouped__') */
+  /** Unique group identifier (status value, priority value, option id, or '__ungrouped__') */
   id: string
   /** Display label */
   label: string
@@ -69,12 +69,12 @@ export interface TaskGroup {
   /** Tasks belonging to this group */
   tasks: Task[]
   /** Which task field this group corresponds to */
-  fieldKey: 'phase_id' | 'status' | 'priority' | string  // string for `prop:{id}`
+  fieldKey: 'status' | 'priority' | 'none' | string  // string for `prop:{id}`
   /** Value to assign when a task is dragged into this group */
   fieldValue: string | undefined
   /** Completion percentage */
   progress: number
-  /** Extra data (e.g., phase.weeks for phase groups) */
+  /** Extra data for group display */
   meta?: Record<string, unknown>
 }
 

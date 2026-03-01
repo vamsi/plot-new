@@ -5,7 +5,7 @@
 // Replaces the LiveBoard area when generation completes. Shows:
 //   1. Stunning hero with animated success state
 //   2. Plan summary stats with visual flair
-//   3. Phase overview with color-coded timeline
+//   3. Group overview with color-coded timeline
 //   4. Artifact gallery with shimmer placeholders that fill in as artifacts generate
 //   5. Share + Execute CTAs (visible immediately, not blocked by artifacts)
 //
@@ -33,7 +33,7 @@ export interface KitReadyViewProps {
   plotId: string
   plotTitle: string
   totalTasks: number
-  phaseNames: string[]
+  groupNames: string[]
   durationDays: number
   kitTotal: number
   artifacts: KitArtifact[]
@@ -221,7 +221,7 @@ function ArtifactMiniPreview({ type, content }: { type: string; content?: Record
 export function KitReadyView({
   plotTitle,
   totalTasks,
-  phaseNames,
+  groupNames,
   durationDays,
   kitTotal,
   artifacts,
@@ -264,7 +264,7 @@ export function KitReadyView({
             style={{ animationDelay: '150ms' }}
           >
             <StatCard icon={<ListChecks size={18} />} label="Tasks" value={totalTasks} color="blue" />
-            <StatCard icon={<Layers size={18} />} label="Phases" value={phaseNames.length} color="violet" />
+            <StatCard icon={<Layers size={18} />} label="Groups" value={groupNames.length} color="violet" />
             {durationDays > 0 && (
               <StatCard icon={<Clock size={18} />} label="Days" value={durationDays} color="amber" />
             )}
@@ -280,14 +280,14 @@ export function KitReadyView({
             )}
           </div>
 
-          {/* Phase timeline */}
-          {phaseNames.length > 0 && (
+          {/* Group timeline */}
+          {groupNames.length > 0 && (
             <div
               className="mb-12 animate-in fade-in duration-600"
               style={{ animationDelay: '250ms' }}
             >
               <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                {phaseNames.map((name, i) => (
+                {groupNames.map((name, i) => (
                   <div key={i} className="flex items-center gap-2 flex-shrink-0">
                     <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-card border border-border/60 shadow-xs">
                       <div
@@ -296,7 +296,7 @@ export function KitReadyView({
                       />
                       <span className="text-xs font-medium text-foreground whitespace-nowrap">{name}</span>
                     </div>
-                    {i < phaseNames.length - 1 && (
+                    {i < groupNames.length - 1 && (
                       <div className="w-4 h-px bg-border flex-shrink-0" />
                     )}
                   </div>

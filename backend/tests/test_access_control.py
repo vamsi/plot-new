@@ -14,7 +14,6 @@ from app.models.plot import Plot
 from app.models.task import Task
 from app.models.thread import Thread
 from app.models.artifact import Artifact
-from app.models.phase import Phase
 from app.models.plot_collaborator import PlotCollaborator
 from app.models.enum import CollaboratorRole
 from tests.conftest import auth_headers
@@ -365,46 +364,6 @@ class TestThreadAccessChain:
         resp = await client.post(
             f"/api/tasks/{test_task.id}/threads",
             json={"title": "Hacked"},
-            headers=auth_headers(other_user),
-        )
-        assert resp.status_code == 404
-
-
-# =============================================================================
-# Access chain: phase -> plot
-# =============================================================================
-
-
-class TestPhaseAccessChain:
-    """Non-member gets 404 on phases of inaccessible plots."""
-
-    async def test_non_member_cannot_get_phase(
-        self, client: AsyncClient, other_user: User, test_phase: Phase
-    ):
-        """Non-member gets 404 on phase from inaccessible plot."""
-        resp = await client.get(
-            f"/api/phases/{test_phase.id}",
-            headers=auth_headers(other_user),
-        )
-        assert resp.status_code == 404
-
-    async def test_non_member_cannot_list_phases(
-        self, client: AsyncClient, other_user: User, test_plot: Plot
-    ):
-        """Non-member cannot list phases for a plot."""
-        resp = await client.get(
-            f"/api/plots/{test_plot.id}/phases",
-            headers=auth_headers(other_user),
-        )
-        assert resp.status_code == 404
-
-    async def test_non_member_cannot_create_phase(
-        self, client: AsyncClient, other_user: User, test_plot: Plot
-    ):
-        """Non-member cannot create phases in a plot."""
-        resp = await client.post(
-            f"/api/plots/{test_plot.id}/phases",
-            json={"name": "Hacked Phase", "slug": "hacked"},
             headers=auth_headers(other_user),
         )
         assert resp.status_code == 404

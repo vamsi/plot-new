@@ -138,9 +138,6 @@ export const handlers = [
 
   http.get('/api/threads/:threadId/messages', () => HttpResponse.json([])),
 
-  // Phases
-  http.get('/api/plots/:plotId/phases', () => HttpResponse.json([])),
-
   // Properties
   http.get('/api/plots/:plotId/properties', () => HttpResponse.json([])),
 

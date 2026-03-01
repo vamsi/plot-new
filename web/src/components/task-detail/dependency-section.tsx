@@ -10,6 +10,7 @@ import { api } from '@/lib/api'
 import { toast } from 'sonner'
 import { useActivePlotStore } from '@/stores/active-plot-store'
 import type { Dependency } from '@/types'
+import { getStatusConfig } from '@/components/plot-views/shared/constants'
 import { GitBranch, Plus, Check, Loader2 } from 'lucide-react'
 
 interface DependencySectionProps {
@@ -239,9 +240,5 @@ function DepRow({
 }
 
 function StatusDot({ status }: { status: string }) {
-  const color = status === 'done' ? 'bg-green-500'
-    : status === 'in_progress' ? 'bg-blue-500'
-    : status === 'blocked' ? 'bg-red-500'
-    : 'bg-muted-foreground/30'
-  return <div className={cn('w-2 h-2 rounded-full flex-shrink-0', color)} />
+  return <div className={cn('w-2 h-2 rounded-full flex-shrink-0', getStatusConfig(status).dotClass)} />
 }

@@ -9,6 +9,8 @@ import { Button } from '@/components/ui/button'
 import { SparkIcon, ChevronDownIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { EXAMPLES } from '@/data'
+import { api } from '@/lib/api'
+import type { Plot } from '@/types'
 
 // =============================================================================
 // CONFIGURATION OPTIONS
@@ -32,6 +34,8 @@ const INTENT_OPTIONS = [
   { value: 'event', label: 'Event', tagline: 'Coordinate a moment' },
   { value: 'create', label: 'Create', tagline: 'Produce a body of work' },
   { value: 'learn', label: 'Learn', tagline: 'Acquire skills' },
+  { value: 'research', label: 'Research', tagline: 'Evaluate & compare' },
+  { value: 'travel', label: 'Travel', tagline: 'Plan a trip' },
   { value: 'personal', label: 'Personal', tagline: 'Life goals' },
 ] as const
 
@@ -111,6 +115,7 @@ export function NewPlotPage() {
   const [isFocused, setIsFocused] = useState(false)
   const [isVisible, setIsVisible] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [templates, setTemplates] = useState<Plot[]>([])
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
@@ -120,6 +125,11 @@ export function NewPlotPage() {
       clearTimeout(timer)
       clearTimeout(focusTimer)
     }
+  }, [])
+
+  // Fetch templates
+  useEffect(() => {
+    api.getTemplates().then(res => setTemplates(res.items || [])).catch(() => {})
   }, [])
 
   const handleSubmit = () => {
@@ -225,6 +235,42 @@ export function NewPlotPage() {
               ))}
             </div>
           </div>
+
+          {/* Templates */}
+          {templates.length > 0 && (
+            <div className="mt-8">
+              <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-3 font-medium">
+                Start from a template
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                {templates.slice(0, 4).map((tmpl) => (
+                  <button
+                    key={tmpl.id}
+                    onClick={async () => {
+                      if (isSubmitting) return
+                      setIsSubmitting(true)
+                      try {
+                        const newPlot = await api.createFromTemplate(tmpl.id)
+                        navigate(`/plots/${newPlot.id}`)
+                      } catch {
+                        setIsSubmitting(false)
+                      }
+                    }}
+                    disabled={isSubmitting}
+                    className="bg-transparent border border-border rounded-lg px-3 py-2.5 text-left flex items-start gap-2 transition-colors hover:border-border-hover hover:bg-accent group"
+                  >
+                    <span className="text-sm flex-shrink-0">{tmpl.icon || '📋'}</span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-foreground truncate">{tmpl.name}</p>
+                      <p className="text-[10px] text-muted-foreground mt-0.5">
+                        {tmpl.total_tasks} tasks
+                      </p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Examples */}
           <div className="mt-8">

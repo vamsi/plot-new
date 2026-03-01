@@ -8,7 +8,7 @@ export type TaskStatus = 'todo' | 'in_progress' | 'done' | 'blocked' | 'cancelle
 export type TaskPriority = 'critical' | 'high' | 'medium' | 'low'
 export type ArtifactType = 'spreadsheet' | 'document' | 'checklist' | 'email' | 'visual' | 'code' | 'custom' | (string & {})
 export type MessageRole = 'user' | 'assistant' | 'system'
-export type PlotIntent = 'build' | 'launch' | 'campaign' | 'pipeline' | 'roadmap' | 'ops' | 'event' | 'create' | 'learn' | 'personal'
+export type PlotIntent = 'build' | 'launch' | 'campaign' | 'pipeline' | 'roadmap' | 'ops' | 'event' | 'create' | 'learn' | 'research' | 'travel' | 'personal'
 
 export interface User {
   id: string
@@ -16,16 +16,6 @@ export interface User {
   username: string
   full_name?: string
   avatar_url?: string
-}
-
-export interface PhaseConfig {
-  id: string
-  name: string
-  slug: string
-  color?: string
-  order: number
-  description?: string
-  weeks_label?: string
 }
 
 // =============================================================================
@@ -119,7 +109,7 @@ export interface Plot {
   plot_score?: number
   ai_insights: Record<string, unknown>
   risks: Risk[]
-  phases: PhaseConfig[]
+  primary_property_id?: string
   property_definitions: PropertyDefinition[]
   is_public: boolean
   is_template: boolean
@@ -148,7 +138,6 @@ export interface Task {
   description?: string
   status: string
   priority: string
-  phase_id?: string
   order: number
   start_date?: string
   due_date?: string
@@ -247,15 +236,6 @@ export interface ArtifactListItem {
 // Derived from API types, used by UI components
 // =============================================================================
 
-/** Frontend phase shape (transformed from PhaseConfig by PlotPage) */
-export interface Phase {
-  id: string
-  name: string
-  color: string
-  weeks: string
-  progress: number
-}
-
 export interface Label {
   id: string
   name: string
@@ -285,9 +265,6 @@ export interface DependencyInfo {
 export interface TaskDetail {
   id: string
   title: string
-  phase_id: string
-  phaseName: string
-  phaseColor: string
   status: string
   priority: string
   dueDate: string
@@ -331,16 +308,17 @@ export interface AIClassification {
   assumptions: string[]
 }
 
-export interface AIPhase {
+export interface AIGroupingOption {
   id: string
-  name: string
+  label: string
   slug: string
   color: string
+  description?: string
 }
 
 export interface AITask {
   title: string
-  phase_id: string
+  grouping_option_id?: string
   priority: string
   status: string
   estimate_hours: number
@@ -371,15 +349,22 @@ export interface AIGenerationComplete {
   risks: string[]
 }
 
-export interface AIProposedPhase {
-  name: string
-  slug: string
+export interface AIOrganizationOption {
+  label: string
   color: string
   description: string
 }
 
-export interface AIPhasesProposedData {
-  phases: AIProposedPhase[]
+export interface AIOrganizationProperty {
+  property_name: string
+  property_slug: string
+  description: string
+  options: AIOrganizationOption[]
+}
+
+export interface AIOrganizationProposed {
+  primary: AIOrganizationProperty
+  alternatives: AIOrganizationProperty[]
   classification: {
     title: string
     summary: string
@@ -388,14 +373,20 @@ export interface AIPhasesProposedData {
   }
 }
 
+export interface AIOrganizationConfirmed {
+  property_name: string
+  property_id?: string
+  options: Array<{ id: string; label: string; color: string }>
+}
+
 export type AISSEEventType =
   | 'status'
   | 'plot_created'
   | 'classification'
   | 'heartbeat'
-  | 'phases_proposed'
-  | 'phases_confirmed'
-  | 'phase'
+  | 'organization_proposed'
+  | 'organization_confirmed'
+  | 'grouping_option'
   | 'task'
   | 'task_enriched'
   | 'dependency'
@@ -405,7 +396,7 @@ export type AISSEEventType =
 export interface AISSEEvent {
   type: AISSEEventType
   message?: string
-  data?: AIPlotCreated | AIClassification | AIPhase | AITask | AIDependency | AIGenerationComplete | AIPhasesProposedData
+  data?: AIPlotCreated | AIClassification | AIGroupingOption | AITask | AIDependency | AIGenerationComplete | AIOrganizationProposed | AIOrganizationConfirmed
 }
 
 export interface AIUpdatePlotRequest {
@@ -455,13 +446,13 @@ export interface ProposalData {
     original_title: string
     title: string
     description: string
-    phase_slug: string
+    grouping_value: string
     tags: string[]
   }>
   new_tasks: Array<{
     title: string
     description: string
-    phase_slug: string
+    grouping_value: string
     status: string
     priority: string
     estimate_hours: number
@@ -511,7 +502,7 @@ export interface AIPlotChatResponse {
 export interface AIProgress {
   status: string
   classification?: AIClassification
-  phases: AIPhase[]
+  grouping_options: AIGroupingOption[]
   tasks: AITask[]
   dependencies: AIDependency[]
 }
@@ -587,7 +578,7 @@ export interface SharedPlot {
   start_date?: string
   end_date?: string
   duration_days?: number
-  phases: PhaseConfig[]
+  primary_property_id?: string
   property_definitions: PropertyDefinition[]
   is_public: boolean
   total_tasks: number
@@ -605,17 +596,17 @@ export interface SharedPlot {
   ai_insights?: {
     total_tasks: number
     total_hours: number
-    phases: number
-    tasks_per_phase: Record<string, number>
+    groups: number
+    tasks_per_group: Record<string, number>
   }
   executive_summary?: string
   goal?: string
   created_by_name?: string
 }
 
-/** Computed per-phase statistics for outline display */
-export interface SharedPhaseStats {
-  phase_id: string
+/** Computed per-group statistics for outline display */
+export interface SharedGroupStats {
+  group_id: string
   total_tasks: number
   completed_tasks: number
 }
@@ -627,7 +618,6 @@ export interface SharedTask {
   description?: string
   status: string
   priority: string
-  phase_id?: string
   order: number
   start_date?: string
   due_date?: string
@@ -661,7 +651,7 @@ export interface SharedView {
   layout: LayoutType
   config?: {
     searchQuery?: string
-    filters?: { status?: string[]; priority?: string[]; phase?: string[] }
+    filters?: { status?: string[]; priority?: string[] }
     sort?: { field: string; direction: 'asc' | 'desc' }
     settings?: {
       showCompleted?: boolean
@@ -677,7 +667,7 @@ export interface SharedPlotWithTasks {
   plot: SharedPlot
   tasks: SharedTask[]
   views: SharedView[]
-  phase_stats: SharedPhaseStats[]
+  group_stats: SharedGroupStats[]
 }
 
 // =============================================================================

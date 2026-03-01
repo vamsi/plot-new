@@ -39,11 +39,6 @@ function formatRelativeTime(dateStr: string | null): string {
 }
 
 
-function requestTypeLabel(type: string): string {
-  if (type === 'artifact') return 'Artifact'
-  return 'Plot'
-}
-
 function requestTypeColor(type: string): string {
   if (type === 'artifact') return 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300'
   return 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300'

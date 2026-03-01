@@ -11,13 +11,13 @@ import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { useActivePlotStore } from '@/stores/active-plot-store'
 import { Loader2, Trash2 } from 'lucide-react'
-import type { Task, Artifact, TaskDetail, PhaseConfig } from '@/types'
+import type { Task, Artifact, TaskDetail, DependencyInfo } from '@/types'
 
 // =============================================================================
 // HELPERS
 // =============================================================================
 
-function taskToTaskDetail(task: Task, phaseConfig?: { name: string; color: string }): TaskDetail {
+function taskToTaskDetail(task: Task): TaskDetail {
   const suggestions = (task.ai_suggestions || {}) as Record<string, unknown>
   const aiChecklist = (suggestions.checklist as Array<{ title: string; checked: boolean }>) || []
   const acceptanceCriteria = (suggestions.acceptance_criteria as string[]) || []
@@ -26,19 +26,16 @@ function taskToTaskDetail(task: Task, phaseConfig?: { name: string; color: strin
   return {
     id: task.id,
     title: task.title,
-    phase_id: task.phase_id || '',
-    phaseName: phaseConfig?.name || 'Unassigned',
-    phaseColor: phaseConfig?.color || '#6B7280',
     status: task.status,
     priority: task.priority,
     dueDate: task.due_date || '',
     description: task.description || '',
     labels: [],
     checklist: aiChecklist.map((item, i) => ({ id: `ai-${i}`, text: item.title, checked: item.checked })),
-    dependsOn: (task.blocked_by || []).map((d: { id: string; task_id: string; title: string; status: string; is_done: boolean }) => ({
+    dependsOn: (task.blocked_by || []).map((d: DependencyInfo) => ({
       id: d.task_id, title: d.title, done: d.is_done
     })),
-    blocking: (task.blocking || []).map((d: { id: string; task_id: string; title: string; status: string; is_done: boolean }) => ({
+    blocking: (task.blocking || []).map((d: DependencyInfo) => ({
       id: d.task_id, title: d.title, done: d.is_done
     })),
     acceptanceCriteria: acceptanceCriteria.length > 0 ? acceptanceCriteria : undefined,
@@ -79,9 +76,6 @@ export function InlineTaskDetail({
   const [artifacts, setArtifacts] = useState<Artifact[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const currentPlot = useActivePlotStore((s) => s.currentPlot)
-  const phases: PhaseConfig[] = currentPlot?.phases ?? []
-
   // Subscribe to store task so optimistic property updates flow through
   const storeTask = useActivePlotStore((s) => s.tasks.find(t => t.id === taskId))
 
@@ -126,8 +120,6 @@ export function InlineTaskDetail({
     if ('status' in updates) apiUpdates.status = updates.status
     if ('priority' in updates) apiUpdates.priority = updates.priority
     if ('dueDate' in updates) apiUpdates.due_date = updates.dueDate || null
-    if ('phase_id' in updates) apiUpdates.phase_id = updates.phase_id || null
-
     if (Object.keys(apiUpdates).length === 0) return
 
     // Optimistic local update
@@ -176,11 +168,7 @@ export function InlineTaskDetail({
     )
   }
 
-  const phaseConfig = phases.find(p => p.id === task.phase_id)
-  const taskDetail = taskToTaskDetail(
-    task,
-    phaseConfig ? { name: phaseConfig.name, color: phaseConfig.color || '#6B7280' } : undefined,
-  )
+  const taskDetail = taskToTaskDetail(task)
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
@@ -194,7 +182,6 @@ export function InlineTaskDetail({
           <span className="text-sm">Back</span>
         </button>
         <div className="w-px h-5 bg-border" />
-        <div className="color-dot-lg" style={{ backgroundColor: taskDetail.phaseColor }} />
         <span className="text-sm text-foreground font-medium truncate flex-1">{task.title}</span>
         <div className="flex items-center gap-2">
           <Button
@@ -214,7 +201,6 @@ export function InlineTaskDetail({
           task={taskDetail}
           taskId={taskId}
           artifacts={artifacts}
-          phases={phases}
           onUpdate={handleUpdate}
           onArtifactGenerated={refreshArtifacts}
           onDependencyChanged={async () => {

@@ -11,7 +11,6 @@ import type { LayoutType } from '@/types'
 export interface FilterState {
   status: string[]
   priority: string[]
-  phase: string[]
   customProperties: Record<string, string[]>
 }
 
@@ -22,7 +21,6 @@ export interface SortState {
 
 export interface PropertiesVisibility {
   status: boolean
-  phase: boolean
   priority: boolean
   due_date: boolean
   artifacts: boolean
@@ -33,7 +31,7 @@ export interface PropertiesVisibility {
 export interface ViewSettings {
   showCompleted: boolean
   compactMode: boolean
-  groupBy: string  // 'phase' | 'status' | 'priority' | 'none' | `prop:${propDefId}`
+  groupBy: string  // 'status' | 'priority' | 'none' | `prop:${propDefId}`
   properties: PropertiesVisibility
 }
 
@@ -82,12 +80,10 @@ export const SORT_OPTIONS = [
   { value: 'priority', label: 'Priority' },
   { value: 'due_date', label: 'Due Date' },
   { value: 'assigned_to', label: 'Assignee' },
-  { value: 'phase', label: 'Phase' },
 ] as const
 
 export const PROPERTY_LABELS: Record<string, string> = {
   status: 'Status',
-  phase: 'Phase',
   priority: 'Priority',
   due_date: 'Due date',
   artifacts: 'Artifacts',
@@ -96,7 +92,6 @@ export const PROPERTY_LABELS: Record<string, string> = {
 
 export const DEFAULT_PROPERTIES: PropertiesVisibility = {
   status: true,
-  phase: true,
   priority: true,
   due_date: true,
   artifacts: true,
@@ -112,17 +107,16 @@ export const DEFAULT_VIEW_CONFIG: ViewConfig = {
   filters: {
     status: [],
     priority: [],
-    phase: [],
     customProperties: {},
   },
   sort: {
-    field: 'phase',
+    field: 'status',
     direction: 'asc',
   },
   settings: {
     showCompleted: true,
     compactMode: false,
-    groupBy: 'phase',
+    groupBy: 'status',
     properties: { ...DEFAULT_PROPERTIES },
   },
 }

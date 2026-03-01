@@ -14,7 +14,6 @@ class TaskCreate(BaseSchema):
     description: Optional[str] = None
     status: str = "todo"
     priority: str = "medium"
-    phase_id: Optional[UUID] = None
     order: int = 0
     start_date: Optional[date] = None
     due_date: Optional[date] = None
@@ -30,7 +29,6 @@ class TaskUpdate(BaseSchema):
     description: Optional[str] = None
     status: Optional[str] = None
     priority: Optional[str] = None
-    phase_id: Optional[UUID] = None
     order: Optional[int] = None
     start_date: Optional[date] = None
     due_date: Optional[date] = None
@@ -60,7 +58,6 @@ class TaskResponse(BaseResponseSchema):
     description: Optional[str]
     status: str
     priority: str
-    phase_id: Optional[UUID]
     order: int
     start_date: Optional[date]
     due_date: Optional[date]
@@ -83,7 +80,6 @@ class TaskListResponse(BaseResponseSchema):
     title: str
     status: str
     priority: str
-    phase_id: Optional[UUID]
     order: int
     start_date: Optional[date]
     due_date: Optional[date]
@@ -104,7 +100,6 @@ class TaskListWithContext(BaseResponseSchema):
     title: str
     status: str
     priority: str
-    phase_id: Optional[UUID]
     order: int
     start_date: Optional[date]
     due_date: Optional[date]

@@ -16,13 +16,13 @@ import {
   BriefHero,
   BriefExecutiveSummary,
   BriefRoadmap,
-  BriefPhaseCards,
+  BriefGroupCards,
   BriefMetrics,
   BriefArtifacts,
   BriefFooter,
   BriefShareBar,
 } from '@/components/plan-brief'
-import type { SharedPlot, SharedTask, SharedArtifact, SharedPhaseStats, SharedPlotWithTasks } from '@/types'
+import type { SharedPlot, SharedTask, SharedArtifact, SharedPlotWithTasks } from '@/types'
 
 // =============================================================================
 // MAIN PAGE
@@ -36,7 +36,7 @@ export function PlanBriefPage() {
   const [plot, setPlot] = useState<SharedPlot | null>(null)
   const [tasks, setTasks] = useState<SharedTask[]>([])
   const [artifacts, setArtifacts] = useState<SharedArtifact[]>([])
-  const [phaseStats, setPhaseStats] = useState<SharedPhaseStats[]>([])
+  const [groupStats, setGroupStats] = useState<Array<{ group_id: string; total_tasks: number; completed_tasks: number }>>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [isVisible, setIsVisible] = useState(false)
@@ -54,7 +54,7 @@ export function PlanBriefPage() {
         setPlot(data.plot)
         setTasks(data.tasks)
         setArtifacts(data.artifacts)
-        setPhaseStats(data.phase_stats)
+        setGroupStats(data.group_stats)
       } catch (err) {
         console.error('Failed to fetch plan brief:', err)
         setError('This plan brief does not exist or has been removed.')
@@ -75,14 +75,14 @@ export function PlanBriefPage() {
   // Build outline data from the SharedPlotWithTasks shape
   // Always provide a valid object to useOutlineData (hooks can't be conditional)
   const emptyPlot: SharedPlot = {
-    id: '', name: '', slug: '', phases: [], property_definitions: [],
+    id: '', name: '', slug: '', property_definitions: [],
     is_public: false, total_tasks: 0, completed_tasks: 0, tags: [],
     risks: [], created_at: '', updated_at: '',
   }
   const sharedData: SharedPlotWithTasks = useMemo(() => {
-    if (!plot) return { plot: emptyPlot, tasks: [], views: [], phase_stats: [] }
-    return { plot, tasks, views: [], phase_stats: phaseStats }
-  }, [plot, tasks, phaseStats])
+    if (!plot) return { plot: emptyPlot, tasks: [], views: [], group_stats: [] }
+    return { plot, tasks, views: [], group_stats: groupStats }
+  }, [plot, tasks, groupStats])
 
   const outline = useOutlineData(sharedData, artifacts)
 
@@ -195,17 +195,17 @@ export function PlanBriefPage() {
         durationLabel={outline.durationLabel}
         totalHours={outline.totalHours}
         riskCount={outline.riskCount}
-        phases={outline.phases}
+        groups={outline.groups}
       />
 
       {/* Visual Roadmap */}
-      <BriefRoadmap phases={outline.phases} />
+      <BriefRoadmap groups={outline.groups} />
 
-      {/* Artifacts Gallery — above phase cards for prominence */}
+      {/* Artifacts Gallery — above group cards for prominence */}
       <BriefArtifacts artifacts={artifacts} />
 
-      {/* Phase Cards */}
-      <BriefPhaseCards phases={outline.phases} />
+      {/* Group Cards */}
+      <BriefGroupCards groups={outline.groups} />
 
       {/* Share bar */}
       <BriefShareBar

@@ -10,12 +10,11 @@ import re
 import uuid
 from datetime import date, datetime, timezone
 
-from sqlalchemy import select, delete
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.plot import Plot
-from app.models.phase import Phase
 from app.models.task import Task, TaskDependency
 from app.models.artifact import Artifact
 from app.models.thread import Thread, Message
@@ -26,7 +25,7 @@ from app.models.enum import ArtifactType, MessageRole, PropertyType
 
 from app.services.events import emit_events_batch
 from app.blocks import block_registry
-from app.ai.client import LLMClient, llm, track_usage, record_llm_usage
+from app.ai.client import LLMClient, llm, track_usage, record_llm_usage, UsageTracker, _current_tracker
 from app.ai.mcp import mcp_manager
 from app.ai.mcp.tools import mcp_tools_to_anthropic
 from app.ai.agents import (
@@ -34,7 +33,6 @@ from app.ai.agents import (
     PlannerAgent,
     SchedulerAgent,
     ValidatorAgent,
-    SurgeonAgent,
     ArtifactGenAgent,
     ChatAgent,
     PlotIntentRouter,
@@ -47,7 +45,7 @@ from app.ai.agents import (
     SkillTargetResolver,
 )
 from app.ai.schemas import Classification
-from app.ai.shapes import get_shape_spec, infer_output_shape
+from app.ai.shapes import get_shape_spec, infer_output_shape, infer_content_mode
 from app.ai.views import generate_views
 from app.ai.config import COMPLEXITY_TARGETS, MAX_CONTEXT_TASKS, compute_time_horizon, TEMP_CLASSIFICATION
 
@@ -110,8 +108,8 @@ _SELECT_OPTION_COLORS = [
     "#ec4899", "#14b8a6", "#eab308", "#6366f1", "#06b6d4",
 ]
 
-_SYSTEM_PROPERTY_KEYS = {"phase", "status", "priority", "due_date", "assigned_to"}
-_SYSTEM_PROPERTY_SLUGS = {"phase", "status", "priority", "due-date", "assigned-to"}
+_SYSTEM_PROPERTY_KEYS = {"status", "priority", "due_date", "assigned_to"}
+_SYSTEM_PROPERTY_SLUGS = {"status", "priority", "due-date", "assigned-to"}
 
 
 def _normalize_property_slug(raw_slug) -> str:
@@ -272,6 +270,44 @@ async def _create_custom_property_defs(
     return slug_to_propdef, slug_to_option_map
 
 
+
+def _fuzzy_match_option(raw_val: str, opt_map: dict[str, object]) -> object | None:
+    """Try increasingly relaxed matching against a select option map.
+
+    opt_map keys are already lowercased labels. Returns option ID or None.
+    """
+    normalized = str(raw_val).lower().strip()
+    # 1. Exact match
+    if normalized in opt_map:
+        return opt_map[normalized]
+    # 2. Slug-normalized match (e.g. "Under $1K" vs "under-1k")
+    slug_val = _normalize_property_slug(normalized)
+    for label, oid in opt_map.items():
+        if _normalize_property_slug(label) == slug_val:
+            return oid
+    # 3. Substring/contains match (e.g. "1-3" matching "1-3 months")
+    for label, oid in opt_map.items():
+        if normalized in label or label in normalized:
+            return oid
+    # 4. First option fallback (better than dropping the value entirely)
+    if opt_map:
+        return next(iter(opt_map.values()))
+    return None
+
+
+def _resolve_property_def(raw_slug, slug_to_propdef):
+    """Resolve a property definition by slug with fuzzy fallback."""
+    slug = _normalize_property_slug(raw_slug)
+    pd = slug_to_propdef.get(slug)
+    if pd:
+        return pd
+    # Fallback: try matching by checking if slug is a substring of any known slug
+    for known_slug, known_pd in slug_to_propdef.items():
+        if slug in known_slug or known_slug in slug:
+            return known_pd
+    return None
+
+
 def _write_custom_property_values(
     db,
     task_id,
@@ -279,13 +315,17 @@ def _write_custom_property_values(
     slug_to_propdef,
     slug_to_option_map,
     existing_pv_map=None,
-):
-    """Add PropertyValue objects to session for a single task. No flush."""
+) -> set[str]:
+    """Add PropertyValue objects to session for a single task. No flush.
+
+    Returns set of property slugs that were successfully written.
+    """
+    written_slugs: set[str] = set()
     for cpv in values:
         raw_slug = cpv.get("slug") if isinstance(cpv, dict) else cpv.slug
-        slug = _normalize_property_slug(raw_slug)
-        pd = slug_to_propdef.get(slug)
+        pd = _resolve_property_def(raw_slug, slug_to_propdef)
         if not pd:
+            logger.warning(f"[Engine] Unknown property slug '{raw_slug}' for task {task_id}, skipping")
             continue
 
         raw_val = cpv.get("value") if isinstance(cpv, dict) else cpv.value
@@ -296,17 +336,20 @@ def _write_custom_property_values(
                 slug_to_option_map.get(pd.slug)
                 or slug_to_option_map.get(_normalize_property_slug(pd.slug), {})
             )
-            opt_id = opt_map.get(str(raw_val).lower().strip())
+            opt_id = _fuzzy_match_option(raw_val, opt_map) if opt_map else None
             if not opt_id:
+                logger.warning(f"[Engine] No matching option for '{raw_val}' in property '{pd.slug}', skipping")
                 continue
             value_fields["value_option_id"] = opt_id
         elif pd.property_type == PropertyType.TEXT:
             value_fields["value_text"] = str(raw_val)
         elif pd.property_type == PropertyType.NUMBER:
             try:
-                value_fields["value_number"] = float(raw_val)
+                # Handle strings like "$500" or "1,000"
+                cleaned = re.sub(r"[^\d.\-]", "", str(raw_val))
+                value_fields["value_number"] = float(cleaned) if cleaned else 0.0
             except (ValueError, TypeError):
-                continue
+                value_fields["value_number"] = 0.0
         elif pd.property_type == PropertyType.DATE:
             try:
                 value_fields["value_date"] = date.fromisoformat(str(raw_val))
@@ -316,7 +359,7 @@ def _write_custom_property_values(
             try:
                 value_fields["value_bool"] = _coerce_checkbox_value(raw_val)
             except ValueError:
-                continue
+                value_fields["value_bool"] = False
         elif pd.property_type == PropertyType.URL:
             value_fields["value_text"] = str(raw_val)
         else:
@@ -344,6 +387,27 @@ def _write_custom_property_values(
             db.add(new_pv)
             if existing_pv_map is not None:
                 existing_pv_map[(task_id, pd.id)] = new_pv
+        written_slugs.add(pd.slug)
+    return written_slugs
+
+
+def _get_default_property_value(pd, opt_map: dict) -> dict | None:
+    """Return default PropertyValue fields for a property type, or None to skip."""
+    ptype = _normalize_property_type(pd.property_type)
+    if ptype == "select":
+        if opt_map:
+            first_opt_id = next(iter(opt_map.values()))
+            return {"value_option_id": first_opt_id}
+        return None
+    elif ptype == "number":
+        return {"value_number": 0.0}
+    elif ptype == "checkbox":
+        return {"value_bool": False}
+    elif ptype in ("text", "url"):
+        return {"value_text": ""}
+    elif ptype == "date":
+        return None  # No sensible default for dates
+    return None
 
 
 class DecompositionEngine:
@@ -362,7 +426,6 @@ class DecompositionEngine:
         self.planner = PlannerAgent()
         self.scheduler = SchedulerAgent()
         self.validator = ValidatorAgent()
-        self.surgeon = SurgeonAgent()
         self.artifact_gen = ArtifactGenAgent()
         self.chat_agent = ChatAgent()
         self.intent_router = PlotIntentRouter()
@@ -420,6 +483,7 @@ class DecompositionEngine:
                 summary=prompt[:200],
                 assumptions=[],
                 output_shape=inferred_shape,
+                content_mode=infer_content_mode(intent, prompt),
             )
             logger.info(f"[Engine] Using pre-selected: intent={intent}, complexity={complexity}, shape={inferred_shape}, tasks={final_task_target}")
         else:
@@ -429,7 +493,7 @@ class DecompositionEngine:
                 target_date=target_date,
             )
 
-        # ── Step 2: Plan (single-pass: phases + detailed tasks) ──
+        # ── Step 2: Plan (single-pass: grouping + detailed tasks) ──
         from app.services.agent_memory import get_memory_context
         memory_context = await get_memory_context(db, user_id)
 
@@ -449,7 +513,7 @@ class DecompositionEngine:
                 "id": task_id,
                 "title": ec.title,
                 "description": ec.description,
-                "phase": ec.phase_slug,
+                "grouping_value": ec.grouping_value,
                 "order": ec.order,
                 "status": ec.status,
                 "priority": ec.priority,
@@ -495,7 +559,7 @@ class DecompositionEngine:
         # ── Step 3: Validate ──
         validation = await self.validator.run(
             tasks=task_data_list,
-            phases=[p.model_dump() for p in planner_result.phases],
+            groups=[{"name": o.label, "slug": _normalize_property_slug(o.label)} for o in planner_result.grouping.options],
             classification=classification,
             dag_issues=sched_result.get("dag_issues", []),
             output_shape=classification.output_shape,
@@ -507,7 +571,7 @@ class DecompositionEngine:
             user_id=user_id,
             prompt=prompt,
             classification=classification,
-            phases=planner_result.phases,
+            grouping=planner_result.grouping,
             task_data_list=task_data_list,
             dependencies=dependencies,
             sched_result=sched_result,
@@ -544,29 +608,51 @@ class DecompositionEngine:
                 "change_type": str,
             }
         """
-        # Load plot + tasks + phases
+        # Load plot + tasks + primary grouping property
         plot = await db.get(Plot, plot_id)
         if not plot:
             raise ValueError(f"Plot {plot_id} not found")
 
-        result = await db.execute(
-            select(Phase).where(Phase.plot_id == plot_id).order_by(Phase.order)
-        )
-        plot_phases = result.scalars().all()
-        phase_id_to_slug = {p.id: p.slug for p in plot_phases}
-        slug_to_phase_id = {p.slug: p.id for p in plot_phases}
+        # Load primary grouping property + options
+        grouping_options = []
+        grouping_slug_to_option_id = {}
+        if plot.primary_property_id:
+            from sqlalchemy.orm import selectinload as _sil
+            result = await db.execute(
+                select(PropertyDefinition)
+                .where(PropertyDefinition.id == plot.primary_property_id)
+                .options(_sil(PropertyDefinition.options))
+            )
+            primary_prop = result.scalar_one_or_none()
+            if primary_prop and primary_prop.options:
+                grouping_options = sorted(primary_prop.options, key=lambda o: o.order)
+                grouping_slug_to_option_id = {o.value: o.id for o in grouping_options}
 
         result = await db.execute(
             select(Task).where(Task.plot_id == plot_id, Task.trashed_at.is_(None)).order_by(Task.order)
         )
         tasks = result.scalars().all()
 
-        # Build task list and phase map for UnifiedSurgeon (single LLM call)
-        phase_map = ", ".join(f"{p.slug} → {p.name}" for p in plot_phases)
-        phase_slugs = [p.slug for p in plot_phases]
+        # Build task list and grouping map for UnifiedSurgeon (single LLM call)
+        grouping_map = ", ".join(f"{o.value} → {o.label}" for o in grouping_options) if grouping_options else "no grouping"
+        grouping_slugs = [o.value for o in grouping_options]
+
+        # Build lookup from task → grouping option value via PropertyValues
+        task_grouping_values = {}
+        if plot.primary_property_id:
+            pv_result = await db.execute(
+                select(PropertyValue).where(
+                    PropertyValue.property_id == plot.primary_property_id,
+                    PropertyValue.task_id.in_([t.id for t in tasks]),
+                )
+            )
+            option_id_to_slug = {o.id: o.value for o in grouping_options}
+            for pv in pv_result.scalars().all():
+                task_grouping_values[pv.task_id] = option_id_to_slug.get(pv.value_option_id, "unknown")
+
         task_lines = []
         for c in tasks:
-            slug = phase_id_to_slug.get(c.phase_id, "unknown")
+            slug = task_grouping_values.get(c.id, "unknown")
             desc = (c.description or "")[:80]
             task_lines.append(f"- [{slug}] {c.title}: {desc}")
         task_list = "\n".join(task_lines)
@@ -586,17 +672,23 @@ class DecompositionEngine:
         except Exception:
             logger.warning("[Engine] Failed to load custom properties for surgeon", exc_info=True)
 
+        # Retrieve content_mode from plot settings
+        plot_settings = plot.settings or {}
+        plot_classification = plot_settings.get("classification", {})
+        content_mode = plot_classification.get("content_mode", False)
+
         # Run unified surgeon (1 LLM call instead of 3)
         with track_usage() as tracker:
             surgeon_result = await self.unified_surgeon.run(
                 plot_title=plot.name,
                 total_tasks=len(tasks),
-                phase_map=phase_map,
-                phase_slugs=phase_slugs,
+                grouping_options_map=grouping_map,
+                grouping_slugs=grouping_slugs,
                 task_list=task_list,
                 instruction=instruction,
                 max_order=max_order,
                 custom_properties_block=custom_properties_block,
+                content_mode=content_mode,
             )
 
         if user_id:
@@ -628,21 +720,33 @@ class DecompositionEngine:
 
         # Modify tasks
         modified_count = 0
-        first_phase_id = slug_to_phase_id[next(iter(slug_to_phase_id))] if slug_to_phase_id else None
+        first_option_id = grouping_slug_to_option_id[next(iter(grouping_slug_to_option_id))] if grouping_slug_to_option_id else None
         for mod in surgeon_result.modified_tasks:
             task = title_to_task.get(mod.original_title.lower().strip())
             if task:
                 task.title = mod.title
                 task.description = mod.description
-                mod_phase_id = slug_to_phase_id.get(mod.phase_slug)
-                if mod_phase_id is None and first_phase_id is not None:
-                    logger.warning(f"Modified task '{mod.title}' had unknown phase slug '{mod.phase_slug}', assigned to first phase")
-                    mod_phase_id = first_phase_id
-                task.phase_id = mod_phase_id
+                # Update grouping PropertyValue
+                if plot.primary_property_id and mod.grouping_value:
+                    opt_id = grouping_slug_to_option_id.get(mod.grouping_value, first_option_id)
+                    if opt_id:
+                        pv_result = await db.execute(
+                            select(PropertyValue).where(
+                                PropertyValue.task_id == task.id,
+                                PropertyValue.property_id == plot.primary_property_id,
+                            )
+                        )
+                        pv = pv_result.scalar_one_or_none()
+                        if pv:
+                            pv.value_option_id = opt_id
+                        else:
+                            db.add(PropertyValue(task_id=task.id, property_id=plot.primary_property_id, value_option_id=opt_id))
                 suggestions = task.ai_suggestions or {}
                 suggestions["checklist"] = [item.model_dump() for item in mod.checklist]
                 suggestions["acceptance_criteria"] = mod.acceptance_criteria
                 task.ai_suggestions = suggestions
+                from sqlalchemy.orm.attributes import flag_modified
+                flag_modified(task, "ai_suggestions")
                 modified_tasks.append({"id": str(task.id), "title": task.title})
                 modified_count += 1
 
@@ -650,16 +754,11 @@ class DecompositionEngine:
         added_count = 0
         for nc in surgeon_result.new_tasks:
             max_order += 1
-            nc_phase_id = slug_to_phase_id.get(nc.phase_slug)
-            if nc_phase_id is None and first_phase_id is not None:
-                logger.warning(f"New task '{nc.title}' had unknown phase slug '{nc.phase_slug}', assigned to first phase")
-                nc_phase_id = first_phase_id
             new_task = Task(
                 title=nc.title,
                 description=nc.description,
                 status=_STATUS_MAP.get(nc.status, "todo"),
                 priority=_PRIORITY_MAP.get(nc.priority, "medium"),
-                phase_id=nc_phase_id,
                 order=max_order,
                 ai_generated=True,
                 ai_suggestions={
@@ -681,6 +780,21 @@ class DecompositionEngine:
 
         # Flush to get IDs for new tasks
         await db.flush()
+
+        # Set grouping PropertyValues for new tasks
+        if plot.primary_property_id and grouping_slug_to_option_id:
+            for item in added_tasks:
+                nc_task_obj = item["task"]
+                nc_title = item["title"]
+                nc_data = next(
+                    (nc for nc in surgeon_result.new_tasks
+                     if nc.title.lower().strip() == nc_title.lower().strip()),
+                    None,
+                )
+                if nc_data and nc_data.grouping_value:
+                    opt_id = grouping_slug_to_option_id.get(nc_data.grouping_value, first_option_id)
+                    if opt_id:
+                        db.add(PropertyValue(task_id=nc_task_obj.id, property_id=plot.primary_property_id, value_option_id=opt_id))
 
         # Custom property handling (all wrapped in try/except for safety)
         try:
@@ -835,9 +949,8 @@ class DecompositionEngine:
         artifact_title: str,
     ) -> Artifact:
         """Generate an artifact for a task and save to DB."""
-        # Load task with phase eagerly (1 query instead of 2)
         result = await db.execute(
-            select(Task).options(selectinload(Task.phase)).where(Task.id == task_id)
+            select(Task).where(Task.id == task_id)
         )
         task = result.scalar_one_or_none()
         if not task:
@@ -845,16 +958,13 @@ class DecompositionEngine:
 
         plot = await db.get(Plot, task.plot_id)
 
-        # Neighbors for context (same phase)
+        # Neighbors for context (same plot, nearby order)
         neighbor_filter = [Task.plot_id == task.plot_id, Task.id != task_id, Task.trashed_at.is_(None)]
-        if task.phase_id:
-            neighbor_filter.append(Task.phase_id == task.phase_id)
         neighbor_result = await db.execute(
             select(Task).where(*neighbor_filter).order_by(Task.order).limit(10)
         )
         neighbors = neighbor_result.scalars().all()
-        phase_name = task.phase.name if task.phase else ""
-        neighbor_titles = [f"[{phase_name}] {n.title}" for n in neighbors]
+        neighbor_titles = [n.title for n in neighbors]
 
         suggestions = task.ai_suggestions or {}
 
@@ -944,11 +1054,12 @@ class DecompositionEngine:
         mcp_tools: list[dict] | None = None,
         mcp_tool_executor=None,
         role: str = "",
+        shared_context: str = "",
     ) -> Artifact:
         """Generate an artifact using pre-loaded context (no extra DB reads).
 
         This is the batch-optimized path: the caller pre-loads the plot, tasks,
-        phases, and neighbors once and passes the resolved strings here.
+        grouping, and neighbors once and passes the resolved strings here.
         Only the final Artifact + LLMUsage INSERT hits the DB.
         """
         with track_usage() as tracker:
@@ -964,6 +1075,7 @@ class DecompositionEngine:
                 mcp_tools=mcp_tools,
                 mcp_tool_executor=mcp_tool_executor if mcp_tools else None,
                 role=role,
+                shared_context=shared_context,
             )
 
         config = block_registry.get_artifact_config(artifact_type)
@@ -1024,7 +1136,7 @@ class DecompositionEngine:
             raise ValueError(f"Thread {thread_id} not found")
 
         result = await db.execute(
-            select(Task).options(selectinload(Task.phase)).where(Task.id == thread.task_id)
+            select(Task).where(Task.id == thread.task_id)
         )
         task = result.scalar_one_or_none()
         plot = await db.get(Plot, task.plot_id) if task else None
@@ -1057,8 +1169,6 @@ class DecompositionEngine:
         related = []
         if task:
             related_filter = [Task.plot_id == task.plot_id, Task.id != task.id, Task.trashed_at.is_(None)]
-            if task.phase_id:
-                related_filter.append(Task.phase_id == task.phase_id)
             result = await db.execute(
                 select(Task)
                 .where(*related_filter)
@@ -1069,8 +1179,7 @@ class DecompositionEngine:
 
         suggestions = task.ai_suggestions or {} if task else {}
 
-        # Phase already eager-loaded on task
-        task_phase_name = task.phase.name if task and task.phase else ""
+        task_phase_name = ""  # No longer tracked as a column
 
         # Get existing artifacts for context
         artifact_titles = []
@@ -1171,6 +1280,189 @@ class DecompositionEngine:
         )
         return assistant_msg
 
+    async def chat_stream(
+        self,
+        db: AsyncSession,
+        thread_id,
+        user_id,
+        message: str,
+    ):
+        """Stream a task-level chat response. Yields SSE-formatted dicts.
+
+        Same setup as ``chat()`` but streams text deltas progressively.
+        """
+        # Load thread + task + plot (identical to chat())
+        thread = await db.get(Thread, thread_id)
+        if not thread:
+            raise ValueError(f"Thread {thread_id} not found")
+
+        result = await db.execute(
+            select(Task).where(Task.id == thread.task_id)
+        )
+        task = result.scalar_one_or_none()
+        plot = await db.get(Plot, task.plot_id) if task else None
+
+        # Load conversation history
+        result = await db.execute(
+            select(Message)
+            .where(Message.thread_id == thread_id)
+            .order_by(Message.created_at.desc())
+            .limit(20)
+        )
+        existing_messages = list(reversed(result.scalars().all()))
+        history = [
+            {"role": m.role.value if hasattr(m.role, 'value') else m.role, "content": m.content}
+            for m in existing_messages
+        ]
+
+        # Save user message
+        user_msg = Message(
+            thread_id=thread_id,
+            role=MessageRole.USER,
+            content=message,
+            user_id=user_id,
+        )
+        db.add(user_msg)
+        await db.flush()
+
+        # Get related tasks
+        related = []
+        if task:
+            related_filter = [Task.plot_id == task.plot_id, Task.id != task.id, Task.trashed_at.is_(None)]
+            result = await db.execute(
+                select(Task).where(*related_filter).order_by(Task.order).limit(8)
+            )
+            related = [f"{r.title} ({r.status})" for r in result.scalars().all()]
+
+        suggestions = task.ai_suggestions or {} if task else {}
+        task_phase_name = ""
+
+        artifact_titles = []
+        if task:
+            att_result = await db.execute(
+                select(Artifact).where(Artifact.task_id == task.id).limit(10)
+            )
+            artifact_titles = [a.title for a in att_result.scalars().all()]
+
+        # MCP tools
+        mcp_tools = await mcp_manager.get_tools_for_user(db, user_id)
+        mcp_tool_defs = mcp_tools_to_anthropic(mcp_tools) if mcp_tools else []
+
+        async def _mcp_executor(name, args):
+            return await mcp_manager.call_tool(user_id, name, args)
+
+        # Stream from ChatAgent
+        tracker = UsageTracker()
+        from app.ai.client import _current_tracker
+        token = _current_tracker.set(tracker)
+        try:
+            full_text = ""
+            final_result = None
+
+            async for item in self.chat_agent.run_stream(
+                plot_title=plot.name if plot else "Unknown",
+                plot_description=plot.description if plot else "",
+                task_title=task.title if task else "Unknown",
+                task_description=task.description if task else "",
+                task_status=task.status if task else "todo",
+                task_priority=task.priority if task else "medium",
+                task_phase=task_phase_name,
+                checklist=suggestions.get("checklist", []),
+                related_tasks=related,
+                conversation_history=history,
+                user_message=message,
+                due_date=str(task.due_date) if task and task.due_date else "",
+                estimate_hours=suggestions.get("estimate_hours"),
+                role=suggestions.get("role", ""),
+                acceptance_criteria=suggestions.get("acceptance_criteria"),
+                artifacts=artifact_titles,
+                integration_prompt_block="",
+                mcp_tools=mcp_tool_defs,
+                mcp_tool_executor=_mcp_executor if mcp_tools else None,
+            ):
+                if isinstance(item, str):
+                    full_text += item
+                    yield {"type": "text_delta", "delta": item}
+                elif isinstance(item, dict):
+                    final_result = item
+
+            tracker.finalize()
+        finally:
+            _current_tracker.reset(token)
+
+        if final_result is None:
+            final_result = {"message": full_text, "actions": []}
+
+        response_text = final_result["message"]
+        actions = final_result.get("actions", [])
+
+        # Fallback: if the LLM put the message in the tool call instead of
+        # streaming text, emit it as a single delta so the UI gets content.
+        if not full_text and response_text:
+            yield {"type": "text_delta", "delta": response_text}
+
+        # Execute actions
+        executed_actions = []
+        if task and actions:
+            for action_data in actions:
+                try:
+                    result_info = await self._execute_chat_action(
+                        db, task, plot, action_data, user_id
+                    )
+                    if result_info:
+                        executed_actions.append(result_info)
+                except Exception as e:
+                    logger.warning(f"[Engine] Chat action failed: {action_data} — {e}")
+            if executed_actions:
+                await db.flush()
+
+        if executed_actions:
+            yield {"type": "actions", "actions": executed_actions}
+
+        # Save assistant message
+        extra_data = {}
+        if executed_actions:
+            extra_data["actions"] = executed_actions
+
+        assistant_msg = Message(
+            thread_id=thread_id,
+            role=MessageRole.ASSISTANT,
+            content=response_text,
+            model=self.chat_agent.llm.model,
+            tokens_used={
+                "input": tracker.total_input,
+                "output": tracker.total_output,
+                "total": tracker.total_tokens,
+            },
+            extra_data=extra_data,
+        )
+        db.add(assistant_msg)
+
+        await record_llm_usage(
+            db, tracker=tracker,
+            model=self.chat_agent.llm.model,
+            provider=self.chat_agent.llm.provider,
+            request_type="chat",
+            user_id=user_id,
+            plot_id=task.plot_id if task else None,
+            task_id=task.id if task else None,
+            thread_id=thread_id,
+        )
+
+        await db.commit()
+        await db.refresh(assistant_msg)
+
+        yield {
+            "type": "done",
+            "message": {
+                "id": str(assistant_msg.id),
+                "role": "assistant",
+                "content": assistant_msg.content,
+                "created_at": assistant_msg.created_at.isoformat() if assistant_msg.created_at else None,
+                "actions": extra_data.get("actions", []),
+            },
+        }
+
     async def _execute_chat_action(
         self,
         db: AsyncSession,
@@ -1204,6 +1496,7 @@ class DecompositionEngine:
         thread_id,
         user_id,
         message: str,
+        group_scope: str | None = None,
     ) -> dict:
         """
         Orchestrate plot-level chat: intent route → read / propose / clarify.
@@ -1216,22 +1509,29 @@ class DecompositionEngine:
                 "clarification": dict | None,
             }
         """
-        from collections import Counter
-        from difflib import SequenceMatcher
-
-        # Load plot, phases, tasks, conversation history
+        # Load plot, tasks, primary grouping property, conversation history
         plot = await db.get(Plot, plot_id)
         if not plot:
             raise ValueError(f"Plot {plot_id} not found")
 
-        result = await db.execute(
-            select(Phase).where(Phase.plot_id == plot_id).order_by(Phase.order)
-        )
-        plot_phases = result.scalars().all()
-        phase_id_to_slug = {p.id: p.slug for p in plot_phases}
-        phase_id_to_name = {p.id: p.name for p in plot_phases}
-        slug_to_phase_id = {p.slug: p.id for p in plot_phases}
-        phase_slugs = [p.slug for p in plot_phases]
+        # Load primary grouping property + options for context
+        grouping_options = []
+        grouping_option_id_to_name = {}
+        grouping_slug_to_option_id = {}
+        grouping_slugs = []
+        if plot.primary_property_id:
+            from sqlalchemy.orm import selectinload as _sil
+            gp_result = await db.execute(
+                select(PropertyDefinition)
+                .where(PropertyDefinition.id == plot.primary_property_id)
+                .options(_sil(PropertyDefinition.options))
+            )
+            primary_prop = gp_result.scalar_one_or_none()
+            if primary_prop and primary_prop.options:
+                grouping_options = sorted(primary_prop.options, key=lambda o: o.order)
+                grouping_option_id_to_name = {o.id: o.label for o in grouping_options}
+                grouping_slug_to_option_id = {o.value: o.id for o in grouping_options}
+                grouping_slugs = [o.value for o in grouping_options]
 
         result = await db.execute(
             select(Task).where(Task.plot_id == plot_id, Task.trashed_at.is_(None)).order_by(Task.order)
@@ -1259,13 +1559,25 @@ class DecompositionEngine:
         ):
             history = history[:-1]
 
+        # Build task→grouping name lookup via PropertyValues
+        task_grouping_names = {}
+        if plot.primary_property_id and grouping_option_id_to_name:
+            pv_result = await db.execute(
+                select(PropertyValue).where(
+                    PropertyValue.property_id == plot.primary_property_id,
+                    PropertyValue.task_id.in_([t.id for t in tasks]),
+                )
+            )
+            for pv in pv_result.scalars().all():
+                task_grouping_names[pv.task_id] = grouping_option_id_to_name.get(pv.value_option_id, "Unassigned")
+
         # Pre-compute shared context once (used by multiple skill handlers)
         from app.services.agent_memory import get_memory_context
         memory_context = await get_memory_context(db, user_id, plot_id)
         context_blocks = self._build_plot_context_blocks(
-            plot_phases,
+            grouping_options,
             tasks,
-            phase_id_to_name,
+            task_grouping_names,
             focus_text=message,
         )
 
@@ -1278,11 +1590,11 @@ class DecompositionEngine:
 
         # Step 1: Intent classification + Step 2: Route — all tracked
         with track_usage() as tracker:
-            phase_names = [p.name for p in plot_phases]
+            group_names = [o.label for o in grouping_options]
             intent_result = await self.intent_router.run(
                 plot_title=plot.name,
                 total_tasks=len(tasks),
-                phase_names=phase_names,
+                group_names=group_names,
                 user_message=message,
             )
 
@@ -1294,7 +1606,7 @@ class DecompositionEngine:
                 precise_intent = await self.intent_router_precise.run(
                     plot_title=plot.name,
                     total_tasks=len(tasks),
-                    phase_names=phase_names,
+                    group_names=group_names,
                     user_message=message,
                 )
                 if precise_intent.intent != "AMBIGUOUS" and precise_intent.confidence >= 0.7:
@@ -1331,7 +1643,7 @@ class DecompositionEngine:
                 )
             elif intent_result.intent == "RESEARCH":
                 result_dict = await self._handle_research_chat(
-                    db, plot, tasks, phase_id_to_name, intent_result.target_hint,
+                    db, plot, tasks, task_grouping_names, intent_result.target_hint,
                     memory_context,
                     mcp_tools=mcp_tool_defs,
                     mcp_tool_executor=_mcp_executor if mcp_tools else None,
@@ -1342,14 +1654,15 @@ class DecompositionEngine:
                 )
             elif intent_result.intent == "COMMUNICATE":
                 result_dict = await self._handle_communicate_chat(
-                    plot, plot_phases, tasks, phase_id_to_name, message,
+                    plot, tasks, task_grouping_names, message,
                     context_blocks, memory_context,
                 )
             else:
                 # MODIFY
                 proposal = await self._handle_modify(
-                    plot, plot_phases, tasks, phase_id_to_slug, phase_id_to_name,
-                    phase_slugs, slug_to_phase_id, message,
+                    plot, grouping_options, tasks, task_grouping_names,
+                    grouping_slugs, grouping_slug_to_option_id, message,
+                    group_scope=group_scope,
                 )
                 result_dict = {
                     "response_type": "proposal",
@@ -1368,19 +1681,218 @@ class DecompositionEngine:
         )
         return result_dict
 
+    async def plot_chat_stream(
+        self,
+        db: AsyncSession,
+        plot_id,
+        thread_id,
+        user_id,
+        message: str,
+        group_scope: str | None = None,
+    ):
+        """Stream plot-level chat. Yields SSE-formatted dicts.
+
+        Only the READ path streams text progressively. All other intents
+        (MODIFY, PROGRESS, RESEARCH, REVIEW, COMMUNICATE) return atomically
+        since they produce structured output.
+        """
+        # ---- identical setup as plot_chat() ----
+        plot = await db.get(Plot, plot_id)
+        if not plot:
+            raise ValueError(f"Plot {plot_id} not found")
+
+        grouping_options = []
+        grouping_option_id_to_name = {}
+        grouping_slug_to_option_id = {}
+        grouping_slugs = []
+        if plot.primary_property_id:
+            from sqlalchemy.orm import selectinload as _sil
+            gp_result = await db.execute(
+                select(PropertyDefinition)
+                .where(PropertyDefinition.id == plot.primary_property_id)
+                .options(_sil(PropertyDefinition.options))
+            )
+            primary_prop = gp_result.scalar_one_or_none()
+            if primary_prop and primary_prop.options:
+                grouping_options = sorted(primary_prop.options, key=lambda o: o.order)
+                grouping_option_id_to_name = {o.id: o.label for o in grouping_options}
+                grouping_slug_to_option_id = {o.value: o.id for o in grouping_options}
+                grouping_slugs = [o.value for o in grouping_options]
+
+        result = await db.execute(
+            select(Task).where(Task.plot_id == plot_id, Task.trashed_at.is_(None)).order_by(Task.order)
+        )
+        tasks = result.scalars().all()
+
+        result = await db.execute(
+            select(Message)
+            .where(Message.thread_id == thread_id)
+            .order_by(Message.created_at.desc())
+            .limit(20)
+        )
+        existing_messages = list(reversed(result.scalars().all()))
+        history = [
+            {"role": m.role.value if hasattr(m.role, 'value') else m.role, "content": m.content}
+            for m in existing_messages
+        ]
+        if (
+            history
+            and history[-1]["role"] == "user"
+            and str(history[-1]["content"]).strip() == message.strip()
+        ):
+            history = history[:-1]
+
+        task_grouping_names = {}
+        if plot.primary_property_id and grouping_option_id_to_name:
+            pv_result = await db.execute(
+                select(PropertyValue).where(
+                    PropertyValue.property_id == plot.primary_property_id,
+                    PropertyValue.task_id.in_([t.id for t in tasks]),
+                )
+            )
+            for pv in pv_result.scalars().all():
+                task_grouping_names[pv.task_id] = grouping_option_id_to_name.get(pv.value_option_id, "Unassigned")
+
+        from app.services.agent_memory import get_memory_context
+        memory_context = await get_memory_context(db, user_id, plot_id)
+        context_blocks = self._build_plot_context_blocks(
+            grouping_options, tasks, task_grouping_names, focus_text=message,
+        )
+
+        mcp_tools = await mcp_manager.get_tools_for_user(db, user_id)
+        mcp_tool_defs = mcp_tools_to_anthropic(mcp_tools) if mcp_tools else []
+
+        async def _mcp_executor(name, args):
+            return await mcp_manager.call_tool(user_id, name, args)
+
+        # ---- intent classification (synchronous — fast model) ----
+        with track_usage() as tracker:
+            group_names = [o.label for o in grouping_options]
+            intent_result = await self.intent_router.run(
+                plot_title=plot.name,
+                total_tasks=len(tasks),
+                group_names=group_names,
+                user_message=message,
+            )
+
+            if (
+                intent_result.intent == "AMBIGUOUS" or intent_result.confidence < 0.7
+            ) and intent_result.confidence >= 0.45:
+                precise_intent = await self.intent_router_precise.run(
+                    plot_title=plot.name,
+                    total_tasks=len(tasks),
+                    group_names=group_names,
+                    user_message=message,
+                )
+                if precise_intent.intent != "AMBIGUOUS" and precise_intent.confidence >= 0.7:
+                    intent_result = precise_intent
+
+            yield {"type": "intent", "intent": intent_result.intent, "confidence": intent_result.confidence}
+
+            # ---- Route based on intent ----
+            if intent_result.intent == "AMBIGUOUS" or intent_result.confidence < 0.7:
+                usage_model = tracker.records[-1].model if tracker.records else self.intent_router.llm.model
+                await record_llm_usage(
+                    db, tracker=tracker,
+                    model=usage_model,
+                    provider=self.intent_router.llm.provider,
+                    request_type="plot_chat",
+                    user_id=user_id, plot_id=plot_id, thread_id=thread_id,
+                )
+                result_dict = self._handle_clarification(intent_result, message)
+                yield {"type": "response", **result_dict}
+                yield {"type": "done", "result": result_dict}
+                return
+
+            if intent_result.intent == "READ":
+                # Stream READ responses progressively
+                statistics_block, groups_block, tasks_block = context_blocks
+                full_text = ""
+                async for chunk in self.read_agent.run_stream(
+                    plot_title=plot.name,
+                    plot_description=plot.description or "",
+                    statistics_block=statistics_block,
+                    groups_block=groups_block,
+                    tasks_block=tasks_block,
+                    conversation_history=history,
+                    user_message=message,
+                    mcp_tools=mcp_tool_defs,
+                    mcp_tool_executor=_mcp_executor if mcp_tools else None,
+                ):
+                    full_text += chunk
+                    yield {"type": "text_delta", "delta": chunk}
+
+                result_dict = {
+                    "response_type": "read",
+                    "content": full_text,
+                    "proposal": None,
+                    "clarification": None,
+                }
+            elif intent_result.intent == "PROGRESS":
+                result_dict = await self._handle_progress_chat(
+                    plot, context_blocks, memory_context,
+                )
+                yield {"type": "response", **result_dict}
+                # skip to done
+                result_dict = result_dict  # keep for message saving below
+            elif intent_result.intent == "RESEARCH":
+                result_dict = await self._handle_research_chat(
+                    db, plot, tasks, task_grouping_names, intent_result.target_hint,
+                    memory_context,
+                    mcp_tools=mcp_tool_defs,
+                    mcp_tool_executor=_mcp_executor if mcp_tools else None,
+                )
+                yield {"type": "response", **result_dict}
+            elif intent_result.intent == "REVIEW":
+                result_dict = await self._handle_review_chat(
+                    db, plot, tasks, intent_result.target_hint, memory_context,
+                )
+                yield {"type": "response", **result_dict}
+            elif intent_result.intent == "COMMUNICATE":
+                result_dict = await self._handle_communicate_chat(
+                    plot, tasks, task_grouping_names, message,
+                    context_blocks, memory_context,
+                )
+                yield {"type": "response", **result_dict}
+            else:
+                # MODIFY — returns proposal atomically
+                proposal = await self._handle_modify(
+                    plot, grouping_options, tasks, task_grouping_names,
+                    grouping_slugs, grouping_slug_to_option_id, message,
+                    group_scope=group_scope,
+                )
+                result_dict = {
+                    "response_type": "proposal",
+                    "content": proposal["summary"],
+                    "proposal": proposal,
+                    "clarification": None,
+                }
+                yield {"type": "response", **result_dict}
+
+        usage_model = tracker.records[-1].model if tracker.records else self.intent_router.llm.model
+        await record_llm_usage(
+            db, tracker=tracker,
+            model=usage_model,
+            provider=self.intent_router.llm.provider,
+            request_type="plot_chat",
+            user_id=user_id, plot_id=plot_id, thread_id=thread_id,
+        )
+
+        yield {"type": "done", "result": result_dict}
+
     async def _handle_read(
         self, plot, context_blocks, history, message,
         mcp_tools: list[dict] | None = None,
         mcp_tool_executor=None,
     ) -> str:
         """Call PlotReadAgent with pre-computed context blocks."""
-        statistics_block, phases_block, tasks_block = context_blocks
+        statistics_block, groups_block, tasks_block = context_blocks
 
         return await self.read_agent.run(
             plot_title=plot.name,
             plot_description=plot.description or "",
             statistics_block=statistics_block,
-            phases_block=phases_block,
+            groups_block=groups_block,
             tasks_block=tasks_block,
             conversation_history=history,
             user_message=message,
@@ -1389,33 +1901,65 @@ class DecompositionEngine:
         )
 
     async def _handle_modify(
-        self, plot, phases, tasks, phase_id_to_slug, phase_id_to_name,
-        phase_slugs, slug_to_phase_id, instruction,
+        self, plot, grouping_options, tasks, task_grouping_names,
+        grouping_slugs, grouping_slug_to_option_id, instruction,
+        group_scope: str | None = None,
     ) -> dict:
         """Call UnifiedSurgeonAgent and return proposal dict."""
         from difflib import SequenceMatcher
 
-        # Build phase map string
-        phase_map = ", ".join(f"{p.slug} → {p.name}" for p in phases)
+        # Build grouping map string
+        grouping_map = ", ".join(f"{o.value} → {o.label}" for o in grouping_options) if grouping_options else "no grouping"
 
-        # Build task list
+        # Group-scoped refinement: filter tasks and prepend scope instructions
+        scoped_instruction = instruction
+        if group_scope:
+            # Find group label from slug
+            group_label = group_scope
+            for o in grouping_options:
+                if o.value == group_scope:
+                    group_label = o.label
+                    break
+
+            scoped_instruction = (
+                f"[SCOPE: Only modify tasks in the '{group_label}' group. "
+                f"All new tasks MUST use grouping_value='{group_scope}'.]\n\n"
+                f"{instruction}"
+            )
+
+        # Build task list — when group-scoped, show scoped tasks fully and others as read-only context
         task_lines = []
+        other_task_lines = []
         for t in tasks:
-            slug = phase_id_to_slug.get(t.phase_id, "unknown")
+            slug = task_grouping_names.get(t.id, "unknown")
             desc = (t.description or "")[:80]
-            task_lines.append(f"- [{slug}] {t.title}: {desc}")
-        task_list = "\n".join(task_lines)
+            line = f"- [{slug}] {t.title}: {desc}"
+            if group_scope and slug != group_scope:
+                other_task_lines.append(line)
+            else:
+                task_lines.append(line)
 
+        task_list = "\n".join(task_lines)
+        if group_scope and other_task_lines:
+            task_list += "\n\n[READ-ONLY — other groups, do NOT modify these:]\n" + "\n".join(other_task_lines)
+
+        scoped_tasks = [t for t in tasks if not group_scope or task_grouping_names.get(t.id, "unknown") == group_scope]
         max_order = max((t.order or 0 for t in tasks), default=0)
+
+        # Retrieve content_mode from plot settings (stored during generation)
+        plot_settings = plot.settings or {}
+        plot_classification = plot_settings.get("classification", {})
+        content_mode = plot_classification.get("content_mode", False)
 
         result = await self.unified_surgeon.run(
             plot_title=plot.name,
-            total_tasks=len(tasks),
-            phase_map=phase_map,
-            phase_slugs=phase_slugs,
+            total_tasks=len(scoped_tasks) if group_scope else len(tasks),
+            grouping_options_map=grouping_map,
+            grouping_slugs=grouping_slugs,
             task_list=task_list,
-            instruction=instruction,
+            instruction=scoped_instruction,
             max_order=max_order,
+            content_mode=content_mode,
         )
 
         # Post-generation deduplication
@@ -1463,7 +2007,7 @@ class DecompositionEngine:
     def _select_context_tasks(
         self,
         tasks,
-        phase_id_to_name: dict,
+        task_grouping_names: dict,
         *,
         focus_text: str = "",
         max_tasks: int = MAX_CONTEXT_TASKS,
@@ -1489,7 +2033,7 @@ class DecompositionEngine:
             if focus_tokens:
                 hay = (
                     f"{task.title} {task.description or ''} "
-                    f"{phase_id_to_name.get(task.phase_id, '')}"
+                    f"{task_grouping_names.get(task.id, '')}"
                 ).lower()
                 score += sum(1 for tok in focus_tokens if tok in hay)
             return score
@@ -1511,14 +2055,14 @@ class DecompositionEngine:
         )
         return selected, max(0, len(tasks) - len(selected))
 
-    def _build_plot_context_blocks(self, phases, tasks, phase_id_to_name, focus_text: str = ""):
-        """Build reusable statistics/phases/tasks blocks for skill handlers."""
+    def _build_plot_context_blocks(self, grouping_options, tasks, task_grouping_names, focus_text: str = ""):
+        """Build reusable statistics/groups/tasks blocks for skill handlers."""
         from collections import Counter
 
         status_counts = Counter(t.status for t in tasks)
         priority_counts = Counter(t.priority for t in tasks if t.priority)
-        phase_task_counts = Counter(
-            phase_id_to_name.get(t.phase_id, "Unassigned") for t in tasks
+        group_task_counts = Counter(
+            task_grouping_names.get(t.id, "Unassigned") for t in tasks
         )
         total_hours = sum(
             (t.ai_suggestions or {}).get("estimate_hours", 0) for t in tasks
@@ -1533,44 +2077,44 @@ class DecompositionEngine:
 
         status_parts = ", ".join(f"{count} {s}" for s, count in status_counts.items())
         priority_parts = ", ".join(f"{count} {p}" for p, count in priority_counts.items())
-        phase_parts = ", ".join(f"{name} ({count})" for name, count in phase_task_counts.items())
+        group_parts = ", ".join(f"{name} ({count})" for name, count in group_task_counts.items())
 
         statistics_block = f"""STATISTICS:
 - Total: {len(tasks)} tasks ({status_parts})
 - Completion: {completion_pct}%
-- By phase: {phase_parts}
+- By group: {group_parts}
 - By priority: {priority_parts}
 - Estimated hours: {round(total_hours)}h total
 - Overdue: {len(overdue)} task{'s' if len(overdue) != 1 else ''}{' (' + ', '.join(t.title for t in overdue[:5]) + ')' if overdue else ''}
 - Blocked: {len(blocked)} task{'s' if len(blocked) != 1 else ''}{' (' + ', '.join(t.title for t in blocked[:5]) + ')' if blocked else ''}"""
 
-        phases_lines = []
-        for p in phases:
-            count = phase_task_counts.get(p.name, 0)
-            phases_lines.append(f"- {p.name} ({count} tasks): {p.description or 'No description'}")
-        phases_block = "PHASES:\n" + "\n".join(phases_lines)
+        groups_lines = []
+        for o in grouping_options:
+            count = group_task_counts.get(o.label, 0)
+            groups_lines.append(f"- {o.label} ({count} tasks): {o.description or 'No description'}")
+        groups_block = "GROUPS:\n" + "\n".join(groups_lines) if groups_lines else "GROUPS:\nNo grouping defined."
 
         tasks_for_context, omitted_count = self._select_context_tasks(
             tasks,
-            phase_id_to_name,
+            task_grouping_names,
             focus_text=focus_text,
         )
         tasks_lines = []
         for t in tasks_for_context:
-            phase_name = phase_id_to_name.get(t.phase_id, "Unassigned")
+            group_name = task_grouping_names.get(t.id, "Unassigned")
             due = f", due {t.due_date}" if t.due_date else ""
-            tasks_lines.append(f"- [{phase_name}] {t.title} ({t.status}, {t.priority or 'medium'}{due})")
+            tasks_lines.append(f"- [{group_name}] {t.title} ({t.status}, {t.priority or 'medium'}{due})")
         if omitted_count:
             tasks_lines.append(f"- ... {omitted_count} additional tasks omitted for brevity")
         tasks_block = "TASKS:\n" + "\n".join(tasks_lines)
 
-        return statistics_block, phases_block, tasks_block
+        return statistics_block, groups_block, tasks_block
 
     async def _handle_progress_chat(
         self, plot, context_blocks, memory_context,
     ) -> dict:
         """Handle PROGRESS intent via ProgressAgent, return skill_result."""
-        statistics_block, phases_block, tasks_block = context_blocks
+        statistics_block, groups_block, tasks_block = context_blocks
 
         report = await self.progress_agent.run(
             plot_title=plot.name,
@@ -1578,7 +2122,7 @@ class DecompositionEngine:
             start_date=str(plot.start_date) if plot.start_date else "",
             target_date=str(plot.end_date) if plot.end_date else "",
             today=str(date.today()),
-            phases_block=phases_block,
+            groups_block=groups_block,
             tasks_block=tasks_block,
             statistics_block=statistics_block,
             memory_context=memory_context,
@@ -1609,7 +2153,7 @@ class DecompositionEngine:
         }
 
     async def _handle_research_chat(
-        self, db, plot, tasks, phase_id_to_name, target_hint,
+        self, db, plot, tasks, task_grouping_names, target_hint,
         memory_context,
         mcp_tools=None, mcp_tool_executor=None,
     ) -> dict:
@@ -1635,10 +2179,15 @@ class DecompositionEngine:
 
         task, confidence = match
 
-        # Use already-loaded phase names instead of extra DB query
-        phase_name = phase_id_to_name.get(task.phase_id, "Unassigned") if task.phase_id else "Unassigned"
+        # Use already-loaded grouping names instead of extra DB query
+        phase_name = task_grouping_names.get(task.id, "Unassigned")
 
         related_titles = [t.title for t in tasks if t.id != task.id]
+
+        # Retrieve content_mode from plot settings
+        plot_settings = plot.settings or {}
+        plot_classification = plot_settings.get("classification", {})
+        content_mode = plot_classification.get("content_mode", False)
 
         research = await self.research_agent.run(
             plot_title=plot.name,
@@ -1651,6 +2200,7 @@ class DecompositionEngine:
             memory_context=memory_context,
             mcp_tools=mcp_tools,
             mcp_tool_executor=mcp_tool_executor,
+            content_mode=content_mode,
         )
 
         research_data = research.model_dump(mode="json")
@@ -1790,7 +2340,7 @@ class DecompositionEngine:
         }
 
     async def _handle_communicate_chat(
-        self, plot, phases, tasks, phase_id_to_name, message,
+        self, plot, tasks, task_grouping_names, message,
         context_blocks, memory_context,
     ) -> dict:
         """Handle COMMUNICATE intent via CommunicationAgent."""
@@ -1807,7 +2357,7 @@ class DecompositionEngine:
         else:
             comm_type = "status_update"
 
-        statistics_block, phases_block, tasks_block = context_blocks
+        statistics_block, groups_block, tasks_block = context_blocks
 
         # Recent activity
         recently_done = [t for t in tasks if t.status == "done"]
@@ -1819,7 +2369,7 @@ class DecompositionEngine:
             plot_title=plot.name,
             plot_description=plot.description or "",
             statistics_block=statistics_block,
-            phases_block=phases_block,
+            groups_block=groups_block,
             tasks_block=tasks_block,
             recent_activity_block=recent_activity_block,
             comm_type=comm_type,
@@ -1869,17 +2419,21 @@ class DecompositionEngine:
 
         Returns diff dict.
         """
-        # Load plot + phases + tasks
+        # Load plot + primary grouping property + tasks
         plot = await db.get(Plot, plot_id)
         if not plot:
             raise ValueError(f"Plot {plot_id} not found")
 
-        result = await db.execute(
-            select(Phase).where(Phase.plot_id == plot_id).order_by(Phase.order)
-        )
-        plot_phases = result.scalars().all()
-        slug_to_phase_id = {p.slug: p.id for p in plot_phases}
-        first_phase_id = slug_to_phase_id[next(iter(slug_to_phase_id))] if slug_to_phase_id else None
+        # Load primary grouping property options
+        slug_to_option_id: dict[str, object] = {}
+        primary_prop_id = plot.primary_property_id
+        if primary_prop_id:
+            result = await db.execute(
+                select(SelectOption).where(SelectOption.property_id == primary_prop_id).order_by(SelectOption.order)
+            )
+            for opt in result.scalars().all():
+                slug_to_option_id[opt.value] = opt.id
+        first_option_id = next(iter(slug_to_option_id.values()), None) if slug_to_option_id else None
 
         result = await db.execute(
             select(Task).where(Task.plot_id == plot_id, Task.trashed_at.is_(None)).order_by(Task.order)
@@ -1923,10 +2477,6 @@ class DecompositionEngine:
             if task:
                 task.title = mod["title"]
                 task.description = mod["description"]
-                mod_phase_id = slug_to_phase_id.get(mod["phase_slug"])
-                if mod_phase_id is None and first_phase_id is not None:
-                    mod_phase_id = first_phase_id
-                task.phase_id = mod_phase_id
                 suggestions = task.ai_suggestions or {}
                 if mod.get("checklist"):
                     suggestions["checklist"] = mod["checklist"]
@@ -1947,15 +2497,11 @@ class DecompositionEngine:
             if (offset + i) not in accepted_set:
                 continue
             max_order += 1
-            nc_phase_id = slug_to_phase_id.get(nc["phase_slug"])
-            if nc_phase_id is None and first_phase_id is not None:
-                nc_phase_id = first_phase_id
             new_task = Task(
                 title=nc["title"],
                 description=nc["description"],
                 status=_STATUS_MAP.get(nc.get("status", "todo"), "todo"),
                 priority=_PRIORITY_MAP.get(nc.get("priority", "medium"), "medium"),
-                phase_id=nc_phase_id,
                 order=max_order,
                 ai_generated=True,
                 ai_suggestions={
@@ -1969,13 +2515,47 @@ class DecompositionEngine:
                 created_by_id=plot.created_by_id,
             )
             db.add(new_task)
-            added_tasks.append({"task": new_task, "title": nc["title"]})
+            added_tasks.append({"task": new_task, "title": nc["title"], "grouping_value": nc.get("grouping_value")})
             added_count += 1
 
         # Update plot task count
         plot.total_tasks = (plot.total_tasks or 0) - removed_count + added_count
 
         await db.flush()
+
+        # Create PropertyValues for grouping on modified and new tasks
+        if primary_prop_id and slug_to_option_id:
+            # Update grouping for modified tasks (respect accepted_set)
+            offset_mod = len(removed_titles)
+            for i, mod in enumerate(modified_tasks_data):
+                if (offset_mod + i) not in accepted_set:
+                    continue
+                gv = mod.get("grouping_value")
+                if gv:
+                    task = title_to_task.get(mod["original_title"].lower().strip())
+                    if task:
+                        opt_id = slug_to_option_id.get(gv, first_option_id)
+                        if opt_id:
+                            # Check for existing PV
+                            existing = await db.execute(
+                                select(PropertyValue).where(
+                                    PropertyValue.task_id == task.id,
+                                    PropertyValue.property_id == primary_prop_id,
+                                )
+                            )
+                            pv = existing.scalar_one_or_none()
+                            if pv:
+                                pv.value_option_id = opt_id
+                            else:
+                                db.add(PropertyValue(task_id=task.id, property_id=primary_prop_id, value_option_id=opt_id))
+
+            # Create grouping for new tasks
+            for item in added_tasks:
+                gv = item.get("grouping_value")
+                if gv:
+                    opt_id = slug_to_option_id.get(gv, first_option_id)
+                    if opt_id:
+                        db.add(PropertyValue(task_id=item["task"].id, property_id=primary_prop_id, value_option_id=opt_id))
 
         added_tasks_result = [
             {"id": str(item["task"].id), "title": item["title"]}
@@ -2092,7 +2672,7 @@ class DecompositionEngine:
     ) -> str:
         """Generate a 2-3 paragraph executive summary for the Plan Brief.
 
-        Combines plot metadata, phases, and task data into a strategic overview.
+        Combines plot metadata, grouping property, and task data into a strategic overview.
         Stores the result on plot.executive_summary and returns it.
         """
         plot = await db.get(Plot, plot_id)
@@ -2103,10 +2683,15 @@ class DecompositionEngine:
         if plot.executive_summary:
             return plot.executive_summary
 
-        result = await db.execute(
-            select(Phase).where(Phase.plot_id == plot_id).order_by(Phase.order)
-        )
-        phases = result.scalars().all()
+        # Load primary grouping property options
+        grouping_options = []
+        if plot.primary_property_id:
+            result = await db.execute(
+                select(SelectOption).where(
+                    SelectOption.property_id == plot.primary_property_id
+                ).order_by(SelectOption.order)
+            )
+            grouping_options = list(result.scalars().all())
 
         result = await db.execute(
             select(Task)
@@ -2115,12 +2700,25 @@ class DecompositionEngine:
         )
         tasks = result.scalars().all()
 
+        # Build task grouping lookup
+        task_grouping_names: dict = {}
+        if plot.primary_property_id:
+            pv_result = await db.execute(
+                select(PropertyValue).where(
+                    PropertyValue.property_id == plot.primary_property_id,
+                    PropertyValue.task_id.in_([t.id for t in tasks]),
+                )
+            )
+            option_id_to_label = {opt.id: opt.label for opt in grouping_options}
+            for pv in pv_result.scalars().all():
+                task_grouping_names[pv.task_id] = option_id_to_label.get(pv.value_option_id, "Unassigned")
+
         # Build context
-        phase_lines = []
-        for p in phases:
-            task_count = sum(1 for t in tasks if t.phase_id == p.id)
-            done_count = sum(1 for t in tasks if t.phase_id == p.id and t.status == "done")
-            phase_lines.append(f"- {p.name}: {task_count} tasks ({done_count} done). {p.description or ''}")
+        group_lines = []
+        for opt in grouping_options:
+            task_count = sum(1 for t in tasks if task_grouping_names.get(t.id) == opt.label)
+            done_count = sum(1 for t in tasks if task_grouping_names.get(t.id) == opt.label and t.status == "done")
+            group_lines.append(f"- {opt.label}: {task_count} tasks ({done_count} done). {opt.description or ''}")
 
         total_done = sum(1 for t in tasks if t.status == "done")
         completion_pct = round(total_done / len(tasks) * 100) if tasks else 0
@@ -2130,8 +2728,8 @@ Goal: {plot.goal or plot.description or 'N/A'}
 Intent: {plot.intent or 'general'}
 Duration: {plot.duration_days or 'ongoing'} days
 Tasks: {len(tasks)} total, {total_done} completed ({completion_pct}%)
-Phases:
-{chr(10).join(phase_lines)}"""
+Groups:
+{chr(10).join(group_lines)}"""
 
         risks_text = ""
         if plot.risks:
@@ -2145,7 +2743,7 @@ Phases:
 
 The summary should:
 1. Open with the strategic objective and approach
-2. Describe the key phases and methodology
+2. Describe the key groups/categories and methodology
 3. Close with expected outcomes and timeline
 
 Write in a professional but engaging tone. Be specific about the plan's content, not generic.
@@ -2182,13 +2780,13 @@ Keep it under 250 words.""",
         user_id,
         prompt: str,
         classification: Classification,
-        phases,
+        grouping,
         task_data_list: list[dict],
         dependencies: list[tuple[str, str]],
         sched_result: dict,
         validation,
         existing_plot_id=None,
-        phase_id_map: dict[str, object] | None = None,
+        grouping_option_id_map: dict[str, object] | None = None,
         custom_properties=None,
     ) -> Plot:
         """Write the complete generated plot to the database.
@@ -2196,9 +2794,10 @@ Keep it under 250 words.""",
         If existing_plot_id is provided (SSE streaming path), updates the stub plot
         instead of creating a new row.
 
-        If phase_id_map is provided, uses pre-generated UUIDs for Phase PKs
-        (used by SSE streaming to send phase IDs before DB write).
+        If grouping_option_id_map is provided, uses pre-generated UUIDs for
+        grouping option PKs (used by SSE streaming to send option IDs before DB write).
 
+        grouping is a GroupingPropertyDef with property_name, property_slug, options.
         task_data_list contains the generated task data dicts to persist.
         """
         settings_json = {
@@ -2208,6 +2807,7 @@ Keep it under 250 words.""",
                 "certainty": classification.certainty,
                 "is_work": classification.is_work,
                 "output_shape": classification.output_shape,
+                "content_mode": classification.content_mode,
             },
             "assumptions": classification.assumptions,
         }
@@ -2261,36 +2861,51 @@ Keep it under 250 words.""",
             db.add(plot)
             await db.flush()  # Get plot.id
 
-        # Create Phase records and build slug→phase_id mapping (batch)
-        phase_objects: list[Phase] = []
-        for i, phase_def in enumerate(phases):
-            pre_id = phase_id_map.get(phase_def.slug) if phase_id_map else None
-            phase_kwargs = dict(
-                plot_id=plot.id,
-                name=phase_def.name,
-                slug=phase_def.slug,
-                color=phase_def.color,
+        # Create primary grouping PropertyDefinition + SelectOptions
+        from app.ai.schemas import GroupingPropertyDef
+        grouping_def = grouping if isinstance(grouping, GroupingPropertyDef) else GroupingPropertyDef(**grouping) if isinstance(grouping, dict) else grouping
+
+        primary_prop = PropertyDefinition(
+            plot_id=plot.id,
+            name=grouping_def.property_name,
+            slug=grouping_def.property_slug,
+            property_type=PropertyType.SELECT,
+            is_system=False,
+            order=0,
+        )
+        db.add(primary_prop)
+        await db.flush()  # Get primary_prop.id
+
+        plot.primary_property_id = primary_prop.id
+
+        # Create SelectOptions for the grouping property
+        slug_to_option_id: dict[str, object] = {}
+        for i, opt_def in enumerate(grouping_def.options):
+            opt_slug = opt_def.label.lower().replace(" ", "-").replace("&", "and")
+            pre_id = grouping_option_id_map.get(opt_slug) if grouping_option_id_map else None
+            opt = SelectOption(
+                property_id=primary_prop.id,
+                value=opt_slug,
+                label=opt_def.label,
+                color=opt_def.color,
+                description=opt_def.description,
                 order=i,
-                description=phase_def.description,
-                created_by_id=user_id,
             )
             if pre_id:
-                phase_kwargs["id"] = pre_id
-            phase_obj = Phase(**phase_kwargs)
-            db.add(phase_obj)
-            phase_objects.append(phase_obj)
+                opt.id = pre_id
+            db.add(opt)
+            slug_to_option_id[opt_slug] = pre_id or opt
 
-        if phase_id_map:
-            # UUIDs are pre-generated (SSE streaming) — no flush needed
-            slug_to_phase_id = {p.slug: phase_id_map[p.slug] for p in phase_objects}
-        else:
-            await db.flush()  # Single round-trip for all phases
-            slug_to_phase_id = {p.slug: p.id for p in phase_objects}
+        if not grouping_option_id_map:
+            await db.flush()  # Get option IDs
+            slug_to_option_id = {
+                slug: (opt.id if hasattr(opt, 'id') else opt)
+                for slug, opt in slug_to_option_id.items()
+            }
 
-        # Create all system properties (phase, status, priority, etc.)
+        # Create all system properties (status, priority, etc.)
         from app.services.system_properties import ensure_system_properties, SYSTEM_PROPERTY_DEFS
         sys_props, option_maps = await ensure_system_properties(db, plot.id)
-        phase_prop = sys_props["phase"]
 
         # Create custom properties (1 flush for all definitions + options)
         custom_prop_defs, custom_option_maps = {}, {}
@@ -2301,40 +2916,40 @@ Keep it under 250 words.""",
                         db,
                         plot.id,
                         custom_properties,
-                        start_order=len(SYSTEM_PROPERTY_DEFS),
-                        existing_slugs={pd.slug for pd in sys_props.values()},
+                        start_order=len(SYSTEM_PROPERTY_DEFS) + 1,  # +1 for primary grouping prop
+                        existing_slugs={primary_prop.slug} | {pd.slug for pd in sys_props.values()},
                     )
-            except Exception:
-                logger.warning("[Engine] Failed to create custom properties, continuing without", exc_info=True)
-
-        for i, phase_def in enumerate(phases):
-            opt_id = slug_to_phase_id.get(phase_def.slug)
-            opt = SelectOption(
-                property_id=phase_prop.id,
-                value=phase_def.slug,
-                label=phase_def.name,
-                color=phase_def.color,
-                description=phase_def.description,
-                order=i,
-            )
-            if opt_id:
-                opt.id = opt_id
-            db.add(opt)
+            except Exception as e:
+                logger.error(
+                    f"[Engine] Failed to create custom properties: {type(e).__name__}: {e}. "
+                    f"Retrying without nested transaction...",
+                    exc_info=True,
+                )
+                # Retry without savepoint — let it fail hard if still broken
+                try:
+                    custom_prop_defs, custom_option_maps = await _create_custom_property_defs(
+                        db,
+                        plot.id,
+                        custom_properties,
+                        start_order=len(SYSTEM_PROPERTY_DEFS) + 1,
+                        existing_slugs={primary_prop.slug} | {pd.slug for pd in sys_props.values()},
+                    )
+                except Exception:
+                    logger.error("[Engine] Custom property creation retry also failed", exc_info=True)
 
         # Create Tasks (batch — single flush for all tasks)
-        first_phase_id = slug_to_phase_id[next(iter(slug_to_phase_id))] if slug_to_phase_id else None
-        temp_to_task: list[tuple[str, Task]] = []
+        first_option_id = next(iter(slug_to_option_id.values()), None) if slug_to_option_id else None
+        # Resolve first_option_id if it's still a SelectOption object
+        if first_option_id and hasattr(first_option_id, 'id'):
+            first_option_id = first_option_id.id
+
+        temp_to_task: list[tuple[str, Task, str | None]] = []  # (temp_id, task, grouping_value)
         for td in task_data_list:
-            phase_id = slug_to_phase_id.get(td.get("phase"))
-            if phase_id is None and first_phase_id is not None:
-                logger.warning(f"Task '{td['title']}' had unknown phase slug '{td.get('phase')}', assigned to first phase")
-                phase_id = first_phase_id
             task = Task(
                 title=td["title"],
                 description=td["description"],
                 status=_STATUS_MAP.get(td.get("status", "todo"), "todo"),
                 priority=_PRIORITY_MAP.get(td.get("priority", "medium"), "medium"),
-                phase_id=phase_id,
                 order=td.get("order", 0),
                 due_date=td.get("due_date"),
                 ai_generated=True,
@@ -2349,25 +2964,32 @@ Keep it under 250 words.""",
                 created_by_id=user_id,
             )
             db.add(task)
-            temp_to_task.append((td["id"], task))
+            temp_to_task.append((td["id"], task, td.get("grouping_value")))
 
         await db.flush()  # Single round-trip for all tasks
-        id_map: dict[str, object] = {tid: t.id for tid, t in temp_to_task}
+        id_map: dict[str, object] = {tid: t.id for tid, t, _ in temp_to_task}
 
-        # Dual-write: create PropertyValues for phase, status, and priority per task
-        # Use pre-built option maps from ensure_system_properties (zero extra queries)
+        # Create PropertyValues for grouping, status, and priority per task
         status_prop = sys_props.get("status")
         priority_prop = sys_props.get("priority")
         status_option_map = option_maps.get("status", {})
         priority_option_map = option_maps.get("priority", {})
 
-        for td_id, task_obj in temp_to_task:
-            if task_obj.phase_id:
-                db.add(PropertyValue(
-                    task_id=task_obj.id,
-                    property_id=phase_prop.id,
-                    value_option_id=task_obj.phase_id,
-                ))
+        for td_id, task_obj, grouping_value in temp_to_task:
+            # Grouping property value
+            if grouping_value:
+                opt_id = slug_to_option_id.get(grouping_value)
+                if opt_id and hasattr(opt_id, 'id'):
+                    opt_id = opt_id.id
+                if opt_id is None and first_option_id is not None:
+                    logger.warning(f"Task '{task_obj.title}' had unknown grouping value '{grouping_value}', assigned to first option")
+                    opt_id = first_option_id
+                if opt_id:
+                    db.add(PropertyValue(
+                        task_id=task_obj.id,
+                        property_id=primary_prop.id,
+                        value_option_id=opt_id,
+                    ))
 
             if status_prop and task_obj.status:
                 opt_id = status_option_map.get(task_obj.status)
@@ -2379,18 +3001,38 @@ Keep it under 250 words.""",
                 if opt_id:
                     db.add(PropertyValue(task_id=task_obj.id, property_id=priority_prop.id, value_option_id=opt_id))
 
-            # Custom property values — pure in-memory adds, no extra queries
+            # Custom property values — write LLM-generated values, then fill defaults
             if custom_prop_defs:
-                # Find the task data dict for this task
                 td_match = next((td for td in task_data_list if td["id"] == td_id), None)
                 cpv_data = td_match.get("custom_property_values", []) if td_match else []
+
+                # Write LLM-generated values; returns set of actually-written property slugs
+                written_slugs: set[str] = set()
                 if cpv_data:
                     try:
-                        _write_custom_property_values(
+                        written_slugs = _write_custom_property_values(
                             db, task_obj.id, cpv_data, custom_prop_defs, custom_option_maps
                         )
                     except Exception:
                         logger.warning(f"[Engine] Failed to write custom props for task '{task_obj.title}'", exc_info=True)
+
+                # Fill in default values for any custom property not yet set
+                missing_props = set(custom_prop_defs.keys()) - written_slugs
+                if missing_props:
+                    logger.info(f"[Engine] Task '{task_obj.title}': LLM provided {len(written_slugs)}/{len(custom_prop_defs)} props, filling defaults for: {missing_props}")
+                for slug, pd in custom_prop_defs.items():
+                    if slug in written_slugs:
+                        continue
+                    default_fields = _get_default_property_value(
+                        pd, custom_option_maps.get(slug, {})
+                    )
+                    if default_fields:
+                        db.add(PropertyValue(
+                            task_id=task_obj.id,
+                            property_id=pd.id,
+                            **default_fields,
+                        ))
+                        written_slugs.add(slug)
 
         # Create TaskDependency records
         for task_temp_id, depends_on_temp_id in dependencies:
@@ -2404,10 +3046,10 @@ Keep it under 250 words.""",
                 db.add(dep)
 
         # Generate context-aware views from classification
-        plot.views = generate_views(classification, phases)
+        plot.views = generate_views(classification, str(primary_prop.id))
 
         logger.info(
-            f"[Engine] Pre-commit: plot={plot.id}, phases={len(phase_objects)}, "
+            f"[Engine] Pre-commit: plot={plot.id}, grouping_options={len(grouping_def.options)}, "
             f"tasks={len(temp_to_task)}, deps={len(dependencies)}"
         )
         try:
@@ -2420,7 +3062,7 @@ Keep it under 250 words.""",
             await db.rollback()
             raise ValueError(
                 f"Failed to save plot: {type(e).__name__}. "
-                f"{len(task_data_list)} tasks, {len(phases)} phases."
+                f"{len(task_data_list)} tasks, {len(grouping_def.options)} grouping options."
             ) from e
         await db.refresh(plot)
 
@@ -2438,7 +3080,7 @@ Keep it under 250 words.""",
                         "plot": plot_info,
                     },
                 }
-                for _, task_obj in temp_to_task
+                for _, task_obj, _ in temp_to_task
             ])
         except Exception:
             logger.warning("[Engine] Failed to emit events for generated tasks", exc_info=True)
@@ -2478,22 +3120,39 @@ Keep it under 250 words.""",
         if not plot:
             raise ValueError(f"Plot {plot_id} not found")
 
-        result = await db.execute(
-            select(Phase).where(Phase.plot_id == plot_id).order_by(Phase.order)
-        )
-        phases = result.scalars().all()
-        phase_id_to_name = {p.id: p.name for p in phases}
+        # Load primary grouping property options
+        grouping_options = []
+        if plot.primary_property_id:
+            result = await db.execute(
+                select(SelectOption).where(
+                    SelectOption.property_id == plot.primary_property_id
+                ).order_by(SelectOption.order)
+            )
+            grouping_options = list(result.scalars().all())
 
         result = await db.execute(
             select(Task).where(Task.plot_id == plot_id, Task.trashed_at.is_(None)).order_by(Task.order)
         )
         tasks = result.scalars().all()
 
-        # Build context blocks (reuse pattern from _handle_read)
+        # Build task grouping lookup
+        task_grouping_names: dict = {}
+        if plot.primary_property_id and tasks:
+            pv_result = await db.execute(
+                select(PropertyValue).where(
+                    PropertyValue.property_id == plot.primary_property_id,
+                    PropertyValue.task_id.in_([t.id for t in tasks]),
+                )
+            )
+            option_id_to_label = {opt.id: opt.label for opt in grouping_options}
+            for pv in pv_result.scalars().all():
+                task_grouping_names[pv.task_id] = option_id_to_label.get(pv.value_option_id, "Unassigned")
+
+        # Build context blocks
         status_counts = Counter(t.status for t in tasks)
         priority_counts = Counter(t.priority for t in tasks if t.priority)
-        phase_task_counts = Counter(
-            phase_id_to_name.get(t.phase_id, "Unassigned") for t in tasks
+        group_task_counts = Counter(
+            task_grouping_names.get(t.id, "Unassigned") for t in tasks
         )
         total_hours = sum(
             (t.ai_suggestions or {}).get("estimate_hours", 0) for t in tasks
@@ -2508,32 +3167,32 @@ Keep it under 250 words.""",
 
         status_parts = ", ".join(f"{count} {s}" for s, count in status_counts.items())
         priority_parts = ", ".join(f"{count} {p}" for p, count in priority_counts.items())
-        phase_parts = ", ".join(f"{name} ({count})" for name, count in phase_task_counts.items())
+        group_parts = ", ".join(f"{name} ({count})" for name, count in group_task_counts.items())
 
         statistics_block = f"""STATISTICS:
 - Total: {len(tasks)} tasks ({status_parts})
 - Completion: {completion_pct}%
-- By phase: {phase_parts}
+- By group: {group_parts}
 - By priority: {priority_parts}
 - Estimated hours: {round(total_hours)}h total
 - Overdue: {len(overdue)} task{'s' if len(overdue) != 1 else ''}{' (' + ', '.join(t.title for t in overdue[:5]) + ')' if overdue else ''}
 - Blocked: {len(blocked)} task{'s' if len(blocked) != 1 else ''}{' (' + ', '.join(t.title for t in blocked[:5]) + ')' if blocked else ''}"""
 
-        phases_lines = []
-        for p in phases:
-            count = phase_task_counts.get(p.name, 0)
-            phases_lines.append(f"- {p.name} ({count} tasks): {p.description or 'No description'}")
-        phases_block = "PHASES:\n" + "\n".join(phases_lines)
+        groups_lines = []
+        for opt in grouping_options:
+            count = group_task_counts.get(opt.label, 0)
+            groups_lines.append(f"- {opt.label} ({count} tasks): {opt.description or 'No description'}")
+        groups_block = "GROUPS:\n" + "\n".join(groups_lines)
 
         tasks_for_context, omitted_count = self._select_context_tasks(
             tasks,
-            phase_id_to_name,
+            task_grouping_names,
         )
         tasks_lines = []
         for t in tasks_for_context:
-            phase_name = phase_id_to_name.get(t.phase_id, "Unassigned")
+            group_name = task_grouping_names.get(t.id, "Unassigned")
             due = f", due {t.due_date}" if t.due_date else ""
-            tasks_lines.append(f"- [{phase_name}] {t.title} ({t.status}, {t.priority or 'medium'}{due})")
+            tasks_lines.append(f"- [{group_name}] {t.title} ({t.status}, {t.priority or 'medium'}{due})")
         if omitted_count:
             tasks_lines.append(f"- ... {omitted_count} additional tasks omitted for brevity")
         tasks_block = "TASKS:\n" + "\n".join(tasks_lines)
@@ -2547,7 +3206,7 @@ Keep it under 250 words.""",
                 start_date=str(plot.start_date) if plot.start_date else "",
                 target_date=str(plot.end_date) if plot.end_date else "",
                 today=str(date.today()),
-                phases_block=phases_block,
+                groups_block=groups_block,
                 tasks_block=tasks_block,
                 statistics_block=statistics_block,
                 memory_context=memory_context,
@@ -2584,12 +3243,23 @@ Keep it under 250 words.""",
         if not plot:
             raise ValueError(f"Plot {task.plot_id} not found")
 
-        # Get phase name
-        phase_name = "Unassigned"
-        if task.phase_id:
-            phase = await db.get(Phase, task.phase_id)
-            if phase:
-                phase_name = phase.name
+        # Get grouping name
+        group_name = "Unassigned"
+        if plot.primary_property_id:
+            pv_result = await db.execute(
+                select(PropertyValue).where(
+                    PropertyValue.task_id == task.id,
+                    PropertyValue.property_id == plot.primary_property_id,
+                )
+            )
+            pv = pv_result.scalar_one_or_none()
+            if pv and pv.value_option_id:
+                opt_result = await db.execute(
+                    select(SelectOption).where(SelectOption.id == pv.value_option_id)
+                )
+                opt = opt_result.scalar_one_or_none()
+                if opt:
+                    group_name = opt.label
 
         # Get related tasks
         result = await db.execute(
@@ -2611,18 +3281,24 @@ Keep it under 250 words.""",
 
         memory_context = await get_memory_context(db, user_id, task.plot_id)
 
+        # Retrieve content_mode from plot settings
+        plot_settings = plot.settings or {}
+        plot_classification = plot_settings.get("classification", {})
+        content_mode = plot_classification.get("content_mode", False)
+
         with track_usage() as tracker:
             research = await self.research_agent.run(
                 plot_title=plot.name,
                 plot_description=plot.description or "",
                 task_title=task.title,
                 task_description=task.description or "",
-                task_phase=phase_name,
+                task_phase=group_name,
                 task_priority=task.priority or "medium",
                 related_tasks=related_titles,
                 memory_context=memory_context,
                 mcp_tools=mcp_tool_defs if mcp_tools else None,
                 mcp_tool_executor=_mcp_executor if mcp_tools else None,
+                content_mode=content_mode,
             )
 
         await record_llm_usage(
@@ -2717,22 +3393,39 @@ Keep it under 250 words.""",
         if not plot:
             raise ValueError(f"Plot {plot_id} not found")
 
-        result = await db.execute(
-            select(Phase).where(Phase.plot_id == plot_id).order_by(Phase.order)
-        )
-        phases = result.scalars().all()
-        phase_id_to_name = {p.id: p.name for p in phases}
+        # Load primary grouping property options
+        grouping_options = []
+        if plot.primary_property_id:
+            result = await db.execute(
+                select(SelectOption).where(
+                    SelectOption.property_id == plot.primary_property_id
+                ).order_by(SelectOption.order)
+            )
+            grouping_options = list(result.scalars().all())
 
         result = await db.execute(
             select(Task).where(Task.plot_id == plot_id, Task.trashed_at.is_(None)).order_by(Task.order)
         )
         tasks = result.scalars().all()
 
+        # Build task grouping lookup
+        task_grouping_names: dict = {}
+        if plot.primary_property_id and tasks:
+            pv_result = await db.execute(
+                select(PropertyValue).where(
+                    PropertyValue.property_id == plot.primary_property_id,
+                    PropertyValue.task_id.in_([t.id for t in tasks]),
+                )
+            )
+            option_id_to_label = {opt.id: opt.label for opt in grouping_options}
+            for pv in pv_result.scalars().all():
+                task_grouping_names[pv.task_id] = option_id_to_label.get(pv.value_option_id, "Unassigned")
+
         # Statistics block
         status_counts = Counter(t.status for t in tasks)
         priority_counts = Counter(t.priority for t in tasks if t.priority)
-        phase_task_counts = Counter(
-            phase_id_to_name.get(t.phase_id, "Unassigned") for t in tasks
+        group_task_counts = Counter(
+            task_grouping_names.get(t.id, "Unassigned") for t in tasks
         )
         done_count = status_counts.get("done", 0)
         completion_pct = round(done_count / len(tasks) * 100) if tasks else 0
@@ -2744,18 +3437,18 @@ Keep it under 250 words.""",
 - Completion: {completion_pct}%
 - By priority: {', '.join(f'{count} {p}' for p, count in priority_counts.items())}"""
 
-        phases_lines = [f"- {p.name}: {p.description or 'No description'}" for p in phases]
-        phases_block = "PHASES:\n" + "\n".join(phases_lines)
+        groups_lines = [f"- {opt.label}: {opt.description or 'No description'}" for opt in grouping_options]
+        groups_block = "GROUPS:\n" + "\n".join(groups_lines)
 
         tasks_for_context, omitted_count = self._select_context_tasks(
             tasks,
-            phase_id_to_name,
+            task_grouping_names,
             focus_text=instructions,
         )
         tasks_lines = []
         for t in tasks_for_context:
-            phase_name = phase_id_to_name.get(t.phase_id, "Unassigned")
-            tasks_lines.append(f"- [{phase_name}] {t.title} ({t.status})")
+            group_name = task_grouping_names.get(t.id, "Unassigned")
+            tasks_lines.append(f"- [{group_name}] {t.title} ({t.status})")
         if omitted_count:
             tasks_lines.append(f"- ... {omitted_count} additional tasks omitted for brevity")
         tasks_block = "TASKS:\n" + "\n".join(tasks_lines)
@@ -2773,7 +3466,7 @@ Keep it under 250 words.""",
                 plot_title=plot.name,
                 plot_description=plot.description or "",
                 statistics_block=statistics_block,
-                phases_block=phases_block,
+                groups_block=groups_block,
                 tasks_block=tasks_block,
                 recent_activity_block=recent_activity_block,
                 comm_type=comm_type,

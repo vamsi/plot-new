@@ -182,7 +182,6 @@ def auth_headers(user: User) -> dict:
 # New fixtures for expanded test coverage
 # ---------------------------------------------------------------------------
 
-from app.models.phase import Phase
 from app.models.task import Task
 from app.models.thread import Thread
 from app.models.artifact import Artifact
@@ -210,23 +209,6 @@ async def viewer_collaborator(db: AsyncSession, test_plot: Plot, other_user: Use
 
 
 @pytest_asyncio.fixture
-async def test_phase(db: AsyncSession, test_plot: Plot) -> Phase:
-    """Create a phase in test_plot."""
-    phase = Phase(
-        id=uuid.uuid4(),
-        name="Phase 1",
-        slug="phase-1",
-        color="#3B82F6",
-        order=0,
-        plot_id=test_plot.id,
-    )
-    db.add(phase)
-    await db.commit()
-    await db.refresh(phase)
-    return phase
-
-
-@pytest_asyncio.fixture
 async def test_task(db: AsyncSession, test_plot: Plot) -> Task:
     """Create a task in test_plot."""
     task = Task(
@@ -244,23 +226,6 @@ async def test_task(db: AsyncSession, test_plot: Plot) -> Task:
     return task
 
 
-@pytest_asyncio.fixture
-async def test_task_with_phase(db: AsyncSession, test_plot: Plot, test_phase: Phase) -> Task:
-    """Create a task assigned to test_phase."""
-    task = Task(
-        id=uuid.uuid4(),
-        title="Phased Task",
-        description="Task in a phase",
-        status=TaskStatus.TODO,
-        priority=TaskPriority.HIGH,
-        order=0,
-        plot_id=test_plot.id,
-        phase_id=test_phase.id,
-    )
-    db.add(task)
-    await db.commit()
-    await db.refresh(task)
-    return task
 
 
 @pytest_asyncio.fixture

@@ -7,7 +7,7 @@ and can be claimed after signup.
 
 Three endpoints:
   POST /ai/preview/generate          — Start anonymous generation (SSE)
-  POST /ai/preview/{token}/confirm-phases — Confirm/correct phases
+  POST /ai/preview/{token}/confirm-organization — Confirm/correct organization
   POST /ai/preview/{token}/claim     — Claim plot after signup (auth required)
 """
 
@@ -18,7 +18,7 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -32,9 +32,8 @@ logger = logging.getLogger("app.ai.preview")
 
 router = APIRouter()
 
-# Preview generation is forced to simple complexity (8 tasks, 3 phases)
+# Preview generation is forced to simple complexity (8 tasks, 3 groups)
 PREVIEW_COMPLEXITY = "simple"
-PREVIEW_INTENT_DEFAULT = None  # Let the Router LLM classify
 PREVIEW_EXPIRY_HOURS = 2
 
 
@@ -183,16 +182,16 @@ async def _stream_preview_generation(
 
 
 # =============================================================================
-# CONFIRM PHASES (anonymous, by token)
+# CONFIRM ORGANIZATION (anonymous, by token)
 # =============================================================================
 
-@router.post("/ai/preview/{token}/confirm-phases")
-async def confirm_preview_phases(
+@router.post("/ai/preview/{token}/confirm-organization")
+async def confirm_preview_organization(
     token: str,
     data: PreviewConfirmRequest,
 ):
-    """Confirm or correct proposed phases during preview generation."""
-    from app.bgtasks.generation import confirm_phases
+    """Confirm or correct proposed organization during preview generation."""
+    from app.bgtasks.generation import confirm_organization
 
     async with async_session_maker() as db:
         result = await db.execute(
@@ -207,7 +206,7 @@ async def confirm_preview_phases(
 
         plot_id = str(plot.id)
 
-    signalled = confirm_phases(plot_id, correction=data.correction)
+    signalled = confirm_organization(plot_id, correction=data.correction)
     if not signalled:
         raise HTTPException(status_code=409, detail="No active generation to confirm")
 

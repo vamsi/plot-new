@@ -20,7 +20,7 @@ import { ArtifactPreviewModal } from './shared'
 import { cn } from '@/lib/utils'
 import { PRIORITY_ORDER, STATUS_ORDER } from '@/constants'
 import { usePlotConfigStore } from '@/stores/plot-config-store'
-import type { Task, Phase, PlotCollaborator, PropertyDefinition } from '@/types'
+import type { Task, PlotCollaborator, PropertyDefinition } from '@/types'
 
 import {
   type LayoutProps,
@@ -60,7 +60,6 @@ const COL_TITLE = 2
 
 // Pixel widths for system columns
 const SYS_WIDTH: Record<string, number> = {
-  phase: 220,
   status: 120,
   priority: 96,
   due_date: 112,
@@ -169,7 +168,6 @@ function BulkDoneButton({ onToggle }: { onToggle: (done: boolean) => void }) {
 interface GridRowProps {
   task: Task
   rowIdx: number
-  phases: Phase[]
   isEven: boolean
   isSelected: boolean
   focusedCol: number | null
@@ -193,7 +191,6 @@ interface GridRowProps {
 function GridRow({
   task,
   rowIdx,
-  phases,
   isEven,
   isSelected,
   focusedCol,
@@ -215,7 +212,6 @@ function GridRow({
 }: GridRowProps) {
   const isDone = task.is_done
   const isEditingTitle = editingTitle !== null
-  const phase = task.phase_id ? phases.find(p => p.id === task.phase_id) : undefined
 
   const cellCn = (col: number, extra?: string) =>
     cn(
@@ -318,29 +314,7 @@ function GridRow({
         const colIdx = 3 + i
         const w = getColWidth(col.id, col.defaultWidth)
 
-        // Phase column — show color dot + name
-        if (col.propertyDef?.system_key === 'phase') {
-          return (
-            <div
-              key={col.id}
-              data-row={rowIdx} data-col={colIdx}
-              className={cellCn(colIdx, 'px-3 cursor-pointer')}
-              style={{ width: w }}
-              onClick={() => { onCellClick(colIdx); onTaskClick() }}
-            >
-              {phase ? (
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <div className="color-dot flex-shrink-0" style={{ backgroundColor: phase.color }} />
-                  <span className="text-xs text-muted-foreground truncate">{phase.name}</span>
-                </div>
-              ) : (
-                <span className="text-xs text-muted-foreground">—</span>
-              )}
-            </div>
-          )
-        }
-
-        // All other properties — system and custom — via CustomPropertyEditor
+        // All properties — system and custom — via CustomPropertyEditor
         return (
           <div
             key={col.id}
@@ -373,7 +347,6 @@ function GridRow({
 
 export function GridView({
   plotId,
-  phases,
   tasks,
   onTaskClick,
   onTaskUpdate: onTaskUpdateProp,
@@ -386,7 +359,7 @@ export function GridView({
   // ---------------------------------------------------------------------------
   // State
   // ---------------------------------------------------------------------------
-  const [sortField, setSortField] = useState<string>('phase')
+  const [sortField, setSortField] = useState<string>('title')
   const [sortDir, setSortDir] = useState<SortDir>('asc')
   const [focusedCell, setFocusedCell] = useState<CellPos | null>(null)
   const [editingCell, setEditingCell] = useState<CellPos | null>(null)
@@ -437,9 +410,6 @@ export function GridView({
         case 'title':
           cmp = a.title.localeCompare(b.title)
           break
-        case 'phase':
-          cmp = phases.findIndex(p => p.id === a.phase_id) - phases.findIndex(p => p.id === b.phase_id)
-          break
         case 'status':
           cmp = (STATUS_ORDER[a.status] ?? 99) - (STATUS_ORDER[b.status] ?? 99)
           break
@@ -455,7 +425,7 @@ export function GridView({
       }
       return sortDir === 'asc' ? cmp : -cmp
     })
-  }, [phases, sortField, sortDir])
+  }, [sortField, sortDir])
 
   const sortedTasks = useMemo(() => sortTaskList(tasks), [sortTaskList, tasks])
 
@@ -467,8 +437,8 @@ export function GridView({
 
   const groups = useMemo(() => {
     if (!isGrouped) return null
-    return groupTasks({ tasks, groupBy: currentGroupBy, phases, propertyDefinitions })
-  }, [tasks, currentGroupBy, phases, propertyDefinitions, isGrouped])
+    return groupTasks({ tasks, groupBy: currentGroupBy, propertyDefinitions })
+  }, [tasks, currentGroupBy, propertyDefinitions, isGrouped])
 
   // Initialize expanded groups when groupBy changes
   useEffect(() => {
@@ -972,7 +942,7 @@ export function GridView({
                           key={task.id}
                           task={task}
                           rowIdx={rowIdx}
-                          phases={phases}
+
                           isEven={taskIdx % 2 === 0}
                           isSelected={selectedRows.has(task.id)}
                           focusedCol={isFocusedRow ? (focusedCell?.col ?? null) : null}
@@ -1024,7 +994,6 @@ export function GridView({
                     <GridRow
                       task={task}
                       rowIdx={rowIdx}
-                      phases={phases}
                       isEven={rowIdx % 2 === 0}
                       isSelected={selectedRows.has(task.id)}
                       focusedCol={isFocusedRow ? (focusedCell?.col ?? null) : null}
@@ -1066,9 +1035,6 @@ export function GridView({
             {propertyColumns.map(col => {
               const w = getColWidth(col.id, col.defaultWidth)
               const sysKey = col.propertyDef?.system_key
-              if (sysKey === 'phase') {
-                return <div key={col.id} className="px-3 text-xs text-muted-foreground flex-shrink-0 border-r border-border" style={{ width: w }}>{phases.length} phases</div>
-              }
               if (sysKey === 'status') {
                 return (
                   <div key={col.id} className="px-3 flex justify-center text-xs text-muted-foreground flex-shrink-0 border-r border-border" style={{ width: w }}>

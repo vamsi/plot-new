@@ -1,7 +1,7 @@
 // =============================================================================
 // BOARD VIEW
 // Kanban-style board with drag-and-drop support.
-// Tasks are organized into columns by group (phase, status, priority, etc.)
+// Tasks are organized into columns by group (status, priority, custom property, etc.)
 // =============================================================================
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
@@ -33,7 +33,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { PlusIcon } from '@/components/icons'
-import { MoreHorizontal, Expand, Paperclip } from 'lucide-react'
+import { MoreHorizontal, Expand, Paperclip, Sparkles } from 'lucide-react'
 import { ArtifactPreviewModal } from './shared'
 import { cn } from '@/lib/utils'
 import { TASK } from '@/constants'
@@ -136,7 +136,7 @@ function TaskCard({ task, onClick, onUpdate, onDelete, isDragging, isHighlighted
         <div className="space-y-1">
           {/* Unified property loop — system + custom */}
           {propertyDefinitions
-            ?.filter(pd => pd.system_key !== 'phase' && pd.system_key !== 'status' && properties?.[pd.id] !== false)
+            ?.filter(pd => pd.system_key !== 'status' && properties?.[pd.id] !== false)
             .map(pd => (
               <CustomPropertyEditor
                 key={pd.id}
@@ -212,9 +212,10 @@ interface GroupColumnProps {
   onPropertyValueChange?: (taskId: string, propertyId: string, data: Record<string, unknown> | null) => void
   isNoneGroup?: boolean
   onArtifactClick?: (taskId: string, taskTitle: string) => void
+  onRefineGroup?: (group: TaskGroup) => void
 }
 
-function GroupColumn({ group, onTaskClick, onTaskUpdate, onInlineCreate, onOpenCreateDialog, onTaskDelete, highlightedCardId, collaborators, properties, compactMode, propertyDefinitions, onPropertyValueChange, isNoneGroup, onArtifactClick }: GroupColumnProps) {
+function GroupColumn({ group, onTaskClick, onTaskUpdate, onInlineCreate, onOpenCreateDialog, onTaskDelete, highlightedCardId, collaborators, properties, compactMode, propertyDefinitions, onPropertyValueChange, isNoneGroup, onArtifactClick, onRefineGroup }: GroupColumnProps) {
   const { setNodeRef, isOver } = useDroppable({
     id: `group:${group.id}`,
     data: { type: 'group', groupId: group.id },
@@ -249,7 +250,7 @@ function GroupColumn({ group, onTaskClick, onTaskUpdate, onInlineCreate, onOpenC
       ref={setNodeRef}
       style={isNoneGroup ? undefined : { width: TASK.COLUMN_WIDTH }}
       className={cn(
-        'flex-shrink-0 flex flex-col h-full rounded-xl transition-colors border border-border/40 bg-card/80 backdrop-blur-sm p-3',
+        'group/col flex-shrink-0 flex flex-col h-full rounded-xl transition-colors border border-border/40 bg-card/80 backdrop-blur-sm p-3',
         isNoneGroup && 'flex-1 min-w-[300px]',
         isOver && 'bg-primary/5 ring-2 ring-primary/20 border-primary/30'
       )}
@@ -261,6 +262,16 @@ function GroupColumn({ group, onTaskClick, onTaskUpdate, onInlineCreate, onOpenC
         )}
         <span className={cn('text-sm font-semibold tracking-tight', !group.color && colorClass)}>{group.label}</span>
         <span className="text-[11px] text-muted-foreground tabular-nums bg-muted/50 rounded-full px-1.5 py-0.5 min-w-[20px] text-center">{group.tasks.length}</span>
+        <div className="flex-1" />
+        {onRefineGroup && (
+          <button
+            onClick={() => onRefineGroup(group)}
+            className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-colors opacity-0 group-hover/col:opacity-100"
+            title="Refine with AI"
+          >
+            <Sparkles className="size-3.5" />
+          </button>
+        )}
       </div>
 
       {/* Tasks */}
@@ -358,7 +369,6 @@ function GroupColumn({ group, onTaskClick, onTaskUpdate, onInlineCreate, onOpenC
 /** Build CreateTaskFormData defaults from a TaskGroup */
 function groupToDefaults(group: TaskGroup): Partial<CreateTaskFormData> {
   if (!group.fieldValue) return {}
-  if (group.fieldKey === 'phase_id') return { phase_id: group.fieldValue }
   if (group.fieldKey === 'status') return { status: group.fieldValue as CreateTaskFormData['status'] }
   if (group.fieldKey === 'priority') return { priority: group.fieldValue as CreateTaskFormData['priority'] }
   if (group.fieldKey.startsWith('prop:')) {
@@ -370,7 +380,6 @@ function groupToDefaults(group: TaskGroup): Partial<CreateTaskFormData> {
 
 /** Read the task's current value for the active groupBy field */
 function getTaskFieldValue(task: Task, fieldKey: string): string | undefined {
-  if (fieldKey === 'phase_id') return task.phase_id
   if (fieldKey === 'status') return task.status
   if (fieldKey === 'priority') return task.priority
   if (fieldKey.startsWith('prop:')) return task.properties?.[fieldKey.slice(5)]?.option?.id
@@ -381,7 +390,7 @@ function getTaskFieldValue(task: Task, fieldKey: string): string | undefined {
 // BOARD VIEW (Main Export)
 // =============================================================================
 
-export function BoardView({ phases, tasks, onTaskClick, highlightedCardId, onTaskUpdate: onTaskUpdateProp, onTaskCreate, onTaskCreateFull, onTaskDelete, collaborators, properties, compactMode, propertyDefinitions, viewSettings, onPropertyValueChange }: LayoutProps) {
+export function BoardView({ tasks, onTaskClick, highlightedCardId, onTaskUpdate: onTaskUpdateProp, onTaskCreate: _onTaskCreate, onTaskCreateFull, onTaskDelete, collaborators, properties, compactMode, propertyDefinitions, viewSettings, onPropertyValueChange, onRefineGroup }: LayoutProps) {
   const [localTasks, setLocalTasks] = useState(tasks)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -392,21 +401,20 @@ export function BoardView({ phases, tasks, onTaskClick, highlightedCardId, onTas
   // Compared at drag-end to decide whether to persist to API.
   const dragStartValueRef = useRef<string | undefined>(undefined)
 
-  const currentGroupBy = viewSettings?.groupBy ?? 'phase'
+  const currentGroupBy = viewSettings?.groupBy ?? 'status'
 
   const groups = useMemo(() => groupTasks({
     tasks: localTasks,
     groupBy: currentGroupBy,
-    phases,
     propertyDefinitions,
-  }), [localTasks, currentGroupBy, phases, propertyDefinitions])
+  }), [localTasks, currentGroupBy, propertyDefinitions])
 
   // Stable fieldKey derived from setting, not from groups (avoids re-deriving on every recompute)
   const fieldKey = useMemo(() => {
     if (currentGroupBy === 'status') return 'status'
     if (currentGroupBy === 'priority') return 'priority'
     if (currentGroupBy.startsWith('prop:')) return currentGroupBy
-    return 'phase_id'
+    return 'none'
   }, [currentGroupBy])
 
   const handleOpenCreateDialog = (group: TaskGroup) => {
@@ -415,10 +423,6 @@ export function BoardView({ phases, tasks, onTaskClick, highlightedCardId, onTas
   }
 
   const handleInlineCreate = async (group: TaskGroup, title: string) => {
-    if (group.fieldKey === 'phase_id' && group.fieldValue && onTaskCreate) {
-      await onTaskCreate(group.fieldValue, title)
-      return
-    }
     if (onTaskCreateFull) {
       await onTaskCreateFull({ title, ...groupToDefaults(group) })
     }
@@ -461,7 +465,7 @@ export function BoardView({ phases, tasks, onTaskClick, highlightedCardId, onTas
       // Already in this group? Skip.
       if (getTaskFieldValue(task, fieldKey) === targetFieldValue) return prev
 
-      if (fieldKey === 'phase_id' || fieldKey === 'status' || fieldKey === 'priority') {
+      if (fieldKey === 'status' || fieldKey === 'priority') {
         return prev.map(c => c.id === taskId ? { ...c, [fieldKey]: targetFieldValue } : c)
       }
 
@@ -493,7 +497,7 @@ export function BoardView({ phases, tasks, onTaskClick, highlightedCardId, onTas
    * Persist a group change to the API — called ONCE on drag-end.
    */
   const persistGroupChange = useCallback((taskId: string, newValue: string) => {
-    if (fieldKey === 'phase_id' || fieldKey === 'status' || fieldKey === 'priority') {
+    if (fieldKey === 'status' || fieldKey === 'priority') {
       onTaskUpdateProp?.(taskId, { [fieldKey]: newValue })
     } else if (fieldKey.startsWith('prop:')) {
       const propId = fieldKey.slice(5)
@@ -587,7 +591,7 @@ export function BoardView({ phases, tasks, onTaskClick, highlightedCardId, onTas
                 group={group}
                 onTaskClick={onTaskClick}
                 onTaskUpdate={handleTaskUpdate}
-                onInlineCreate={(onTaskCreate || onTaskCreateFull) ? handleInlineCreate : undefined}
+                onInlineCreate={onTaskCreateFull ? handleInlineCreate : undefined}
                 onOpenCreateDialog={onTaskCreateFull ? handleOpenCreateDialog : undefined}
                 onTaskDelete={onTaskDelete ? (taskId) => onTaskDelete(taskId) : undefined}
                 highlightedCardId={highlightedCardId}
@@ -598,6 +602,7 @@ export function BoardView({ phases, tasks, onTaskClick, highlightedCardId, onTas
                 onPropertyValueChange={onPropertyValueChange}
                 isNoneGroup={isNoneGrouping}
                 onArtifactClick={(taskId, taskTitle) => setArtifactModalTask({ id: taskId, title: taskTitle })}
+                onRefineGroup={onRefineGroup}
               />
             ))}
           </div>
@@ -619,7 +624,6 @@ export function BoardView({ phases, tasks, onTaskClick, highlightedCardId, onTas
         <CreateTaskDialog
           open={dialogOpen}
           onOpenChange={setDialogOpen}
-          phases={phases}
           defaults={dialogDefaults}
           onSubmit={handleDialogSubmit}
         />

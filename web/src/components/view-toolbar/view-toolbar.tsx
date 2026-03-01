@@ -3,14 +3,13 @@
 // Notion-style database controls: Search, Filter, Display
 // =============================================================================
 
-import type { Phase, PropertyDefinition } from '@/types'
+import type { PropertyDefinition } from '@/types'
 import type { ViewConfig } from './types'
 import { SearchInput } from './search-input'
 import { FilterDropdown } from './filter-dropdown'
 import { DisplayPopover } from './display-popover'
 
 interface ViewToolbarProps {
-  phases: Phase[]
   config: ViewConfig
   onConfigChange: (config: ViewConfig) => void
   resultCount: number
@@ -19,7 +18,6 @@ interface ViewToolbarProps {
 }
 
 export function ViewToolbar({
-  phases,
   config,
   onConfigChange,
   resultCount,
@@ -33,7 +31,7 @@ export function ViewToolbar({
   }
 
   const customFilterCount = Object.values(filters.customProperties || {}).reduce((sum, arr) => sum + arr.length, 0)
-  const hasActiveFilters = filters.status.length > 0 || filters.priority.length > 0 || filters.phase.length > 0 || customFilterCount > 0
+  const hasActiveFilters = filters.status.length > 0 || filters.priority.length > 0 || customFilterCount > 0
   const isFiltered = searchQuery || hasActiveFilters
 
   return (
@@ -43,7 +41,6 @@ export function ViewToolbar({
         onChange={(value) => updateConfig({ searchQuery: value })}
       />
       <FilterDropdown
-        phases={phases}
         filters={filters}
         onChange={(value) => updateConfig({ filters: value })}
         propertyDefinitions={propertyDefinitions}

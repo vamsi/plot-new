@@ -1,6 +1,6 @@
 // =============================================================================
 // USE OUTLINE EDITS HOOK
-// Debounced plot field saves + immediate phase saves for outline blocks
+// Debounced plot field saves + immediate option saves for outline blocks
 // =============================================================================
 
 import { useRef, useEffect, useCallback } from 'react'
@@ -69,9 +69,9 @@ export function useOutlineEdits({ plotId }: { plotId: string }) {
     savePlotField('risks', risks)
   }, [savePlotField])
 
-  // Save phase fields (immediate, no debounce)
-  const savePhase = useCallback((phaseId: string, updates: Record<string, unknown>) => {
-    usePlotConfigStore.getState().updatePhase(phaseId, updates as { name?: string; color?: string; description?: string })
+  // Save a group option (primary property select option) — immediate via updateOption
+  const saveGroupOption = useCallback((optionId: string, updates: Record<string, unknown>) => {
+    usePlotConfigStore.getState().updateOption(optionId, updates as { label?: string; color?: string; value?: string })
   }, [])
 
   // Flush on unmount and beforeunload
@@ -85,5 +85,5 @@ export function useOutlineEdits({ plotId }: { plotId: string }) {
     }
   }, [flush])
 
-  return { savePlotField, savePhase, saveRisks, flush }
+  return { savePlotField, saveGroupOption, saveRisks, flush }
 }

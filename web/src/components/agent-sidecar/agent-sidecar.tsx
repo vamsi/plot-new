@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
-import { useAIGenerationStore } from '@/stores/ai-generation-store'
+// useAIGenerationStore is available for non-streaming fallback if needed
 import { useActivePlotStore } from '@/stores/active-plot-store'
 import {
   Logo,
@@ -18,9 +18,8 @@ import { ArtifactProgress } from '@/components/plot'
 import type { Thread, Message as APIMessage, TaskChange, Artifact } from '@/types'
 import { MessageBubble } from './message-bubble'
 import { TypingIndicator } from './typing-indicator'
-import { TaskPanel } from './task-panel'
 import { ThreadSelector } from './thread-selector'
-import type { AgentContext, ChatActionResult, SidecarMessage, AgentTask } from './types'
+import type { AgentContext, ChatActionResult, SidecarMessage } from './types'
 
 interface AgentSidecarProps {
   onClose: () => void
@@ -36,6 +35,10 @@ interface AgentSidecarProps {
   showBatchProgress?: boolean
   onBatchClose?: () => void
   onBatchComplete?: () => void
+  // Group-scoped refinement
+  groupScope?: { slug: string; label: string } | null
+  prefillMessage?: string
+  onGroupScopeClear?: () => void
 }
 
 export function AgentSidecar({
@@ -51,17 +54,17 @@ export function AgentSidecar({
   showBatchProgress,
   onBatchClose,
   onBatchComplete,
+  groupScope,
+  prefillMessage,
+  onGroupScopeClear,
 }: AgentSidecarProps) {
-  const plotChatAI = useAIGenerationStore((state) => state.plotChatAI)
   const isTaskContext = !!agentContext.taskId
   const [proposalLoading, setProposalLoading] = useState(false)
 
   // Messages
   const [messages, setMessages] = useState<SidecarMessage[]>([])
-  const [input, setInput] = useState('')
+  const [input, setInput] = useState(prefillMessage || '')
   const [isTyping, setIsTyping] = useState(false)
-  const [tasks, setTasks] = useState<AgentTask[]>([])
-
   // Threads
   const [threads, setThreads] = useState<Thread[]>([])
   const [activeThread, setActiveThread] = useState<Thread | null>(null)
@@ -72,6 +75,14 @@ export function AgentSidecar({
   const prevTaskIdRef = useRef<string | null>(null)
   const initialPlotLoadRef = useRef(false)
   const skipNextLoadRef = useRef(false)
+
+  // Prefill input when group refinement is triggered
+  useEffect(() => {
+    if (prefillMessage) {
+      setInput(prefillMessage)
+      inputRef.current?.focus()
+    }
+  }, [prefillMessage])
 
   // Focus input on mount
   useEffect(() => {
@@ -188,12 +199,12 @@ export function AgentSidecar({
                 originalTitle: mod.original_title as string,
                 title: mod.title as string,
                 description: mod.description as string,
-                phaseSlug: mod.phase_slug as string,
+                groupingValue: mod.grouping_value as string,
               })),
               newTasks: ((p.new_tasks as Array<Record<string, unknown>>) || []).map(nt => ({
                 title: nt.title as string,
                 description: nt.description as string,
-                phaseSlug: nt.phase_slug as string,
+                groupingValue: nt.grouping_value as string,
                 estimateHours: nt.estimate_hours as number,
               })),
               applied: meta.applied as boolean | undefined,
@@ -247,6 +258,18 @@ export function AgentSidecar({
     setInput('')
     setIsTyping(true)
 
+    // Create a placeholder streaming message
+    const streamingId = `streaming-${Date.now()}`
+    const addStreamingPlaceholder = () => {
+      setMessages(prev => [...prev, {
+        id: streamingId,
+        role: 'assistant' as const,
+        content: '',
+        isStreaming: true,
+        created_at: new Date().toISOString(),
+      }])
+    }
+
     try {
       let thread = activeThread
       if (!thread) {
@@ -261,103 +284,193 @@ export function AgentSidecar({
       }
 
       if (isTaskContext) {
-        const response = await api.chatAI(thread.id, { message: content })
-        const responseActions = (response as { actions?: ChatActionResult[] }).actions || []
-        setMessages(prev => [...prev, {
-          id: response.id,
-          role: 'assistant',
-          content: response.content,
-          created_at: response.created_at || new Date().toISOString(),
-          actions: responseActions.length > 0 ? responseActions : undefined,
-        }])
+        // Task-level chat — stream text progressively
+        addStreamingPlaceholder()
+        const response = await api.chatAIStream(
+          thread.id,
+          { message: content },
+          (delta) => {
+            // Update streaming message with accumulated text
+            setMessages(prev => prev.map(m =>
+              m.id === streamingId ? { ...m, content: m.content + delta } : m
+            ))
+          },
+          (actions) => {
+            // Attach actions to the streaming message
+            setMessages(prev => prev.map(m =>
+              m.id === streamingId
+                ? { ...m, actions: actions as ChatActionResult[] }
+                : m
+            ))
+            // Refresh task detail if actions were executed
+            if (actions.length > 0) {
+              onTaskUpdated?.()
+              if (actions.some((a: { action: string }) => a.action === 'generate_artifact')) {
+                onArtifactCreated?.()
+              }
+            }
+          },
+        )
+
+        // Replace placeholder with final persisted message
+        setMessages(prev => prev.map(m =>
+          m.id === streamingId
+            ? {
+                ...m,
+                id: response.id,
+                content: response.content,
+                created_at: response.created_at || m.created_at,
+                isStreaming: false,
+              }
+            : m
+        ))
         if (response.thread_title) {
           updateThreadTitle(thread.id, response.thread_title)
         }
-        // Refresh task detail and artifacts if actions were executed
-        if (responseActions.length > 0) {
-          onTaskUpdated?.()
-          if (responseActions.some(a => a.action === 'generate_artifact')) {
-            onArtifactCreated?.()
-          }
-        }
       } else {
-        const result = await plotChatAI(agentContext.plotId, thread.id, content)
+        // Plot-level chat — stream READ responses, receive others atomically
+        addStreamingPlaceholder()
+        let receivedAtomicResponse = false
+
+        const result = await api.plotChatAIStream(
+          agentContext.plotId,
+          thread.id,
+          content,
+          {
+            onDelta: (delta) => {
+              setMessages(prev => prev.map(m =>
+                m.id === streamingId ? { ...m, content: m.content + delta } : m
+              ))
+            },
+            onResponse: (event) => {
+              // Non-streamable response (proposal, clarification, skill, etc.)
+              receivedAtomicResponse = true
+              const responseType = event.response_type as SidecarMessage['responseType']
+              const sidecarMsg: SidecarMessage = {
+                id: streamingId,
+                role: 'assistant',
+                content: (event.content as string) || '',
+                created_at: new Date().toISOString(),
+                responseType,
+                isStreaming: false,
+              }
+
+              if (responseType === 'proposal' && event.proposal) {
+                const p = event.proposal as Record<string, unknown>
+                sidecarMsg.proposal = {
+                  proposalId: (event.proposal_id as string) || streamingId,
+                  summary: p.summary as string,
+                  changeType: p.change_type as string,
+                  removedTitles: (p.removed_titles as string[]) || [],
+                  modifiedTasks: ((p.modified_tasks as Array<Record<string, unknown>>) || []).map(mod => ({
+                    originalTitle: mod.original_title as string,
+                    title: mod.title as string,
+                    description: mod.description as string,
+                    groupingValue: mod.grouping_value as string,
+                  })),
+                  newTasks: ((p.new_tasks as Array<Record<string, unknown>>) || []).map(nt => ({
+                    title: nt.title as string,
+                    description: nt.description as string,
+                    groupingValue: nt.grouping_value as string,
+                    estimateHours: nt.estimate_hours as number,
+                  })),
+                }
+              } else if (responseType === 'clarification' && event.clarification) {
+                const c = event.clarification as Record<string, unknown>
+                sidecarMsg.clarification = {
+                  question: c.question as string,
+                  options: c.options as Array<{ label: string; value: string }>,
+                }
+              } else if (responseType === 'skill_result' && event.skill_result) {
+                sidecarMsg.skillResult = event.skill_result as SidecarMessage['skillResult']
+              }
+
+              setMessages(prev => prev.map(m => m.id === streamingId ? sidecarMsg : m))
+            },
+          },
+          groupScope?.slug,
+        )
+
         if (result) {
           const msg = result.message
           const extraData = msg.extra_data
-          const responseType = extraData?.response_type
 
-          // Build SidecarMessage based on response_type
-          const sidecarMsg: SidecarMessage = {
-            id: msg.id,
-            role: 'assistant',
-            content: msg.content,
-            created_at: msg.created_at || new Date().toISOString(),
-            responseType,
-          }
+          // Replace placeholder with final persisted message
+          setMessages(prev => prev.map(m => {
+            if (m.id !== streamingId) return m
 
-          if (responseType === 'proposal' && extraData?.proposal) {
-            const p = extraData.proposal
-            sidecarMsg.proposal = {
-              proposalId: extraData.proposal_id || msg.id,
-              summary: p.summary,
-              changeType: p.change_type,
-              removedTitles: p.removed_titles || [],
-              modifiedTasks: (p.modified_tasks || []).map((m: Record<string, unknown>) => ({
-                originalTitle: m.original_title as string,
-                title: m.title as string,
-                description: m.description as string,
-                phaseSlug: m.phase_slug as string,
-              })),
-              newTasks: (p.new_tasks || []).map((n: Record<string, unknown>) => ({
-                title: n.title as string,
-                description: n.description as string,
-                phaseSlug: n.phase_slug as string,
-                estimateHours: n.estimate_hours as number,
-              })),
+            const finalMsg: SidecarMessage = {
+              ...m,
+              id: msg.id,
+              content: msg.content,
+              created_at: msg.created_at || m.created_at,
+              isStreaming: false,
+              responseType: extraData?.response_type,
             }
-          } else if (responseType === 'clarification' && extraData?.clarification) {
-            sidecarMsg.clarification = {
-              question: extraData.clarification.question,
-              options: extraData.clarification.options,
-            }
-          } else if (responseType === 'skill_result' && extraData?.skill_result) {
-            sidecarMsg.skillResult = extraData.skill_result
-          } else if (extraData?.task_changes) {
-            // Legacy backward compat
-            const changes = extraData.task_changes
-            sidecarMsg.taskChanges = {
-              added: changes.added || [],
-              modified: changes.modified || [],
-              removed: changes.removed || [],
-            }
-          }
 
-          setMessages(prev => [...prev, sidecarMsg])
+            // If we got an atomic response, re-attach proposal/clarification data
+            if (receivedAtomicResponse && extraData) {
+              if (extraData.response_type === 'proposal' && extraData.proposal) {
+                const p = extraData.proposal
+                finalMsg.proposal = {
+                  proposalId: extraData.proposal_id || msg.id,
+                  summary: p.summary,
+                  changeType: p.change_type,
+                  removedTitles: p.removed_titles || [],
+                  modifiedTasks: (p.modified_tasks || []).map((mod: Record<string, unknown>) => ({
+                    originalTitle: mod.original_title as string,
+                    title: mod.title as string,
+                    description: mod.description as string,
+                    groupingValue: mod.grouping_value as string,
+                  })),
+                  newTasks: (p.new_tasks || []).map((nt: Record<string, unknown>) => ({
+                    title: nt.title as string,
+                    description: nt.description as string,
+                    groupingValue: nt.grouping_value as string,
+                    estimateHours: nt.estimate_hours as number,
+                  })),
+                }
+              } else if (extraData.response_type === 'clarification' && extraData.clarification) {
+                finalMsg.clarification = {
+                  question: extraData.clarification.question,
+                  options: extraData.clarification.options,
+                }
+              } else if (extraData.response_type === 'skill_result' && extraData.skill_result) {
+                finalMsg.skillResult = extraData.skill_result as SidecarMessage['skillResult']
+              }
+            }
+
+            return finalMsg
+          }))
+
           if (msg.thread_title) {
             updateThreadTitle(thread.id, msg.thread_title)
           }
-        } else {
-          setMessages(prev => [...prev, {
-            id: `error-${Date.now()}`,
-            role: 'assistant',
-            content: 'Failed to process your message. Please try again.',
-            created_at: new Date().toISOString(),
-          }])
         }
       }
     } catch (err) {
       console.error('Chat error:', err)
-      setMessages(prev => [...prev, {
-        id: `error-${Date.now()}`,
-        role: 'assistant',
-        content: 'Sorry, I encountered an error. Please try again.',
-        created_at: new Date().toISOString(),
-      }])
+      // Replace streaming placeholder with error, or add new error message
+      setMessages(prev => {
+        const hasStreaming = prev.some(m => m.id === streamingId)
+        if (hasStreaming) {
+          return prev.map(m =>
+            m.id === streamingId
+              ? { ...m, content: 'Sorry, I encountered an error. Please try again.', isStreaming: false }
+              : m
+          )
+        }
+        return [...prev, {
+          id: `error-${Date.now()}`,
+          role: 'assistant' as const,
+          content: 'Sorry, I encountered an error. Please try again.',
+          created_at: new Date().toISOString(),
+        }]
+      })
     } finally {
       setIsTyping(false)
     }
-  }, [input, isTyping, isTaskContext, activeThread, agentContext.plotId, agentContext.taskId, plotChatAI])
+  }, [input, isTyping, isTaskContext, activeThread, agentContext.plotId, agentContext.taskId, groupScope?.slug, onTaskUpdated, onArtifactCreated])
 
   const refreshPlotData = useCallback(async () => {
     const active = useActivePlotStore.getState()
@@ -424,10 +537,6 @@ export function AgentSidecar({
   const handleClarificationSelect = useCallback((value: string) => {
     sendMessage(value)
   }, [sendMessage])
-
-  const handleToggleTask = (taskId: string) => {
-    setTasks(prev => prev.map(t => t.id === taskId ? { ...t, completed: !t.completed } : t))
-  }
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -561,15 +670,12 @@ export function AgentSidecar({
                   proposalLoading={proposalLoading}
                 />
               ))}
-              {isTyping && <TypingIndicator />}
+              {isTyping && !messages.some(m => m.isStreaming) && <TypingIndicator />}
             </>
           )}
           <div ref={scrollRef} />
         </div>
       </div>
-
-      {/* Task Panel */}
-      <TaskPanel tasks={tasks} onToggleTask={handleToggleTask} />
 
       {/* Input area */}
       <div className="px-3 pb-3 pt-2 flex-shrink-0 border-t border-border">
@@ -593,6 +699,20 @@ export function AgentSidecar({
             </span>
           )}
         </div>
+
+        {/* Group scope badge */}
+        {groupScope && (
+          <div className="flex items-center gap-1.5 px-1 mb-1">
+            <span className="inline-flex items-center gap-1 text-[10px] font-medium text-primary bg-primary/10 rounded-full px-2 py-0.5">
+              Scoped to: {groupScope.label}
+              {onGroupScopeClear && (
+                <button onClick={onGroupScopeClear} className="hover:text-primary/70 transition-colors">
+                  <XIcon size={8} />
+                </button>
+              )}
+            </span>
+          </div>
+        )}
 
         {/* Textarea */}
         <div className="flex items-end gap-2 bg-secondary rounded-xl border border-transparent focus-within:border-border-hover transition-colors">

@@ -1,7 +1,7 @@
 // =============================================================================
 // PRIMARY PROPERTIES BAR
 // Compact inline badges/chips for core task properties (Status, Priority,
-// Phase, Due Date, Assignee). Always visible in a single row.
+// Due Date, Assignee). Always visible in a single row.
 // =============================================================================
 
 import { useState } from 'react'
@@ -17,7 +17,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { CheckIcon, CalendarIcon, UserIcon } from '@/components/icons'
-import type { TaskDetail, PhaseConfig, PlotCollaborator } from '@/types'
+import type { TaskDetail, PlotCollaborator } from '@/types'
 
 // =============================================================================
 // CONSTANTS
@@ -84,42 +84,6 @@ function PriorityChip({ priority, onSelect }: { priority: string; onSelect: (v: 
           <DropdownMenuItem key={o.value} onClick={() => onSelect(o.value)} className="flex items-center gap-2">
             <Badge variant={o.variant} className="capitalize">{o.label}</Badge>
             {priority === o.value && <CheckIcon size={12} className="ml-auto text-primary" />}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
-function PhaseChip({
-  phaseId,
-  phaseName,
-  phaseColor,
-  phases,
-  onSelect,
-}: {
-  phaseId: string
-  phaseName: string
-  phaseColor: string
-  phases: PhaseConfig[]
-  onSelect: (id: string) => void
-}) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button className="flex items-center gap-1.5 text-xs text-foreground hover:text-primary transition-colors focus:outline-hidden h-6 px-2 rounded-md hover:bg-muted/50">
-          <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: phaseColor }} />
-          <span className="truncate max-w-[120px]">{phaseName}</span>
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-48">
-        <DropdownMenuLabel className="text-xs">Set phase</DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        {phases.map(phase => (
-          <DropdownMenuItem key={phase.id} onClick={() => onSelect(phase.id)} className="flex items-center gap-2">
-            <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: phase.color || '#6B7280' }} />
-            <span className="flex-1">{phase.name}</span>
-            {phaseId === phase.id && <CheckIcon size={12} className="ml-auto text-primary" />}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>
@@ -251,37 +215,16 @@ function AssigneeChip({
 
 interface PrimaryPropertiesBarProps {
   task: TaskDetail
-  phases: PhaseConfig[]
   collaborators?: PlotCollaborator[]
   onUpdate: (updates: Partial<TaskDetail>) => void
 }
 
-export function PrimaryPropertiesBar({ task, phases, collaborators, onUpdate }: PrimaryPropertiesBarProps) {
+export function PrimaryPropertiesBar({ task, collaborators, onUpdate }: PrimaryPropertiesBarProps) {
   return (
     <div className="flex items-center gap-1.5 flex-wrap py-1.5">
       <StatusChip status={task.status} onSelect={status => onUpdate({ status })} />
 
       <PriorityChip priority={task.priority} onSelect={priority => onUpdate({ priority })} />
-
-      {phases.length > 0 && (
-        <>
-          <Separator orientation="vertical" className="h-4 mx-0.5" />
-          <PhaseChip
-            phaseId={task.phase_id}
-            phaseName={task.phaseName}
-            phaseColor={task.phaseColor}
-            phases={phases}
-            onSelect={phase_id => {
-              const phase = phases.find(p => p.id === phase_id)
-              onUpdate({
-                phase_id,
-                phaseName: phase?.name || 'Unassigned',
-                phaseColor: phase?.color || '#6B7280',
-              })
-            }}
-          />
-        </>
-      )}
 
       <Separator orientation="vertical" className="h-4 mx-0.5" />
       <DueDateChip date={task.dueDate} onSelect={dueDate => onUpdate({ dueDate })} />

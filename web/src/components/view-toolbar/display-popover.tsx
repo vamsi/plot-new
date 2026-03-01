@@ -62,7 +62,6 @@ export function DisplayPopover({
   // Build dynamic groupBy options
   const groupableTypes = ['select']
   const groupByOptions: { value: string; label: string }[] = [
-    { value: 'phase', label: 'Phase' },
     { value: 'status', label: 'Status' },
     { value: 'priority', label: 'Priority' },
     ...customDefs
@@ -149,7 +148,7 @@ export function DisplayPopover({
         <div className="border-t border-border px-3 py-3 space-y-1.5">
           <label className="text-xs font-medium text-muted-foreground">Group by</label>
           <select
-            value={settings.groupBy ?? 'phase'}
+            value={settings.groupBy ?? 'status'}
             onChange={(e) => onSettingsChange({ ...settings, groupBy: e.target.value })}
             className="w-full h-8 px-2 text-sm bg-secondary rounded-md border-none outline-hidden focus:ring-2 focus:ring-primary/50 text-foreground"
           >

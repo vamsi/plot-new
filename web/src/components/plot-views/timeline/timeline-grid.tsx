@@ -115,7 +115,7 @@ export function TimelineGrid({
 
           <TimelineBar
             task={task}
-            phaseColor={groupColor || 'var(--phase-default)'}
+            groupColor={groupColor || 'var(--primary)'}
             left={left}
             width={width}
             isDragging={!!isDragging}

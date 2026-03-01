@@ -7,7 +7,7 @@
 import { useState } from 'react'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
-import { useScrollReveal, type OutlinePhase } from './use-outline-data'
+import { useScrollReveal, type OutlineGroup } from './use-outline-data'
 
 // =============================================================================
 // PROGRESS RING SVG
@@ -129,7 +129,7 @@ interface OutlineMetricsProps {
   durationLabel: string
   totalHours: number
   riskCount: number
-  phases: OutlinePhase[]
+  groups: OutlineGroup[]
   animated?: boolean
   // Edit props (optional — absent means read-only)
   startDate?: string | null
@@ -149,7 +149,7 @@ export function OutlineMetrics({
   durationLabel,
   totalHours,
   riskCount,
-  phases,
+  groups,
   animated = true,
   startDate,
   endDate,
@@ -162,8 +162,8 @@ export function OutlineMetrics({
 
   // Status distribution
   const statusCounts = { todo: 0, in_progress: 0, done: 0, blocked: 0 }
-  phases.forEach(phase => {
-    phase.tasks.forEach(task => {
+  groups.forEach(group => {
+    group.tasks.forEach(task => {
       const s = task.status as keyof typeof statusCounts
       if (s in statusCounts) statusCounts[s]++
     })
@@ -171,8 +171,8 @@ export function OutlineMetrics({
 
   // Priority distribution
   const priorityCounts = { critical: 0, high: 0, medium: 0, low: 0 }
-  phases.forEach(phase => {
-    phase.tasks.forEach(task => {
+  groups.forEach(group => {
+    group.tasks.forEach(task => {
       const p = task.priority as keyof typeof priorityCounts
       if (p in priorityCounts) priorityCounts[p]++
     })

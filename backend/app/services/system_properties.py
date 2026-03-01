@@ -2,7 +2,7 @@
 System Property Service
 =======================
 Centralizes creation and dual-write logic for system properties
-(phase, status, priority, due_date, assigned_to).
+(status, priority, due_date, assigned_to).
 """
 import uuid as _uuid
 from uuid import UUID
@@ -34,21 +34,20 @@ PRIORITY_DEFAULT_OPTIONS = [
 ]
 
 SYSTEM_PROPERTY_DEFS = {
-    "phase": {"type": PropertyType.SELECT, "order": 0, "name": "Phase"},
     "status": {
         "type": PropertyType.SELECT,
-        "order": 1,
+        "order": 0,
         "name": "Status",
         "default_options": STATUS_DEFAULT_OPTIONS,
     },
     "priority": {
         "type": PropertyType.SELECT,
-        "order": 2,
+        "order": 1,
         "name": "Priority",
         "default_options": PRIORITY_DEFAULT_OPTIONS,
     },
-    "due_date": {"type": PropertyType.DATE, "order": 3, "name": "Due Date"},
-    "assigned_to": {"type": PropertyType.PERSON, "order": 4, "name": "Assignee"},
+    "due_date": {"type": PropertyType.DATE, "order": 2, "name": "Due Date"},
+    "assigned_to": {"type": PropertyType.PERSON, "order": 3, "name": "Assignee"},
 }
 
 
@@ -129,7 +128,7 @@ async def sync_task_columns_to_properties(
     """
     Column -> PropertyValue direction.
     Called from tasks.py after column update.
-    Syncs task.status, task.priority, task.phase_id, task.due_date,
+    Syncs task.status, task.priority, task.due_date,
     task.assigned_to_id to their corresponding PropertyValues.
     """
     if not changed_fields:
@@ -139,7 +138,6 @@ async def sync_task_columns_to_properties(
     FIELD_TO_KEY = {
         "status": "status",
         "priority": "priority",
-        "phase_id": "phase",
         "due_date": "due_date",
         "assigned_to_id": "assigned_to",
     }
@@ -174,9 +172,7 @@ async def sync_task_columns_to_properties(
         if not pd:
             continue
 
-        if key == "phase":
-            _upsert_select_pv(db, task.id, pd, task.phase_id, existing_pvs)
-        elif key == "status":
+        if key == "status":
             option_id = await _find_option_by_value(db, pd.id, task.status)
             _upsert_select_pv(db, task.id, pd, option_id, existing_pvs)
         elif key == "priority":
@@ -199,9 +195,7 @@ async def sync_property_to_task_column(
     if not key:
         return
 
-    if key == "phase":
-        task.phase_id = value_data.get("value_option_id")
-    elif key == "status":
+    if key == "status":
         # Look up the SelectOption to get the string value
         option_id = value_data.get("value_option_id")
         if option_id:

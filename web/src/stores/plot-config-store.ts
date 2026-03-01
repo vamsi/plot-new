@@ -1,5 +1,5 @@
 // PLOT CONFIG STORE
-// Manages phase CRUD, property CRUD, and property value operations.
+// Manages property CRUD and property value operations.
 // =============================================================================
 
 import { create } from 'zustand'
@@ -19,12 +19,6 @@ interface PlotConfigState {
 }
 
 interface PlotConfigActions {
-  // Phase operations
-  createPhase: (plotId: string, data: { name: string; slug: string; order?: number; color?: string; description?: string }) => Promise<boolean>
-  updatePhase: (phaseId: string, data: { name?: string; color?: string; description?: string; order?: number }) => Promise<boolean>
-  deletePhase: (phaseId: string) => Promise<boolean>
-  reorderPhases: (plotId: string, items: { id: string; order: number }[]) => Promise<boolean>
-
   // Property operations
   createProperty: (plotId: string, data: { name: string; slug: string; property_type: string; options?: Array<{ value: string; label: string; color?: string; order?: number }> }) => Promise<PropertyDefinition | null>
   updateProperty: (propertyId: string, data: { name?: string; icon?: string; color?: string }) => Promise<boolean>
@@ -50,60 +44,6 @@ function getActivePlot() {
 
 export const usePlotConfigStore = create<PlotConfigState & PlotConfigActions>()(
   (_set, _get) => ({
-    // ---------------------------------------------------------------------------
-    // Phase Operations
-    // ---------------------------------------------------------------------------
-
-    createPhase: async (plotId, data) => {
-      try {
-        await api.createPhase(plotId, data)
-        const [plot, tasks] = await Promise.all([api.getPlot(plotId), api.getTasks(plotId)])
-        useActivePlotStore.setState({ currentPlot: plot, tasks })
-        return true
-      } catch {
-        return false
-      }
-    },
-
-    updatePhase: async (phaseId, data) => {
-      try {
-        await api.updatePhase(phaseId, data)
-        const plotId = getActivePlot().currentPlot?.id
-        if (plotId) {
-          const [plot, tasks] = await Promise.all([api.getPlot(plotId), api.getTasks(plotId)])
-          useActivePlotStore.setState({ currentPlot: plot, tasks })
-        }
-        return true
-      } catch {
-        return false
-      }
-    },
-
-    deletePhase: async (phaseId) => {
-      try {
-        await api.deletePhase(phaseId)
-        const plotId = getActivePlot().currentPlot?.id
-        if (plotId) {
-          const [plot, tasks] = await Promise.all([api.getPlot(plotId), api.getTasks(plotId)])
-          useActivePlotStore.setState({ currentPlot: plot, tasks })
-        }
-        return true
-      } catch {
-        return false
-      }
-    },
-
-    reorderPhases: async (plotId, items) => {
-      try {
-        await api.reorderPhases(plotId, items)
-        const [plot, tasks] = await Promise.all([api.getPlot(plotId), api.getTasks(plotId)])
-        useActivePlotStore.setState({ currentPlot: plot, tasks })
-        return true
-      } catch {
-        return false
-      }
-    },
-
     // ---------------------------------------------------------------------------
     // Property Operations
     // ---------------------------------------------------------------------------

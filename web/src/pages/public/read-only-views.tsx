@@ -13,14 +13,7 @@ import type { SharedTask } from '@/types'
 // SHARED TYPES & HELPERS
 // =============================================================================
 
-interface Phase {
-  id: string
-  name: string
-  color: string
-}
-
 export interface ReadOnlyViewProps {
-  phases: Phase[]
   tasks: SharedTask[]
   onTaskClick: (task: SharedTask) => void
 }
@@ -43,38 +36,35 @@ function formatShortDate(dateStr: string): string {
 // LIST VIEW
 // =============================================================================
 
-export function ReadOnlyListView({ phases, tasks, onTaskClick }: ReadOnlyViewProps) {
-  const tasksByPhase = useMemo(() => {
-    const grouped: Record<string, SharedTask[]> = {}
-    phases.forEach(p => { grouped[p.id] = tasks.filter(c => c.phase_id === p.id) })
-    const uncategorized = tasks.filter(c => !c.phase_id || !phases.find(p => p.id === c.phase_id))
-    if (uncategorized.length > 0) grouped['_uncategorized'] = uncategorized
-    return grouped
-  }, [phases, tasks])
+const STATUS_GROUPS = [
+  { value: 'todo', label: 'Backlog', color: '#6B7280' },
+  { value: 'in_progress', label: 'In Progress', color: '#3B82F6' },
+  { value: 'blocked', label: 'Blocked', color: '#EF4444' },
+  { value: 'done', label: 'Done', color: '#22C55E' },
+]
 
-  const allPhases = useMemo(() => {
-    const result = [...phases]
-    if (tasksByPhase['_uncategorized']?.length) {
-      result.push({ id: '_uncategorized', name: 'Uncategorized', color: '#6B7280' })
-    }
-    return result
-  }, [phases, tasksByPhase])
+export function ReadOnlyListView({ tasks, onTaskClick }: ReadOnlyViewProps) {
+  const tasksByStatus = useMemo(() => {
+    const grouped: Record<string, SharedTask[]> = {}
+    STATUS_GROUPS.forEach(g => { grouped[g.value] = tasks.filter(c => c.status === g.value) })
+    return grouped
+  }, [tasks])
 
   return (
     <ScrollArea className="h-full">
       <div className="p-4 pb-8 space-y-4">
-        {allPhases.map(phase => {
-          const phaseTasks = tasksByPhase[phase.id] || []
-          if (phaseTasks.length === 0) return null
+        {STATUS_GROUPS.map(group => {
+          const groupTasks = tasksByStatus[group.value] || []
+          if (groupTasks.length === 0) return null
           return (
-            <div key={phase.id} className="rounded-lg border border-border/50 bg-card overflow-hidden">
+            <div key={group.value} className="rounded-lg border border-border/50 bg-card overflow-hidden">
               <div className="flex items-center gap-2 px-3 py-2 border-b border-border/30">
-                <div className="color-dot-lg" style={{ backgroundColor: phase.color }} />
-                <h3 className="text-sm font-medium text-foreground">{phase.name}</h3>
-                <span className="text-xs text-muted-foreground">{phaseTasks.length}</span>
+                <div className="color-dot-lg" style={{ backgroundColor: group.color }} />
+                <h3 className="text-sm font-medium text-foreground">{group.label}</h3>
+                <span className="text-xs text-muted-foreground">{groupTasks.length}</span>
               </div>
               <div>
-                {phaseTasks.map(task => {
+                {groupTasks.map(task => {
                   const isDone = task.status === 'done'
                   return (
                     <button
@@ -116,7 +106,7 @@ export function ReadOnlyListView({ phases, tasks, onTaskClick }: ReadOnlyViewPro
 
 const DAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
-export function ReadOnlyCalendarView({ phases, tasks, onTaskClick }: ReadOnlyViewProps) {
+export function ReadOnlyCalendarView({ tasks, onTaskClick }: ReadOnlyViewProps) {
   const realToday = new Date()
 
   // Find the best starting month — earliest task month, or current month
@@ -171,12 +161,6 @@ export function ReadOnlyCalendarView({ phases, tasks, onTaskClick }: ReadOnlyVie
   const monthTaskCount = useMemo(() => {
     return Object.values(tasksByDay).reduce((sum, arr) => sum + arr.length, 0)
   }, [tasksByDay])
-
-  const phaseMap = useMemo(() => {
-    const m: Record<string, Phase> = {}
-    phases.forEach(p => { m[p.id] = p })
-    return m
-  }, [phases])
 
   const monthName = new Date(year, month).toLocaleString('default', { month: 'long', year: 'numeric' })
 
@@ -262,13 +246,13 @@ export function ReadOnlyCalendarView({ phases, tasks, onTaskClick }: ReadOnlyVie
                         </span>
                         <div className="space-y-0.5 mt-1">
                           {dayTasks.slice(0, 3).map(task => {
-                            const phase = task.phase_id ? phaseMap[task.phase_id] : null
+                            const statusColor = task.status === 'done' ? '#22C55E' : task.status === 'in_progress' ? '#3B82F6' : task.status === 'blocked' ? '#EF4444' : '#6B7280'
                             return (
                               <button
                                 key={task.id}
                                 onClick={() => onTaskClick(task)}
                                 className="w-full text-left px-1.5 py-0.5 rounded text-[11px] leading-tight truncate hover:opacity-80 transition-opacity text-white font-medium"
-                                style={{ backgroundColor: phase?.color || '#6B7280' }}
+                                style={{ backgroundColor: statusColor }}
                               >
                                 {task.title}
                               </button>
@@ -323,7 +307,14 @@ function parseDateLocal(str: string): Date {
   return new Date(y, m - 1, d)
 }
 
-export function ReadOnlyTimelineView({ phases, tasks, onTaskClick }: ReadOnlyViewProps) {
+const TIMELINE_GROUPS = [
+  { value: 'todo', label: 'Backlog', color: '#6B7280' },
+  { value: 'in_progress', label: 'In Progress', color: '#3B82F6' },
+  { value: 'blocked', label: 'Blocked', color: '#EF4444' },
+  { value: 'done', label: 'Done', color: '#22C55E' },
+]
+
+export function ReadOnlyTimelineView({ tasks, onTaskClick }: ReadOnlyViewProps) {
   const [navOffset, setNavOffset] = useState(0)
   const containerRef = useRef<HTMLDivElement>(null)
   const scrolledRef = useRef(false)
@@ -403,22 +394,12 @@ export function ReadOnlyTimelineView({ phases, tasks, onTaskClick }: ReadOnlyVie
     return px
   }, [anchor, today, viewStartDay, totalWidth])
 
-  // Group tasks by phase
-  const tasksByPhase = useMemo(() => {
+  // Group tasks by status
+  const tasksByGroup = useMemo(() => {
     const grouped: Record<string, SharedTask[]> = {}
-    phases.forEach(p => { grouped[p.id] = tasks.filter(c => c.phase_id === p.id) })
-    const uncategorized = tasks.filter(c => !c.phase_id || !phases.find(p => p.id === c.phase_id))
-    if (uncategorized.length > 0) grouped['_uncategorized'] = uncategorized
+    TIMELINE_GROUPS.forEach(g => { grouped[g.value] = tasks.filter(c => c.status === g.value) })
     return grouped
-  }, [phases, tasks])
-
-  const allPhases = useMemo(() => {
-    const result = [...phases]
-    if (tasksByPhase['_uncategorized']?.length) {
-      result.push({ id: '_uncategorized', name: 'Uncategorized', color: '#6B7280' })
-    }
-    return result
-  }, [phases, tasksByPhase])
+  }, [tasks])
 
   // Task bar position
   const getTaskBar = useCallback((task: SharedTask): { left: number; width: number } | null => {
@@ -498,22 +479,22 @@ export function ReadOnlyTimelineView({ phases, tasks, onTaskClick }: ReadOnlyVie
 
             {/* Left rows */}
             <div className="border-r border-border">
-              {allPhases.map(phase => {
-                const phaseTasks = tasksByPhase[phase.id] || []
-                if (phaseTasks.length === 0) return null
+              {TIMELINE_GROUPS.map(group => {
+                const groupTasks = tasksByGroup[group.value] || []
+                if (groupTasks.length === 0) return null
                 return (
-                  <div key={phase.id}>
-                    {/* Phase header */}
+                  <div key={group.value}>
+                    {/* Group header */}
                     <div
                       className="flex items-center gap-2 px-4 border-b border-border bg-card"
                       style={{ height: GANTT.ROW_HEIGHT }}
                     >
-                      <div className="color-dot" style={{ backgroundColor: phase.color }} />
-                      <span className="group-label truncate">{phase.name}</span>
-                      <span className="text-xs text-muted-foreground flex-shrink-0">{phaseTasks.length}</span>
+                      <div className="color-dot" style={{ backgroundColor: group.color }} />
+                      <span className="group-label truncate">{group.label}</span>
+                      <span className="text-xs text-muted-foreground flex-shrink-0">{groupTasks.length}</span>
                     </div>
                     {/* Task rows */}
-                    {phaseTasks.map(task => {
+                    {groupTasks.map(task => {
                       const isDone = task.status === 'done'
                       return (
                         <button
@@ -597,11 +578,11 @@ export function ReadOnlyTimelineView({ phases, tasks, onTaskClick }: ReadOnlyVie
                 />
               )}
 
-              {allPhases.map(phase => {
-                const phaseTasks = tasksByPhase[phase.id] || []
-                if (phaseTasks.length === 0) return null
+              {TIMELINE_GROUPS.map(group => {
+                const groupTasks = tasksByGroup[group.value] || []
+                if (groupTasks.length === 0) return null
                 return (
-                  <div key={phase.id}>
+                  <div key={group.value}>
                     {/* Group header row background */}
                     <div style={{ height: GANTT.ROW_HEIGHT, width: totalWidth }} className="border-b border-border">
                       <div className="flex h-full">
@@ -620,7 +601,7 @@ export function ReadOnlyTimelineView({ phases, tasks, onTaskClick }: ReadOnlyVie
                     </div>
 
                     {/* Task rows */}
-                    {phaseTasks.map(task => {
+                    {groupTasks.map(task => {
                       const bar = getTaskBar(task)
                       const isDone = task.status === 'done'
                       const isBlocked = task.status === 'blocked'
@@ -631,8 +612,8 @@ export function ReadOnlyTimelineView({ phases, tasks, onTaskClick }: ReadOnlyVie
                         : isBlocked
                           ? 'var(--status-blocked)'
                           : isInProgress
-                            ? phase.color
-                            : `${phase.color}80`
+                            ? group.color
+                            : `${group.color}80`
 
                       return (
                         <div
@@ -695,27 +676,19 @@ export function ReadOnlyTimelineView({ phases, tasks, onTaskClick }: ReadOnlyVie
 // GRID VIEW
 // =============================================================================
 
-export function ReadOnlyGridView({ phases, tasks, onTaskClick }: ReadOnlyViewProps) {
-  const phaseMap = useMemo(() => {
-    const m: Record<string, Phase> = {}
-    phases.forEach(p => { m[p.id] = p })
-    return m
-  }, [phases])
-
+export function ReadOnlyGridView({ tasks, onTaskClick }: ReadOnlyViewProps) {
   return (
     <ScrollArea className="h-full">
       <div className="pb-8 min-w-[800px]">
         {/* Header */}
         <div className="flex items-center bg-card border-b border-border sticky top-0 z-10 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
           <div className="flex-1 py-2.5 px-4">Task</div>
-          <div className="w-36 py-2.5 px-3">Phase</div>
           <div className="w-28 py-2.5 px-3">Status</div>
           <div className="w-28 py-2.5 px-3">Priority</div>
           <div className="w-28 py-2.5 px-3">Due</div>
         </div>
         {/* Rows */}
         {tasks.map(task => {
-          const phase = task.phase_id ? phaseMap[task.phase_id] : null
           const isDone = task.status === 'done'
           return (
             <div
@@ -730,14 +703,6 @@ export function ReadOnlyGridView({ phases, tasks, onTaskClick }: ReadOnlyViewPro
                 )}>
                   {task.title}
                 </span>
-              </div>
-              <div className="w-36 py-2.5 px-3">
-                {phase && (
-                  <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <span className="color-dot" style={{ backgroundColor: phase.color }} />
-                    <span className="truncate">{phase.name}</span>
-                  </span>
-                )}
               </div>
               <div className="w-28 py-2.5 px-3">
                 <span className="flex items-center gap-1.5 text-xs text-muted-foreground">

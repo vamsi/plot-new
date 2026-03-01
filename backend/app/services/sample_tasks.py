@@ -31,29 +31,30 @@ def _random_status() -> str:
     return STATUS_IN_PROGRESS if random.random() < 0.15 else STATUS_TODO
 
 
-def generate_sample_tasks(goal: str, plot_id: UUID, user_id: UUID, slug_to_phase_id: dict | None = None) -> List[dict]:
+def generate_sample_tasks(goal: str, plot_id: UUID, user_id: UUID, slug_to_option_id: dict | None = None) -> List[dict]:
     """
     Generate randomized sample tasks based on the goal.
 
     This is a placeholder that will be replaced with AI generation.
-    slug_to_phase_id maps phase slugs to their UUID phase_ids.
+    slug_to_option_id maps grouping option slugs to their UUID SelectOption IDs.
+    Returns task dicts with a 'grouping_slug' field for later PropertyValue creation.
     """
     goal_lower = goal.lower()
     tasks = []
 
-    # Planning phase tasks - pick 2-4 randomly
+    # Planning group tasks - pick 2-4 randomly
     planning_tasks = _get_planning_tasks(goal, plot_id, user_id)
     tasks.extend(random.sample(planning_tasks, min(len(planning_tasks), random.randint(2, 4))))
 
-    # Preparation phase tasks - pick 2-3 randomly
+    # Preparation group tasks - pick 2-3 randomly
     prep_tasks = _get_preparation_tasks(goal, plot_id, user_id)
     tasks.extend(random.sample(prep_tasks, min(len(prep_tasks), random.randint(2, 3))))
 
-    # Execution phase tasks - pick 2-4 randomly
+    # Execution group tasks - pick 2-4 randomly
     exec_tasks = _get_execution_tasks(goal, plot_id, user_id)
     tasks.extend(random.sample(exec_tasks, min(len(exec_tasks), random.randint(2, 4))))
 
-    # Review phase tasks - pick 1-2 randomly
+    # Review group tasks - pick 1-2 randomly
     review_tasks = _get_review_tasks(goal, plot_id, user_id)
     tasks.extend(random.sample(review_tasks, min(len(review_tasks), random.randint(1, 2))))
 
@@ -74,17 +75,16 @@ def generate_sample_tasks(goal: str, plot_id: UUID, user_id: UUID, slug_to_phase
         moving_tasks = _moving_tasks(plot_id, user_id)
         tasks.extend(random.sample(moving_tasks, min(len(moving_tasks), random.randint(2, 3))))
 
-    # Assign order numbers within each phase
-    phase_orders = {"planning": 0, "preparation": 0, "execution": 0, "review": 0}
+    # Assign order numbers within each group
+    group_orders = {"planning": 0, "preparation": 0, "execution": 0, "review": 0}
     for t in tasks:
-        phase_slug = t["phase"]
-        t["order"] = phase_orders[phase_slug]
-        phase_orders[phase_slug] += 1
+        group_slug = t["group"]
+        t["order"] = group_orders[group_slug]
+        group_orders[group_slug] += 1
 
-    # Convert phase slug → phase_id
+    # Extract group slug for PropertyValue creation (handled by caller)
     for t in tasks:
-        phase_slug = t.pop("phase")
-        t["phase_id"] = slug_to_phase_id.get(phase_slug) if slug_to_phase_id else None
+        t["grouping_slug"] = t.pop("group")
 
     return tasks
 
@@ -107,7 +107,7 @@ def _get_planning_tasks(goal: str, plot_id: UUID, user_id: UUID) -> List[dict]:
         {
             "title": title,
             "description": desc,
-            "phase": "planning",
+            "group": "planning",
             "status": _random_status(),
             "priority": _random_priority(),
             "order": 0,
@@ -136,7 +136,7 @@ def _get_preparation_tasks(goal: str, plot_id: UUID, user_id: UUID) -> List[dict
         {
             "title": title,
             "description": desc,
-            "phase": "preparation",
+            "group": "preparation",
             "status": _random_status(),
             "priority": _random_priority(),
             "order": 0,
@@ -165,7 +165,7 @@ def _get_execution_tasks(goal: str, plot_id: UUID, user_id: UUID) -> List[dict]:
         {
             "title": title,
             "description": desc,
-            "phase": "execution",
+            "group": "execution",
             "status": STATUS_TODO,
             "priority": _random_priority(),
             "order": 0,
@@ -192,7 +192,7 @@ def _get_review_tasks(goal: str, plot_id: UUID, user_id: UUID) -> List[dict]:
         {
             "title": title,
             "description": desc,
-            "phase": "review",
+            "group": "review",
             "status": STATUS_TODO,
             "priority": _random_priority(),
             "order": 0,
@@ -223,7 +223,7 @@ def _wedding_tasks(plot_id: UUID, user_id: UUID) -> List[dict]:
         {
             "title": title,
             "description": desc,
-            "phase": phase,
+            "group": phase,
             "status": _random_status(),
             "priority": priority,
             "order": 0,
@@ -254,7 +254,7 @@ def _software_tasks(plot_id: UUID, user_id: UUID) -> List[dict]:
         {
             "title": title,
             "description": desc,
-            "phase": phase,
+            "group": phase,
             "status": _random_status(),
             "priority": priority,
             "order": 0,
@@ -283,7 +283,7 @@ def _event_tasks(plot_id: UUID, user_id: UUID) -> List[dict]:
         {
             "title": title,
             "description": desc,
-            "phase": phase,
+            "group": phase,
             "status": _random_status(),
             "priority": priority,
             "order": 0,
@@ -313,7 +313,7 @@ def _moving_tasks(plot_id: UUID, user_id: UUID) -> List[dict]:
         {
             "title": title,
             "description": desc,
-            "phase": phase,
+            "group": phase,
             "status": _random_status(),
             "priority": priority,
             "order": 0,

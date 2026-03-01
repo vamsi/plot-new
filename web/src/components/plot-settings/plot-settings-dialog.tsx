@@ -1,9 +1,9 @@
 // =============================================================================
-// PLOT SETTINGS DIALOG — Notion-style two-pane settings for plot + phases
+// PLOT SETTINGS DIALOG — Notion-style two-pane settings for plot + properties
 // =============================================================================
 
 import { useState } from 'react'
-import { Settings2, Layers, SlidersHorizontal } from 'lucide-react'
+import { Settings2, SlidersHorizontal } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -11,14 +11,12 @@ import {
 } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 import { GeneralSection } from './general-section'
-import { PhasesSection } from './phases-section'
 import { PropertiesSection } from './properties-section'
 
-type SettingsSection = 'general' | 'phases' | 'properties'
+type SettingsSection = 'general' | 'properties'
 
 const NAV_ITEMS: { id: SettingsSection; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'general', label: 'General', icon: Settings2 },
-  { id: 'phases', label: 'Phases', icon: Layers },
   { id: 'properties', label: 'Properties', icon: SlidersHorizontal },
 ]
 
@@ -64,7 +62,6 @@ export function PlotSettingsDialog({ open, onOpenChange, plotId }: PlotSettingsD
         {/* Right Content Pane */}
         <div className="flex-1 overflow-y-auto">
           {section === 'general' && <GeneralSection plotId={plotId} />}
-          {section === 'phases' && <PhasesSection plotId={plotId} />}
           {section === 'properties' && <PropertiesSection plotId={plotId} />}
         </div>
       </DialogContent>

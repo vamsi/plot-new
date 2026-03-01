@@ -11,7 +11,7 @@ class Task(BaseModel):
 
     __tablename__ = "tasks"
     __table_args__ = (
-        Index("ix_tasks_plot_phase_order", "plot_id", "phase_id", "order"),
+        Index("ix_tasks_plot_order", "plot_id", "order"),
     )
 
     # Basic info
@@ -22,8 +22,7 @@ class Task(BaseModel):
     status = Column(String(30), default="todo", nullable=False)
     priority = Column(String(20), default="medium", nullable=False)
 
-    # Phase and ordering
-    phase_id = Column(uuid_fk_type, ForeignKey("phases.id", ondelete="SET NULL"), nullable=True, index=True)
+    # Ordering
     order = Column(Integer, default=0)
 
     # Timeline
@@ -51,7 +50,6 @@ class Task(BaseModel):
 
     # Relationships
     plot = relationship("Plot", back_populates="tasks")
-    phase = relationship("Phase", back_populates="tasks")
     assigned_to = relationship("User", foreign_keys=[assigned_to_id])
     created_by = relationship("User", foreign_keys=[created_by_id])
     parent_task = relationship("Task", remote_side="Task.id", foreign_keys=[parent_task_id], backref="sub_tasks")
@@ -75,12 +73,12 @@ class Task(BaseModel):
     # Explicit link relationships for richer loading (includes TaskDependency.id)
     blocked_by_links = relationship(
         "TaskDependency", foreign_keys="TaskDependency.task_id",
-        cascade="all, delete-orphan", lazy="selectin",
+        cascade="all, delete-orphan", lazy="noload",
         overlaps="dependencies,dependents,task_ref,depends_on_ref",
     )
     blocking_links = relationship(
         "TaskDependency", foreign_keys="TaskDependency.depends_on_id",
-        cascade="all, delete-orphan", lazy="selectin",
+        cascade="all, delete-orphan", lazy="noload",
         overlaps="dependencies,dependents,task_ref,depends_on_ref",
     )
 

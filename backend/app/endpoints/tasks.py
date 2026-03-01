@@ -18,7 +18,7 @@ from app.models.artifact import Artifact
 from app.models.plot import Plot
 from app.models.property_value import PropertyValue
 from app.models.multi_select_value import MultiSelectValue
-from app.endpoints.dependencies import PlotDep, PlotWriteDep, TaskDep, TaskWriteDep, _plot_access_filter
+from app.endpoints.dependencies import PlotDep, PlotWriteDep, TaskDep, TaskWriteDep, _plot_access_filter, TASK_EAGER_OPTIONS
 from app.schemas import (
     TaskCreate,
     TaskUpdate,
@@ -98,27 +98,11 @@ def _build_properties_dict(task: Task) -> dict:
     return props
 
 
-def _build_blocked_by(task: Task) -> list[DependencyInfo]:
-    """Build blocked_by list from task.blocked_by_links (this task depends on ...)."""
+def _build_dep_list(links, ref_attr: str) -> list[DependencyInfo]:
+    """Build a dependency info list from relationship links."""
     result = []
-    for link in (task.blocked_by_links or []):
-        ref = link.depends_on_ref
-        if ref:
-            result.append(DependencyInfo(
-                id=link.id,
-                task_id=ref.id,
-                title=ref.title,
-                status=ref.status,
-                is_done=ref.is_done or False,
-            ))
-    return result
-
-
-def _build_blocking(task: Task) -> list[DependencyInfo]:
-    """Build blocking list from task.blocking_links (... depends on this task)."""
-    result = []
-    for link in (task.blocking_links or []):
-        ref = link.task_ref
+    for link in (links or []):
+        ref = getattr(link, ref_attr)
         if ref:
             result.append(DependencyInfo(
                 id=link.id,
@@ -137,7 +121,6 @@ def task_to_response(task: Task) -> TaskResponse:
         description=task.description,
         status=task.status,
         priority=task.priority,
-        phase_id=task.phase_id,
         order=task.order,
         start_date=task.start_date,
         due_date=task.due_date,
@@ -149,8 +132,8 @@ def task_to_response(task: Task) -> TaskResponse:
         assigned_to_id=task.assigned_to_id,
         parent_task_id=task.parent_task_id,
         dependency_ids=[dep.id for dep in task.dependencies] if task.dependencies else [],
-        blocked_by=_build_blocked_by(task),
-        blocking=_build_blocking(task),
+        blocked_by=_build_dep_list(task.blocked_by_links, "depends_on_ref"),
+        blocking=_build_dep_list(task.blocking_links, "task_ref"),
         properties=_build_properties_dict(task),
         created_at=task.created_at,
         updated_at=task.updated_at,
@@ -163,7 +146,6 @@ def task_to_list_response(task: Task, artifact_count: int = 0) -> TaskListRespon
         title=task.title,
         status=task.status,
         priority=task.priority,
-        phase_id=task.phase_id,
         order=task.order,
         start_date=task.start_date,
         due_date=task.due_date,
@@ -173,8 +155,8 @@ def task_to_list_response(task: Task, artifact_count: int = 0) -> TaskListRespon
         assigned_to_id=task.assigned_to_id,
         dependency_count=len(task.dependencies) if task.dependencies else 0,
         artifact_count=artifact_count,
-        blocked_by=_build_blocked_by(task),
-        blocking=_build_blocking(task),
+        blocked_by=_build_dep_list(task.blocked_by_links, "depends_on_ref"),
+        blocking=_build_dep_list(task.blocking_links, "task_ref"),
         properties=_build_properties_dict(task),
         created_at=task.created_at,
         updated_at=task.updated_at,
@@ -190,7 +172,6 @@ async def list_tasks(
     plot: PlotDep,
     auth: AuthContext = Depends(require_auth),
     status_filter: Optional[str] = Query(None, alias="status"),
-    phase_id: Optional[str] = Query(None),
     limit: Optional[int] = Query(None, ge=1),
     offset: int = Query(0, ge=0),
 ):
@@ -205,21 +186,13 @@ async def list_tasks(
 
     query = (
         select(Task, artifact_count_subq)
-        .options(
-            selectinload(Task.dependencies),
-            selectinload(Task.property_values).selectinload(PropertyValue.option),
-            selectinload(Task.multi_select_values).selectinload(MultiSelectValue.option),
-            selectinload(Task.blocked_by_links).selectinload(TaskDependency.depends_on_ref),
-            selectinload(Task.blocking_links).selectinload(TaskDependency.task_ref),
-        )
+        .options(*TASK_EAGER_OPTIONS)
         .where(Task.plot_id == plot.id, Task.trashed_at.is_(None))
     )
     if status_filter:
         query = query.where(Task.status == status_filter)
-    if phase_id:
-        query = query.where(Task.phase_id == phase_id)
 
-    query = query.order_by(Task.phase_id, Task.order).offset(offset)
+    query = query.order_by(Task.order).offset(offset)
     if limit is not None:
         query = query.limit(limit)
     result = await auth.db.execute(query)
@@ -240,7 +213,6 @@ async def create_task(
         description=data.description,
         status=data.status or "todo",
         priority=data.priority or "medium",
-        phase_id=data.phase_id,
         order=data.order or 0,
         start_date=data.start_date,
         due_date=data.due_date,
@@ -257,8 +229,6 @@ async def create_task(
     # Dual-write: sync all system properties
     from app.services.system_properties import sync_task_columns_to_properties
     changed = {"status", "priority"}
-    if data.phase_id:
-        changed.add("phase_id")
     if data.due_date:
         changed.add("due_date")
     if data.assigned_to_id:
@@ -273,13 +243,7 @@ async def create_task(
     # Re-fetch with dependencies and property values eagerly loaded
     result = await auth.db.execute(
         select(Task)
-        .options(
-            selectinload(Task.dependencies),
-            selectinload(Task.property_values).selectinload(PropertyValue.option),
-            selectinload(Task.multi_select_values).selectinload(MultiSelectValue.option),
-            selectinload(Task.blocked_by_links).selectinload(TaskDependency.depends_on_ref),
-            selectinload(Task.blocking_links).selectinload(TaskDependency.task_ref),
-        )
+        .options(*TASK_EAGER_OPTIONS)
         .where(Task.id == task.id)
     )
     task = result.scalar_one()
@@ -338,7 +302,6 @@ async def list_all_user_tasks(
             title=task.title,
             status=task.status,
             priority=task.priority,
-            phase_id=task.phase_id,
             order=task.order,
             start_date=task.start_date,
             due_date=task.due_date,
@@ -501,13 +464,7 @@ async def list_trashed_tasks(
 
     query = (
         select(Task, artifact_count_subq)
-        .options(
-            selectinload(Task.dependencies),
-            selectinload(Task.property_values).selectinload(PropertyValue.option),
-            selectinload(Task.multi_select_values).selectinload(MultiSelectValue.option),
-            selectinload(Task.blocked_by_links).selectinload(TaskDependency.depends_on_ref),
-            selectinload(Task.blocking_links).selectinload(TaskDependency.task_ref),
-        )
+        .options(*TASK_EAGER_OPTIONS)
         .where(Task.plot_id == plot.id, Task.trashed_at.isnot(None))
         .order_by(Task.trashed_at.desc())
     )
@@ -696,13 +653,7 @@ async def add_dependency(
     # Re-fetch with all relationships
     result = await auth.db.execute(
         select(Task)
-        .options(
-            selectinload(Task.dependencies),
-            selectinload(Task.property_values).selectinload(PropertyValue.option),
-            selectinload(Task.multi_select_values).selectinload(MultiSelectValue.option),
-            selectinload(Task.blocked_by_links).selectinload(TaskDependency.depends_on_ref),
-            selectinload(Task.blocking_links).selectinload(TaskDependency.task_ref),
-        )
+        .options(*TASK_EAGER_OPTIONS)
         .where(Task.id == task.id)
     )
     task = result.scalar_one()

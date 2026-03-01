@@ -11,7 +11,6 @@ from app.models.enum import (
 )
 from app.models.user import User, UserTokenAccount
 from app.models.plot import Plot
-from app.models.phase import Phase
 from app.models.plot_share import PlotShare
 from app.models.plot_collaborator import PlotCollaborator
 from app.models.property_definition import PropertyDefinition
@@ -48,7 +47,6 @@ __all__ = [
     "UserTokenAccount",
     # Core models
     "Plot",
-    "Phase",
     "PlotShare",
     "PlotCollaborator",
     "PropertyDefinition",

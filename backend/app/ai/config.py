@@ -60,15 +60,15 @@ def compute_time_horizon(
 
 
 # =============================================================================
-# PHASE COLORS
+# OPTION COLORS (used for grouping property options)
 # =============================================================================
 
-PHASE_COLORS: list[str] = [
+OPTION_COLORS: list[str] = [
     "#3B82F6", "#8B5CF6", "#EC4899", "#14B8A6", "#F59E0B",
     "#EF4444", "#6366F1", "#10B981", "#F97316", "#06B6D4",
 ]
 
-PHASE_COLORS_STR = ", ".join(PHASE_COLORS)
+OPTION_COLORS_STR = ", ".join(OPTION_COLORS)
 
 
 # =============================================================================
@@ -103,11 +103,11 @@ ENRICHER_BATCH_SIZE = 3
 ENRICHER_BATCH_SIZE_STREAMING = 10
 
 # Max concurrent enrichment API calls (Anthropic rate limit friendly)
-ENRICHER_MAX_CONCURRENT = 5
+ENRICHER_MAX_CONCURRENT = 8
 
-# Max concurrent phase skeleton generations in streaming pipeline.
-# Keeping this lower than number of phases reduces provider-side throttling.
-SKELETON_MAX_CONCURRENT = 3
+# Max concurrent group skeleton generations in streaming pipeline.
+# With fast model, we can afford higher parallelism.
+SKELETON_MAX_CONCURRENT = 6
 
 # Default estimate_hours for fallback tasks (when enrichment fails)
 FALLBACK_ESTIMATE_HOURS: dict[str, float] = {
@@ -125,9 +125,9 @@ FALLBACK_ESTIMATE_HOURS: dict[str, float] = {
 # Lightweight classification/style tasks
 MAX_TOKENS_ROUTER = 768
 MAX_TOKENS_INTENT_ROUTER = 256
-MAX_TOKENS_ROUTER_WITH_PHASES = 2048
-MAX_TOKENS_PHASE_PROPOSAL = 1536
-MAX_TOKENS_SKELETON_PHASE = 2048
+MAX_TOKENS_ROUTER_WITH_ORG = 2048
+MAX_TOKENS_ORG_PROPOSAL = 1536
+MAX_TOKENS_SKELETON_GROUP = 2048
 
 # Planning / update tasks
 MAX_TOKENS_ARCHITECT = 4096

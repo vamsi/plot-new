@@ -3,7 +3,7 @@
 // Pure functions — no React dependencies
 // =============================================================================
 
-import type { Task, Phase, PropertyDefinition } from '@/types'
+import type { Task, PropertyDefinition } from '@/types'
 import { comparePropertyValues } from '@/components/plot-views/shared/utils'
 import type { ViewConfig, SortState } from './types'
 
@@ -32,11 +32,6 @@ export function filterTasks(
       return false
     }
 
-    // Phase filter
-    if (filters.phase.length > 0 && task.phase_id && !filters.phase.includes(task.phase_id)) {
-      return false
-    }
-
     // Custom property filters
     const customFilters = filters.customProperties || {}
     for (const [propId, selectedOptionIds] of Object.entries(customFilters)) {
@@ -58,7 +53,7 @@ export function filterTasks(
   })
 }
 
-export function sortTasks(tasks: Task[], sort: SortState, phases: Phase[], propertyDefinitions?: PropertyDefinition[]): Task[] {
+export function sortTasks(tasks: Task[], sort: SortState, _phases?: unknown[], propertyDefinitions?: PropertyDefinition[]): Task[] {
   const sorted = [...tasks].sort((a, b) => {
     let comparison = 0
 
@@ -98,12 +93,6 @@ export function sortTasks(tasks: Task[], sort: SortState, phases: Phase[], prope
           else if (!aName) comparison = 1
           else if (!bName) comparison = -1
           else comparison = aName.localeCompare(bName)
-          break
-        }
-        case 'phase': {
-          const aIdx = phases.findIndex((p) => p.id === a.phase_id)
-          const bIdx = phases.findIndex((p) => p.id === b.phase_id)
-          comparison = aIdx - bIdx
           break
         }
       }

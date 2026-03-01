@@ -22,13 +22,15 @@ from typing import AsyncGenerator
 from uuid import UUID
 
 from sqlalchemy import select
-from sqlalchemy.orm import selectinload
 
 from app.core.database import async_session_maker
 from app.models.plot import Plot
-from app.models.phase import Phase
 from app.models.task import Task
 from app.models.artifact import Artifact
+from app.models.property_value import PropertyValue
+from app.models.select_option import SelectOption
+
+from app.ai.client import fast_llm
 
 logger = logging.getLogger("app.bgtasks.artifacts")
 
@@ -108,7 +110,7 @@ async def stream_events(plot_id: str) -> AsyncGenerator[str, None]:
         await asyncio.sleep(0.1)
 
 
-async def count_pending_artifacts(plot_id: str, user_id: UUID) -> int:
+async def count_pending_artifacts(plot_id: str) -> int:
     """Count how many artifact hints exist for a plot that haven't been generated yet."""
     async with async_session_maker() as db:
         result = await db.execute(
@@ -150,6 +152,60 @@ class _TaskContext:
     role: str = ""
 
 
+async def _build_shared_context(
+    plot_title: str,
+    plot_description: str,
+    tasks_list: list,
+) -> str:
+    """Extract shared project context for cross-artifact consistency.
+
+    Makes one fast LLM call to distill key facts, dates, budget figures,
+    stakeholder names, terminology, and constraints from the plot and tasks.
+    Returns ~300-500 word context document.
+    """
+    # Build summary input from plot + tasks
+    lines = [f"Project: {plot_title}"]
+    if plot_description:
+        lines.append(f"Description: {plot_description}")
+    lines.append("")
+    for t in tasks_list:
+        suggestions = t.ai_suggestions or {}
+        hints = suggestions.get("artifact_hints", [])
+        hint_titles = [h.get("title", "") for h in hints if isinstance(h, dict)] if isinstance(hints, list) else []
+        line = f"- {t.title}"
+        if t.description:
+            line += f": {t.description[:120]}"
+        if hint_titles:
+            line += f" [artifacts: {', '.join(hint_titles[:3])}]"
+        lines.append(line)
+
+    input_text = "\n".join(lines)
+
+    try:
+        context = await fast_llm.generate(
+            system=(
+                "You are a project analyst. Extract a concise shared context document "
+                "from this project plan. Include:\n"
+                "- Key facts and figures (dates, budgets, quantities)\n"
+                "- Stakeholder names and roles mentioned\n"
+                "- Brand voice and terminology to use consistently\n"
+                "- Important constraints or requirements\n"
+                "- Project timeline and milestones\n\n"
+                "Output ONLY the context document, no headers or preamble. "
+                "Keep it under 400 words. Be specific — extract actual values, "
+                "not generic placeholders."
+            ),
+            user=input_text[:8000],
+            max_tokens=800,
+            temperature=0.3,
+        )
+        logger.info(f"[BatchArtifact] Generated shared context ({len(context)} chars)")
+        return context.strip()
+    except Exception as e:
+        logger.warning(f"[BatchArtifact] Shared context generation failed, using plot description: {e}")
+        return plot_description or ""
+
+
 async def _generate_single_artifact(
     user_id: UUID,
     task_ctx: _TaskContext,
@@ -158,6 +214,7 @@ async def _generate_single_artifact(
     plot_description: str,
     hint_type: str,
     hint_title: str,
+    shared_context: str = "",
 ) -> Artifact:
     """Generate a single artifact in its own DB session using pre-loaded context."""
     from app.ai import engine
@@ -177,6 +234,7 @@ async def _generate_single_artifact(
             neighbor_titles=task_ctx.neighbor_titles,
             plot_id=plot_id,
             role=task_ctx.role,
+            shared_context=shared_context,
         )
     return artifact
 
@@ -213,13 +271,29 @@ async def _run_batch(
             )
             tasks_list = result.scalars().all()
 
-            # Load all phases for this plot (for neighbor context)
-            phase_result = await db.execute(
-                select(Phase).where(Phase.plot_id == UUID(task.plot_id))
-            )
-            phase_map: dict[UUID, str] = {
-                p.id: p.name for p in phase_result.scalars().all()
-            }
+            # Load primary grouping property and its options (for neighbor context)
+            group_label_map: dict[UUID, str] = {}  # option_id -> label
+            task_group_map: dict[UUID, UUID | None] = {}  # task_id -> option_id
+            if plot and plot.primary_property_id:
+                # Load select options for the primary property
+                opt_result = await db.execute(
+                    select(SelectOption).where(
+                        SelectOption.property_id == plot.primary_property_id
+                    )
+                )
+                group_label_map = {
+                    o.id: o.label for o in opt_result.scalars().all()
+                }
+                # Load property values for all tasks on this property
+                pv_result = await db.execute(
+                    select(PropertyValue.task_id, PropertyValue.value_option_id).where(
+                        PropertyValue.property_id == plot.primary_property_id,
+                        PropertyValue.task_id.in_([t.id for t in tasks_list]),
+                    )
+                )
+                task_group_map = {
+                    row.task_id: row.value_option_id for row in pv_result.all()
+                }
 
             # Build set of already-generated artifacts: (task_id, title)
             task_ids = [t.id for t in tasks_list]
@@ -233,18 +307,20 @@ async def _run_batch(
             } if att_result else set()
 
             # ── Build per-task context (neighbors, acceptance criteria) ───
-            # Group tasks by phase for neighbor lookups
-            tasks_by_phase: dict[UUID | None, list[Task]] = {}
+            # Group tasks by primary grouping property for neighbor lookups
+            tasks_by_group: dict[UUID | None, list[Task]] = {}
             for t in tasks_list:
-                tasks_by_phase.setdefault(t.phase_id, []).append(t)
+                group_id = task_group_map.get(t.id)
+                tasks_by_group.setdefault(group_id, []).append(t)
 
             task_context_map: dict[UUID, _TaskContext] = {}
             for t in tasks_list:
-                phase_name = phase_map.get(t.phase_id, "") if t.phase_id else ""
-                # Neighbors: up to 10 tasks in same phase (excluding self)
-                siblings = tasks_by_phase.get(t.phase_id, [])
+                group_id = task_group_map.get(t.id)
+                group_name = group_label_map.get(group_id, "") if group_id else ""
+                # Neighbors: up to 10 tasks in same group (excluding self)
+                siblings = tasks_by_group.get(group_id, [])
                 neighbor_titles = [
-                    f"[{phase_name}] {n.title}"
+                    f"[{group_name}] {n.title}" if group_name else n.title
                     for n in siblings[:11] if n.id != t.id
                 ][:10]
                 suggestions = t.ai_suggestions or {}
@@ -255,6 +331,19 @@ async def _run_batch(
                     acceptance_criteria=suggestions.get("acceptance_criteria", []),
                     neighbor_titles=neighbor_titles,
                     role=suggestions.get("role", ""),
+                )
+
+            # ── Build shared context for cross-artifact consistency ────────
+            # Count total artifact hints to decide if shared context is worthwhile
+            total_hints = sum(
+                len(hints) if isinstance(hints, list) else 0
+                for t in tasks_list
+                for hints in [(t.ai_suggestions or {}).get("artifact_hints", [])]
+            )
+            shared_context = ""
+            if total_hints > 3:
+                shared_context = await _build_shared_context(
+                    plot_title, plot_description, tasks_list,
                 )
 
             # ── Build work queue ─────────────────────────────────────────
@@ -333,6 +422,7 @@ async def _run_batch(
                             user_id, task_context_map[tid],
                             task.plot_id, plot_title, plot_description,
                             hint_type, hint_title,
+                            shared_context=shared_context,
                         )
                         generated += 1
                         task.completed = generated

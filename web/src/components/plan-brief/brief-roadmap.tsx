@@ -1,20 +1,20 @@
 // =============================================================================
 // PLAN BRIEF ROADMAP
-// Infographic-quality horizontal timeline showing phases as connected milestones
+// Infographic-quality horizontal timeline showing groups as connected milestones
 // =============================================================================
 
 import { cn } from '@/lib/utils'
 import { useScrollReveal } from '@/components/outline'
-import type { OutlinePhase } from '@/components/outline'
+import type { OutlineGroup } from '@/components/outline'
 
 interface BriefRoadmapProps {
-  phases: OutlinePhase[]
+  groups: OutlineGroup[]
 }
 
-export function BriefRoadmap({ phases }: BriefRoadmapProps) {
+export function BriefRoadmap({ groups }: BriefRoadmapProps) {
   const { ref, isVisible } = useScrollReveal()
 
-  if (phases.length === 0) return null
+  if (groups.length === 0) return null
 
   return (
     <section
@@ -34,15 +34,15 @@ export function BriefRoadmap({ phases }: BriefRoadmapProps) {
               </div>
 
               <div className="relative flex justify-between gap-2">
-                {phases.map((phase, i) => {
-                  const isComplete = phase.progressPct === 100
-                  const isActive = phase.progressPct > 0 && phase.progressPct < 100
+                {groups.map((group, i) => {
+                  const isComplete = group.progressPct === 100
+                  const isActive = group.progressPct > 0 && group.progressPct < 100
 
                   return (
                     <div
-                      key={phase.id}
+                      key={group.id}
                       className="flex flex-col items-center text-center"
-                      style={{ width: `${100 / phases.length}%`, minWidth: 120 }}
+                      style={{ width: `${100 / groups.length}%`, minWidth: 120 }}
                     >
                       {/* Milestone node */}
                       <div className="relative z-10">
@@ -50,7 +50,7 @@ export function BriefRoadmap({ phases }: BriefRoadmapProps) {
                         {isActive && (
                           <div
                             className="absolute -inset-2 rounded-full animate-pulse opacity-30"
-                            style={{ backgroundColor: phase.color }}
+                            style={{ backgroundColor: group.color }}
                           />
                         )}
                         <div
@@ -59,8 +59,8 @@ export function BriefRoadmap({ phases }: BriefRoadmapProps) {
                             isComplete && 'ring-4 ring-offset-2 ring-offset-card',
                           )}
                           style={{
-                            backgroundColor: phase.color,
-                            ...(isComplete ? { ringColor: phase.color + '40' } : {}),
+                            backgroundColor: group.color,
+                            ...(isComplete ? { ringColor: group.color + '40' } : {}),
                           }}
                         >
                           {isComplete ? (
@@ -73,23 +73,23 @@ export function BriefRoadmap({ phases }: BriefRoadmapProps) {
                         </div>
                       </div>
 
-                      {/* Phase info */}
+                      {/* Group info */}
                       <div className="mt-5 px-1 max-w-[160px]">
-                        <h3 className="text-sm font-bold text-foreground leading-tight">{phase.name}</h3>
+                        <h3 className="text-sm font-bold text-foreground leading-tight">{group.name}</h3>
                         <p className="text-[11px] text-muted-foreground mt-1.5">
-                          {phase.taskCount} task{phase.taskCount !== 1 ? 's' : ''}
+                          {group.taskCount} task{group.taskCount !== 1 ? 's' : ''}
                         </p>
                         {/* Progress bar */}
                         <div className="mt-2.5 h-1.5 bg-border/60 rounded-full overflow-hidden">
                           <div
                             className="h-full rounded-full transition-all duration-700"
                             style={{
-                              width: `${phase.progressPct}%`,
-                              backgroundColor: phase.color,
+                              width: `${group.progressPct}%`,
+                              backgroundColor: group.color,
                             }}
                           />
                         </div>
-                        <p className="text-[10px] text-muted-foreground mt-1 tabular-nums font-medium">{phase.progressPct}%</p>
+                        <p className="text-[10px] text-muted-foreground mt-1 tabular-nums font-medium">{group.progressPct}%</p>
                       </div>
                     </div>
                   )
@@ -103,36 +103,36 @@ export function BriefRoadmap({ phases }: BriefRoadmapProps) {
         <div className="md:hidden">
           <div className="brief-card p-6">
             <div className="space-y-0">
-              {phases.map((phase, i) => (
-                <div key={phase.id} className="flex gap-4">
+              {groups.map((group, i) => (
+                <div key={group.id} className="flex gap-4">
                   {/* Timeline node + line */}
                   <div className="flex flex-col items-center">
                     <div
                       className="w-10 h-10 rounded-full flex items-center justify-center text-white text-xs font-bold flex-shrink-0 shadow-md"
-                      style={{ backgroundColor: phase.color }}
+                      style={{ backgroundColor: group.color }}
                     >
                       {i + 1}
                     </div>
-                    {i < phases.length - 1 && (
+                    {i < groups.length - 1 && (
                       <div className="w-0.5 flex-1 bg-border/60 mt-1 min-h-[16px]" />
                     )}
                   </div>
 
-                  {/* Phase content */}
+                  {/* Group content */}
                   <div className="pb-5 flex-1 min-w-0">
-                    <h3 className="text-sm font-bold text-foreground">{phase.name}</h3>
-                    {phase.description && (
-                      <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{phase.description}</p>
+                    <h3 className="text-sm font-bold text-foreground">{group.name}</h3>
+                    {group.description && (
+                      <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{group.description}</p>
                     )}
                     <div className="flex items-center gap-3 mt-2.5">
-                      <span className="text-xs text-muted-foreground font-medium">{phase.taskCount} tasks</span>
+                      <span className="text-xs text-muted-foreground font-medium">{group.taskCount} tasks</span>
                       <div className="flex-1 h-1.5 bg-border/60 rounded-full overflow-hidden max-w-[120px]">
                         <div
                           className="h-full rounded-full transition-all duration-500"
-                          style={{ width: `${phase.progressPct}%`, backgroundColor: phase.color }}
+                          style={{ width: `${group.progressPct}%`, backgroundColor: group.color }}
                         />
                       </div>
-                      <span className="text-xs text-muted-foreground font-medium tabular-nums">{phase.progressPct}%</span>
+                      <span className="text-xs text-muted-foreground font-medium tabular-nums">{group.progressPct}%</span>
                     </div>
                   </div>
                 </div>

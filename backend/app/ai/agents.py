@@ -9,9 +9,10 @@ import asyncio
 import logging
 from datetime import date
 
+from pydantic import BaseModel, Field
 from rapidfuzz import fuzz, process
 
-from app.ai.client import LLMClient, llm, fast_llm
+from app.ai.client import LLMClient, ChatStreamResult, llm, fast_llm
 from app.ai.schemas import (
     Classification,
     ArchitectOutput,
@@ -19,9 +20,7 @@ from app.ai.schemas import (
     EnricherOutput,
     PlannerOutput,
     ValidationResult,
-    ChangeClassification,
-    SurgeonAssessmentOutput,
-    SurgeonUpdateOutput,
+    ChatAction,
     ChatResponse,
     PlotChatIntent,
     UnifiedSurgeonOutput,
@@ -35,9 +34,6 @@ from app.ai.prompts import (
     ARCHITECT_SYSTEM,
     ENRICHER_SYSTEM,
     PLANNER_SYSTEM,
-    SURGEON_CLASSIFY_SYSTEM,
-    SURGEON_IDENTIFY_SYSTEM,
-    SURGEON_UPDATE_SYSTEM,
     ARTIFACT_SYSTEM,
     _DEFAULT_TYPE_INSTRUCTIONS,
     CHAT_SYSTEM,
@@ -48,13 +44,15 @@ from app.ai.prompts import (
     RESEARCH_SYSTEM,
     REVIEW_SYSTEM,
     COMMUNICATION_SYSTEM,
+    get_task_title_rules,
+    get_dependency_rules,
 )
 from app.blocks import block_registry
 from app.ai.domains import get_intent_adapter
 from app.ai.graph import build_dag, topological_schedule, critical_path, validate_dag, add_workdays
 from app.ai.shapes import get_shape_spec
 from app.ai.config import (
-    get_group_target, PHASE_COLORS_STR, HOURS_PER_WORKDAY,
+    get_group_target, OPTION_COLORS_STR, HOURS_PER_WORKDAY,
     ENRICHER_BATCH_SIZE, ENRICHER_MAX_CONCURRENT,
     MAX_TOKENS_ROUTER, MAX_TOKENS_ARCHITECT, MAX_TOKENS_ENRICHER_MIN,
     MAX_TOKENS_ENRICHER_PER_TASK, MAX_TOKENS_ENRICHER_MAX, MAX_TOKENS_PLANNER,
@@ -110,7 +108,7 @@ class RouterAgent:
 # =============================================================================
 
 class ArchitectAgent:
-    """Generate plot skeleton: phases + task titles + ordering."""
+    """Generate plot skeleton: grouping + task titles + ordering."""
 
     def __init__(self, client: LLMClient | None = None):
         self.llm = client or llm
@@ -131,7 +129,7 @@ class ArchitectAgent:
         shape_spec = get_shape_spec(classification.output_shape)
         shape_guidance = (
             f"OUTPUT SHAPE: {shape_spec.name}\n"
-            f"- Phases represent: {shape_spec.phase_semantics}\n"
+            f"- Groups represent: {shape_spec.phase_semantics}\n"
             f"- Task details should emphasize: {shape_spec.task_detail_focus}"
         )
 
@@ -147,7 +145,8 @@ class ArchitectAgent:
             intent_knowledge=intent_block,
             assumptions_block=assumptions_block,
             shape_guidance=shape_guidance,
-            phase_colors=PHASE_COLORS_STR,
+            option_colors=OPTION_COLORS_STR,
+            task_title_rules=get_task_title_rules(classification.content_mode),
         )
 
         result = await self.llm.generate_structured(
@@ -175,7 +174,7 @@ class ArchitectAgent:
                 temperature=TEMP_CREATIVE,
             )
 
-        logger.info(f"[Architect] {len(result.phases)} phases, {len(result.tasks)} tasks")
+        logger.info(f"[Architect] {len(result.grouping.options)} groups, {len(result.tasks)} tasks")
         return result
 
 
@@ -212,12 +211,12 @@ class EnricherAgent:
         shape_spec = get_shape_spec(classification.output_shape)
         shape_guidance = (
             f"OUTPUT SHAPE: {shape_spec.name}\n"
-            f"- Phases represent: {shape_spec.phase_semantics}\n"
+            f"- Groups represent: {shape_spec.phase_semantics}\n"
             f"- Task details should emphasize: {shape_spec.task_detail_focus}"
         )
 
         skeleton_list = "\n".join(
-            f"{s['order']}. [{s['phase_slug']}] {s['title']}" for s in skeletons
+            f"{s['order']}. [{s['grouping_value']}] {s['title']}" for s in skeletons
         )
 
         system = ENRICHER_SYSTEM.format(
@@ -231,6 +230,7 @@ class EnricherAgent:
             shape_guidance=shape_guidance,
             memory_context=memory_context,
             custom_properties_block=custom_properties_block,
+            dependency_rules=get_dependency_rules(classification.content_mode),
         )
 
         # Always use parallel processing for speed
@@ -283,12 +283,30 @@ class EnricherAgent:
         batch_titles = {s["title"] for s in batch}
         other_titles = [t for t in all_titles if t not in batch_titles]
 
+        # Extract custom properties list from system prompt to reinforce in user message
+        _cp_reminder = ""
+        if "EXISTING CUSTOM PROPERTIES:" in system:
+            _cp_start = system.index("EXISTING CUSTOM PROPERTIES:")
+            _cp_end = system.find("\n\n", _cp_start)
+            if _cp_end == -1:
+                _cp_end = len(system)
+            _cp_block = system[_cp_start:_cp_end].strip()
+            # Extract just the property slugs
+            import re as _re
+            _slugs = _re.findall(r'slug: ([^,)]+)', _cp_block)
+            if _slugs:
+                _cp_reminder = (
+                    f"\n\nREMINDER: You MUST set custom_property_values for ALL {len(_slugs)} properties "
+                    f"({', '.join(_slugs)}) on EVERY task. Do NOT skip any."
+                )
+
         user_msg = (
             f"Enrich ONLY these {len(batch)} tasks:\n"
-            + "\n".join(f"- [{s['phase_slug']}] {s['title']}" for s in batch)
+            + "\n".join(f"- [{s['grouping_value']}] {s['title']}" for s in batch)
             + "\n\nOther tasks in the plot (for dependency context):\n"
             + "\n".join(f"- {t}" for t in other_titles[:15])
             + f"\n\nProject: {prompt}"
+            + _cp_reminder
         )
 
         # Respect the injected client (streaming path can override timeout/model).
@@ -316,10 +334,10 @@ class EnricherAgent:
 
 class PlannerAgent:
     """
-    Single-pass plot generation: phases + fully-detailed tasks in one LLM call.
+    Single-pass plot generation: grouping + fully-detailed tasks in one LLM call.
 
     For plots ≤40 tasks: single Sonnet call (~25-35s).
-    For plots >40 tasks: generate phases+titles first, then parallel per-phase enrichment.
+    For plots >40 tasks: generate grouping+titles first, then parallel per-group enrichment.
     """
 
     # Threshold for switching to parallel strategy (task count)
@@ -359,7 +377,7 @@ class PlannerAgent:
         shape_spec = get_shape_spec(classification.output_shape)
         shape_guidance = (
             f"OUTPUT SHAPE: {shape_spec.name}\n"
-            f"- Phases represent: {shape_spec.phase_semantics}\n"
+            f"- Groups represent: {shape_spec.phase_semantics}\n"
             f"- Task details should emphasize: {shape_spec.task_detail_focus}"
         )
 
@@ -375,13 +393,15 @@ class PlannerAgent:
             intent_knowledge=intent_block,
             assumptions_block=assumptions_block,
             shape_guidance=shape_guidance,
-            phase_colors=PHASE_COLORS_STR,
+            option_colors=OPTION_COLORS_STR,
             memory_context=memory_context,
+            task_title_rules=get_task_title_rules(classification.content_mode),
+            dependency_rules=get_dependency_rules(classification.content_mode),
         )
 
         result = await self.llm.generate_structured(
             system=system,
-            user=f"Generate the complete plot (phases + detailed tasks) for: {prompt}",
+            user=f"Generate the complete plot (grouping + detailed tasks) for: {prompt}",
             output_model=PlannerOutput,
             max_tokens=MAX_TOKENS_PLANNER,
             temperature=TEMP_STRUCTURE,
@@ -395,7 +415,7 @@ class PlannerAgent:
             result = await self.llm.generate_structured(
                 system=system,
                 user=(
-                    f"Generate the complete plot (phases + detailed tasks) for: {prompt}\n\n"
+                    f"Generate the complete plot (grouping + detailed tasks) for: {prompt}\n\n"
                     f"IMPORTANT: Generate at least {classification.task_target} tasks. "
                     f"You only generated {len(result.tasks)} last time."
                 ),
@@ -404,7 +424,7 @@ class PlannerAgent:
                 temperature=TEMP_CREATIVE,
             )
 
-        logger.info(f"[Planner] {len(result.phases)} phases, {len(result.tasks)} tasks (single pass)")
+        logger.info(f"[Planner] {len(result.grouping.options)} groups, {len(result.tasks)} tasks (single pass)")
         return result
 
     async def _run_parallel(
@@ -413,31 +433,36 @@ class PlannerAgent:
         classification: Classification,
         memory_context: str = "",
     ) -> PlannerOutput:
-        """Phase-parallel strategy for >40 tasks: architect first, then parallel enrichment per phase."""
-        # Step 1: Generate phases + task titles (ArchitectOutput)
+        """Group-parallel strategy for >40 tasks: architect first, then parallel enrichment per group."""
+        # Step 1: Generate grouping + task titles (ArchitectOutput)
         architect = ArchitectAgent(client=self.llm)
         skeleton = await architect.run(prompt=prompt, classification=classification)
 
-        # Step 2: Group skeletons by phase for parallel enrichment
-        phase_groups: dict[str, list[dict]] = {}
+        # Step 2: Group skeletons by grouping_value for parallel enrichment
+        group_tasks: dict[str, list[dict]] = {}
         for task in skeleton.tasks:
-            phase_groups.setdefault(task.phase_slug, []).append(task.model_dump())
+            group_tasks.setdefault(task.grouping_value, []).append(task.model_dump())
 
         adapter = get_intent_adapter(classification.intent)
         intent_block = adapter.to_prompt_block() if adapter else ""
         all_titles = [s.title for s in skeleton.tasks]
         all_skeleton_lines = "\n".join(
-            f"{s.order}. [{s.phase_slug}] {s.title}" for s in skeleton.tasks
+            f"{s.order}. [{s.grouping_value}] {s.title}" for s in skeleton.tasks
         )
 
         shape_spec = get_shape_spec(classification.output_shape)
         shape_guidance = (
             f"OUTPUT SHAPE: {shape_spec.name}\n"
-            f"- Phases represent: {shape_spec.phase_semantics}\n"
+            f"- Groups represent: {shape_spec.phase_semantics}\n"
             f"- Task details should emphasize: {shape_spec.task_detail_focus}"
         )
 
-        from app.ai.prompts import ENRICHER_SYSTEM
+        from app.ai.engine import _build_custom_properties_block
+
+        # Pass custom property definitions to the enricher so it can generate values
+        custom_props_block = _build_custom_properties_block(
+            skeleton.custom_properties
+        ) if hasattr(skeleton, "custom_properties") and skeleton.custom_properties else ""
 
         enricher_system = ENRICHER_SYSTEM.format(
             prompt=prompt,
@@ -449,25 +474,25 @@ class PlannerAgent:
             intent_knowledge=intent_block,
             shape_guidance=shape_guidance,
             memory_context=memory_context,
-            custom_properties_block="",
+            custom_properties_block=custom_props_block,
+            dependency_rules=get_dependency_rules(classification.content_mode),
         )
 
         semaphore = asyncio.Semaphore(5)
 
-        async def enrich_phase(phase_slug: str, skeletons: list[dict]) -> list[EnrichedTask]:
+        async def enrich_group(group_value: str, skeletons: list[dict]) -> list[EnrichedTask]:
             async with semaphore:
                 batch_titles = {s["title"] for s in skeletons}
                 other_titles = [t for t in all_titles if t not in batch_titles]
 
                 user_msg = (
-                    f"Enrich ONLY these {len(skeletons)} tasks in phase '{phase_slug}':\n"
-                    + "\n".join(f"- [{s['phase_slug']}] {s['title']}" for s in skeletons)
+                    f"Enrich ONLY these {len(skeletons)} tasks in group '{group_value}':\n"
+                    + "\n".join(f"- [{s['grouping_value']}] {s['title']}" for s in skeletons)
                     + "\n\nOther tasks in the plot (for dependency context):\n"
                     + "\n".join(f"- {t}" for t in other_titles[:15])
                     + f"\n\nProject: {prompt}"
                 )
 
-                from app.ai.schemas import EnricherOutput
                 result = await self.llm.generate_structured(
                     system=enricher_system,
                     user=user_msg,
@@ -483,10 +508,10 @@ class PlannerAgent:
                 )
                 return result.tasks
 
-        # Step 3: Run all phase enrichments in parallel
+        # Step 3: Run all group enrichments in parallel
         tasks = [
-            enrich_phase(phase_slug, skels)
-            for phase_slug, skels in phase_groups.items()
+            enrich_group(group_value, skels)
+            for group_value, skels in group_tasks.items()
         ]
         results = await asyncio.gather(*tasks, return_exceptions=True)
 
@@ -494,13 +519,13 @@ class PlannerAgent:
         all_tasks = []
         for idx, result in enumerate(results):
             if isinstance(result, Exception):
-                logger.error(f"[Planner] Phase enrichment {idx} failed: {result}")
+                logger.error(f"[Planner] Group enrichment {idx} failed: {result}")
             else:
                 all_tasks.extend(result)
 
-        logger.info(f"[Planner] {len(skeleton.phases)} phases, {len(all_tasks)} tasks (parallel)")
+        logger.info(f"[Planner] {len(skeleton.grouping.options)} groups, {len(all_tasks)} tasks (parallel)")
         return PlannerOutput(
-            phases=skeleton.phases,
+            grouping=skeleton.grouping,
             tasks=all_tasks,
             custom_properties=skeleton.custom_properties or [],
         )
@@ -629,7 +654,7 @@ class ValidatorAgent:
     async def run(
         self,
         tasks: list[dict],
-        phases: list[dict],
+        groups: list[dict],
         classification: Classification,
         dag_issues: list[str],
         output_shape: str = "project",
@@ -638,7 +663,6 @@ class ValidatorAgent:
         warnings = []
         risks = []
 
-        from app.ai.shapes import get_shape_spec
         shape_spec = get_shape_spec(output_shape)
         is_pass_mode = shape_spec.scheduler_mode == "pass"
 
@@ -657,22 +681,22 @@ class ValidatorAgent:
         if len(set(t.lower() for t in titles)) != len(titles):
             warnings.append("Duplicate task titles detected")
 
-        # Phases
-        phase_counts: dict[str, int] = {}
+        # Groups
+        group_counts: dict[str, int] = {}
         for c in tasks:
-            p = c.get("phase", "unknown")
-            phase_counts[p] = phase_counts.get(p, 0) + 1
+            g = c.get("grouping_value", "unknown")
+            group_counts[g] = group_counts.get(g, 0) + 1
 
-        # Single-task phase warning: skip for checklist (1 phase is expected)
+        # Single-task group warning: skip for checklist (1 group is expected)
         # and shapes where uneven distribution is natural (itinerary, budget)
         if output_shape not in ("checklist", "itinerary", "budget"):
-            single = [p for p, n in phase_counts.items() if n == 1]
+            single = [g for g, n in group_counts.items() if n == 1]
             if single:
-                warnings.append(f"Phases with only 1 task: {single}")
+                warnings.append(f"Groups with only 1 task: {single}")
 
-        giant = [p for p, n in phase_counts.items() if n > 15]
+        giant = [g for g, n in group_counts.items() if n > 15]
         if giant:
-            warnings.append(f"Phases with 15+ tasks: {giant}")
+            warnings.append(f"Groups with 15+ tasks: {giant}")
 
         # DAG issues (only relevant for dag mode)
         if shape_spec.scheduler_mode == "dag":
@@ -725,10 +749,10 @@ class ValidatorAgent:
                 )
 
         # Shape-specific warnings
-        if output_shape == "checklist" and len(phase_counts) > 1:
-            warnings.append("Checklist shape should have only 1 phase")
-        if output_shape == "itinerary" and len(phase_counts) < 2:
-            warnings.append("Itinerary shape should have at least 2 phases (days/segments)")
+        if output_shape == "checklist" and len(group_counts) > 1:
+            warnings.append("Checklist shape should have only 1 group")
+        if output_shape == "itinerary" and len(group_counts) < 2:
+            warnings.append("Itinerary shape should have at least 2 groups (days/segments)")
         if output_shape in ("schedule", "itinerary", "routine"):
             dep_count = sum(len(c.get("blocked_by_titles", [])) for c in tasks)
             if count > 0 and dep_count / count > 0.3:
@@ -754,8 +778,8 @@ class ValidatorAgent:
         insights = {
             "total_tasks": count,
             "total_hours": round(total_hours, 1),
-            "phases": len(phase_counts),
-            "tasks_per_phase": {p: n for p, n in phase_counts.items()},
+            "groups": len(group_counts),
+            "tasks_per_group": {g: n for g, n in group_counts.items()},
         }
 
         logger.info(f"[Validator] score={score}, failures={len(failures)}, warnings={len(warnings)}")
@@ -767,127 +791,6 @@ class ValidatorAgent:
             warnings=warnings,
             risks=risks,
             insights=insights,
-        )
-
-
-# =============================================================================
-# AGENT 5: SURGEON
-# =============================================================================
-
-class SurgeonAgent:
-    """Handle incremental plot updates. Three-phase LLM pipeline."""
-
-    def __init__(self, client: LLMClient | None = None):
-        self.llm = client or llm
-
-    async def run(
-        self,
-        plot_title: str,
-        phase_names: list[str],
-        existing_tasks: list[dict],
-        instruction: str,
-    ) -> dict:
-        """
-        Returns:
-            {
-                "change_type": str,
-                "removed_titles": [str],
-                "modified": [ModifiedTask],
-                "new_tasks": [NewTask],
-                "preserved_titles": [str],
-            }
-        """
-        # Phase 1: Classify the change
-        change = await self._classify(plot_title, phase_names, existing_tasks, instruction)
-        logger.info(f"[Surgeon] Change type: {change.change_type}, est. affected: {change.estimated_affected_count}")
-
-        # Phase 2: Identify affected tasks
-        assessments = await self._identify(instruction, change, existing_tasks)
-
-        removed_titles = [a.title for a in assessments.assessments if a.action == "remove"]
-        modify_titles = [a.title for a in assessments.assessments if a.action == "modify"]
-        preserved_titles = [a.title for a in assessments.assessments if a.action == "keep"]
-
-        logger.info(
-            f"[Surgeon] remove={len(removed_titles)}, modify={len(modify_titles)}, "
-            f"keep={len(preserved_titles)}"
-        )
-
-        # Phase 3: Generate updates
-        updates = await self._update(
-            instruction, change, existing_tasks,
-            modify_titles, preserved_titles, removed_titles
-        )
-
-        return {
-            "change_type": change.change_type,
-            "removed_titles": removed_titles,
-            "modified": updates.modified_tasks,
-            "new_tasks": updates.new_tasks,
-            "preserved_titles": preserved_titles,
-        }
-
-    async def _classify(self, plot_title, phase_names, tasks, instruction):
-        system = SURGEON_CLASSIFY_SYSTEM.format(
-            plot_title=plot_title,
-            total_tasks=len(tasks),
-            phase_names=", ".join(phase_names),
-            instruction=instruction,
-        )
-        return await self.llm.generate_structured(
-            system=system,
-            user=instruction,
-            output_model=ChangeClassification,
-            max_tokens=MAX_TOKENS_ROUTER,
-            temperature=TEMP_CLASSIFICATION,
-        )
-
-    async def _identify(self, instruction, change, tasks):
-        task_list = "\n".join(
-            f"- [{c.get('phase', '?')}] {c['title']}: {(c.get('description', '') or '')[:80]}"
-            for c in tasks
-        )
-        system = SURGEON_IDENTIFY_SYSTEM.format(
-            instruction=instruction,
-            change_type=change.change_type,
-            task_list=task_list,
-        )
-        return await self.llm.generate_structured(
-            system=system,
-            user=f"Identify affected tasks for: {instruction}",
-            output_model=SurgeonAssessmentOutput,
-            max_tokens=MAX_TOKENS_ROUTER,
-            temperature=TEMP_CLASSIFICATION,
-        )
-
-    async def _update(self, instruction, change, tasks, modify_titles, preserved_titles, removed_titles):
-        affected_detail = "\n---\n".join(
-            f"Title: {c['title']}\nPhase: {c.get('phase', '?')}\n"
-            f"Description: {c.get('description', 'N/A')}\nTags: {c.get('tags', [])}"
-            for c in tasks if c["title"] in modify_titles
-        )
-        preserved_list = "\n".join(f"- {t}" for t in preserved_titles[:30])
-
-        new_tasks_instruction = ""
-        if change.change_type in ("SCOPE_ADD", "PARAMETER_CHANGE"):
-            new_count = max(3, change.estimated_affected_count - len(modify_titles))
-            new_tasks_instruction = (
-                f"ALSO GENERATE {new_count} NEW TASKS to cover what the change requires.\n"
-                f"New tasks should integrate with the existing plot structure."
-            )
-
-        system = SURGEON_UPDATE_SYSTEM.format(
-            instruction=instruction,
-            affected_tasks_detail=affected_detail or "None to modify",
-            preserved_tasks_list=preserved_list or "None",
-            new_tasks_instruction=new_tasks_instruction,
-        )
-        return await self.llm.generate_structured(
-            system=system,
-            user=f"Apply change: {instruction}",
-            output_model=SurgeonUpdateOutput,
-            max_tokens=MAX_TOKENS_SURGEON,
-            temperature=TEMP_MODIFICATION,
         )
 
 
@@ -918,6 +821,7 @@ class ArtifactGenAgent:
         mcp_tools: list[dict] | None = None,
         mcp_tool_executor=None,
         role: str = "",
+        shared_context: str = "",
     ) -> dict:
         """Returns the artifact content as a parsed JSON dict."""
         type_instructions = block_registry.get_artifact_instructions(artifact_type) or _DEFAULT_TYPE_INSTRUCTIONS
@@ -926,6 +830,12 @@ class ArtifactGenAgent:
             f"\n\nASSUME THE ROLE: You are a {role}. Write from this expert perspective "
             f"— use the vocabulary, priorities, and quality standards of a {role}."
         ) if role else ""
+
+        shared_context_block = (
+            f"\n\nSHARED PROJECT CONTEXT:\n{shared_context}\n\n"
+            "Use the facts, terminology, dates, and names from the shared context above. "
+            "All artifacts in this project should reference the same facts consistently."
+        ) if shared_context else ""
 
         system = ARTIFACT_SYSTEM.format(
             plot_title=plot_title,
@@ -937,7 +847,7 @@ class ArtifactGenAgent:
             artifact_type=artifact_type,
             artifact_title=artifact_title,
             type_instructions=type_instructions,
-        ) + persona_block
+        ) + persona_block + shared_context_block
 
         user_msg = f"Generate the {artifact_type}: {artifact_title}"
 
@@ -1119,6 +1029,147 @@ class ChatAgent:
             "actions": [a.model_dump() for a in result.actions],
         }
 
+    async def run_stream(
+        self,
+        plot_title: str,
+        plot_description: str,
+        task_title: str,
+        task_description: str,
+        task_status: str,
+        task_priority: str,
+        task_phase: str,
+        checklist: list[dict],
+        related_tasks: list[str],
+        conversation_history: list[dict],
+        user_message: str,
+        due_date: str = "",
+        estimate_hours: float | None = None,
+        role: str = "",
+        acceptance_criteria: list[str] | None = None,
+        artifacts: list[str] | None = None,
+        integration_prompt_block: str = "",
+        mcp_tools: list[dict] | None = None,
+        mcp_tool_executor=None,
+    ):
+        """Stream text deltas, then yield final result dict.
+
+        Falls back to non-streaming ``run()`` when MCP tools are present.
+        """
+        # MCP tools require the agentic loop — fall back to non-streaming
+        if mcp_tools and mcp_tool_executor:
+            result = await self.run(
+                plot_title=plot_title,
+                plot_description=plot_description,
+                task_title=task_title,
+                task_description=task_description,
+                task_status=task_status,
+                task_priority=task_priority,
+                task_phase=task_phase,
+                checklist=checklist,
+                related_tasks=related_tasks,
+                conversation_history=conversation_history,
+                user_message=user_message,
+                due_date=due_date,
+                estimate_hours=estimate_hours,
+                role=role,
+                acceptance_criteria=acceptance_criteria,
+                artifacts=artifacts,
+                integration_prompt_block=integration_prompt_block,
+                mcp_tools=mcp_tools,
+                mcp_tool_executor=mcp_tool_executor,
+            )
+            yield result
+            return
+
+        # Build system prompt (identical to run())
+        checklist_block = ""
+        if checklist:
+            items = "\n".join(
+                f"  [{i}] [{'x' if item.get('checked') else ' '}] {item.get('title', '')}"
+                for i, item in enumerate(checklist)
+            )
+            checklist_block = f"CHECKLIST:\n{items}"
+
+        related_block = ""
+        if related_tasks:
+            related_block = "RELATED TASKS:\n" + "\n".join(f"- {t}" for t in related_tasks[:8])
+
+        due_date_block = f"Due Date: {due_date}" if due_date else ""
+        estimate_block = f"Estimate: {estimate_hours}h" if estimate_hours else ""
+        role_block = f"Role: {role}" if role else ""
+
+        ac_block = ""
+        if acceptance_criteria:
+            ac_block = "ACCEPTANCE CRITERIA:\n" + "\n".join(f"- {ac}" for ac in acceptance_criteria)
+
+        att_block = ""
+        if artifacts:
+            att_block = "EXISTING ARTIFACTS:\n" + "\n".join(f"- {a}" for a in artifacts)
+
+        system = CHAT_SYSTEM.format(
+            plot_title=plot_title,
+            plot_description=plot_description or "",
+            task_title=task_title,
+            task_description=task_description or "",
+            task_status=task_status,
+            task_priority=task_priority,
+            task_phase=task_phase or "Unassigned",
+            due_date_block=due_date_block,
+            estimate_block=estimate_block,
+            role_block=role_block,
+            checklist_block=checklist_block,
+            acceptance_criteria_block=ac_block,
+            artifacts_block=att_block,
+            related_tasks_block=related_block,
+        )
+        if integration_prompt_block:
+            system += integration_prompt_block
+
+        messages = []
+        for msg in conversation_history[-20:]:
+            messages.append({"role": msg["role"], "content": msg["content"]})
+        messages.append({"role": "user", "content": user_message})
+
+        # Build an actions-only tool so the model streams its text response
+        # naturally and only uses the tool for optional task mutations.
+        class _StreamActions(BaseModel):
+            actions: list[ChatAction] = Field(
+                default_factory=list,
+                description="Actions to execute on the task. Empty list if just advising.",
+            )
+
+        actions_tool = {
+            "name": "execute_actions",
+            "description": (
+                "After writing your response, optionally call this to execute "
+                "actions on the task (update status, priority, checklist, etc.)"
+            ),
+            "input_schema": self.llm.tool_schema_for(_StreamActions),
+        }
+
+        full_text = ""
+        async for item in self.llm.generate_chat_stream_with_tools(
+            system=system,
+            messages=messages,
+            tools=[actions_tool],
+            max_tokens=MAX_TOKENS_CHAT,
+            temperature=TEMP_CREATIVE,
+        ):
+            if isinstance(item, str):
+                full_text += item
+                yield item
+            elif isinstance(item, ChatStreamResult):
+                # Extract actions from tool call (text was already streamed)
+                actions = []
+                for tc in item.tool_calls:
+                    if tc["name"] == "execute_actions":
+                        try:
+                            parsed = _StreamActions.model_validate(tc["input"])
+                            actions = [a.model_dump() for a in parsed.actions]
+                        except Exception:
+                            pass
+                yield {"message": full_text, "actions": actions}
+
 
 # =============================================================================
 # PLOT CHAT: INTENT ROUTER
@@ -1134,13 +1185,13 @@ class PlotIntentRouter:
         self,
         plot_title: str,
         total_tasks: int,
-        phase_names: list[str],
+        group_names: list[str],
         user_message: str,
     ) -> PlotChatIntent:
         system = PLOT_INTENT_ROUTER_SYSTEM.format(
             plot_title=plot_title,
             total_tasks=total_tasks,
-            phase_names=", ".join(phase_names),
+            group_names=", ".join(group_names),
         )
         result = await self.llm.generate_structured(
             system=system,
@@ -1171,7 +1222,7 @@ class PlotReadAgent:
         plot_title: str,
         plot_description: str,
         statistics_block: str,
-        phases_block: str,
+        groups_block: str,
         tasks_block: str,
         conversation_history: list[dict],
         user_message: str,
@@ -1182,7 +1233,7 @@ class PlotReadAgent:
             plot_title=plot_title,
             plot_description=plot_description or "No description",
             statistics_block=statistics_block,
-            phases_block=phases_block,
+            groups_block=groups_block,
             tasks_block=tasks_block,
         )
         messages = []
@@ -1212,6 +1263,57 @@ class PlotReadAgent:
         logger.info(f"[ReadAgent] Response generated ({len(result)} chars)")
         return result
 
+    async def run_stream(
+        self,
+        plot_title: str,
+        plot_description: str,
+        statistics_block: str,
+        groups_block: str,
+        tasks_block: str,
+        conversation_history: list[dict],
+        user_message: str,
+        mcp_tools: list[dict] | None = None,
+        mcp_tool_executor=None,
+    ):
+        """Stream text deltas from the read agent.
+
+        Falls back to non-streaming when MCP tools are present.
+        """
+        if mcp_tools and mcp_tool_executor:
+            result = await self.run(
+                plot_title=plot_title,
+                plot_description=plot_description,
+                statistics_block=statistics_block,
+                groups_block=groups_block,
+                tasks_block=tasks_block,
+                conversation_history=conversation_history,
+                user_message=user_message,
+                mcp_tools=mcp_tools,
+                mcp_tool_executor=mcp_tool_executor,
+            )
+            yield result
+            return
+
+        system = PLOT_READ_SYSTEM.format(
+            plot_title=plot_title,
+            plot_description=plot_description or "No description",
+            statistics_block=statistics_block,
+            groups_block=groups_block,
+            tasks_block=tasks_block,
+        )
+        messages = []
+        for msg in conversation_history[-20:]:
+            messages.append({"role": msg["role"], "content": msg["content"]})
+        messages.append({"role": "user", "content": user_message})
+
+        async for chunk in self.llm.generate_chat_stream(
+            system=system,
+            messages=messages,
+            max_tokens=MAX_TOKENS_CHAT,
+            temperature=TEMP_CREATIVE,
+        ):
+            yield chunk
+
 
 # =============================================================================
 # PLOT CHAT: UNIFIED SURGEON
@@ -1227,22 +1329,24 @@ class UnifiedSurgeonAgent:
         self,
         plot_title: str,
         total_tasks: int,
-        phase_map: str,
-        phase_slugs: list[str],
+        grouping_options_map: str,
+        grouping_slugs: list[str],
         task_list: str,
         instruction: str,
         max_order: int,
         custom_properties_block: str = "No custom properties defined yet.",
+        content_mode: bool = False,
     ) -> UnifiedSurgeonOutput:
         system = UNIFIED_SURGEON_SYSTEM.format(
             plot_title=plot_title,
             total_tasks=total_tasks,
-            phase_map=phase_map,
-            phase_slugs=", ".join(phase_slugs),
+            grouping_options_map=grouping_options_map,
+            grouping_slugs=", ".join(grouping_slugs),
             task_list=task_list,
             instruction=instruction,
             max_order=max_order,
             custom_properties_block=custom_properties_block,
+            task_title_rules=get_task_title_rules(content_mode),
         )
         result = await self.llm.generate_structured(
             system=system,
@@ -1290,7 +1394,7 @@ class ProgressAgent:
             start_date=start_date or "Not set",
             target_date=target_date or "Not set",
             today=today,
-            phases_block=phases_block,
+            groups_block=phases_block,
             tasks_block=tasks_block,
             statistics_block=statistics_block,
             memory_context=memory_context,
@@ -1334,6 +1438,7 @@ class ResearchAgent:
         memory_context: str = "",
         mcp_tools: list[dict] | None = None,
         mcp_tool_executor=None,
+        content_mode: bool = False,
     ) -> ResearchResult:
         related_block = ""
         if related_tasks:
@@ -1350,6 +1455,7 @@ class ResearchAgent:
             task_priority=task_priority or "medium",
             related_tasks_block=related_block,
             memory_context=memory_context,
+            task_title_rules=get_task_title_rules(content_mode),
         )
 
         user_msg = f"Research and break down this task: {task_title}"
@@ -1457,7 +1563,7 @@ class CommunicationAgent:
         plot_title: str,
         plot_description: str,
         statistics_block: str,
-        phases_block: str,
+        groups_block: str,
         tasks_block: str,
         recent_activity_block: str,
         comm_type: str,
@@ -1469,7 +1575,7 @@ class CommunicationAgent:
             plot_title=plot_title,
             plot_description=plot_description or "No description",
             statistics_block=statistics_block,
-            phases_block=phases_block,
+            groups_block=groups_block,
             tasks_block=tasks_block,
             recent_activity_block=recent_activity_block or "No recent activity",
             comm_type=comm_type,
@@ -1535,7 +1641,7 @@ class SkillTargetResolver:
         if result is None:
             return None
 
-        matched_title, score, idx = result
+        _, score, idx = result
         return (tasks[idx], score / 100.0)  # normalize to 0.0-1.0
 
     @classmethod
@@ -1561,5 +1667,5 @@ class SkillTargetResolver:
         if result is None:
             return None
 
-        matched_title, score, idx = result
+        _, score, idx = result
         return (artifacts[idx], score / 100.0)  # normalize to 0.0-1.0

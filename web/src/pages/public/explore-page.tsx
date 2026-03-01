@@ -25,6 +25,8 @@ const INTENT_TABS = [
   { value: 'roadmap', label: 'Roadmap' },
   { value: 'event', label: 'Event' },
   { value: 'learn', label: 'Learn' },
+  { value: 'research', label: 'Research' },
+  { value: 'travel', label: 'Travel' },
   { value: 'personal', label: 'Personal' },
   { value: 'ops', label: 'Ops' },
   { value: 'pipeline', label: 'Pipeline' },
@@ -38,6 +40,8 @@ const INTENT_COLORS: Record<string, string> = {
   roadmap: 'bg-emerald-500/10 text-emerald-600',
   event: 'bg-pink-500/10 text-pink-600',
   learn: 'bg-amber-500/10 text-amber-600',
+  research: 'bg-teal-500/10 text-teal-600',
+  travel: 'bg-sky-500/10 text-sky-600',
   personal: 'bg-cyan-500/10 text-cyan-600',
   ops: 'bg-slate-500/10 text-slate-600',
   pipeline: 'bg-indigo-500/10 text-indigo-600',
@@ -320,7 +324,7 @@ export function ExplorePage() {
             <span className="text-sm font-semibold text-foreground">Plot</span>
           </div>
           <p className="text-muted-foreground text-sm mb-5">
-            Describe any goal. Get a real plot with tasks, phases, and deadlines.
+            Describe any goal. Get a real plot with tasks and deadlines.
           </p>
           <Link
             to={isAuthenticated ? '/' : '/signup'}

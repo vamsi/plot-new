@@ -33,6 +33,8 @@ const INTENT_LABELS: Record<string, string> = {
   event: 'Event Planning',
   create: 'Creative Project',
   learn: 'Learning Path',
+  research: 'Research & Analysis',
+  travel: 'Travel Plan',
   personal: 'Personal Plan',
 }
 

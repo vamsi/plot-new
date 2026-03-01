@@ -34,6 +34,7 @@ import { usePlotConfigStore } from '@/stores/plot-config-store'
 import { api } from '@/lib/api'
 import { useOutlineNotes } from '@/hooks/use-outline-notes'
 import { exportPlotAsCSV, exportPlotAsMarkdown } from '@/lib/export'
+import { toast } from 'sonner'
 import type { Task, Artifact, CommunicationOutput } from '@/types'
 
 // =============================================================================
@@ -93,7 +94,6 @@ export function PlotPage() {
   } = useViewManager({
     plotId,
     tasks: plot?.tasks ?? [],
-    phases: plot?.phases ?? [],
     serverViews: currentPlot?.views as unknown[] | undefined,
     plotLoaded: currentPlot !== null,
     propertyDefinitions: currentPlot?.property_definitions,
@@ -121,6 +121,10 @@ export function PlotPage() {
   // Task-level state for inline detail
   const [taskArtifacts, setTaskArtifacts] = useState<Artifact[]>([])
   const [taskRefreshKey, setTaskRefreshKey] = useState(0)
+
+  // Group-scoped refinement state
+  const [groupScope, setGroupScope] = useState<{ slug: string; label: string } | null>(null)
+  const [prefillMessage, setPrefillMessage] = useState<string | undefined>()
 
   // Batch artifact generation state
   const [showBatchProgress, setShowBatchProgress] = useState(false)
@@ -229,6 +233,16 @@ export function PlotPage() {
       setCommLoading(false)
     }
   }, [plotId])
+
+  // Group refinement handler
+  const handleRefineGroup = useCallback((group: { id: string; label: string; fieldValue?: string }) => {
+    const slug = group.fieldValue || group.id
+    setGroupScope({ slug, label: group.label })
+    setPrefillMessage(`Refine the ${group.label} group: `)
+    // Ensure agent sidecar is open and in plot context
+    setShowAgent(true)
+    setAgentContext(prev => ({ ...prev, taskId: null, taskTitle: null }))
+  }, [])
 
   // Collaborators
   const { collaborators, fetchCollaborators } = usePlotCollaborationStore()
@@ -342,13 +356,13 @@ export function PlotPage() {
   }, [navigate])
 
   // Handle quick task creation (inline input)
-  const handleTaskCreate = useCallback(async (phaseId: string, title: string) => {
+  const handleTaskCreate = useCallback(async (_groupId: string, title: string) => {
     if (!plotId) return
-    await useActivePlotStore.getState().createTask(plotId, { title, phase_id: phaseId })
+    await useActivePlotStore.getState().createTask(plotId, { title })
   }, [plotId])
 
   // Handle full task creation (modal with all fields)
-  const handleTaskCreateFull = useCallback(async (data: { title: string; description?: string; phase_id?: string; priority?: Task['priority']; status?: Task['status']; due_date?: string }) => {
+  const handleTaskCreateFull = useCallback(async (data: { title: string; description?: string; priority?: Task['priority']; status?: Task['status']; due_date?: string }) => {
     if (!plotId) return
     await useActivePlotStore.getState().createTask(plotId, data)
   }, [plotId])
@@ -437,7 +451,6 @@ export function PlotPage() {
   const LayoutComponent = activeView ? getLayoutComponent(activeView.layout) ?? LAYOUT_COMPONENTS.board : LAYOUT_COMPONENTS.board
   const layoutProps = {
     plotId,
-    phases: plot.phases,
     tasks: sortedTasks,
     onTaskClick: handleTaskClick,
     compactMode: activeView?.config.settings.compactMode ?? false,
@@ -452,6 +465,7 @@ export function PlotPage() {
     viewSettings: activeView?.config.settings,
     onPropertyValueChange: handlePropertyValueChange,
     plotStartDate: currentPlot?.start_date,
+    onRefineGroup: handleRefineGroup,
   }
 
   return (
@@ -473,8 +487,8 @@ export function PlotPage() {
         onFavoriteToggle={() => plotId && toggleFavorite(plotId)}
         onSettings={() => setShowPlotSettings(true)}
         onShare={() => setShowShareDialog(true)}
-        onExportCSV={() => exportPlotAsCSV(plot, plot.tasks, plot.phases)}
-        onExportMarkdown={() => exportPlotAsMarkdown(plot, plot.tasks, plot.phases)}
+        onExportCSV={() => exportPlotAsCSV(plot, plot.tasks)}
+        onExportMarkdown={() => exportPlotAsMarkdown(plot, plot.tasks)}
         onTrash={() => setShowTrash(true)}
         trashCount={trashedTasks.length}
         showGenerateArtifacts={hasArtifactHints && !showBatchProgress && !batchDone}
@@ -483,6 +497,15 @@ export function PlotPage() {
         showInsights={showInsights}
         onToggleInsights={toggleInsights}
         onCommunicate={handleCommunicate}
+        onSaveAsTemplate={async () => {
+          if (!plotId) return
+          try {
+            await api.saveAsTemplate(plotId)
+            toast.success('Template saved')
+          } catch {
+            toast.error('Failed to save template')
+          }
+        }}
       />
 
       {/* Share Dialog */}
@@ -582,6 +605,9 @@ export function PlotPage() {
               showBatchProgress={showBatchProgress}
               onBatchClose={() => setShowBatchProgress(false)}
               onBatchComplete={handleBatchComplete}
+              groupScope={groupScope}
+              prefillMessage={prefillMessage}
+              onGroupScopeClear={() => { setGroupScope(null); setPrefillMessage(undefined) }}
             />
           </aside>
         ) : (
@@ -652,7 +678,6 @@ export function PlotPage() {
                 {activeView && !isOutlineActive && (
                   <div className="ml-auto flex-shrink-0">
                     <ViewToolbar
-                      phases={plot.phases}
                       config={activeView.config}
                       onConfigChange={handleConfigChange}
                       resultCount={sortedTasks.length}
@@ -691,7 +716,6 @@ export function PlotPage() {
         {showInsights && (
           <aside className="w-80 flex-shrink-0 border-l border-border bg-background overflow-hidden">
             <InsightsPanel
-              phases={plot.phases}
               tasks={plot.tasks}
               risks={plot.risks}
               score={currentPlot?.plot_score ?? undefined}

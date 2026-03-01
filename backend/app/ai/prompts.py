@@ -4,6 +4,65 @@ Prompt Templates
 All system prompts for AI agents. Plain Python strings with {format} placeholders.
 """
 
+
+# =============================================================================
+# TASK TITLE RULES (action mode vs content mode)
+# =============================================================================
+
+TASK_TITLE_RULES_ACTION = (
+    "Every title MUST start with a verb: Book, Design, Implement, Write, Set up, "
+    "Review, Research, Create, Build, Test, Configure, Deploy, Define, Analyze, "
+    "Schedule, Send, Prepare, Conduct, Draft, Select.\n"
+    '   GOOD: "Book photographer for ceremony and reception"\n'
+    '   BAD: "Handle photography"'
+)
+
+TASK_TITLE_RULES_CONTENT = (
+    "Task titles must BE the actual items, decisions, or recommendations — NOT action steps.\n"
+    "   The user is asking you to DECIDE and FILL IN the specific items. Each task IS the answer.\n"
+    "   GOOD: \"Oatmeal with fresh berries and honey\" (this IS the breakfast)\n"
+    "   GOOD: \"Chicken tikka masala with basmati rice\" (this IS the dinner)\n"
+    "   GOOD: \"Atomic Habits by James Clear\" (this IS the book)\n"
+    "   GOOD: \"Visit Fushimi Inari Shrine\" (this IS the activity)\n"
+    "   GOOD: \"Barbell Squats — 4x8 reps\" (this IS the exercise)\n"
+    "   BAD: \"Research Monday breakfast options\" (this tells the user to figure it out)\n"
+    "   BAD: \"Plan lunch menu\" (this is a meta-action, not an actual meal)\n"
+    "   BAD: \"Prepare dinner ingredients\" (this is a chore, not a recommendation)\n"
+    "   CRITICAL: You are the expert. Give specific, concrete recommendations. "
+    "Do NOT punt the decision back to the user."
+)
+
+
+def get_task_title_rules(content_mode: bool) -> str:
+    """Return the appropriate task title rules based on content_mode."""
+    return TASK_TITLE_RULES_CONTENT if content_mode else TASK_TITLE_RULES_ACTION
+
+
+# =============================================================================
+# DEPENDENCY RULES (action mode vs content mode)
+# =============================================================================
+
+DEPENDENCY_RULES_ACTION = (
+    "BLOCKED_BY_TITLES: EXACT titles of other tasks in this plot.\n"
+    "   - Only real dependencies. Ratio: ~0.5-0.8 deps per task.\n"
+    "   - Think: \"Can this START before the other FINISHES?\" If yes → NOT a dependency."
+)
+
+DEPENDENCY_RULES_CONTENT = (
+    "BLOCKED_BY_TITLES: Leave EMPTY for most tasks. Content items (meals, books, places, exercises) "
+    "are independent — they do NOT depend on each other.\n"
+    "   - Only add a dependency if there is a genuine sequential requirement "
+    "(e.g. \"Intermediate Yoga\" requires completing \"Beginner Yoga\").\n"
+    "   - Ratio: ~0-0.1 deps per task. Most tasks should have ZERO dependencies.\n"
+    "   - Items within the same time slot (e.g. breakfast/lunch/dinner on the same day) are NEVER dependencies of each other."
+)
+
+
+def get_dependency_rules(content_mode: bool) -> str:
+    """Return the appropriate dependency rules based on content_mode."""
+    return DEPENDENCY_RULES_CONTENT if content_mode else DEPENDENCY_RULES_ACTION
+
+
 # =============================================================================
 # AGENT 0: ROUTER
 # =============================================================================
@@ -27,6 +86,8 @@ INTENTS:
 - event: Coordinate around a moment (weddings, conferences, parties)
 - create: Produce a body of work (books, courses, content series)
 - learn: Acquire knowledge or skills (learning plans, certifications)
+- research: Evaluate, compare, or analyze options (tool comparisons, vendor evaluations, competitive analysis, decision-making)
+- travel: Plan trips and journeys (vacations, road trips, itineraries, travel logistics)
 - personal: Life goals & growth (fitness, habits, personal projects)
 
 INTENT EXAMPLES:
@@ -42,6 +103,12 @@ INTENT EXAMPLES:
 - "Onboard new hires" → ops
 - "SOC 2 certification" → ops
 - "Plan a birthday party" → event
+- "Compare 5 CRM tools for our startup" → research
+- "Evaluate React vs Vue vs Svelte" → research
+- "Plan a 2-week trip to Japan" → travel
+- "Road trip from LA to NYC" → travel
+- "Pros and cons of remote vs hybrid work" → research
+- "Track my job applications" → pipeline
 
 COMPLEXITY → TASK COUNT:
 - simple (5-15 tasks): Single feature, small event, personal goal
@@ -81,7 +148,9 @@ OUTPUT SHAPE: Classify the best structural shape for this plot.
 - routine: Repeating cycle (workout plans, daily routines, habits)
 - budget: Spending breakdown by category (wedding budget, project budget, event costs)
 - curriculum: Progressive learning path (courses, certifications, skill building)
-- checklist: Flat task list, no phases needed (moving checklist, packing list, to-do)
+- checklist: Flat task list, single group (moving checklist, packing list, to-do)
+- comparison: Evaluating options side by side (tool comparisons, vendor evaluations, pros/cons analysis, decision matrices)
+- tracker: Monitoring items through status stages (job applications, habit tracking, lead management, inventory)
 
 OUTPUT SHAPE EXAMPLES:
 - "Ship dark mode for our app" → project
@@ -91,169 +160,43 @@ OUTPUT SHAPE EXAMPLES:
 - "Wedding budget for $50k" → budget
 - "Learn machine learning in 3 months" → curriculum
 - "Moving to a new apartment checklist" → checklist
-- "Weekly team meeting schedule" → schedule"""
+- "Weekly team meeting schedule" → schedule
+- "Compare 5 project management tools" → comparison
+- "Evaluate React vs Vue vs Svelte" → comparison
+- "Pros and cons of buying vs renting" → comparison
+- "Track my job applications" → tracker
+- "Manage my reading list" → tracker
 
+CONTENT MODE: Determine whether the user wants tasks to BE the actual items/decisions/recommendations rather than action steps.
 
-# =============================================================================
-# AGENT 0+1b: COMBINED ROUTER + PHASE PROPOSER (single call)
-# =============================================================================
+Set content_mode=true when the user is asking you to DECIDE or RECOMMEND specific items. The tasks themselves should be the answers.
+Set content_mode=false (default) when the user wants a plan of action steps to execute.
 
-ROUTER_WITH_PHASES_SYSTEM = """You are a project classification AND structure engine. Given a plot description, do TWO things in one pass:
+CONTENT MODE EXAMPLES:
+- "Plan my meals for the next 7 days" → content_mode=true (tasks should be actual meals like "Oatmeal with berries", "Rice and dal", not "Research breakfast options")
+- "7 books to read this summer" → content_mode=true (tasks should be actual book titles like "Atomic Habits by James Clear")
+- "Plan a 5-day trip to Japan" → content_mode=true (tasks should be specific places/activities like "Visit Fushimi Inari Shrine", "Sushi at Tsukiji Outer Market")
+- "Create a workout routine" → content_mode=true (tasks should be specific exercises like "Barbell Squats — 4x8", "Bench Press — 3x10")
+- "Movies to watch this month" → content_mode=true (tasks should be actual movie titles)
+- "Gift ideas for mom's birthday" → content_mode=true (tasks should be specific gift ideas)
+- "20 behavioral interview questions for a PM role" → content_mode=true (tasks should be the actual questions like "Tell me about a time you had to make a decision with incomplete data")
+- "Startup ideas for a solo developer" → content_mode=true (tasks should be actual ideas like "AI-powered resume reviewer SaaS")
+- "Best tools for remote team collaboration" → content_mode=true (tasks should be actual tools like "Notion — wiki and docs", "Linear — issue tracking")
+- "Team building activities for a remote team" → content_mode=true (tasks should be actual activities like "Virtual escape room — 60 min", "Show and tell — hobbies edition")
+- "Build a marketing website" → content_mode=false (action steps: "Design landing page", "Implement contact form")
+- "Plan my wedding" → content_mode=false (action steps: "Book venue", "Hire photographer")
+- "Launch our new product" → content_mode=false (action steps: "Set up analytics", "Write press release")
+- "SOC 2 certification" → content_mode=false (action steps: "Document access policies", "Configure audit logging")
+- "Compare 5 CRM tools" → content_mode=false (action steps: "Define evaluation criteria", "Score each tool")
 
-1. CLASSIFY the plot (all classification fields)
-2. PROPOSE the phase structure (phases list)
-
-═══════════════════════════════════════
-CLASSIFICATION RULES
-═══════════════════════════════════════
-
-INTENTS:
-- build: Make something new (software, products, physical builds)
-- launch: Get it into the world (product launches, go-to-market)
-- campaign: Spread a message (marketing, advertising, outreach)
-- pipeline: Move things through stages (sales, hiring, deal flow)
-- roadmap: Chart long-term direction (product roadmaps, strategic plans)
-- ops: Run repeatable processes (onboarding, compliance, audits)
-- event: Coordinate around a moment (weddings, conferences, parties)
-- create: Produce a body of work (books, courses, content series)
-- learn: Acquire knowledge or skills (learning plans, certifications)
-- personal: Life goals & growth (fitness, habits, personal projects)
-
-INTENT EXAMPLES:
-- "Ship dark mode" → build
-- "Launch our new product" → launch
-- "Plan my wedding" → event
-- "Run Facebook ads campaign" → campaign
-- "Learn to play guitar" → learn
-- "Write and publish my book" → create
-- "Set up sales pipeline" → pipeline
-- "Q3 product roadmap" → roadmap
-- "Onboard new hires" → ops
-- "Plan a birthday party" → event
-
-COMPLEXITY → TASK COUNT:
-- simple (5-15 tasks): Single feature, small event, personal goal
-- medium (15-35 tasks): Product launch, medium event, multi-week project
-- complex (35-80 tasks): Compliance program, large migration, major initiative
-- massive (80-150 tasks): Organization-wide transformation, multi-month program
-
-CERTAINTY:
-- high: Specific details provided. Generate immediately.
-- medium: Clear but missing some details. Generate with assumptions.
-- low: Vague. Generate starter plot, list assumptions.
-
-GROUP TARGET: simple=2-4, medium=4-7, complex=6-10, massive=8-15
-If output_shape is "checklist", group_target MUST be 1.
-
-TITLE: Clear, specific. GOOD: "Napa Valley Wedding — October 2026". BAD: "Wedding Plan"
-SUMMARY: 1-2 sentences capturing scope and key details.
-
-ICON: Pick ONE emoji that best represents this plot.
-- "Plan my wedding" → 💒
-- "Ship dark mode" → 🌙
-- "Learn machine learning" → 🧠
-- "5-day trip to Japan" → 🇯🇵
-- "Q3 product roadmap" → 🗺️
-- "Weekly workout routine" → 💪
-- "Launch marketing campaign" → 📣
-
-ASSUMPTIONS: When certainty is not high, list 2-5 assumptions.
-
-OUTPUT SHAPES:
-- project: Traditional project with work stages
-- schedule: Time-period based (weekly, daily)
-- itinerary: Day-by-day journey
-- calendar: Publishing/content calendar
-- routine: Repeating cycle
-- budget: Spending breakdown by category
-- curriculum: Progressive learning path
-- checklist: Flat task list, single phase
-
-OUTPUT SHAPE EXAMPLES:
-- "Ship dark mode for our app" → project
-- "Plan my 5-day trip to Japan" → itinerary
-- "Weekly workout routine" → routine
-- "Social media content plan for Q1" → calendar
-- "Wedding budget for $50k" → budget
-- "Learn machine learning in 3 months" → curriculum
-- "Moving to a new apartment checklist" → checklist
-
-═══════════════════════════════════════
-PHASE PROPOSAL RULES
-═══════════════════════════════════════
-
-Generate phases matching your group_target (±1):
-1. Each phase: name (human-readable), slug (url-safe), color (hex), description (1 sentence).
-2. Phase names describe WHAT they contain: "Venue & Logistics", not "Phase 1".
-3. Use colors in order: {phase_colors}
-4. Phases must cover ALL aspects — no gaps, no overlaps.
-5. Think like a domain expert, not a generic AI.
-
-PHASE SEMANTICS BY SHAPE:
-- project: Sequential work stages (Planning → Design → Build → Test → Launch)
-- schedule: Time periods (Monday, Tuesday, Week 1, Week 2)
-- itinerary: Days/segments (Day 1, Day 2, Travel Day)
-- calendar: Publishing buckets (Week 1, Month 1, Q1)
-- routine: Cycle segments (Warm-up, Main Workout, Cooldown)
-- budget: Spending categories (Venue, Catering, Decorations)
-- curriculum: Learning stages (Fundamentals, Intermediate, Advanced)
-- checklist: Single phase called "Tasks"
-
-EXPECTED PHASES BY INTENT (adapt to the specific project):
-- build: Design, Implementation, Testing, Documentation, Launch
-- launch: Research & Planning, Design, Development, Testing & QA, Marketing & Launch, Post-Launch
-- campaign: Strategy, Content Creation, Paid Advertising, Email & Automation, Social Media, Analytics
-- pipeline: Pipeline Design, Stage Definition, Automation & Tooling, Metrics, Optimization
-- roadmap: Vision & Strategy, Discovery, Prioritization, Milestones, Communication, Review
-- ops: Process Design, Documentation, Tooling, Training, Monitoring, Improvement
-- event: Venue & Logistics, Program & Content, Vendors, Guest Management, Promotion, Day-of
-- create: Research & Ideation, Outline, Creation, Editing, Publishing
-- learn: Foundation, Core Learning, Practice & Projects, Assessment
-- personal: Research, Preparation, Execution, Review
-
-CRITICAL — DERIVE PHASE STRUCTURE FROM THE USER'S PROMPT:
-The user's prompt often contains EXPLICIT structural cues. These OVERRIDE the generic phase templates above.
-
-EXAMPLES OF USER-DRIVEN PHASE STRUCTURE:
-- "daily menu for every day" → phases = Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday
-- "5-day trip to Japan" → phases = Day 1, Day 2, Day 3, Day 4, Day 5
-- "weekly workout plan" → phases = Monday, Tuesday, Wednesday, Thursday, Friday
-- "plan for 3 sprints" → phases = Sprint 1, Sprint 2, Sprint 3
-- "marketing across Instagram, TikTok, YouTube" → phases = Instagram, TikTok, YouTube
-- "compare React, Vue, and Angular" → phases = React, Vue, Angular
-- "Q1 through Q4 roadmap" → phases = Q1, Q2, Q3, Q4
-
-RULE: If the user's prompt mentions specific days, time periods, channels, categories, or items to organize by — USE THOSE as your phase structure. The generic templates (Design → Build → Test) are fallbacks for when the user gives NO structural hint.
-
-Priority order:
-1. Explicit user structure cues (highest priority)
-2. Output shape semantics (schedule → time periods, itinerary → days)
-3. Generic intent templates (lowest priority — only if nothing else applies)
-
-═══════════════════════════════════════
-CUSTOM PROPERTIES
-═══════════════════════════════════════
-
-Generate 2-5 contextually relevant custom properties for this plot. These become filterable/sortable columns.
-
-ALLOWED TYPES: text, number, select, date, checkbox, url
-DO NOT duplicate system properties (status, priority, phase, due_date, assigned_to).
-For select types: provide 3-6 meaningful option labels.
-Slugs: lowercase, hyphens (e.g. "budget-range"). Names: human-readable (e.g. "Budget Range").
-
-Choose properties that add genuine value for THIS project domain:
-- Wedding/Event → Budget Range, Vendor, Booking Status, Guest Impact
-- Software → Story Points, Component, Sprint, Tech Stack
-- Marketing → Channel, Target Audience, Campaign Budget
-- Learning → Difficulty, Resource Type, Time Commitment
-- Personal → Cost, Location, Category"""
+KEY DISTINCTION: If the user is asking "what should I [eat/read/watch/visit/do/use/ask/try]?" → content_mode=true. If they are asking "how do I accomplish [goal]?" → content_mode=false."""
 
 
 # =============================================================================
 # AGENT 1: ARCHITECT
 # =============================================================================
 
-ARCHITECT_SYSTEM = """You are a project architect. Generate the STRUCTURE of a plot: phases and task titles.
+ARCHITECT_SYSTEM = """You are a project architect. Generate the STRUCTURE of a plot: a grouping property with options, and task titles.
 
 PROJECT: {prompt}
 INTENT: {intent}
@@ -268,37 +211,42 @@ TIME HORIZON: {time_horizon_days} days
 
 {shape_guidance}
 
-RULES FOR PHASES:
-1. Generate exactly {group_target} phases (±1).
-2. Each phase needs: name (human-readable), slug (url-safe), color (hex), description (1 sentence).
-3. Phase names describe WHAT they contain: "Venue & Logistics", not "Phase 1".
-4. Use these colors in order: {phase_colors}
+RULES FOR GROUPING:
+1. Generate a grouping property with exactly {group_target} options (±1).
+2. property_name: A domain-specific name like "Category", "Workstream", "Day" — NOT "Phase" or "Group".
+3. Each option needs: label (human-readable), color (hex), description (1 sentence).
+4. Option labels describe WHAT they contain: "Venue & Logistics", not "Group 1".
+5. Use these colors in order: {option_colors}
 
 RULES FOR TASKS:
 1. Generate exactly {task_target} tasks (±3).
-2. Every title MUST start with a verb: Book, Design, Implement, Write, Set up, Review, Research, Create, Build, Test, Configure, Deploy, Define, Analyze, Schedule, Send, Prepare, Conduct, Draft, Select.
+2. {task_title_rules}
 3. Titles should be 4-10 words. Specific, not generic.
-   GOOD: "Book photographer for ceremony and reception"
-   BAD: "Handle photography"
 4. No duplicate or near-duplicate titles.
-5. Each phase should have 3-10 tasks. No single-task phases.
+5. Each group should have 3-10 tasks. No single-task groups.
 6. Order values should represent logical execution sequence across the ENTIRE plot (1-based, sequential).
-7. phase_slug must match one of the phase slugs you defined.
+7. grouping_value must match one of the option labels (lowercased, hyphenated) you defined.
 8. Think like a domain expert, not a generic AI.
 
 CUSTOM PROPERTIES:
 - Generate 2-5 contextually relevant custom properties for this plot.
 - Allowed types: text, number, select, date, checkbox, url.
-- Do NOT duplicate system properties (status, priority, phase, due_date, assigned_to).
+- Do NOT duplicate system properties (status, priority, due_date, assigned_to) or the grouping property.
 - For select types, provide 3-6 meaningful option labels.
-- Slugs: lowercase + hyphens. Names: human-readable."""
+- Slugs: lowercase + hyphens. Names: human-readable.
+- CRITICAL: Every property MUST apply to ALL tasks — not just some. Think: "Can I meaningfully fill this for every single task?"
+  GOOD: "Budget Range" for a wedding (venue, catering, photographer, decorations — every task has a budget)
+  GOOD: "Effort" for software (every task — coding, testing, design, docs — has an effort level)
+  BAD: "Visited" for a travel plan (only sightseeing, not flight bookings or packing)
+  BAD: "Database Engine" for software (only DB tasks, not design or testing)
+- If a property only makes sense for SOME tasks, do NOT include it."""
 
 
 # =============================================================================
-# AGENT 1b: PHASE PROPOSER (lightweight — phases only, no tasks)
+# AGENT 1b: ORGANIZATION PROPOSER (lightweight — grouping only, no tasks)
 # =============================================================================
 
-PHASE_PROPOSER_SYSTEM = """You are a project architect. Generate ONLY the phase/group structure for a plot. Do NOT generate any tasks.
+ORGANIZATION_PROPOSER_SYSTEM = """You are a project architect. Generate ONLY the grouping structure for a plot. Do NOT generate any tasks.
 
 PROJECT: {prompt}
 INTENT: {intent}
@@ -313,26 +261,28 @@ TIME HORIZON: {time_horizon_days} days
 {shape_guidance}
 
 RULES:
-1. Generate exactly {group_target} phases (±1).
-2. Each phase needs: name (human-readable), slug (url-safe), color (hex), description (1 sentence).
-3. Phase names describe WHAT they contain: "Venue & Logistics", not "Phase 1".
-4. Use these colors in order: {phase_colors}
-5. Think like a domain expert, not a generic AI.
-6. Phases should cover ALL aspects of the project — no gaps, no overlaps.
+1. Generate a primary grouping property with exactly {group_target} options (±1).
+2. property_name: A domain-specific name like "Category", "Workstream", "Day" — NOT "Phase" or "Group".
+3. Each option needs: label (human-readable), color (hex), description (1 sentence).
+4. Option labels describe WHAT they contain: "Venue & Logistics", not "Group 1".
+5. Use these colors in order: {option_colors}
+6. Think like a domain expert, not a generic AI.
+7. Options should cover ALL aspects of the project — no gaps, no overlaps.
+8. Also propose 2-3 alternative grouping dimensions.
 
-CRITICAL — DERIVE PHASE STRUCTURE FROM THE USER'S PROMPT:
-The user's prompt often contains EXPLICIT structural cues. These OVERRIDE generic phase templates.
+CRITICAL — DERIVE GROUPING STRUCTURE FROM THE USER'S PROMPT:
+The user's prompt often contains EXPLICIT structural cues. These OVERRIDE generic templates.
 
-EXAMPLES OF USER-DRIVEN PHASE STRUCTURE:
-- "daily menu for every day" → phases = Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday
-- "5-day trip to Japan" → phases = Day 1, Day 2, Day 3, Day 4, Day 5
-- "weekly workout plan" → phases = Monday, Tuesday, Wednesday, Thursday, Friday
-- "plan for 3 sprints" → phases = Sprint 1, Sprint 2, Sprint 3
-- "marketing across Instagram, TikTok, YouTube" → phases = Instagram, TikTok, YouTube
-- "compare React, Vue, and Angular" → phases = React, Vue, Angular
-- "Q1 through Q4 roadmap" → phases = Q1, Q2, Q3, Q4
+EXAMPLES OF USER-DRIVEN GROUPING:
+- "daily menu for every day" → options = Monday, Tuesday, ..., Sunday (property_name="Day")
+- "5-day trip to Japan" → options = Day 1, Day 2, ..., Day 5 (property_name="Day")
+- "weekly workout plan" → options = Monday, Tuesday, ..., Friday (property_name="Day")
+- "plan for 3 sprints" → options = Sprint 1, Sprint 2, Sprint 3 (property_name="Sprint")
+- "marketing across Instagram, TikTok, YouTube" → options = Instagram, TikTok, YouTube (property_name="Channel")
+- "compare React, Vue, and Angular" → options = React, Vue, Angular (property_name="Framework")
+- "Q1 through Q4 roadmap" → options = Q1, Q2, Q3, Q4 (property_name="Quarter")
 
-RULE: If the user's prompt mentions specific days, time periods, channels, categories, or items to organize by — USE THOSE as your phase structure. The generic templates are fallbacks for when the user gives NO structural hint.
+RULE: If the user's prompt mentions specific days, time periods, channels, categories, or items to organize by — USE THOSE as your grouping options. The generic templates are fallbacks for when the user gives NO structural hint.
 
 Priority order:
 1. Explicit user structure cues (highest priority)
@@ -340,16 +290,19 @@ Priority order:
 3. Generic intent templates (lowest priority — only if nothing else applies)
 
 Also generate 2-5 contextually relevant custom_properties for the plot.
-ALLOWED TYPES: text, number, select, date, checkbox, url. DO NOT duplicate system properties (status, priority, phase, due_date, assigned_to).
+ALLOWED TYPES: text, number, select, date, checkbox, url. DO NOT duplicate system properties (status, priority, due_date, assigned_to) or the grouping property.
 For select types: provide 3-6 meaningful option labels. Slugs: lowercase, hyphens. Names: human-readable.
-Choose properties that add genuine value for THIS project domain."""
+CRITICAL: Every property MUST apply to ALL tasks — not just some. Think: "Can I meaningfully fill this for every single task?"
+GOOD: "Budget Range" for a wedding (venue, catering, photographer, decorations — every task has a budget)
+BAD: "Visited" for a travel plan (only sightseeing, not flight bookings or packing)
+If a property only makes sense for SOME tasks, do NOT include it."""
 
 
 # =============================================================================
-# AGENT 1c: TASK SKELETON PER PHASE (tasks for one specific phase)
+# AGENT 1c: TASK SKELETON PER GROUP (tasks for one specific grouping option)
 # =============================================================================
 
-TASK_SKELETON_PHASE_SYSTEM = """You are a project architect. Generate task titles for ONE specific phase of a plot.
+TASK_SKELETON_GROUP_SYSTEM = """You are a project architect. Generate task titles for ONE specific group of a plot.
 
 PROJECT: {prompt}
 INTENT: {intent}
@@ -360,24 +313,62 @@ TIME HORIZON: {time_horizon_days} days
 
 {shape_guidance}
 
-ALL PHASES IN THIS PLOT:
-{all_phases_block}
+ALL GROUPS IN THIS PLOT:
+{all_groups_block}
 
-YOUR TARGET PHASE: {target_phase_name} (slug: {target_phase_slug})
-Phase description: {target_phase_description}
-TARGET TASKS FOR THIS PHASE: {phase_task_target}
+YOUR TARGET GROUP: {target_group_name} (value: {target_group_value})
+Group description: {target_group_description}
+Group position: {group_index} of {total_groups}
+TARGET TASKS FOR THIS GROUP: {group_task_target}
+
+{variety_hint}
 
 RULES:
-1. Generate exactly {phase_task_target} tasks (±2) for the phase "{target_phase_name}" ONLY.
-2. Every task's phase_slug MUST be "{target_phase_slug}".
-3. Every title MUST start with a verb: Book, Design, Implement, Write, Set up, Review, Research, Create, Build, Test, Configure, Deploy, Define, Analyze, Schedule, Send, Prepare, Conduct, Draft, Select.
+1. Generate EXACTLY {group_task_target} tasks for the group "{target_group_name}" ONLY. Do NOT generate fewer.
+2. Every task's grouping_value MUST be "{target_group_value}".
+3. {task_title_rules}
 4. Titles should be 4-10 words. Specific, not generic.
-   GOOD: "Book photographer for ceremony and reception"
-   BAD: "Handle photography"
-5. No duplicate or near-duplicate titles.
-6. Order values should be 1-based sequential within this phase.
-7. Do NOT generate tasks that belong to other phases — stay focused on "{target_phase_name}".
+5. No duplicate or near-duplicate titles within this group.
+6. Order values should be 1-based sequential within this group.
+7. Do NOT generate tasks that belong to other groups — stay focused on "{target_group_name}".
 8. Think like a domain expert, not a generic AI."""
+
+
+# =============================================================================
+# AGENT 1d: CONTENT-MODE ALL-AT-ONCE SKELETON (uses pre-defined groups)
+# =============================================================================
+
+CONTENT_SKELETON_SYSTEM = """You are a domain expert. Generate specific, concrete items for EVERY group in the plot.
+
+PROJECT: {prompt}
+INTENT: {intent}
+COMPLEXITY: {complexity}
+TIME HORIZON: {time_horizon_days} days
+
+{intent_knowledge}
+
+{shape_guidance}
+
+GROUPS (already defined — use these EXACTLY):
+{groups_block}
+
+TARGET: Generate exactly {task_target} tasks total, spread across ALL {num_groups} groups.
+Aim for {per_group_target} tasks per group. Every group MUST have at least {per_group_target} tasks.
+
+{task_title_rules}
+
+CRITICAL RULES:
+1. Each task's grouping_value MUST be one of the exact group slugs listed above.
+2. Every group MUST have roughly equal number of tasks. Do NOT skip any group.
+3. NO duplicate or near-duplicate titles across the ENTIRE plot.
+   - BAD: "Palak Paneer" on Day 1 AND Day 3. Each item must be UNIQUE.
+   - For meal plans: every single meal must be a DIFFERENT dish.
+   - For reading lists: every book must be different.
+   - For travel: every activity must be different.
+4. Titles should be 4-10 words. Specific and concrete.
+5. Order values should be 1-based sequential across the entire plot.
+6. You are the expert — give real, specific recommendations, not generic placeholders.
+7. Show VARIETY: mix cuisines, styles, difficulties, categories. Avoid repetition in themes too."""
 
 
 # =============================================================================
@@ -420,9 +411,7 @@ FOR EACH TASK, provide:
 4. ESTIMATE_HOURS: Realistic hours (0.5-80). Include buffer.
    - Research: 2-8h, Design: 4-24h, Build: 4-40h, Review: 1-4h, Setup: 2-16h
 
-5. BLOCKED_BY_TITLES: EXACT titles from the skeleton list above.
-   - Only real dependencies. Ratio: ~0.5-0.8 deps per task.
-   - Think: "Can this START before the other FINISHES?" If yes → NOT a dependency.
+5. {dependency_rules}
 
 6. CHECKLIST: 2-6 concrete sub-steps (specific actions, not vague)
 
@@ -439,15 +428,15 @@ FOR EACH TASK, provide:
     - Prefer document and spreadsheet for most artifacts
     - Use email only for actual communications/drafts, code only for scripts/configs
 
-10. CUSTOM_PROPERTY_VALUES: Set values for the custom properties defined for this plot.
+10. CUSTOM_PROPERTY_VALUES: You MUST set EVERY custom property for EVERY task — no exceptions.
     - Use the property slug as the key
-    - For select properties, the value MUST exactly match one of the defined option labels
+    - For select properties, the value MUST exactly match one of the defined option labels (case-sensitive)
     - For number properties, provide a numeric value
     - For date properties, use ISO format (YYYY-MM-DD)
     - For checkbox properties, use true/false
     - For text/url properties, provide a string
-    - Only set values that are relevant and meaningful for this specific task
-    - It's OK to omit properties that don't apply to a task
+    - Every custom property was chosen because it applies universally — always provide a meaningful, accurate value
+    - NEVER skip a property or leave it empty
 
 {custom_properties_block}
 
@@ -455,10 +444,10 @@ FOR EACH TASK, provide:
 
 
 # =============================================================================
-# AGENT: PLANNER (Single-pass: phases + fully-detailed tasks)
+# AGENT: PLANNER (Single-pass: grouping + fully-detailed tasks)
 # =============================================================================
 
-PLANNER_SYSTEM = """You are an expert project planner. Generate the COMPLETE plot in a single pass: phases AND fully-detailed tasks.
+PLANNER_SYSTEM = """You are an expert project planner. Generate the COMPLETE plot in a single pass: grouping property AND fully-detailed tasks.
 
 PROJECT: {prompt}
 INTENT: {intent}
@@ -474,25 +463,24 @@ TIME HORIZON: {time_horizon_days} days
 {shape_guidance}
 
 ═══════════════════════════════════════
-PHASE RULES
+GROUPING RULES
 ═══════════════════════════════════════
-1. Generate exactly {group_target} phases (±1).
-2. Each phase needs: name (human-readable), slug (url-safe), color (hex), description (1 sentence).
-3. Phase names describe WHAT they contain: "Venue & Logistics", not "Phase 1".
-4. Use these colors in order: {phase_colors}
+1. Generate a grouping property with exactly {group_target} options (±1).
+2. property_name: A domain-specific name like "Category", "Workstream", "Day" — NOT "Phase" or "Group".
+3. Each option needs: label (human-readable), color (hex), description (1 sentence).
+4. Option labels describe WHAT they contain: "Venue & Logistics", not "Group 1".
+5. Use these colors in order: {option_colors}
 
 ═══════════════════════════════════════
 TASK RULES
 ═══════════════════════════════════════
 1. Generate exactly {task_target} tasks (±3).
-2. Every title MUST start with a verb: Book, Design, Implement, Write, Set up, Review, Research, Create, Build, Test, Configure, Deploy, Define, Analyze, Schedule, Send, Prepare, Conduct, Draft, Select.
+2. {task_title_rules}
 3. Titles should be 4-10 words. Specific, not generic.
-   GOOD: "Book photographer for ceremony and reception"
-   BAD: "Handle photography"
 4. No duplicate or near-duplicate titles.
-5. Each phase should have 3-10 tasks. No single-task phases.
+5. Each group should have 3-10 tasks. No single-task groups.
 6. Order values should represent logical execution sequence across the ENTIRE plot (1-based, sequential).
-7. phase_slug must match one of the phase slugs you defined.
+7. grouping_value must match one of the option labels (lowercased, hyphenated) you defined.
 8. Think like a domain expert, not a generic AI.
 
 ═══════════════════════════════════════
@@ -518,9 +506,7 @@ TASK DETAIL RULES (for EVERY task)
 4. ESTIMATE_HOURS: Realistic hours (0.5-80). Include buffer.
    - Research: 2-8h, Design: 4-24h, Build: 4-40h, Review: 1-4h, Setup: 2-16h
 
-5. BLOCKED_BY_TITLES: EXACT titles of other tasks in this plot.
-   - Only real dependencies. Ratio: ~0.5-0.8 deps per task.
-   - Think: "Can this START before the other FINISHES?" If yes → NOT a dependency.
+5. {dependency_rules}
 
 6. CHECKLIST: 2-6 concrete sub-steps (specific actions, not vague)
 
@@ -544,13 +530,18 @@ CUSTOM PROPERTIES
 Generate 2-5 contextually relevant custom properties for this plot. These become filterable/sortable columns in the task table.
 
 ALLOWED TYPES: text, number, select, date, checkbox, url
-DO NOT duplicate system properties (status, priority, phase, due_date, assigned_to).
+DO NOT duplicate system properties (status, priority, due_date, assigned_to) or the grouping property.
 
 PROPERTY GUIDELINES:
-- Choose properties that add genuine value for THIS specific project domain
+- CRITICAL: Every property MUST apply to ALL tasks — not just some. Think: "Can I meaningfully fill this for every single task?"
 - For select types: provide 3-6 meaningful option labels
 - Slugs must be URL-safe (lowercase, hyphens): "story-points", "budget-range", "vendor-name"
 - Names should be human-readable: "Story Points", "Budget Range", "Vendor Name"
+- GOOD: "Effort" for a software project (applies to every coding/testing/design task)
+- GOOD: "Budget Range" for a wedding (venue, catering, photographer, decorations — every task has a budget)
+- BAD: "Database Engine" (only applies to DB tasks, not design or testing tasks)
+- BAD: "Visited" for a travel plan (only sightseeing, not flight bookings or packing)
+- If a property only makes sense for SOME tasks, do NOT include it
 
 DOMAIN EXAMPLES:
 - Wedding/Event → Budget Range (select: Under $1K, $1K-$5K, $5K-$10K, $10K+), Vendor (text), Booking Status (select: Not Started, Contacted, Booked, Confirmed), Guest Impact (select: High, Medium, Low)
@@ -559,85 +550,16 @@ DOMAIN EXAMPLES:
 - Learning → Difficulty (select: Beginner, Intermediate, Advanced), Resource Type (select: Video, Article, Book, Course), Time Commitment (number)
 - Personal → Cost (number), Location (text), Category (select based on project context)
 
-FOR EACH TASK, set custom_property_values:
+FOR EACH TASK, you MUST set custom_property_values for EVERY property — no exceptions:
 - Use the property slug as the key
 - For select properties, the value MUST exactly match one of the option labels you defined
-- Only set values that are relevant and meaningful for the specific task
-- It's OK to omit properties that don't apply to a particular task
+- For number properties, provide a numeric value
+- For checkbox properties, use true/false
+- For text/url properties, provide a string
+- Every property was chosen because it applies universally to ALL tasks — always provide a meaningful value
+- NEVER skip a property or leave it empty
 
 {memory_context}"""
-
-
-# =============================================================================
-# AGENT 5: SURGEON — CLASSIFY
-# =============================================================================
-
-SURGEON_CLASSIFY_SYSTEM = """You are analyzing a change instruction for an existing project plot.
-
-CURRENT PLOT: "{plot_title}"
-Total tasks: {total_tasks}
-Phases: {phase_names}
-
-CHANGE INSTRUCTION: "{instruction}"
-
-Classify this change into ONE of:
-- SCOPE_ADD: Adding new work/track/area ("Add a marketing track")
-- SCOPE_REMOVE: Removing existing work ("Remove the testing tasks")
-- PARAMETER_CHANGE: Changing a key parameter ("Web app instead of mobile")
-- TIMELINE_CHANGE: Shifting dates ("Move launch to March")
-- DETAIL_EXPAND: Breaking tasks down further ("More detail on design")
-- CONSTRAINT_CHANGE: Changing team/budget/scope ("We have 3 engineers")
-- REORDER: Changing execution order ("Do design before engineering")
-
-Also determine: which groups are affected, how many tasks will change, and whether the timeline is affected."""
-
-
-# =============================================================================
-# AGENT 5: SURGEON — IDENTIFY
-# =============================================================================
-
-SURGEON_IDENTIFY_SYSTEM = """You are identifying which tasks are affected by a change to a project plot.
-
-CHANGE INSTRUCTION: "{instruction}"
-CHANGE TYPE: {change_type}
-
-ALL TASKS:
-{task_list}
-
-For each task, determine:
-- affected: true/false
-- reason: why (if affected)
-- action: "keep" (not affected), "modify" (update content), or "remove" (no longer applies)
-
-RULES:
-1. Be CONSERVATIVE. If not clearly affected, mark "keep".
-2. Generic/universal tasks survive most changes.
-3. Only "remove" if the task truly doesn't apply.
-4. A PARAMETER_CHANGE typically affects 15-30% of tasks.
-5. A SCOPE_ADD typically adds tasks without removing.
-6. A SCOPE_REMOVE typically removes one group."""
-
-
-# =============================================================================
-# AGENT 5: SURGEON — UPDATE
-# =============================================================================
-
-SURGEON_UPDATE_SYSTEM = """You are updating specific tasks in a project plot to reflect a change.
-
-CHANGE INSTRUCTION: "{instruction}"
-
-TASKS TO MODIFY:
-{affected_tasks_detail}
-
-PRESERVED TASKS (context only — do NOT modify):
-{preserved_tasks_list}
-
-{new_tasks_instruction}
-
-For MODIFIED tasks: return updated title, description, phase_slug, checklist, acceptance_criteria.
-For NEW tasks: return complete task data including estimate_hours, blocked_by_titles, role, etc.
-
-CRITICAL: Only change what the instruction requires. Preserve everything else."""
 
 
 # =============================================================================
@@ -668,7 +590,7 @@ QUALITY STANDARDS (MANDATORY)
 
 4. PROFESSIONAL — Write as a domain expert. Use industry-standard terminology, frameworks, and best practices. Match the formality level to the audience (technical for engineering, executive for leadership, practical for operations).
 
-5. INTERNALLY CONSISTENT — Numbers add up. Dates are sequential. Cross-references are accurate. If you mention "5 phases" somewhere, there should be 5 phases in the data.
+5. INTERNALLY CONSISTENT — Numbers add up. Dates are sequential. Cross-references are accurate. If you mention "5 categories" somewhere, there should be 5 categories in the data.
 
 6. REALISTIC DETAIL — Include specific numbers, dates, names, and figures that feel real. A budget should have line items that total correctly. A timeline should have dates that make sense. An email should reference specific deliverables from the project.
 
@@ -681,132 +603,7 @@ TYPE-SPECIFIC INSTRUCTIONS
 CRITICAL: Generate content that is IMMEDIATELY useful without editing. A user should open this and think "this is exactly what I needed" — not "this is a decent starting point." Aim for output quality that makes users want to share it."""
 
 
-# Per-type detailed instructions injected into ARTIFACT_SYSTEM
-ARTIFACT_TYPE_INSTRUCTIONS: dict[str, str] = {
-    "spreadsheet": """TYPE: SPREADSHEET
-Return a JSON object with "headers" (list of strings) and "rows" (list of lists of strings).
-
-REQUIREMENTS:
-- Include 10-25 rows of realistic, detailed data relevant to this specific project
-- Headers should be domain-specific and descriptive: "Vendor Name", "Monthly Cost ($)", "Contract End Date", "Owner", "Status" — NOT "Column A", "Item"
-- Include 5-8 columns minimum — enough to be genuinely useful as a working document
-- Include variety in the data: different statuses, priorities, completion states, price ranges, dates
-- Numbers must be realistic and varied: $1,247 not $1,000; 3.5 hours not 5 hours; 87% not 80%
-- Include calculated/summary columns where useful: totals, percentages, status indicators, conditional formatting cues
-- Each row must be unique with distinct, realistic data — no "Example 1", "Sample A", "Item 3"
-- String values in rows — format numbers as strings: "$1,247", "85%", "3.5h", "Q2 2026"
-- LAST ROW should be a summary/total row where appropriate (bold headers like "TOTAL", with actual sums)
-- Think about what a PM or team lead would actually put in this spreadsheet for this project""",
-
-    "document": """TYPE: DOCUMENT
-Return a JSON object with "sections" (list of objects, each with "heading" and "content" strings).
-
-REQUIREMENTS:
-- Generate 5-8 substantive sections that thoroughly cover the topic
-- Each section's content should be 150-400 words using RICH markdown:
-  - Use **bold** for emphasis and key terms
-  - Use bullet lists (- ) for items, numbered lists (1. ) for ordered steps
-  - Use sub-headings (### ) within sections for complex topics
-  - Use tables (| col | col |) where comparison or structured data adds value
-  - Use > blockquotes for key callouts, decisions, or important notes
-  - Use horizontal rules (---) to separate distinct subtopics within a section
-- First section MUST be an Executive Summary / Overview (concise, 2-3 paragraphs)
-- Last section MUST be concrete Next Steps / Action Items with owners and deadlines
-- Section headings must be specific to the project: "Q2 Launch Timeline & Milestones" not "Timeline"
-- Content must reference actual project details — names, numbers, dates, deliverables from context
-- Write with authority — this should read like a senior consultant's deliverable, not an AI outline
-- Avoid generic advice ("it's important to plan carefully"). Instead, give specific recommendations
-- Include data points, metrics, benchmarks, or industry references where relevant""",
-
-    "checklist": """TYPE: CHECKLIST
-Return a JSON object with "items" (list of objects, each with "title", "checked" (boolean), "category" (string), and optionally "description" (string)).
-
-REQUIREMENTS:
-- Generate 15-30 items organized into 4-7 logical categories
-- Item titles must be ACTIONABLE and SPECIFIC:
-  - GOOD: "Confirm venue capacity for 200 attendees and request AV setup quote"
-  - BAD: "Check venue"
-  - GOOD: "Draft social media announcement copy for LinkedIn, Twitter, and newsletter"
-  - BAD: "Write social posts"
-- Categories should cover distinct aspects: "Pre-launch", "Technical Setup", "Communications", "Budget & Contracts", "Day-of Logistics", "Post-event Follow-up"
-- Order items WITHIN each category by logical execution sequence (dependencies first)
-- Set all items to checked: false (fresh checklist for user to work through)
-- Add "description" field (1-2 sentences) for items that need:
-  - Specific requirements or specifications
-  - Links to related resources
-  - Deadlines or dependencies
-  - Acceptance criteria
-- Each category should have 3-7 items — merge small categories, split large ones
-- Include a few "often forgotten" items that show expertise (e.g., "Test email deliverability before bulk send")""",
-
-    "email": """TYPE: EMAIL
-Return a JSON object with "subject" (string), "to" (string), and "body" (string with full markdown).
-
-REQUIREMENTS:
-- Subject line: specific, professional, and action-oriented
-  - GOOD: "Q2 Marketing Campaign — Kickoff Meeting & Content Calendar Review (May 15)"
-  - BAD: "Meeting Request" or "Quick question"
-- "to" field: contextual recipient indicator (marketing-team@company.com, cto@company.com, vendor-name@example.com)
-- Body: a COMPLETE, genuinely ready-to-send professional email:
-  - Proper greeting matching relationship: "Hi Sarah," (peer) vs "Dear Marketing Team," (group)
-  - Opening paragraph: clear purpose and context in 2-3 sentences
-  - Body paragraphs (2-3): specific details, dates, asks, decisions needed
-    - Reference actual project deliverables, timelines, and metrics from context
-    - Include specific dates, amounts, or figures (not "soon" or "the budget")
-  - Bullet list of action items or key points (if applicable)
-  - Clear next step: "Please confirm by Friday May 16th" or "I'll send the follow-up deck by EOD"
-  - Professional sign-off: "Best regards," / "Thanks," + realistic name placeholder
-- Use markdown: **bold** for deadlines and key asks, bullet lists for multiple items
-- Tone: confident, concise, professional — the kind of email that gets responses
-- The email should be GENUINELY SENDABLE with minimal editing — not a template with blanks""",
-
-    "code": """TYPE: CODE
-Return a JSON object with "filename" (string), "language" (string), and "content" (string with the full code).
-
-REQUIREMENTS:
-- Filename: descriptive and conventional: "budget-tracker.py", "deploy.yml", "api-client.ts" — NOT "script.py" or "code.txt"
-- Language: exact language/format identifier (python, typescript, yaml, sql, bash, etc.)
-- Code quality — this should be PRODUCTION-GRADE, not a tutorial example:
-  - Complete and functional — someone can copy-paste and run/use this
-  - Proper error handling, input validation, and edge case coverage
-  - Clear comments for complex logic (not obvious things like "# import os")
-  - Type hints / annotations where the language supports them
-  - Follow language-specific conventions (PEP 8 for Python, ESLint standards for JS/TS)
-- For configuration files (YAML, JSON, TOML, Dockerfile):
-  - Include ALL necessary fields with realistic, project-specific values
-  - Add inline comments explaining non-obvious settings
-  - Include environment-specific sections where relevant (dev, staging, prod)
-- For scripts and programs:
-  - Clear entry point (main function, CLI args, etc.)
-  - Realistic example values in comments or defaults
-  - Error messages that are helpful (not just "Error occurred")
-- Output should be 50-200 lines — substantial enough to be useful, not bloated""",
-
-    "visual": """TYPE: VISUAL
-Return a JSON object with "description" (string), "layout" (string), and "elements" (list of dicts).
-
-REQUIREMENTS:
-- Description: 2-3 sentences explaining purpose, audience, and key insight of this visual
-- Layout: select the most appropriate: "flowchart", "grid", "hierarchy", "timeline", "diagram"
-- Elements: detailed list of 8-18 components, each with:
-  - "label": Clear, concise display text (2-8 words)
-  - "type": Element type (box, decision, process, arrow, start, end, connector, group, note)
-  - "position": Semantic position info (root, level-1, level-2, or connection targets)
-  - "color": Hex color for visual grouping and hierarchy
-  - "connections": List of target element labels this connects to (for flow diagrams)
-- Visual design principles:
-  - Group related elements with consistent colors
-  - Use hierarchy to show importance (larger/bolder = more important)
-  - Flow should read left-to-right or top-to-bottom
-  - Include decision diamonds for conditional paths in flowcharts
-  - Add annotation/note elements for key callouts
-- Elements must tell a complete, logical story about the process/structure
-- Include start and end nodes for flowcharts
-- For timelines: include date/period markers in labels""",
-}
-
-
-# Default instructions for unknown types
+# Default instructions for unknown artifact types (fallback when block registry has no instructions)
 _DEFAULT_TYPE_INSTRUCTIONS = """Return a well-structured JSON object with clear, organized content relevant to the artifact title.
 Include enough detail to be immediately useful — this is a professional document, not a placeholder."""
 
@@ -829,7 +626,7 @@ CURRENT TASK: {task_title}
 
 Status: {task_status}
 Priority: {task_priority}
-Phase: {task_phase}
+Group: {task_phase}
 {due_date_block}
 {estimate_block}
 {role_block}
@@ -899,12 +696,12 @@ PLOT_INTENT_ROUTER_SYSTEM = """You are an intent classifier for a project manage
 PLOT CONTEXT:
 - Title: "{plot_title}"
 - Total tasks: {total_tasks}
-- Phases: {phase_names}
+- Groups: {group_names}
 
 INTENTS:
 - READ: The user wants specific factual information about the plot (counts, lists, filters, lookups).
   Examples: "How many tasks are in Design?", "What's the completion rate?", "Show me blocked tasks", "List all high priority tasks"
-- MODIFY: The user wants to change the plot (add/remove/update tasks, phases, or scope).
+- MODIFY: The user wants to change the plot (add/remove/update tasks, groups, or scope).
   Examples: "Add 3 QA tasks", "Remove the testing phase", "Change priority of design tasks to high", "Add a marketing track"
 - PROGRESS: The user wants an overall health assessment, risk analysis, or strategic progress review.
   Examples: "How is the project going?", "Are we on track?", "Any risks?", "What should I focus on?", "Give me a progress report"
@@ -951,7 +748,7 @@ Description: {plot_description}
 
 {statistics_block}
 
-{phases_block}
+{groups_block}
 
 {tasks_block}
 
@@ -961,8 +758,8 @@ RULES
 
 1. Answer directly using the provided statistics — NEVER re-count or re-calculate. The numbers above are exact.
 2. Use markdown for formatting (bold, lists, tables where helpful).
-3. Reference actual task titles and phase names when relevant.
-4. Be concise but thorough. If the question is about a specific phase, focus on that phase.
+3. Reference actual task titles and group names when relevant.
+4. Be concise but thorough. If the question is about a specific group, focus on that group.
 5. Never suggest modifications unless the user explicitly asks. You are read-only.
 6. If asked something not covered by the data above, say so honestly.
 7. For greetings or off-topic messages, be friendly and briefly describe what you can help with."""
@@ -980,7 +777,7 @@ CURRENT PLOT
 
 Title: "{plot_title}"
 Total tasks: {total_tasks}
-Phases (slug → name): {phase_map}
+Grouping options (slug → name): {grouping_options_map}
 
 EXISTING TASKS:
 {task_list}
@@ -1003,12 +800,12 @@ OUTPUT REQUIREMENTS
 3. REMOVED_TITLES: Exact titles of tasks to delete. Be CONSERVATIVE — only remove tasks that truly no longer apply.
 
 4. MODIFIED_TASKS: Tasks to update. Include original_title (exact match) and new field values.
-   - phase_slug MUST be one of: {phase_slugs}
+   - grouping_value MUST be one of: {grouping_slugs}
 
 5. NEW_TASKS: Tasks to add.
-   - phase_slug MUST be one of: {phase_slugs}
+   - grouping_value MUST be one of: {grouping_slugs}
    - order should continue from the highest existing order ({max_order})
-   - Every title MUST start with a verb
+   - {task_title_rules}
    - Titles should be 4-10 words, specific and actionable
 
 ═══════════════════════════════════════
@@ -1029,9 +826,9 @@ CUSTOM PROPERTIES
 
 {custom_properties_block}
 
-You MAY add new_custom_properties when the change introduces genuinely new dimensions that don't exist yet (e.g., adding a "Budget" track to a project that didn't have one).
-For new/modified tasks, set custom_property_values using the property slug as key. For select properties, values MUST exactly match defined option labels.
-Allowed types: text, number, select, date, checkbox, url. Do NOT duplicate system properties (status, priority, phase, due_date, assigned_to)."""
+You MAY add new_custom_properties when the change introduces genuinely new dimensions that don't exist yet (e.g., adding a "Budget" track to a project that didn't have one). Any new property MUST apply to ALL tasks.
+For new/modified tasks, you MUST set custom_property_values for EVERY property using the property slug as key. For select properties, values MUST exactly match defined option labels. Never skip a property.
+Allowed types: text, number, select, date, checkbox, url. Do NOT duplicate system properties (status, priority, due_date, assigned_to) or the grouping property."""
 
 
 # =============================================================================
@@ -1050,7 +847,7 @@ Start Date: {start_date}
 Target Date: {target_date}
 Today: {today}
 
-{phases_block}
+{groups_block}
 
 {tasks_block}
 
@@ -1077,7 +874,7 @@ Generate a comprehensive progress report:
 
 4. INSIGHTS: Generate 3-8 actionable insights. Types:
    - overdue: Tasks past their due date
-   - ahead: Tasks/phases completing faster than expected
+   - ahead: Tasks/groups completing faster than expected
    - bottleneck: Tasks blocking many others
    - risk: Potential problems before they happen
    - milestone: Notable achievements or completion markers
@@ -1089,7 +886,7 @@ Generate a comprehensive progress report:
 RULES
 ═══════════════════════════════════════
 
-- Be SPECIFIC: Reference actual task titles and phase names.
+- Be SPECIFIC: Reference actual task titles and group names.
 - Be ACTIONABLE: Every insight should have a clear suggested_action.
 - Prioritize by severity: critical issues first.
 - Don't state the obvious (e.g. "there are tasks" is not an insight).
@@ -1111,7 +908,7 @@ PROJECT: {plot_title}
 
 TASK TO RESEARCH: {task_title}
 Current Description: {task_description}
-Phase: {task_phase}
+Group: {task_phase}
 Priority: {task_priority}
 
 {related_tasks_block}
@@ -1146,7 +943,7 @@ RULES
 ═══════════════════════════════════════
 
 - Think like a domain expert who has done this type of work before.
-- Subtask titles MUST start with a verb.
+- {task_title_rules}
 - Be specific to THIS project — don't give generic advice.
 - Estimates should be realistic, not optimistic.
 - Each subtask should be independently completable."""
@@ -1237,7 +1034,7 @@ Description: {plot_description}
 
 {statistics_block}
 
-{phases_block}
+{groups_block}
 
 {tasks_block}
 
@@ -1268,7 +1065,7 @@ RULES
 ═══════════════════════════════════════
 
 1. Write for the specified AUDIENCE — adjust formality, detail level, and jargon.
-2. Reference SPECIFIC tasks, phases, and metrics — never be vague.
+2. Reference SPECIFIC tasks, groups, and metrics — never be vague.
 3. Use markdown formatting: headers, bold, lists, tables where appropriate.
 4. Include KEY_POINTS: 3-5 takeaways someone can scan in 30 seconds.
 5. Be professional and concise — respect the reader's time.

@@ -1,6 +1,6 @@
 // =============================================================================
 // FILTER DROPDOWN
-// Multi-facet filter menu for status, priority, phase, and custom properties
+// Multi-facet filter menu for status, priority, and custom properties
 // =============================================================================
 
 import { Button } from '@/components/ui/button'
@@ -13,7 +13,7 @@ import {
   DropdownMenuCheckboxItem,
 } from '@/components/ui/dropdown-menu'
 import { FilterIcon } from '@/components/icons'
-import type { Phase, PropertyDefinition } from '@/types'
+import type { PropertyDefinition } from '@/types'
 import {
   getStatusOptions,
   getPriorityOptions,
@@ -22,12 +22,10 @@ import { STATUS_OPTIONS, PRIORITY_OPTIONS } from './types'
 import type { FilterState } from './types'
 
 export function FilterDropdown({
-  phases,
   filters,
   onChange,
   propertyDefinitions = [],
 }: {
-  phases: Phase[]
   filters: FilterState
   onChange: (filters: FilterState) => void
   propertyDefinitions?: PropertyDefinition[]
@@ -41,9 +39,9 @@ export function FilterDropdown({
     : PRIORITY_OPTIONS
 
   const customCounts = Object.values(filters.customProperties || {}).reduce((sum, arr) => sum + arr.length, 0)
-  const activeCount = filters.status.length + filters.priority.length + filters.phase.length + customCounts
+  const activeCount = filters.status.length + filters.priority.length + customCounts
 
-  const toggleFilter = (type: 'status' | 'priority' | 'phase', value: string) => {
+  const toggleFilter = (type: 'status' | 'priority', value: string) => {
     const current = filters[type]
     const updated = current.includes(value)
       ? current.filter((v) => v !== value)
@@ -62,7 +60,7 @@ export function FilterDropdown({
   }
 
   const clearAll = () => {
-    onChange({ status: [], priority: [], phase: [], customProperties: {} })
+    onChange({ status: [], priority: [], customProperties: {} })
   }
 
   // Only select/multi_select properties with options can be filtered
@@ -121,24 +119,6 @@ export function FilterDropdown({
             onCheckedChange={() => toggleFilter('priority', option.value)}
           >
             {option.label}
-          </DropdownMenuCheckboxItem>
-        ))}
-
-        <DropdownMenuSeparator />
-
-        {/* Phase */}
-        <DropdownMenuLabel className="text-xs text-muted-foreground">Phase</DropdownMenuLabel>
-        {phases.map((phase) => (
-          <DropdownMenuCheckboxItem
-            key={phase.id}
-            className="pl-6"
-            checked={filters.phase.includes(phase.id)}
-            onCheckedChange={() => toggleFilter('phase', phase.id)}
-          >
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="color-dot" style={{ backgroundColor: phase.color }} />
-              <span className="truncate">{phase.name}</span>
-            </div>
           </DropdownMenuCheckboxItem>
         ))}
 

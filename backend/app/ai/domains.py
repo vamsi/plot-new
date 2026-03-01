@@ -294,6 +294,74 @@ _register(DomainAdapter(
 ))
 
 _register(DomainAdapter(
+    name="Research",
+    domain="research",
+    knowledge=[
+        "Define evaluation criteria BEFORE researching options to avoid confirmation bias",
+        "Weighted scoring matrices make subjective comparisons more objective",
+        "Primary research (interviews, surveys) is more actionable than secondary research alone",
+        "Always document methodology so findings are reproducible and defensible",
+        "Compare at least 3 options — 2 creates a false binary, 5+ creates decision paralysis",
+        "Total Cost of Ownership (TCO) matters more than sticker price for tool/vendor decisions",
+        "SWOT analysis (Strengths, Weaknesses, Opportunities, Threats) structures strategic analysis",
+        "Separate must-have criteria from nice-to-have to simplify final decisions",
+        "Include a 'do nothing' or 'status quo' option as a baseline for comparison",
+    ],
+    expected_groups=[
+        "Define Criteria", "Research & Data Collection", "Analysis & Comparison",
+        "Synthesis & Recommendation", "Validation",
+    ],
+    common_misses=[
+        "Defining success criteria upfront", "Stakeholder input on evaluation weights",
+        "Hidden costs and switching costs", "Reference checks or case studies",
+        "Risk assessment per option", "Implementation effort comparison",
+    ],
+    pitfalls=[
+        "Anchoring on the first option researched",
+        "Comparing features without weighting by importance",
+        "Not testing with real-world scenarios (POC/pilot)",
+        "Analysis paralysis — setting a decision deadline",
+    ],
+))
+
+_register(DomainAdapter(
+    name="Travel",
+    domain="travel",
+    knowledge=[
+        "Book flights 6-8 weeks ahead for domestic, 8-12 weeks for international (optimal pricing)",
+        "Hotels in major cities: book 4-8 weeks ahead; popular destinations in peak season: 3-6 months",
+        "Passport renewal takes 6-8 weeks (expedited: 2-3 weeks for extra fee)",
+        "Visa processing varies: ESTA (US) is instant, Schengen visa takes 2-4 weeks, India/China 1-2 weeks",
+        "Transit cards save time and money: Suica/Pasmo (Japan), Oyster (London), Navigo (Paris), T-money (Seoul)",
+        "Pack for weather AND walking — comfortable shoes are the most-forgotten essential",
+        "Travel insurance should cover medical evacuation (especially for remote destinations)",
+        "Time zones: schedule first day light; avoid booking early activities after long-haul flights",
+        "Local SIM cards or eSIMs are cheaper than international roaming (buy at airport or order ahead)",
+        "Currency: notify your bank before travel; withdraw local currency at ATMs, avoid airport exchange",
+        "Shoulder season (just before/after peak) offers 30-50% savings with similar weather",
+    ],
+    expected_groups=[
+        "Pre-Trip Planning", "Booking & Reservations",
+        "Packing & Preparation", "Daily Itinerary",
+        "Budget & Finances",
+    ],
+    common_misses=[
+        "Travel insurance purchase", "Passport/visa validity check",
+        "Bank/card travel notifications", "Phone plan / eSIM setup",
+        "Copies of important documents", "Airport transfer booking",
+        "Restaurant reservations for popular spots", "Activity/attraction pre-booking",
+        "Packing list", "Emergency contacts at destination",
+    ],
+    pitfalls=[
+        "Overbooking activities — leave buffer for rest and spontaneity",
+        "Not checking visa requirements early enough",
+        "Booking non-refundable before confirming all dates",
+        "Ignoring jet lag when planning first-day activities",
+        "Forgetting to check if attractions are closed on certain days",
+    ],
+))
+
+_register(DomainAdapter(
     name="Personal",
     domain="personal",
     knowledge=[
@@ -316,13 +384,3 @@ _register(DomainAdapter(
 def get_intent_adapter(intent: str) -> DomainAdapter | None:
     """Look up intent adapter by intent key."""
     return _ADAPTERS.get(intent)
-
-
-def get_all_intents() -> list[str]:
-    """Return all registered intent keys."""
-    return list(_ADAPTERS.keys())
-
-
-def get_all_adapters() -> dict[str, DomainAdapter]:
-    """Return all registered adapters (read-only copy)."""
-    return dict(_ADAPTERS)

@@ -4,7 +4,6 @@ import type {
   Thread,
   Message,
   Artifact,
-  PhaseConfig,
   PropertyDefinition,
   PlotCollaborator,
   PlotShare,
@@ -47,7 +46,6 @@ export function createMockPlot(overrides: Partial<Plot> = {}): Plot {
     plot_score: 85,
     ai_insights: {},
     risks: [],
-    phases: [],
     property_definitions: [],
     is_public: false,
     is_template: false,
@@ -71,7 +69,6 @@ export function createMockTask(overrides: Partial<Task> = {}): Task {
     description: 'A test task description',
     status: 'todo',
     priority: 'medium',
-    phase_id: undefined,
     order: 0,
     due_date: undefined,
     ai_generated: false,
@@ -142,18 +139,6 @@ export function createMockArtifact(overrides: Partial<Artifact> = {}): Artifact 
     generated_by_message_id: undefined,
     created_at: '2025-01-01T00:00:00Z',
     updated_at: '2025-01-01T00:00:00Z',
-    ...overrides,
-  }
-}
-
-export function createMockPhase(overrides: Partial<PhaseConfig> = {}): PhaseConfig {
-  return {
-    id: nextId('phase'),
-    name: 'Phase 1',
-    slug: 'phase-1',
-    color: '#3B82F6',
-    order: 0,
-    description: 'First phase',
     ...overrides,
   }
 }

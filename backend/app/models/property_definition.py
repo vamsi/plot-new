@@ -32,7 +32,7 @@ class PropertyDefinition(BaseModel):
     config = Column(json_type, default=lambda: {})
 
     # Relationships
-    plot = relationship("Plot", back_populates="property_definitions")
+    plot = relationship("Plot", back_populates="property_definitions", foreign_keys=[plot_id])
     options = relationship(
         "SelectOption",
         back_populates="property_definition",

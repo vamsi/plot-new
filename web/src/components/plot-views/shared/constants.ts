@@ -58,16 +58,18 @@ export const PRIORITY_OPTIONS = [
 ] as const
 
 /**
- * Color palette for plot phases.
- * Used in phase settings dialog and outline phase color picker.
+ * Color palette for select option dots and color pickers.
  */
-export const PHASE_COLORS = [
+export const OPTION_COLORS = [
   '#6366f1', '#8b5cf6', '#a855f7', '#ec4899',
   '#f43f5e', '#ef4444', '#f97316', '#f59e0b',
   '#eab308', '#84cc16', '#22c55e', '#10b981',
   '#14b8a6', '#06b6d4', '#0ea5e9', '#3b82f6',
   '#6b7280', '#78716c',
 ]
+
+/** @deprecated Use OPTION_COLORS instead */
+export const PHASE_COLORS = OPTION_COLORS
 
 /**
  * Quick date presets for due date pickers.

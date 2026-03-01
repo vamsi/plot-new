@@ -44,7 +44,6 @@ const ZOOM_HEADER_CONFIG: Record<ZoomLevel, { top: 'month' | 'quarter' | 'year';
 }
 
 export function TimelineView({
-  phases,
   tasks,
   onTaskClick,
   onTaskUpdate: onTaskUpdateProp,
@@ -69,13 +68,12 @@ export function TimelineView({
   useEffect(() => { setLocalTasks(tasks) }, [tasks])
 
   // ── Groups ──
-  const currentGroupBy = viewSettings?.groupBy ?? 'phase'
+  const currentGroupBy = viewSettings?.groupBy ?? 'status'
   const groups = useMemo(() => groupTasks({
     tasks: localTasks,
     groupBy: currentGroupBy,
-    phases,
     propertyDefinitions,
-  }), [localTasks, currentGroupBy, phases, propertyDefinitions])
+  }), [localTasks, currentGroupBy, propertyDefinitions])
 
   // Keep localTasks accessible from drag hook via ref
   const localTasksRef = useRef(localTasks)

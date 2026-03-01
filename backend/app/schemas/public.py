@@ -3,7 +3,6 @@ from typing import Any, Optional, List
 from uuid import UUID
 from datetime import date, datetime
 from app.schemas.base import BaseSchema
-from app.schemas.phase import PhaseResponse
 from app.schemas.property import PropertyDefinitionResponse
 from app.models.enum import ArtifactType
 
@@ -20,7 +19,7 @@ class SharedPlotResponse(BaseSchema):
     start_date: Optional[date]
     end_date: Optional[date]
     duration_days: Optional[int]
-    phases: List[PhaseResponse]
+    primary_property_id: Optional[UUID] = None
     property_definitions: List[PropertyDefinitionResponse] = []
     is_public: bool
     total_tasks: int
@@ -49,7 +48,6 @@ class SharedTaskResponse(BaseSchema):
     description: Optional[str]
     status: str
     priority: str
-    phase_id: Optional[UUID]
     order: int
     due_date: Optional[date]
     plot_id: UUID
@@ -76,21 +74,21 @@ class SharedArtifactResponse(BaseSchema):
     updated_at: datetime
 
 
-class SharedPhaseStats(BaseSchema):
-    """Computed per-phase statistics for showcase display."""
+class SharedGroupStats(BaseSchema):
+    """Computed per-group statistics for showcase display."""
 
-    phase_id: UUID
+    group_id: UUID
     total_tasks: int
     completed_tasks: int
 
 
 class SharedPlotWithTasksResponse(BaseSchema):
-    """Public plot response including tasks, views, and phase stats."""
+    """Public plot response including tasks, views, and group stats."""
 
     plot: SharedPlotResponse
     tasks: List[SharedTaskResponse]
     views: List[Any] = []  # Actual view objects (id, name, layout, config)
-    phase_stats: List[SharedPhaseStats] = []
+    group_stats: List[SharedGroupStats] = []
 
 
 class PlotShareResponse(BaseSchema):

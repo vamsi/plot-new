@@ -7,8 +7,8 @@ import { useOutlineData } from './use-outline-data'
 import { OutlineHero } from './outline-hero'
 import { OutlineExecutiveSummary } from './outline-executive-summary'
 import { OutlineMetrics } from './outline-metrics'
-import { OutlinePhaseTimeline } from './outline-phase-timeline'
-import { OutlinePhaseTasks } from './outline-phase-tasks'
+import { OutlineGroupTimeline } from './outline-phase-timeline'
+import { OutlineGroupTasks } from './outline-phase-tasks'
 import { OutlineRisks } from './outline-risks'
 import { OutlineArtifacts } from './outline-artifacts'
 import { OutlineFooter } from './outline-footer'
@@ -67,13 +67,13 @@ export function OutlineReadOnly({
         durationLabel={outline.durationLabel}
         totalHours={outline.totalHours}
         riskCount={outline.riskCount}
-        phases={outline.phases}
+        groups={outline.groups}
       />
 
-      <OutlinePhaseTimeline phases={outline.phases} />
+      <OutlineGroupTimeline groups={outline.groups} />
 
-      <OutlinePhaseTasks
-        phases={outline.phases}
+      <OutlineGroupTasks
+        groups={outline.groups}
         onTaskClick={onTaskClick}
       />
 

@@ -2,7 +2,7 @@
 // GENERATION SIDECAR — Chat-narrated progress during plan generation
 // =============================================================================
 //
-// Shows AI-narrated messages as generation progresses. Phase confirmation
+// Shows AI-narrated messages as generation progresses. Organization confirmation
 // becomes a natural conversation with full message history.
 //
 
@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Logo, SendIcon, CheckIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { MarkdownMessage } from '@/components/task-detail/markdown-message'
-import type { AIProposedPhase } from '@/types'
+import type { AIOrganizationOption } from '@/types'
 
 // =============================================================================
 // TYPES
@@ -32,7 +32,7 @@ export interface GenSidecarMessage {
   id: string
   role: 'user' | 'assistant' | 'loading'
   content: string
-  phases?: AIProposedPhase[]
+  options?: AIOrganizationOption[]
   assumptions?: string[]
   stages?: GenStage[]
 }
@@ -201,18 +201,18 @@ function GenMessageBubble({ message }: { message: GenSidecarMessage }) {
           )}
         </div>
 
-        {/* Phase list card */}
-        {message.phases && message.phases.length > 0 && (
+        {/* Organization options card */}
+        {message.options && message.options.length > 0 && (
           <div className="mt-2 bg-card border border-border rounded-xl px-3.5 py-2.5 space-y-2 text-left">
-            {message.phases.map((phase, j) => (
+            {message.options.map((option, j) => (
               <div key={j} className="flex items-start gap-2.5">
                 <div
                   className="color-dot-lg mt-1"
-                  style={{ backgroundColor: phase.color }}
+                  style={{ backgroundColor: option.color }}
                 />
                 <div className="min-w-0">
-                  <div className="text-sm font-medium text-foreground">{phase.name}</div>
-                  <div className="text-xs text-muted-foreground leading-relaxed">{phase.description}</div>
+                  <div className="text-sm font-medium text-foreground">{option.label}</div>
+                  <div className="text-xs text-muted-foreground leading-relaxed">{option.description}</div>
                 </div>
               </div>
             ))}
@@ -271,7 +271,7 @@ const TIPS = [
   'Use the timeline view to visualize task dependencies',
   'Tasks support rich markdown descriptions with checklists',
   'Pin important tasks to keep them visible at the top of your board',
-  'Use the board view to drag and drop tasks between phases',
+  'Use the board view to drag and drop tasks between groups',
   'Every task has its own AI thread for detailed planning',
 ]
 
@@ -494,7 +494,7 @@ export function GenerationSidecar({
         <GenActivityFooter stage={currentStage} count={activityCount} />
       )}
 
-      {/* Input footer — only during phase confirmation */}
+      {/* Input footer — only during organization confirmation */}
       {awaitingConfirmation && (
         <GenInputFooter
           isWaiting={isWaiting}

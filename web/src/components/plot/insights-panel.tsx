@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button'
 import { SparkIcon, AlertIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { api } from '@/lib/api'
-import type { Task, Phase, Risk, ProgressReport, ProgressInsight } from '@/types'
+import type { Task, Risk, ProgressReport, ProgressInsight } from '@/types'
 import { Loader2 } from 'lucide-react'
 
 // =============================================================================
@@ -19,7 +19,6 @@ import { Loader2 } from 'lucide-react'
 // =============================================================================
 
 interface InsightsPanelProps {
-  phases: Phase[]
   tasks: Task[]
   risks: Risk[]
   score?: number
@@ -143,7 +142,6 @@ function InsightsSkeleton() {
 // =============================================================================
 
 export function InsightsPanel({
-  phases,
   tasks,
   risks,
   score = 91,
@@ -248,16 +246,7 @@ export function InsightsPanel({
                     {tasksComplete}/{totalTasks}
                   </span>
                 </div>
-                <Progress value={totalTasks > 0 ? (tasksComplete / totalTasks) * 100 : 0} className="h-1.5 mb-4" />
-                <div className="space-y-2.5">
-                  {phases.slice(0, 4).map((phase) => (
-                    <div key={phase.id} className="flex items-center gap-3">
-                      <div className="color-dot-lg" style={{ backgroundColor: phase.color }} />
-                      <span className="text-sm text-muted-foreground flex-1 truncate">{phase.name}</span>
-                      <span className="text-sm font-medium text-foreground">{phase.progress}%</span>
-                    </div>
-                  ))}
-                </div>
+                <Progress value={totalTasks > 0 ? (tasksComplete / totalTasks) * 100 : 0} className="h-1.5" />
               </section>
 
               {/* Risks */}

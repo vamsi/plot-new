@@ -1,20 +1,20 @@
 // =============================================================================
-// PLAN BRIEF PHASE CARDS
-// Professional phase cards with progress visualization and key tasks
+// PLAN BRIEF GROUP CARDS
+// Professional group cards with progress visualization and key tasks
 // =============================================================================
 
 import { cn } from '@/lib/utils'
 import { useScrollReveal } from '@/components/outline'
-import type { OutlinePhase } from '@/components/outline'
+import type { OutlineGroup } from '@/components/outline'
 
-interface BriefPhaseCardsProps {
-  phases: OutlinePhase[]
+interface BriefGroupCardsProps {
+  groups: OutlineGroup[]
 }
 
-export function BriefPhaseCards({ phases }: BriefPhaseCardsProps) {
+export function BriefGroupCards({ groups }: BriefGroupCardsProps) {
   const { ref, isVisible } = useScrollReveal()
 
-  if (phases.length === 0) return null
+  if (groups.length === 0) return null
 
   return (
     <section
@@ -22,11 +22,11 @@ export function BriefPhaseCards({ phases }: BriefPhaseCardsProps) {
       className={`transition-all duration-700 ease-out ${isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'}`}
     >
       <div className="brief-container py-14">
-        <h2 className="brief-section-heading mb-8">Phase Breakdown</h2>
+        <h2 className="brief-section-heading mb-8">Group Breakdown</h2>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {phases.map((phase, i) => (
-            <PhaseCard key={phase.id} phase={phase} index={i} />
+          {groups.map((group, i) => (
+            <GroupCard key={group.id} group={group} index={i} />
           ))}
         </div>
       </div>
@@ -34,9 +34,9 @@ export function BriefPhaseCards({ phases }: BriefPhaseCardsProps) {
   )
 }
 
-function PhaseCard({ phase, index }: { phase: OutlinePhase; index: number }) {
-  const topTasks = phase.tasks.slice(0, 4)
-  const remaining = phase.tasks.length - topTasks.length
+function GroupCard({ group, index }: { group: OutlineGroup; index: number }) {
+  const topTasks = group.tasks.slice(0, 4)
+  const remaining = group.tasks.length - topTasks.length
 
   return (
     <div
@@ -46,41 +46,41 @@ function PhaseCard({ phase, index }: { phase: OutlinePhase; index: number }) {
       {/* Top color accent bar */}
       <div
         className="absolute top-0 left-0 right-0 h-1 rounded-t-2xl"
-        style={{ backgroundColor: phase.color }}
+        style={{ backgroundColor: group.color }}
       />
 
       {/* Header */}
       <div className="flex items-center gap-3 mb-4">
         <div
           className="w-10 h-10 rounded-xl flex items-center justify-center text-white text-sm font-bold flex-shrink-0 shadow-md"
-          style={{ backgroundColor: phase.color }}
+          style={{ backgroundColor: group.color }}
         >
           {index + 1}
         </div>
         <div className="flex-1 min-w-0">
-          <h3 className="text-sm font-bold text-foreground truncate">{phase.name}</h3>
-          {phase.weeksLabel && (
-            <p className="text-xs text-muted-foreground font-medium">{phase.weeksLabel}</p>
+          <h3 className="text-sm font-bold text-foreground truncate">{group.name}</h3>
+          {group.weeksLabel && (
+            <p className="text-xs text-muted-foreground font-medium">{group.weeksLabel}</p>
           )}
         </div>
       </div>
 
       {/* Description */}
-      {phase.description && (
-        <p className="text-xs text-muted-foreground mb-4 line-clamp-2 leading-relaxed">{phase.description}</p>
+      {group.description && (
+        <p className="text-xs text-muted-foreground mb-4 line-clamp-2 leading-relaxed">{group.description}</p>
       )}
 
       {/* Progress ring + stats */}
       <div className="flex items-center gap-4 mb-4">
         <ProgressRing
-          percentage={phase.progressPct}
-          color={phase.color}
+          percentage={group.progressPct}
+          color={group.color}
           size={52}
         />
         <div>
-          <p className="text-xl font-bold text-foreground tabular-nums">{phase.progressPct}%</p>
+          <p className="text-xl font-bold text-foreground tabular-nums">{group.progressPct}%</p>
           <p className="text-xs text-muted-foreground font-medium">
-            {phase.completedCount}/{phase.taskCount} tasks
+            {group.completedCount}/{group.taskCount} tasks
           </p>
         </div>
       </div>
@@ -160,3 +160,6 @@ function ProgressRing({
     </svg>
   )
 }
+
+// Backward-compatible export alias
+export { BriefGroupCards as BriefPhaseCards }

@@ -7,7 +7,7 @@ import type { Task } from '@/types'
 
 interface TimelineBarProps {
   task: Task
-  phaseColor: string
+  groupColor: string
   left: number
   width: number
   isDragging: boolean
@@ -15,7 +15,7 @@ interface TimelineBarProps {
   dayWidth: number
 }
 
-export function TimelineBar({ task, phaseColor, left, width, isDragging, onMouseDown, dayWidth }: TimelineBarProps) {
+export function TimelineBar({ task, groupColor, left, width, isDragging, onMouseDown, dayWidth }: TimelineBarProps) {
   const isDone = task.is_done
   const isBlocked = task.status === 'blocked'
   const isInProgress = task.status === 'in_progress'
@@ -25,8 +25,8 @@ export function TimelineBar({ task, phaseColor, left, width, isDragging, onMouse
     : isBlocked
       ? 'var(--status-blocked)'
       : isInProgress
-        ? phaseColor
-        : `${phaseColor}80`
+        ? groupColor
+        : `${groupColor}80`
 
   return (
     <div

@@ -12,7 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import type { Phase, PropertyDefinition, PlotCollaborator } from '@/types'
+import type { PropertyDefinition, PlotCollaborator } from '@/types'
 import { CustomPropertyEditor } from './shared/custom-property-editor'
 import { PROPERTY_TYPE_CONFIG } from './shared/constants'
 
@@ -23,10 +23,7 @@ import { PROPERTY_TYPE_CONFIG } from './shared/constants'
 interface CreateTaskDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  phases: Phase[]
-  /** Pre-selected phase (from the column/group the user clicked "Add new" in) */
-  defaultPhase?: string
-  /** Pre-fill defaults for any form field (overrides defaultPhase when set) */
+  /** Pre-fill defaults for any form field */
   defaults?: Partial<CreateTaskFormData>
   onSubmit: (data: CreateTaskFormData) => Promise<void>
   propertyDefinitions?: PropertyDefinition[]
@@ -38,7 +35,6 @@ interface CreateTaskDialogProps {
 export interface CreateTaskFormData {
   title: string
   description?: string
-  phase_id?: string
   priority?: string
   status?: string
   due_date?: string
@@ -70,17 +66,13 @@ const PRIORITY_OPTIONS = [
 export function CreateTaskDialog({
   open,
   onOpenChange,
-  phases,
-  defaultPhase,
   defaults,
   onSubmit,
   propertyDefinitions,
   collaborators,
 }: CreateTaskDialogProps) {
-  const effectivePhase = defaults?.phase_id ?? defaultPhase ?? phases[0]?.id ?? ''
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
-  const [phase, setPhase] = useState(effectivePhase)
   const [priority, setPriority] = useState<string>(defaults?.priority ?? 'medium')
   const [status, setStatus] = useState<string>(defaults?.status ?? 'todo')
   const [dueDate, setDueDate] = useState('')
@@ -93,7 +85,6 @@ export function CreateTaskDialog({
   const resetForm = () => {
     setTitle('')
     setDescription('')
-    setPhase(defaults?.phase_id ?? defaultPhase ?? phases[0]?.id ?? '')
     setPriority(defaults?.priority ?? 'medium')
     setStatus(defaults?.status ?? 'todo')
     setDueDate('')
@@ -114,7 +105,6 @@ export function CreateTaskDialog({
       await onSubmit({
         title: trimmedTitle,
         description: description.trim() || undefined,
-        phase_id: phase || undefined,
         priority,
         status,
         due_date: dueDate || undefined,
@@ -165,20 +155,8 @@ export function CreateTaskDialog({
             />
           </div>
 
-          {/* Two-column row: Phase + Priority */}
+          {/* Two-column row: Priority + Status */}
           <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-sm font-medium text-foreground mb-1.5 block">Phase</label>
-              <select
-                value={phase}
-                onChange={(e) => setPhase(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/50 focus:border-primary"
-              >
-                {phases.map((p) => (
-                  <option key={p.id} value={p.id}>{p.name}</option>
-                ))}
-              </select>
-            </div>
             <div>
               <label className="text-sm font-medium text-foreground mb-1.5 block">Priority</label>
               <select
@@ -191,10 +169,6 @@ export function CreateTaskDialog({
                 ))}
               </select>
             </div>
-          </div>
-
-          {/* Two-column row: Status + Due Date */}
-          <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-sm font-medium text-foreground mb-1.5 block">Status</label>
               <select
@@ -207,15 +181,17 @@ export function CreateTaskDialog({
                 ))}
               </select>
             </div>
-            <div>
-              <label className="text-sm font-medium text-foreground mb-1.5 block">Due Date</label>
-              <input
-                type="date"
-                value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/50 focus:border-primary"
-              />
-            </div>
+          </div>
+
+          {/* Due Date */}
+          <div>
+            <label className="text-sm font-medium text-foreground mb-1.5 block">Due Date</label>
+            <input
+              type="date"
+              value={dueDate}
+              onChange={(e) => setDueDate(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/50 focus:border-primary"
+            />
           </div>
 
           {/* Custom Properties */}

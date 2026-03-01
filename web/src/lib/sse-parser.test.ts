@@ -13,7 +13,7 @@ describe('parseSSEChunk', () => {
   it('parses multiple events in one chunk', () => {
     const buffer = [
       'data: {"type":"status","message":"Step 1"}',
-      'data: {"type":"phase","data":{"id":"p1","name":"Phase 1"}}',
+      'data: {"type":"grouping_option","data":{"id":"p1","label":"Group 1"}}',
       'data: {"type":"complete","data":{"plot_id":"plot-1"}}',
       '',
     ].join('\n')
@@ -22,18 +22,18 @@ describe('parseSSEChunk', () => {
 
     expect(events).toHaveLength(3)
     expect(events[0]).toEqual({ type: 'status', message: 'Step 1' })
-    expect(events[1]).toEqual({ type: 'phase', data: { id: 'p1', name: 'Phase 1' } })
+    expect(events[1]).toEqual({ type: 'grouping_option', data: { id: 'p1', label: 'Group 1' } })
     expect(events[2]).toEqual({ type: 'complete', data: { plot_id: 'plot-1' } })
     expect(remaining).toBe('')
   })
 
   it('preserves incomplete last line in remaining', () => {
-    const buffer = 'data: {"type":"status","message":"done"}\ndata: {"type":"pha'
+    const buffer = 'data: {"type":"status","message":"done"}\ndata: {"type":"gro'
     const { events, remaining } = parseSSEChunk(buffer)
 
     expect(events).toHaveLength(1)
     expect(events[0]).toEqual({ type: 'status', message: 'done' })
-    expect(remaining).toBe('data: {"type":"pha')
+    expect(remaining).toBe('data: {"type":"gro')
   })
 
   it('ignores non-data lines (comments like :keepalive)', () => {

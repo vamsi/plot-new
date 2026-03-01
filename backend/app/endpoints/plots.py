@@ -18,10 +18,9 @@ from sqlalchemy.orm import selectinload
 
 from app.core.auth_context import AuthContext, require_auth
 from app.models.plot import Plot
-from app.models.phase import Phase
 from app.models.plot_share import PlotShare
 from app.models.plot_collaborator import PlotCollaborator
-from app.models.task import Task
+from app.models.task import Task, TaskDependency
 from app.models.property_definition import PropertyDefinition
 from app.models.select_option import SelectOption
 from app.models.property_value import PropertyValue
@@ -35,9 +34,7 @@ from app.schemas import (
     PlotListResponse,
     PlotGenerateRequest,
 )
-from app.schemas.phase import PhaseResponse
 from app.schemas.public import PlotShareCreate, PlotShareResponse, PlotShareUpdate
-from app.endpoints.phases import phase_to_response
 from app.endpoints.properties import propdef_to_response
 from app.services.events import emit_event
 from app.services.cache import cache
@@ -247,6 +244,8 @@ async def generate_plot(
     auth: AuthContext = Depends(require_auth),
 ):
     """Generate a plot from a goal description with auto-generated tasks."""
+    import re
+
     # Generate creative title and description from the goal
     name = generate_plot_title(data.goal)
     description = generate_plot_description(data.goal)
@@ -263,48 +262,66 @@ async def generate_plot(
     auth.db.add(plot)
     await auth.db.flush()
 
-    # Create phase rows
-    phase_defs = [
-        ("Planning", "planning", "#3B82F6", 0),
-        ("Preparation", "preparation", "#8B5CF6", 1),
-        ("Execution", "execution", "#EC4899", 2),
-        ("Review", "review", "#14B8A6", 3),
-    ]
-    phases_to_add = []
-    for pname, pslug, pcolor, porder in phase_defs:
-        phase = Phase(
-            name=pname, slug=pslug, color=pcolor, order=porder,
-            plot_id=plot.id, created_by_id=auth.user_id,
-        )
-        auth.db.add(phase)
-        phases_to_add.append(phase)
-
-    await auth.db.flush()
-    slug_to_phase_id = {p.slug: p.id for p in phases_to_add}
-
-    # Create all system properties (phase, status, priority, etc.)
+    # Create system properties (status, priority, etc.)
     from app.services.system_properties import ensure_system_properties
-    sys_props, _ = await ensure_system_properties(auth.db, plot.id)
-    phase_prop = sys_props.get("phase")
+    await ensure_system_properties(auth.db, plot.id)
 
-    for pname, pslug, pcolor, porder in phase_defs:
+    # Create a default primary grouping property
+    option_colors = ["#3B82F6", "#8B5CF6", "#EC4899", "#14B8A6"]
+    grouping_defs = [
+        ("Planning", "planning", option_colors[0], 0),
+        ("Preparation", "preparation", option_colors[1], 1),
+        ("Execution", "execution", option_colors[2], 2),
+        ("Review", "review", option_colors[3], 3),
+    ]
+    primary_prop = PropertyDefinition(
+        plot_id=plot.id,
+        name="Category",
+        slug="category",
+        property_type="select",
+        is_system=False,
+        order=100,
+    )
+    auth.db.add(primary_prop)
+    await auth.db.flush()
+
+    slug_to_option_id = {}
+    for pname, pslug, pcolor, porder in grouping_defs:
         opt = SelectOption(
-            id=slug_to_phase_id[pslug],  # Reuse phase UUID
-            property_id=phase_prop.id,
+            property_id=primary_prop.id,
             value=pslug,
             label=pname,
             color=pcolor,
             order=porder,
         )
         auth.db.add(opt)
+        await auth.db.flush()
+        slug_to_option_id[pslug] = opt.id
 
-    await auth.db.flush()
+    plot.primary_property_id = primary_prop.id
 
     # Generate sample tasks based on the goal
-    sample_tasks = generate_sample_tasks(data.goal, plot.id, auth.user_id, slug_to_phase_id)
+    sample_tasks = generate_sample_tasks(data.goal, plot.id, auth.user_id, slug_to_option_id)
+    task_grouping_pairs = []  # (Task, grouping_slug)
     for task_data in sample_tasks:
-        task = Task(**task_data)
-        auth.db.add(task)
+        grouping_slug = task_data.pop("grouping_slug", None)
+        task_obj = Task(**task_data)
+        auth.db.add(task_obj)
+        if grouping_slug:
+            task_grouping_pairs.append((task_obj, grouping_slug))
+
+    await auth.db.flush()  # Get task IDs
+
+    # Create PropertyValues for grouping
+    for task_obj, grouping_slug in task_grouping_pairs:
+        opt_id = slug_to_option_id.get(grouping_slug)
+        if opt_id:
+            pv = PropertyValue(
+                task_id=task_obj.id,
+                property_id=primary_prop.id,
+                value_option_id=opt_id,
+            )
+            auth.db.add(pv)
 
     # Update plot task counts
     plot.total_tasks = len(sample_tasks)
@@ -337,80 +354,6 @@ async def update_plot(
     cache.invalidate(f"plots:user:{auth.user_id}:*")
     update_data = data.model_dump(exclude_unset=True)
 
-    # Handle phases separately — sync Phase rows AND property system (dual-write)
-    if "phases" in update_data:
-        phases_input = update_data.pop("phases")
-        if phases_input is not None:
-            from sqlalchemy import select as sa_select
-            result = await auth.db.execute(
-                sa_select(Phase).where(Phase.plot_id == plot.id)
-            )
-            existing_phases = {p.slug: p for p in result.scalars().all()}
-
-            incoming_slugs = set()
-            for i, pc in enumerate(phases_input):
-                slug = pc["slug"]
-                incoming_slugs.add(slug)
-                if slug in existing_phases:
-                    p = existing_phases[slug]
-                    p.name = pc.get("name", p.name)
-                    p.color = pc.get("color", p.color)
-                    p.order = i
-                    p.description = pc.get("description", p.description)
-                    p.weeks_label = pc.get("weeks_label", p.weeks_label)
-                else:
-                    new_phase = Phase(
-                        name=pc["name"], slug=slug, color=pc.get("color"),
-                        order=i, description=pc.get("description"),
-                        weeks_label=pc.get("weeks_label"),
-                        plot_id=plot.id, created_by_id=auth.user_id,
-                    )
-                    auth.db.add(new_phase)
-
-            for slug, p in existing_phases.items():
-                if slug not in incoming_slugs:
-                    await auth.db.delete(p)
-
-            # Dual-write: sync SelectOptions under Phase PropertyDefinition
-            await auth.db.flush()
-            result = await auth.db.execute(
-                sa_select(PropertyDefinition).where(
-                    PropertyDefinition.plot_id == plot.id,
-                    PropertyDefinition.system_key == "phase",
-                )
-            )
-            phase_prop = result.scalar_one_or_none()
-            if phase_prop:
-                result = await auth.db.execute(
-                    sa_select(SelectOption).where(SelectOption.property_id == phase_prop.id)
-                )
-                existing_options = {o.value: o for o in result.scalars().all()}
-
-                incoming_values = set()
-                for i, pc in enumerate(phases_input):
-                    slug = pc["slug"]
-                    incoming_values.add(slug)
-                    if slug in existing_options:
-                        o = existing_options[slug]
-                        o.label = pc.get("name", o.label)
-                        o.color = pc.get("color", o.color)
-                        o.order = i
-                        o.description = pc.get("description", o.description)
-                    else:
-                        new_opt = SelectOption(
-                            property_id=phase_prop.id,
-                            value=slug,
-                            label=pc["name"],
-                            color=pc.get("color"),
-                            order=i,
-                            description=pc.get("description"),
-                        )
-                        auth.db.add(new_opt)
-
-                for val, o in existing_options.items():
-                    if val not in incoming_values:
-                        await auth.db.delete(o)
-
     for field, value in update_data.items():
         setattr(plot, field, value)
 
@@ -439,13 +382,122 @@ async def delete_plot(
     await auth.db.commit()
 
 
+async def _duplicate_properties(db, original_plot, new_plot_id):
+    """Duplicate PropertyDefinitions + SelectOptions from one plot to another.
+
+    Returns (propdef_id_map, option_id_map) for mapping old IDs to new IDs.
+    """
+    propdef_id_map: dict = {}
+    option_id_map: dict = {}
+    for orig_pd in (original_plot.property_definitions or []):
+        new_pd = PropertyDefinition(
+            plot_id=new_plot_id,
+            name=orig_pd.name,
+            slug=orig_pd.slug,
+            property_type=orig_pd.property_type,
+            icon=orig_pd.icon,
+            color=orig_pd.color,
+            is_required=orig_pd.is_required,
+            is_system=orig_pd.is_system,
+            system_key=orig_pd.system_key,
+            order=orig_pd.order,
+            config=orig_pd.config,
+        )
+        db.add(new_pd)
+        await db.flush()
+        propdef_id_map[orig_pd.id] = new_pd.id
+
+        for orig_opt in (orig_pd.options or []):
+            new_opt = SelectOption(
+                property_id=new_pd.id,
+                value=orig_opt.value,
+                label=orig_opt.label,
+                color=orig_opt.color,
+                icon=orig_opt.icon,
+                description=orig_opt.description,
+                order=orig_opt.order,
+                is_default=orig_opt.is_default,
+                meta=orig_opt.meta,
+            )
+            db.add(new_opt)
+            await db.flush()
+            option_id_map[orig_opt.id] = new_opt.id
+
+    return propdef_id_map, option_id_map
+
+
+async def _duplicate_tasks_with_deps(db, original_plot_id, new_plot_id, user_id, propdef_id_map, option_id_map, *, reset_status=False, strip_dates=False):
+    """Duplicate tasks, property values, and task dependencies from one plot to another.
+
+    Returns the old_task_id → new_task_id map.
+    """
+    result = await db.execute(
+        select(Task)
+        .options(selectinload(Task.property_values))
+        .where(Task.plot_id == original_plot_id, Task.trashed_at.is_(None))
+        .order_by(Task.order)
+    )
+    orig_tasks = result.scalars().all()
+
+    task_id_map: dict = {}  # old_id -> new_id
+    for task in orig_tasks:
+        new_task = Task(
+            title=task.title,
+            description=task.description,
+            status="todo" if reset_status else task.status,
+            priority=task.priority,
+            order=task.order,
+            due_date=None if strip_dates else task.due_date,
+            ai_suggestions=task.ai_suggestions,
+            ai_generated=task.ai_generated,
+            plot_id=new_plot_id,
+            created_by_id=user_id,
+        )
+        db.add(new_task)
+        await db.flush()
+        task_id_map[task.id] = new_task.id
+
+        # Duplicate property values
+        for pv in (task.property_values or []):
+            new_prop_id = propdef_id_map.get(pv.property_id)
+            if not new_prop_id:
+                continue
+            new_option_id = option_id_map.get(pv.value_option_id) if pv.value_option_id else None
+            new_pv = PropertyValue(
+                task_id=new_task.id,
+                property_id=new_prop_id,
+                value_text=pv.value_text,
+                value_number=pv.value_number,
+                value_date=None if strip_dates and pv.value_date else pv.value_date,
+                value_bool=pv.value_bool,
+                value_option_id=new_option_id,
+                value_user_id=None if strip_dates else pv.value_user_id,
+            )
+            db.add(new_pv)
+
+    # Duplicate task dependencies
+    if task_id_map:
+        dep_result = await db.execute(
+            select(TaskDependency).where(
+                TaskDependency.task_id.in_(task_id_map.keys())
+            )
+        )
+        for dep in dep_result.scalars().all():
+            new_task_id = task_id_map.get(dep.task_id)
+            new_dep_id = task_id_map.get(dep.depends_on_id)
+            if new_task_id and new_dep_id:
+                db.add(TaskDependency(task_id=new_task_id, depends_on_id=new_dep_id))
+
+    return task_id_map
+
+
 @router.post("/plots/{plot_id}/duplicate", response_model=PlotResponse, status_code=201)
 async def duplicate_plot(
     original: PlotWriteDep,
     auth: AuthContext = Depends(require_auth),
     new_name: Optional[str] = Query(None),
 ):
-    """Duplicate a plot including phases and tasks."""
+    """Duplicate a plot including tasks, properties, and dependencies."""
     name = new_name or f"{original.name} (Copy)"
 
     duplicate = Plot(
@@ -473,108 +525,175 @@ async def duplicate_plot(
     auth.db.add(duplicate)
     await auth.db.flush()
 
-    # Duplicate Phase rows, mapping old_id → new_id
-    phase_id_map: dict = {}
-    for orig_phase in original.phases:
-        new_phase = Phase(
-            name=orig_phase.name,
-            slug=orig_phase.slug,
-            color=orig_phase.color,
-            order=orig_phase.order,
-            description=orig_phase.description,
-            weeks_label=orig_phase.weeks_label,
-            icon=orig_phase.icon,
-            plot_id=duplicate.id,
-            created_by_id=auth.user_id,
-        )
-        auth.db.add(new_phase)
-        await auth.db.flush()
-        phase_id_map[orig_phase.id] = new_phase.id
+    propdef_id_map, option_id_map = await _duplicate_properties(auth.db, original, duplicate.id)
 
-    # Duplicate PropertyDefinitions + SelectOptions, mapping old_id → new_id
-    propdef_id_map: dict = {}
-    option_id_map: dict = {}
-    for orig_pd in (original.property_definitions or []):
-        new_pd = PropertyDefinition(
-            plot_id=duplicate.id,
-            name=orig_pd.name,
-            slug=orig_pd.slug,
-            property_type=orig_pd.property_type,
-            icon=orig_pd.icon,
-            color=orig_pd.color,
-            is_required=orig_pd.is_required,
-            is_system=orig_pd.is_system,
-            system_key=orig_pd.system_key,
-            order=orig_pd.order,
-            config=orig_pd.config,
-        )
-        auth.db.add(new_pd)
-        await auth.db.flush()
-        propdef_id_map[orig_pd.id] = new_pd.id
+    if original.primary_property_id and original.primary_property_id in propdef_id_map:
+        duplicate.primary_property_id = propdef_id_map[original.primary_property_id]
 
-        for orig_opt in (orig_pd.options or []):
-            new_opt = SelectOption(
-                property_id=new_pd.id,
-                value=orig_opt.value,
-                label=orig_opt.label,
-                color=orig_opt.color,
-                icon=orig_opt.icon,
-                description=orig_opt.description,
-                order=orig_opt.order,
-                is_default=orig_opt.is_default,
-                meta=orig_opt.meta,
-            )
-            auth.db.add(new_opt)
-            await auth.db.flush()
-            option_id_map[orig_opt.id] = new_opt.id
-
-    # Duplicate Task rows with status reset
-    result = await auth.db.execute(
-        select(Task)
-        .options(selectinload(Task.property_values))
-        .where(Task.plot_id == original.id)
-        .order_by(Task.phase_id, Task.order)
+    await _duplicate_tasks_with_deps(
+        auth.db, original.id, duplicate.id, auth.user_id,
+        propdef_id_map, option_id_map,
     )
-    orig_tasks = result.scalars().all()
-
-    for task in orig_tasks:
-        new_phase_id = phase_id_map.get(task.phase_id) if task.phase_id else None
-        new_task = Task(
-            title=task.title,
-            description=task.description,
-            status="todo",
-            priority=task.priority,
-            phase_id=new_phase_id,
-            order=task.order,
-            due_date=task.due_date,
-            ai_suggestions=task.ai_suggestions,
-            plot_id=duplicate.id,
-            created_by_id=auth.user_id,
-        )
-        auth.db.add(new_task)
-        await auth.db.flush()
-
-        # Duplicate property values
-        for pv in (task.property_values or []):
-            new_prop_id = propdef_id_map.get(pv.property_id)
-            if not new_prop_id:
-                continue
-            new_option_id = option_id_map.get(pv.value_option_id) if pv.value_option_id else None
-            new_pv = PropertyValue(
-                task_id=new_task.id,
-                property_id=new_prop_id,
-                value_text=pv.value_text,
-                value_number=pv.value_number,
-                value_date=pv.value_date,
-                value_bool=pv.value_bool,
-                value_option_id=new_option_id,
-                value_user_id=pv.value_user_id,
-            )
-            auth.db.add(new_pv)
 
     await auth.db.commit()
     duplicate = await _reload_plot(auth.db, duplicate.id)
     return plot_to_response(duplicate)
+
+
+# =============================================================================
+# TEMPLATES
+# =============================================================================
+
+@router.post("/plots/{plot_id}/save-as-template", response_model=PlotResponse, status_code=201)
+async def save_as_template(
+    original: PlotWriteDep,
+    auth: AuthContext = Depends(require_auth),
+    template_name: Optional[str] = Query(None),
+):
+    """Save a plot as a reusable template. Copies structure, strips dates/assignees, resets status."""
+    name = template_name or f"{original.name} Template"
+
+    template = Plot(
+        name=name,
+        slug=str(uuid.uuid4()),
+        description=original.description,
+        goal=original.goal,
+        intent=original.intent,
+        is_public=False,
+        is_template=True,
+        created_by_id=auth.user_id,
+        forked_from_id=original.id,
+        duration_days=original.duration_days,
+        plot_score=original.plot_score,
+        tags=original.tags,
+        risks=original.risks,
+        ai_insights=original.ai_insights,
+        views=original.views,
+        settings=original.settings,
+        total_tasks=original.total_tasks or 0,
+        completed_tasks=0,
+    )
+    auth.db.add(template)
+    await auth.db.flush()
+
+    propdef_id_map, option_id_map = await _duplicate_properties(auth.db, original, template.id)
+
+    if original.primary_property_id and original.primary_property_id in propdef_id_map:
+        template.primary_property_id = propdef_id_map[original.primary_property_id]
+
+    await _duplicate_tasks_with_deps(
+        auth.db, original.id, template.id, auth.user_id,
+        propdef_id_map, option_id_map,
+        reset_status=True, strip_dates=True,
+    )
+
+    cache.invalidate(f"plots:user:{auth.user_id}:*")
+    await auth.db.commit()
+    template = await _reload_plot(auth.db, template.id)
+    return plot_to_response(template)
+
+
+@router.get("/plots/templates")
+async def list_templates(
+    auth: AuthContext = Depends(require_auth),
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+):
+    """List templates: user's own + public templates."""
+    filters = [
+        Plot.is_template == True,
+        or_(
+            Plot.created_by_id == auth.user_id,
+            Plot.is_public == True,
+        ),
+    ]
+
+    count_result = await auth.db.execute(
+        select(func.count(Plot.id)).where(*filters)
+    )
+    total = count_result.scalar_one()
+
+    result = await auth.db.execute(
+        select(Plot)
+        .where(*filters)
+        .order_by(Plot.updated_at.desc())
+        .offset(offset)
+        .limit(limit)
+    )
+    templates = result.scalars().all()
+
+    return {
+        "items": [plot_to_list_response(p).model_dump(mode='json') for p in templates],
+        "total": total,
+    }
+
+
+@router.post("/plots/from-template/{template_id}", response_model=PlotResponse, status_code=201)
+async def create_from_template(
+    template_id: UUID,
+    auth: AuthContext = Depends(require_auth),
+    new_name: Optional[str] = Query(None),
+):
+    """Create a new plot from a template. Copies structure with tasks reset to todo."""
+    # Load template (must be a template the user can access)
+    result = await auth.db.execute(
+        select(Plot)
+        .where(
+            Plot.id == template_id,
+            Plot.is_template == True,
+            or_(
+                Plot.created_by_id == auth.user_id,
+                Plot.is_public == True,
+            ),
+        )
+        .options(
+            selectinload(Plot.property_definitions).selectinload(PropertyDefinition.options),
+        )
+    )
+    template = result.scalar_one_or_none()
+    if not template:
+        raise HTTPException(status_code=404, detail="Template not found")
+
+    name = new_name or template.name.replace(" Template", "")
+
+    new_plot = Plot(
+        name=name,
+        slug=str(uuid.uuid4()),
+        description=template.description,
+        goal=template.goal,
+        intent=template.intent,
+        duration_days=template.duration_days,
+        is_public=False,
+        is_template=False,
+        created_by_id=auth.user_id,
+        forked_from_id=template.id,
+        plot_score=template.plot_score,
+        tags=template.tags,
+        risks=template.risks,
+        ai_insights=template.ai_insights,
+        views=template.views,
+        settings=template.settings,
+        total_tasks=template.total_tasks or 0,
+        completed_tasks=0,
+    )
+    auth.db.add(new_plot)
+    await auth.db.flush()
+
+    propdef_id_map, option_id_map = await _duplicate_properties(auth.db, template, new_plot.id)
+
+    if template.primary_property_id and template.primary_property_id in propdef_id_map:
+        new_plot.primary_property_id = propdef_id_map[template.primary_property_id]
+
+    await _duplicate_tasks_with_deps(
+        auth.db, template.id, new_plot.id, auth.user_id,
+        propdef_id_map, option_id_map,
+        reset_status=True,
+    )
+
+    cache.invalidate(f"plots:user:{auth.user_id}:*")
+    await auth.db.commit()
+    new_plot = await _reload_plot(auth.db, new_plot.id)
+    return plot_to_response(new_plot)
 
 
 # =============================================================================
@@ -784,19 +903,18 @@ def plot_to_list_response(plot: Plot) -> PlotListResponse:
         total_tasks=plot.total_tasks or 0,
         completed_tasks=plot.completed_tasks or 0,
         created_by_id=plot.created_by_id,
+        primary_property_id=plot.primary_property_id,
         created_at=plot.created_at,
         updated_at=plot.updated_at,
     )
 
 
 async def _reload_plot(db, plot_id: UUID) -> Plot:
-    """Re-query a plot with all eagerly loaded relationships (phases, property_definitions, options)."""
-    from app.models.property_value import PropertyValue
+    """Re-query a plot with all eagerly loaded relationships (property_definitions, options)."""
     result = await db.execute(
         select(Plot)
         .where(Plot.id == plot_id)
         .options(
-            selectinload(Plot.phases),
             selectinload(Plot.property_definitions).selectinload(PropertyDefinition.options),
         )
     )
@@ -823,7 +941,7 @@ def plot_to_response(plot: Plot) -> PlotResponse:
             r if isinstance(r, dict) else {"level": "medium", "text": r}
             for r in (plot.risks or [])
         ],
-        phases=[phase_to_response(p) for p in (plot.phases or [])],
+        primary_property_id=plot.primary_property_id,
         property_definitions=[propdef_to_response(pd) for pd in (plot.property_definitions or [])],
         lifecycle=plot.lifecycle or "active",
         is_public=plot.is_public or False,

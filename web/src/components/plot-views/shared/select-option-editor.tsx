@@ -9,7 +9,7 @@ import { X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { usePlotConfigStore } from '@/stores/plot-config-store'
 import type { SelectOption } from '@/types'
-import { PHASE_COLORS } from './constants'
+import { OPTION_COLORS } from './constants'
 import { toSlug } from './utils'
 
 // =============================================================================
@@ -40,7 +40,7 @@ export function SelectOptionEditor({ propertyId, options }: SelectOptionEditorPr
     await createOption(propertyId, {
       value: slug,
       label: trimmed,
-      color: PHASE_COLORS[options.length % PHASE_COLORS.length],
+      color: OPTION_COLORS[options.length % OPTION_COLORS.length],
       order: options.length,
     })
     setNewLabel('')
@@ -170,7 +170,7 @@ function ColorDotPicker({ color, onChange }: { color: string; onChange: (c: stri
       </PopoverTrigger>
       <PopoverContent className="w-auto p-2" align="start" sideOffset={6}>
         <div className="grid grid-cols-6 gap-1.5">
-          {PHASE_COLORS.map(c => (
+          {OPTION_COLORS.map(c => (
             <button
               key={c}
               onClick={() => { onChange(c); setOpen(false) }}

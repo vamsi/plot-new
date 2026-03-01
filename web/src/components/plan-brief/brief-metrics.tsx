@@ -5,7 +5,7 @@
 
 import { cn } from '@/lib/utils'
 import { useScrollReveal } from '@/components/outline'
-import type { OutlinePhase } from '@/components/outline'
+import type { OutlineGroup } from '@/components/outline'
 
 interface BriefMetricsProps {
   completionPct: number
@@ -14,7 +14,7 @@ interface BriefMetricsProps {
   durationLabel: string
   totalHours: number
   riskCount: number
-  phases: OutlinePhase[]
+  groups: OutlineGroup[]
 }
 
 export function BriefMetrics({
@@ -24,14 +24,14 @@ export function BriefMetrics({
   durationLabel,
   totalHours,
   riskCount,
-  phases,
+  groups,
 }: BriefMetricsProps) {
   const { ref, isVisible } = useScrollReveal()
 
   // Status distribution
   const statusCounts = { todo: 0, in_progress: 0, done: 0, blocked: 0 }
-  phases.forEach(phase => {
-    phase.tasks.forEach(task => {
+  groups.forEach(group => {
+    group.tasks.forEach(task => {
       const s = task.status as keyof typeof statusCounts
       if (s in statusCounts) statusCounts[s]++
     })
@@ -39,8 +39,8 @@ export function BriefMetrics({
 
   // Priority distribution
   const priorityCounts = { critical: 0, high: 0, medium: 0, low: 0 }
-  phases.forEach(phase => {
-    phase.tasks.forEach(task => {
+  groups.forEach(group => {
+    group.tasks.forEach(task => {
       const p = task.priority as keyof typeof priorityCounts
       if (p in priorityCounts) priorityCounts[p]++
     })

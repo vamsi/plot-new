@@ -5,7 +5,6 @@ from app.endpoints import (
     auth,
     users,
     plots,
-    phases,
     tasks,
     threads,
     artifacts,
@@ -34,7 +33,6 @@ router.include_router(public.router, prefix="/public", tags=["public"])
 # =============================================================================
 
 router.include_router(plots.router, tags=["plots"])
-router.include_router(phases.router, tags=["phases"])
 router.include_router(properties.router, tags=["properties"])
 router.include_router(tasks.router, tags=["tasks"])
 router.include_router(threads.router, tags=["threads"])

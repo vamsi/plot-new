@@ -33,6 +33,7 @@ export interface SidecarMessage {
   role: 'user' | 'assistant'
   content: string
   created_at?: string
+  isStreaming?: boolean
   artifact_ids?: string[]
   actions?: ChatActionResult[]
   tokens_used?: { input: number; output: number; total?: number }
@@ -48,8 +49,8 @@ export interface SidecarMessage {
     summary: string
     changeType: string
     removedTitles: string[]
-    modifiedTasks: Array<{ originalTitle: string; title: string; description: string; phaseSlug: string }>
-    newTasks: Array<{ title: string; description: string; phaseSlug: string; estimateHours: number }>
+    modifiedTasks: Array<{ originalTitle: string; title: string; description: string; groupingValue: string }>
+    newTasks: Array<{ title: string; description: string; groupingValue: string; estimateHours: number }>
     applied?: boolean
     rejected?: boolean
   }
@@ -57,12 +58,6 @@ export interface SidecarMessage {
     question: string
     options: Array<{ label: string; value: string }>
   }
-}
-
-export interface AgentTask {
-  id: string
-  title: string
-  completed: boolean
 }
 
 // =============================================================================

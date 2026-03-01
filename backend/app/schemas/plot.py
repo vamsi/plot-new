@@ -4,19 +4,7 @@ from typing import Optional, List
 from uuid import UUID
 from pydantic import Field
 from app.schemas.base import BaseSchema, BaseResponseSchema
-from app.schemas.phase import PhaseResponse
 from app.schemas.property import PropertyDefinitionResponse
-
-
-class PhaseConfig(BaseSchema):
-    """Lightweight phase input type for plot create/update."""
-
-    name: str
-    slug: str
-    color: Optional[str] = None
-    order: int = 0
-    description: Optional[str] = None
-    weeks_label: Optional[str] = None
 
 
 class RiskItem(BaseSchema):
@@ -37,7 +25,6 @@ class PlotCreate(BaseSchema):
     intent: Optional[str] = None
     start_date: Optional[date] = None
     end_date: Optional[date] = None
-    phases: Optional[List[PhaseConfig]] = None
     is_public: bool = False
     is_template: bool = False
     tags: Optional[List[str]] = None
@@ -60,7 +47,7 @@ class PlotUpdate(BaseSchema):
     intent: Optional[str] = None
     start_date: Optional[date] = None
     end_date: Optional[date] = None
-    phases: Optional[List[PhaseConfig]] = None
+    primary_property_id: Optional[UUID] = None
     is_public: Optional[bool] = None
     tags: Optional[List[str]] = None
     risks: Optional[list] = None
@@ -88,7 +75,7 @@ class PlotResponse(BaseResponseSchema):
     plot_score: Optional[int]
     ai_insights: dict
     risks: List[RiskItem]
-    phases: List[PhaseResponse]
+    primary_property_id: Optional[UUID] = None
     property_definitions: List[PropertyDefinitionResponse] = []
     is_public: bool
     is_template: bool
@@ -126,3 +113,4 @@ class PlotListResponse(BaseResponseSchema):
     created_by_name: Optional[str] = None
     created_by_avatar_url: Optional[str] = None
     collaborator_role: Optional[str] = None
+    primary_property_id: Optional[UUID] = None

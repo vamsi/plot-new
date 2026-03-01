@@ -16,12 +16,11 @@ import {
 } from '@/components/plot'
 import { usePreferencesStore } from '@/stores/preferences-store'
 import { api } from '@/lib/api'
-import type { Task, LayoutType, Phase, PropertyDefinition } from '@/types'
+import type { Task, LayoutType, PropertyDefinition } from '@/types'
 
 interface UseViewManagerOptions {
   plotId?: string
   tasks: Task[]
-  phases: Phase[]
   serverViews?: unknown[]
   plotLoaded?: boolean
   propertyDefinitions?: PropertyDefinition[]
@@ -35,7 +34,7 @@ function stripEphemeral(views: View[]): View[] {
   }))
 }
 
-export function useViewManager({ plotId, tasks, phases, serverViews, plotLoaded, propertyDefinitions }: UseViewManagerOptions) {
+export function useViewManager({ plotId, tasks, serverViews, plotLoaded, propertyDefinitions }: UseViewManagerOptions) {
   const [searchParams, setSearchParams] = useSearchParams()
   const { getPlotViews, setPlotViews } = usePreferencesStore()
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -176,8 +175,8 @@ export function useViewManager({ plotId, tasks, phases, serverViews, plotLoaded,
   )
 
   const sortedTasks = useMemo(
-    () => activeView ? sortTasks(filteredTasks, activeView.config.sort, phases, propertyDefinitions) : filteredTasks,
-    [filteredTasks, activeView, phases, propertyDefinitions]
+    () => activeView ? sortTasks(filteredTasks, activeView.config.sort, [], propertyDefinitions) : filteredTasks,
+    [filteredTasks, activeView, propertyDefinitions]
   )
 
   return {

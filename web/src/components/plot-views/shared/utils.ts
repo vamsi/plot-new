@@ -2,7 +2,7 @@
 // SHARED UTILITIES FOR LAYOUT COMPONENTS
 // =============================================================================
 
-import type { Task, Phase, PropertyDefinition, PropertyValueData, PropertyType } from '@/types'
+import type { Task, PropertyDefinition, PropertyValueData, PropertyType } from '@/types'
 import type { TaskGroup } from './types'
 import { getStatusOptions, getPriorityOptions } from './constants'
 
@@ -182,42 +182,48 @@ export function comparePropertyValues(
 
 interface GroupTasksInput {
   tasks: Task[]
-  groupBy: string   // 'phase' | 'status' | 'priority' | 'none' | `prop:${id}`
-  phases: Phase[]
+  groupBy: string   // 'status' | 'priority' | 'none' | `prop:${id}`
   propertyDefinitions?: PropertyDefinition[]
+  /** Primary grouping property ID — used to translate legacy 'phase' groupBy */
+  primaryPropertyId?: string
 }
 
 /**
  * Groups tasks according to the selected groupBy setting.
  * Always returns all groups (even empty ones) so they serve as DnD targets.
  */
-export function groupTasks({ tasks, groupBy, phases, propertyDefinitions }: GroupTasksInput): TaskGroup[] {
-  if (groupBy === 'none' || !groupBy) {
+export function groupTasks({ tasks, groupBy, propertyDefinitions, primaryPropertyId }: GroupTasksInput): TaskGroup[] {
+  // Backward compat: saved views may still have groupBy === 'phase'.
+  // Translate to the plot's primary grouping property if available.
+  let effectiveGroupBy = groupBy
+  if (effectiveGroupBy === 'phase' && primaryPropertyId) {
+    effectiveGroupBy = `prop:${primaryPropertyId}`
+  } else if (effectiveGroupBy === 'phase') {
+    effectiveGroupBy = 'none'
+  }
+
+  if (effectiveGroupBy === 'none' || !effectiveGroupBy) {
     return [{
       id: '__all__',
       label: 'All Tasks',
       tasks,
-      fieldKey: 'phase_id',
+      fieldKey: 'none',
       fieldValue: undefined,
       progress: calculateProgress(tasks),
     }]
   }
 
-  if (groupBy === 'phase') {
-    return groupByPhase(tasks, phases)
-  }
-
-  if (groupBy === 'status') {
+  if (effectiveGroupBy === 'status') {
     return groupByStatus(tasks, propertyDefinitions)
   }
 
-  if (groupBy === 'priority') {
+  if (effectiveGroupBy === 'priority') {
     return groupByPriority(tasks, propertyDefinitions)
   }
 
   // Custom property: `prop:{id}`
-  if (groupBy.startsWith('prop:')) {
-    const propId = groupBy.slice(5)
+  if (effectiveGroupBy.startsWith('prop:')) {
+    const propId = effectiveGroupBy.slice(5)
     const propDef = propertyDefinitions?.find(pd => pd.id === propId)
     if (propDef && propDef.property_type === 'select') {
       return groupBySelectProperty(tasks, propDef)
@@ -227,7 +233,7 @@ export function groupTasks({ tasks, groupBy, phases, propertyDefinitions }: Grou
       id: '__all__',
       label: 'All Tasks',
       tasks,
-      fieldKey: groupBy,
+      fieldKey: effectiveGroupBy,
       fieldValue: undefined,
       progress: calculateProgress(tasks),
     }]
@@ -238,53 +244,10 @@ export function groupTasks({ tasks, groupBy, phases, propertyDefinitions }: Grou
     id: '__all__',
     label: 'All Tasks',
     tasks,
-    fieldKey: 'phase_id',
+    fieldKey: 'none',
     fieldValue: undefined,
     progress: calculateProgress(tasks),
   }]
-}
-
-function groupByPhase(tasks: Task[], phases: Phase[]): TaskGroup[] {
-  const tasksByPhase = new Map<string, Task[]>()
-  for (const phase of phases) {
-    tasksByPhase.set(phase.id, [])
-  }
-  const orphans: Task[] = []
-
-  for (const task of tasks) {
-    if (task.phase_id && tasksByPhase.has(task.phase_id)) {
-      tasksByPhase.get(task.phase_id)!.push(task)
-    } else {
-      orphans.push(task)
-    }
-  }
-
-  const groups: TaskGroup[] = phases.map(phase => {
-    const phaseTasks = tasksByPhase.get(phase.id) ?? []
-    return {
-      id: phase.id,
-      label: phase.name,
-      color: phase.color,
-      tasks: phaseTasks,
-      fieldKey: 'phase_id',
-      fieldValue: phase.id,
-      progress: phase.progress ?? calculateProgress(phaseTasks),
-      meta: { weeks: phase.weeks },
-    }
-  })
-
-  if (orphans.length > 0) {
-    groups.push({
-      id: '__no_phase__',
-      label: 'No Phase',
-      tasks: orphans,
-      fieldKey: 'phase_id',
-      fieldValue: undefined,
-      progress: calculateProgress(orphans),
-    })
-  }
-
-  return groups
 }
 
 function groupByStatus(tasks: Task[], propertyDefinitions?: PropertyDefinition[]): TaskGroup[] {

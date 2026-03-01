@@ -9,8 +9,8 @@ import { PenLine } from 'lucide-react'
 import { buildOutlineData } from './use-outline-data'
 import { OutlineHero } from './outline-hero'
 import { OutlineMetrics } from './outline-metrics'
-import { OutlinePhaseTimeline } from './outline-phase-timeline'
-import { OutlinePhaseTasks } from './outline-phase-tasks'
+import { OutlineGroupTimeline } from './outline-phase-timeline'
+import { OutlineGroupTasks } from './outline-phase-tasks'
 import { OutlineRisks } from './outline-risks'
 import { OutlineArtifacts } from './outline-artifacts'
 import { OutlineExecutiveSummary } from './outline-executive-summary'
@@ -132,7 +132,7 @@ export function OutlineView({
         durationLabel={outline.durationLabel}
         totalHours={outline.totalHours}
         riskCount={outline.riskCount}
-        phases={outline.phases}
+        groups={outline.groups}
         animated={false}
         startDate={plot.start_date}
         endDate={plot.end_date}
@@ -140,13 +140,13 @@ export function OutlineView({
         onEndDateChange={(date) => edits.savePlotField('end_date', date)}
       />
 
-      <OutlinePhaseTimeline phases={outline.phases} animated={false} />
+      <OutlineGroupTimeline groups={outline.groups} animated={false} />
 
-      <OutlinePhaseTasks
-        phases={outline.phases}
+      <OutlineGroupTasks
+        groups={outline.groups}
         onTaskClick={handleTaskClick}
         animated={false}
-        onPhaseUpdate={(phaseId, data) => edits.savePhase(phaseId, data)}
+        onGroupUpdate={(groupId, data) => edits.saveGroupOption(groupId, data)}
       />
 
       <OutlineRisks

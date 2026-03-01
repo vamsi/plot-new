@@ -17,7 +17,7 @@ class Classification(BaseModel):
     """Agent 0 output: classify the prompt."""
 
     intent: str = Field(
-        description="One of: build, launch, campaign, pipeline, roadmap, ops, event, create, learn, personal"
+        description="One of: build, launch, campaign, pipeline, roadmap, ops, event, create, learn, research, travel, personal"
     )
     complexity: str = Field(
         description="One of: simple, medium, complex, massive"
@@ -49,11 +49,20 @@ class Classification(BaseModel):
     )
     output_shape: str = Field(
         default="project",
-        description="One of: project, schedule, itinerary, calendar, routine, budget, curriculum, checklist"
+        description="One of: project, schedule, itinerary, calendar, routine, budget, curriculum, checklist, comparison, tracker"
     )
     icon: str = Field(
         default="",
         description="Single emoji that represents this plot (e.g. 🚀, 💒, 📱, 🎓)"
+    )
+    content_mode: bool = Field(
+        default=False,
+        description=(
+            "True when the user wants tasks to BE the items/decisions/recommendations "
+            "(e.g. meal plans, reading lists, playlists, travel spots) rather than "
+            "action steps to create them. When true, task titles should be the actual "
+            "items (noun-based) not verb-first actions."
+        ),
     )
 
 
@@ -61,24 +70,31 @@ class Classification(BaseModel):
 # ARCHITECT OUTPUT
 # =============================================================================
 
-class PhaseDef(BaseModel):
-    """A phase/group definition."""
-    name: str = Field(description="Human-readable name like 'Venue & Logistics'")
-    slug: str = Field(description="URL-safe slug like 'venue-logistics'")
+class GroupingOptionDef(BaseModel):
+    """A single option within a grouping property."""
+    label: str = Field(description="Human-readable label like 'Venue & Logistics'")
     color: str = Field(description="Hex color like '#3B82F6'")
-    description: str = Field(description="1-sentence phase description")
+    description: str = Field(description="1-sentence option description")
+
+
+class GroupingPropertyDef(BaseModel):
+    """A grouping property definition with its options."""
+    property_name: str = Field(description="Human-readable name like 'Category' or 'Workstream'")
+    property_slug: str = Field(description="URL-safe slug like 'category' or 'workstream'")
+    description: str = Field(default="", description="Brief description of this grouping dimension")
+    options: list[GroupingOptionDef] = Field(description="The grouping options")
 
 
 class TaskSkeleton(BaseModel):
-    """A task skeleton — title + phase + order only."""
-    title: str = Field(description="Action-oriented, 4-10 words, starts with a verb")
-    phase_slug: str = Field(description="Phase slug this task belongs to")
+    """A task skeleton — title + grouping value + order only."""
+    title: str = Field(description="Specific task title, 4-10 words")
+    grouping_value: str = Field(description="Slug of the grouping option this task belongs to")
     order: int = Field(description="Sort position within the plot (1-based)")
 
 
 class ArchitectOutput(BaseModel):
     """Agent 1 output: plot structure."""
-    phases: list[PhaseDef]
+    grouping: GroupingPropertyDef
     tasks: list[TaskSkeleton]
     custom_properties: list["CustomPropertyDef"] = Field(
         default_factory=list,
@@ -103,63 +119,18 @@ class TaskPropertyValue(BaseModel):
     value: str | float | bool = Field(description="The value (type depends on property_type)")
 
 
-class PhaseProposalOutput(BaseModel):
-    """Lightweight output: just phases, no tasks. Used for fast phase proposal."""
-    phases: list[PhaseDef]
-    custom_properties: list[CustomPropertyDef] = Field(
+class OrganizationProposal(BaseModel):
+    """Primary grouping property + alternative dimensions."""
+    primary: GroupingPropertyDef = Field(description="The recommended primary grouping property")
+    alternatives: list[GroupingPropertyDef] = Field(
         default_factory=list,
-        description="2-5 contextually relevant custom properties for the plot"
+        description="2-3 alternative grouping dimensions the user could choose instead"
     )
 
 
-class ClassificationWithPhases(BaseModel):
-    """Combined output: classification + proposed phases in ONE LLM call.
-
-    Merges Router + Phase Proposer to eliminate a sequential call (~3-8s saved).
-    """
-
-    intent: str = Field(
-        description="One of: build, launch, campaign, pipeline, roadmap, ops, event, create, learn, personal"
-    )
-    complexity: str = Field(
-        description="One of: simple, medium, complex, massive"
-    )
-    certainty: str = Field(
-        description="One of: high, medium, low"
-    )
-    time_horizon_days: int = Field(
-        description="Expected total duration in calendar days"
-    )
-    is_work: bool = Field(
-        description="True for professional projects, False for personal"
-    )
-    task_target: int = Field(
-        description="Target number of tasks to generate"
-    )
-    group_target: int = Field(
-        description="Target number of phase groups"
-    )
-    title: str = Field(
-        description="Generated plot title, specific and clear"
-    )
-    summary: str = Field(
-        description="1-2 sentence plot summary"
-    )
-    assumptions: list[str] = Field(
-        default_factory=list,
-        description="Assumptions made when certainty is not high (max 5)"
-    )
-    output_shape: str = Field(
-        default="project",
-        description="One of: project, schedule, itinerary, calendar, routine, budget, curriculum, checklist"
-    )
-    icon: str = Field(
-        default="",
-        description="Single emoji that represents this plot (e.g. 🚀, 💒, 📱, 🎓)"
-    )
-    phases: list[PhaseDef] = Field(
-        description="Proposed phases for the plot"
-    )
+class OrganizationProposalOutput(BaseModel):
+    """Lightweight output: just organization proposal, no tasks."""
+    organization: OrganizationProposal
     custom_properties: list[CustomPropertyDef] = Field(
         default_factory=list,
         description="2-5 contextually relevant custom properties for the plot"
@@ -201,8 +172,8 @@ class EnrichedTask(BaseModel):
     """Agent 2 output per task: full details."""
     title: str
     description: str = Field(description="2-4 sentences, specific and actionable")
-    phase_slug: str
-    order: int = Field(default=0, description="Task order within phase")
+    grouping_value: str = Field(description="Slug of the grouping option this task belongs to")
+    order: int = Field(default=0, description="Task order within plot")
     status: str = Field(description="One of: todo, in_progress, done, blocked, cancelled")
     priority: str = Field(description="One of: critical, high, medium, low")
     estimate_hours: float = Field(description="Realistic hours estimate, 0.5-80")
@@ -229,8 +200,8 @@ class EnricherOutput(BaseModel):
 
 
 class PlannerOutput(BaseModel):
-    """Single-pass output: phases + fully-detailed tasks."""
-    phases: list[PhaseDef]
+    """Single-pass output: grouping property + fully-detailed tasks."""
+    grouping: GroupingPropertyDef
     tasks: list[EnrichedTask]
     custom_properties: list[CustomPropertyDef] = Field(
         default_factory=list,
@@ -253,19 +224,8 @@ class ValidationResult(BaseModel):
 
 
 # =============================================================================
-# SURGEON OUTPUT
+# CHAT INTENT & SURGEON OUTPUT
 # =============================================================================
-
-class ChangeClassification(BaseModel):
-    """Surgeon step 1: classify the change."""
-    change_type: str = Field(
-        description="One of: SCOPE_ADD, SCOPE_REMOVE, PARAMETER_CHANGE, TIMELINE_CHANGE, DETAIL_EXPAND, CONSTRAINT_CHANGE, REORDER"
-    )
-    affected_groups: list[str] = Field(default_factory=list)
-    estimated_affected_count: int = 0
-    affects_timeline: bool = False
-    description: str = ""
-
 
 class PlotChatIntent(BaseModel):
     """Fast intent classification for plot-level chat."""
@@ -275,28 +235,12 @@ class PlotChatIntent(BaseModel):
     target_hint: str = Field(default="", description="For RESEARCH: task name fragment. For REVIEW: artifact name fragment.")
 
 
-class TaskAssessment(BaseModel):
-    """Surgeon step 2: assessment per task."""
-    title: str
-    affected: bool
-    reason: str = ""
-    action: str = Field(
-        default="keep",
-        description="One of: keep, modify, remove"
-    )
-
-
-class SurgeonAssessmentOutput(BaseModel):
-    """Surgeon step 2: all assessments."""
-    assessments: list[TaskAssessment]
-
-
 class ModifiedTask(BaseModel):
     """Surgeon step 3: a modified task."""
     original_title: str
     title: str
     description: str
-    phase_slug: str
+    grouping_value: str = Field(description="Slug of the grouping option this task belongs to")
     checklist: list[ChecklistItemInput] = Field(default_factory=list)
     acceptance_criteria: list[str] = Field(default_factory=list)
     custom_property_values: list[TaskPropertyValue] = Field(
@@ -309,7 +253,7 @@ class NewTask(BaseModel):
     """Surgeon step 3: a new task to add."""
     title: str
     description: str
-    phase_slug: str
+    grouping_value: str = Field(description="Slug of the grouping option this task belongs to")
     order: int
     status: str = "todo"
     priority: str = "medium"
@@ -323,12 +267,6 @@ class NewTask(BaseModel):
         default_factory=list,
         description="Values for custom properties on this new task"
     )
-
-
-class SurgeonUpdateOutput(BaseModel):
-    """Surgeon step 3: modifications + new tasks."""
-    modified_tasks: list[ModifiedTask] = Field(default_factory=list)
-    new_tasks: list[NewTask] = Field(default_factory=list)
 
 
 class UnifiedSurgeonOutput(BaseModel):
@@ -347,61 +285,6 @@ class UnifiedSurgeonOutput(BaseModel):
 # =============================================================================
 # CHAT RESPONSE (structured output from ChatAgent)
 # =============================================================================
-
-# =============================================================================
-# ARTIFACT CONTENT SCHEMAS (per-type structured output)
-# =============================================================================
-
-class DocumentSection(BaseModel):
-    """A section within a generated document."""
-    heading: str = Field(description="Section heading")
-    content: str = Field(description="Section content in markdown")
-
-
-class SpreadsheetContent(BaseModel):
-    """Structured content for spreadsheet artifacts."""
-    headers: list[str] = Field(description="Column headers")
-    rows: list[list[str]] = Field(description="Data rows, each row matches headers length")
-
-
-class DocumentContent(BaseModel):
-    """Structured content for document artifacts."""
-    sections: list[DocumentSection] = Field(description="Document sections with heading + content")
-
-
-class ChecklistContentItem(BaseModel):
-    """A single checklist item."""
-    title: str = Field(description="The checklist item text")
-    checked: bool = Field(default=False, description="Whether the item is checked")
-    category: str | None = Field(default=None, description="Optional category/grouping")
-
-
-class ChecklistContent(BaseModel):
-    """Structured content for checklist artifacts."""
-    items: list[ChecklistContentItem] = Field(description="Checklist items")
-
-
-class EmailContent(BaseModel):
-    """Structured content for email draft artifacts."""
-    subject: str = Field(description="Email subject line")
-    to: str = Field(default="recipient@example.com", description="Recipient email")
-    body: str = Field(description="Email body in markdown")
-
-
-class CodeContent(BaseModel):
-    """Structured content for code artifacts."""
-    filename: str = Field(description="Suggested filename (e.g., 'script.py')")
-    language: str = Field(description="Programming language (e.g., 'python', 'javascript')")
-    content: str = Field(description="The code content")
-
-
-class VisualContent(BaseModel):
-    """Structured content for visual/diagram artifacts."""
-    description: str = Field(description="Description of the visual")
-    layout: str = Field(description="Layout type (e.g., 'flowchart', 'grid', 'hierarchy')")
-    elements: list[dict] = Field(default_factory=list, description="Visual elements")
-
-
 
 class ChatAction(BaseModel):
     """A single action the AI wants to perform on the task."""

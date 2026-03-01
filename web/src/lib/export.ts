@@ -24,16 +24,10 @@ interface ExportPlot {
 
 interface ExportTask {
   title: string
-  phase_id?: string | null
   status: string
   priority: string
   due_date?: string | null
   description?: string | null
-}
-
-interface ExportPhase {
-  id: string
-  name: string
 }
 
 // ---------------------------------------------------------------------------
@@ -43,14 +37,11 @@ interface ExportPhase {
 export function exportPlotAsCSV(
   plot: ExportPlot,
   tasks: ExportTask[],
-  phases: ExportPhase[],
 ): void {
-  const phaseMap = Object.fromEntries(phases.map(p => [p.id, p.name]))
-  const headers = ['Title', 'Phase', 'Status', 'Priority', 'Due Date', 'Description']
+  const headers = ['Title', 'Status', 'Priority', 'Due Date', 'Description']
 
   const rows = tasks.map(task => [
     task.title,
-    task.phase_id ? phaseMap[task.phase_id] || '' : '',
     task.status,
     task.priority,
     task.due_date || '',
@@ -68,21 +59,27 @@ export function exportPlotAsCSV(
 // Markdown Export
 // ---------------------------------------------------------------------------
 
+const STATUS_SECTIONS = [
+  { value: 'todo', label: 'To Do' },
+  { value: 'in_progress', label: 'In Progress' },
+  { value: 'blocked', label: 'Blocked' },
+  { value: 'done', label: 'Done' },
+] as const
+
 export function exportPlotAsMarkdown(
   plot: ExportPlot,
   tasks: ExportTask[],
-  phases: ExportPhase[],
 ): void {
   let md = `# ${plot.name}\n\n`
   if (plot.description) md += `${plot.description}\n\n`
   md += '---\n\n'
 
-  for (const phase of phases) {
-    const phaseTasks = tasks.filter(c => c.phase_id === phase.id)
-    if (phaseTasks.length === 0) continue
+  for (const section of STATUS_SECTIONS) {
+    const sectionTasks = tasks.filter(t => t.status === section.value)
+    if (sectionTasks.length === 0) continue
 
-    md += `## ${phase.name}\n\n`
-    for (const task of phaseTasks) {
+    md += `## ${section.label}\n\n`
+    for (const task of sectionTasks) {
       const checkbox = task.status === 'done' ? '[x]' : '[ ]'
       md += `- ${checkbox} **${task.title}**`
       if (task.priority && task.priority !== 'medium') md += ` (${task.priority})`
@@ -96,11 +93,12 @@ export function exportPlotAsMarkdown(
     md += '\n'
   }
 
-  // Handle uncategorized tasks
-  const uncategorized = tasks.filter(c => !c.phase_id || !phases.find(p => p.id === c.phase_id))
-  if (uncategorized.length > 0) {
+  // Handle tasks with unrecognized status values
+  const knownStatuses: string[] = STATUS_SECTIONS.map(s => s.value)
+  const other = tasks.filter(t => !knownStatuses.includes(t.status))
+  if (other.length > 0) {
     md += `## Other Tasks\n\n`
-    for (const task of uncategorized) {
+    for (const task of other) {
       const checkbox = task.status === 'done' ? '[x]' : '[ ]'
       md += `- ${checkbox} **${task.title}**\n`
     }

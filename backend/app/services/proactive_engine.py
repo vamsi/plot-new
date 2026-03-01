@@ -5,7 +5,7 @@ Scans active plots for actionable insights and creates notifications:
   - Deadline approaching (tasks due within 3 days)
   - Tasks overdue (past due date)
   - Artifact suggestions (tasks without artifacts that could benefit)
-  - Progress milestones (phase completed, 50%/75%/100% thresholds)
+  - Progress milestones (group completed, 50%/75%/100% thresholds)
   - Stale plots (no activity for 7+ days)
   - Dependency unblocked (blocking task completed)
 
@@ -20,16 +20,16 @@ from uuid import UUID
 
 from sqlalchemy import select, func, and_
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from app.models import (
     Plot,
     Task,
-    Phase,
     Artifact,
     Notification,
     NotificationType,
     PlotCollaborator,
+    PropertyValue,
+    SelectOption,
 )
 
 logger = logging.getLogger(__name__)
@@ -37,7 +37,6 @@ logger = logging.getLogger(__name__)
 # Thresholds
 DEADLINE_WARNING_DAYS = 3
 STALE_PLOT_DAYS = 7
-OVERDUE_RENOTIFY_DAYS = 3  # Don't re-notify about same overdue tasks within this period
 
 
 async def scan_plot_for_notifications(
@@ -50,10 +49,9 @@ async def scan_plot_for_notifications(
     now = datetime.utcnow()
     notifications: list[Notification] = []
 
-    # Load plot with tasks and phases
+    # Load plot
     result = await db.execute(
         select(Plot)
-        .options(selectinload(Plot.phases))
         .where(Plot.id == plot_id)
     )
     plot = result.scalar_one_or_none()
@@ -88,10 +86,11 @@ async def scan_plot_for_notifications(
     # -------------------------------------------------------------------------
     # 1. DEADLINE APPROACHING — tasks due within DEADLINE_WARNING_DAYS
     # -------------------------------------------------------------------------
-    deadline_threshold = now + timedelta(days=DEADLINE_WARNING_DAYS)
+    today = now.date()
+    deadline_threshold = today + timedelta(days=DEADLINE_WARNING_DAYS)
     upcoming_tasks = [
         t for t in tasks
-        if t.due_date and now < t.due_date <= deadline_threshold
+        if t.due_date and today < t.due_date <= deadline_threshold
         and t.status not in ('done', 'cancelled')
         and not already_notified(NotificationType.DEADLINE_APPROACHING, t.id)
     ]
@@ -117,13 +116,13 @@ async def scan_plot_for_notifications(
     # -------------------------------------------------------------------------
     overdue_tasks = [
         t for t in tasks
-        if t.due_date and t.due_date < now
+        if t.due_date and t.due_date < today
         and t.status not in ('done', 'cancelled')
         and not already_notified(NotificationType.TASKS_OVERDUE)
     ]
     if overdue_tasks:
         task_names = [t.title for t in overdue_tasks[:5]]
-        days_overdue = [(now - t.due_date).days for t in overdue_tasks]
+        days_overdue = [(today - t.due_date).days for t in overdue_tasks]
         max_overdue = max(days_overdue)
         body = f"{len(overdue_tasks)} task{'s are' if len(overdue_tasks) > 1 else ' is'} overdue (up to {max_overdue} day{'s' if max_overdue > 1 else ''})"
         notifications.append(Notification(
@@ -170,27 +169,51 @@ async def scan_plot_for_notifications(
         ))
 
     # -------------------------------------------------------------------------
-    # 4. MILESTONE REACHED — phase completion
+    # 4. MILESTONE REACHED — grouping property group completion
     # -------------------------------------------------------------------------
-    phases = plot.phases or []
-    for phase in phases:
-        phase_tasks = [t for t in tasks if t.phase_id == phase.id]
-        if not phase_tasks:
-            continue
-        done_count = sum(1 for t in phase_tasks if t.status == 'done')
-        total = len(phase_tasks)
-        if total > 0 and done_count == total:
-            if not already_notified(NotificationType.MILESTONE_REACHED):
-                notifications.append(Notification(
-                    user_id=user_id,
-                    plot_id=plot_id,
-                    notification_type=NotificationType.MILESTONE_REACHED,
-                    title=f"Phase \"{phase.name}\" is complete!",
-                    body=f"All {total} tasks in this phase are done. Great progress on {plot.name}!",
-                    action_label="View progress",
-                    action_url=f"/plots/{plot_id}",
-                    extra_data={"phase_name": phase.name, "phase_id": str(phase.id)},
-                ))
+    if plot.primary_property_id:
+        # Load select options for the primary grouping property
+        group_opts_result = await db.execute(
+            select(SelectOption).where(
+                SelectOption.property_id == plot.primary_property_id
+            )
+        )
+        group_options = {o.id: o for o in group_opts_result.scalars().all()}
+
+        # Load property values linking tasks to groups
+        pv_result = await db.execute(
+            select(PropertyValue.task_id, PropertyValue.value_option_id).where(
+                PropertyValue.property_id == plot.primary_property_id,
+                PropertyValue.task_id.in_([t.id for t in tasks]),
+            )
+        )
+        task_to_group = {row.task_id: row.value_option_id for row in pv_result.all()}
+        task_map = {t.id: t for t in tasks}
+
+        # Group tasks by option_id
+        groups: dict[UUID, list[Task]] = {}
+        for tid, opt_id in task_to_group.items():
+            if opt_id and opt_id in group_options:
+                groups.setdefault(opt_id, []).append(task_map[tid])
+
+        for opt_id, group_tasks in groups.items():
+            if not group_tasks:
+                continue
+            done_count = sum(1 for t in group_tasks if t.status == 'done')
+            total_in_group = len(group_tasks)
+            if total_in_group > 0 and done_count == total_in_group:
+                opt = group_options[opt_id]
+                if not already_notified(NotificationType.MILESTONE_REACHED):
+                    notifications.append(Notification(
+                        user_id=user_id,
+                        plot_id=plot_id,
+                        notification_type=NotificationType.MILESTONE_REACHED,
+                        title=f"\"{opt.label}\" is complete!",
+                        body=f"All {total_in_group} tasks in this group are done. Great progress on {plot.name}!",
+                        action_label="View progress",
+                        action_url=f"/plots/{plot_id}",
+                        extra_data={"group_name": opt.label, "group_option_id": str(opt_id)},
+                    ))
 
     # -------------------------------------------------------------------------
     # 5. STALE PLOT — no task updates for STALE_PLOT_DAYS

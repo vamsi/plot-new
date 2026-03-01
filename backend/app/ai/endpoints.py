@@ -13,7 +13,7 @@ from uuid import UUID
 
 import anthropic
 import openai
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -51,7 +51,7 @@ class GeneratePlotRequest(BaseModel):
     target_date: Optional[str] = None
     stream: bool = Field(default=True, description="If true, stream SSE events")
     complexity: Optional[str] = Field(None, description="Pre-selected complexity: simple, medium, complex, massive")
-    intent: Optional[str] = Field(None, description="Pre-selected intent: build, launch, campaign, pipeline, roadmap, ops, event, create, learn, personal")
+    intent: Optional[str] = Field(None, description="Pre-selected intent: build, launch, campaign, pipeline, roadmap, ops, event, create, learn, research, travel, personal")
     task_target: Optional[int] = Field(None, ge=5, le=100, description="Target number of tasks to generate")
 
 
@@ -68,23 +68,15 @@ class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=5000)
 
 
-class PlotGenerationResult(BaseModel):
-    plot_id: str
-    title: str
-    total_tasks: int
-    total_hours: float
-    duration_days: int
-    score: int
-    groups: list[str]
 
-
-class ConfirmPhasesRequest(BaseModel):
+class ConfirmOrganizationRequest(BaseModel):
     correction: Optional[str] = Field(None, max_length=2000, description="Optional correction text; null means 'looks good'")
 
 
 class PlotChatRequest(BaseModel):
     thread_id: str = Field(..., description="Thread UUID for the plot conversation")
     message: str = Field(..., min_length=1, max_length=5000)
+    group_scope: Optional[str] = Field(None, description="Limit modifications to tasks in this group (slug)")
 
 
 class BatchArtifactRequest(BaseModel):
@@ -227,40 +219,40 @@ async def _stream_generation(
 
 
 # =============================================================================
-# PHASE CONFIRMATION (during generation)
+# ORGANIZATION CONFIRMATION (during generation)
 # =============================================================================
 
-@router.post("/ai/generate/{plot_id}/confirm-phases")
-async def confirm_generation_phases(
+@router.post("/ai/generate/{plot_id}/confirm-organization")
+async def confirm_generation_organization(
     plot_id: str,
-    data: ConfirmPhasesRequest,
+    data: ConfirmOrganizationRequest,
     auth: AuthContext = Depends(require_auth),
 ):
-    """Confirm or correct proposed phases during plot generation."""
-    from app.bgtasks.generation import confirm_phases, get_task
+    """Confirm or correct proposed organization during plot generation."""
+    from app.bgtasks.generation import confirm_organization, get_task
 
-    logger.info(f"[ConfirmPhases] plot_id={plot_id}, correction={'yes' if data.correction else 'no'}")
+    logger.info(f"[ConfirmOrg] plot_id={plot_id}, correction={'yes' if data.correction else 'no'}")
 
     # Verify plot exists and belongs to user
     plot = await auth.db.get(Plot, plot_id)
     if not plot or plot.created_by_id != auth.user_id:
-        logger.warning(f"[ConfirmPhases] Plot not found or not owned: plot_id={plot_id}")
+        logger.warning(f"[ConfirmOrg] Plot not found or not owned: plot_id={plot_id}")
         raise HTTPException(status_code=404, detail="Plot not found")
     if plot.status != "generating":
-        logger.warning(f"[ConfirmPhases] Plot not generating: plot_id={plot_id}, status={plot.status}")
+        logger.warning(f"[ConfirmOrg] Plot not generating: plot_id={plot_id}, status={plot.status}")
         raise HTTPException(status_code=400, detail=f"Plot is not currently generating (status: {plot.status})")
 
     task = get_task(plot_id)
     if not task:
-        logger.warning(f"[ConfirmPhases] No active generation task: plot_id={plot_id}")
+        logger.warning(f"[ConfirmOrg] No active generation task: plot_id={plot_id}")
         raise HTTPException(status_code=400, detail="No active generation task for this plot")
 
-    success = confirm_phases(plot_id, correction=data.correction)
+    success = confirm_organization(plot_id, correction=data.correction)
     if not success:
-        logger.warning(f"[ConfirmPhases] Task not awaiting confirmation: plot_id={plot_id}, task.done={task.done}")
+        logger.warning(f"[ConfirmOrg] Task not awaiting confirmation: plot_id={plot_id}, task.done={task.done}")
         raise HTTPException(status_code=400, detail="Generation task is not awaiting confirmation")
 
-    logger.info(f"[ConfirmPhases] Success: plot_id={plot_id}")
+    logger.info(f"[ConfirmOrg] Success: plot_id={plot_id}")
     return {"status": "confirmed", "corrected": data.correction is not None}
 
 
@@ -292,7 +284,7 @@ async def plot_chat(
     data: PlotChatRequest,
     auth: AuthContext = Depends(require_auth),
 ):
-    """Send a message in a plot thread. Routes to read/modify/clarify."""
+    """Send a message in a plot thread. Routes to read/modify/clarify (SSE stream)."""
     # Verify thread belongs to this plot
     thread_id = UUID(data.thread_id) if isinstance(data.thread_id, str) else data.thread_id
     result = await auth.db.execute(
@@ -302,7 +294,7 @@ async def plot_chat(
     if not thread:
         raise HTTPException(status_code=404, detail="Thread not found")
 
-    # Save user message
+    # Save user message before starting stream
     user_msg = Message(
         thread_id=thread_id,
         role=MessageRole.USER,
@@ -313,72 +305,93 @@ async def plot_chat(
     await auth.db.flush()
     await auth.db.refresh(user_msg)
 
-    # Run the intent-routed chat flow
-    chat_result = await _run_ai_operation(
-        engine.plot_chat(
-            db=auth.db,
-            plot_id=plot.id,
-            thread_id=thread_id,
-            user_id=auth.user_id,
-            message=data.message,
-        ),
-        plot_id=plot.id,
-    )
+    async def _stream():
+        chat_result = None
+        try:
+            async for event in engine.plot_chat_stream(
+                db=auth.db,
+                plot_id=plot.id,
+                thread_id=thread_id,
+                user_id=auth.user_id,
+                message=data.message,
+                group_scope=data.group_scope,
+            ):
+                event_type = event.get("type")
 
-    response_type = chat_result["response_type"]
-    content = chat_result["content"]
+                if event_type == "text_delta":
+                    yield _sse(event)
+                elif event_type == "intent":
+                    yield _sse(event)
+                elif event_type == "response":
+                    # Non-streamable response — forward as-is
+                    chat_result = event
+                    yield _sse(event)
+                elif event_type == "done":
+                    # Final event from engine — save assistant message
+                    if chat_result is None:
+                        chat_result = event.get("result", {})
 
-    # Build extra_data for the assistant message
-    extra_data = {
-        "response_type": response_type,
-    }
+                    response_type = chat_result.get("response_type", "read")
+                    content = chat_result.get("content", "")
 
-    if response_type == "proposal" and chat_result.get("proposal"):
-        extra_data["proposal"] = chat_result["proposal"]
+                    extra_data = {"response_type": response_type}
+                    if response_type == "proposal" and chat_result.get("proposal"):
+                        extra_data["proposal"] = chat_result["proposal"]
+                    if response_type == "clarification" and chat_result.get("clarification"):
+                        extra_data["clarification"] = chat_result["clarification"]
+                    if response_type == "skill_result" and chat_result.get("skill_result"):
+                        extra_data["skill_result"] = chat_result["skill_result"]
 
-    if response_type == "clarification" and chat_result.get("clarification"):
-        extra_data["clarification"] = chat_result["clarification"]
+                    assistant_msg = Message(
+                        thread_id=thread_id,
+                        role=MessageRole.ASSISTANT,
+                        content=content,
+                        extra_data=extra_data,
+                    )
+                    auth.db.add(assistant_msg)
+                    await auth.db.flush()
+                    await auth.db.refresh(assistant_msg)
 
-    if response_type == "skill_result" and chat_result.get("skill_result"):
-        extra_data["skill_result"] = chat_result["skill_result"]
+                    if response_type == "proposal":
+                        extra_data["proposal_id"] = str(assistant_msg.id)
+                        from sqlalchemy.orm.attributes import flag_modified
+                        assistant_msg.extra_data = extra_data
+                        flag_modified(assistant_msg, "extra_data")
 
-    # Save assistant message
-    assistant_msg = Message(
-        thread_id=thread_id,
-        role=MessageRole.ASSISTANT,
-        content=content,
-        extra_data=extra_data,
-    )
-    auth.db.add(assistant_msg)
-    await auth.db.flush()
-    await auth.db.refresh(assistant_msg)
+                    await auth.db.commit()
+                    await auth.db.refresh(assistant_msg)
 
-    # For proposals, store proposal_id (= message ID) in extra_data
-    if response_type == "proposal":
-        extra_data["proposal_id"] = str(assistant_msg.id)
-        from sqlalchemy.orm.attributes import flag_modified
-        assistant_msg.extra_data = extra_data
-        flag_modified(assistant_msg, "extra_data")
+                    yield _sse({
+                        "type": "done",
+                        "message": {
+                            "id": str(assistant_msg.id),
+                            "role": "assistant",
+                            "content": assistant_msg.content,
+                            "extra_data": assistant_msg.extra_data,
+                            "thread_id": str(thread_id),
+                            "created_at": assistant_msg.created_at.isoformat() if assistant_msg.created_at else None,
+                            "thread_title": None,
+                        },
+                        "response_type": response_type,
+                    })
 
-    await auth.db.commit()
-    await auth.db.refresh(assistant_msg)
+        except Exception as e:
+            logger.error(f"[AI] Plot chat stream error for plot_id={plot.id}: {e}", exc_info=True)
+            yield _sse({"type": "error", "message": str(e)})
 
-    # Fire-and-forget thread title generation (don't block the response)
-    if not thread.title:
-        asyncio.create_task(_generate_thread_title_bg(thread_id, auth.user_id))
+        # Fire-and-forget thread title generation after stream completes
+        if not thread.title:
+            asyncio.create_task(_generate_thread_title_bg(thread_id, auth.user_id))
 
-    return {
-        "message": {
-            "id": str(assistant_msg.id),
-            "role": "assistant",
-            "content": assistant_msg.content,
-            "extra_data": assistant_msg.extra_data,
-            "thread_id": str(thread_id),
-            "created_at": assistant_msg.created_at.isoformat() if assistant_msg.created_at else None,
-            "thread_title": None,
+    return StreamingResponse(
+        _stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
         },
-        "response_type": response_type,
-    }
+    )
 
 
 # =============================================================================
@@ -481,7 +494,7 @@ async def start_batch_artifacts(
         }
 
     # Count pending hints
-    total = await count_pending_artifacts(str(plot.id), auth.user_id)
+    total = await count_pending_artifacts(str(plot.id))
     if total == 0:
         return {
             "task_id": str(plot.id),
@@ -557,28 +570,34 @@ async def chat(
     data: ChatRequest,
     auth: AuthContext = Depends(require_auth),
 ):
-    """Send a message and get AI response in a task thread."""
-    assistant_msg = await engine.chat(
-        db=auth.db,
-        thread_id=thread.id,
-        user_id=auth.user_id,
-        message=data.message,
+    """Send a message and get AI response in a task thread (SSE stream)."""
+
+    async def _stream():
+        try:
+            async for event in engine.chat_stream(
+                db=auth.db,
+                thread_id=thread.id,
+                user_id=auth.user_id,
+                message=data.message,
+            ):
+                yield _sse(event)
+        except Exception as e:
+            logger.error(f"[AI] Chat stream error for thread_id={thread.id}: {e}", exc_info=True)
+            yield _sse({"type": "error", "message": str(e)})
+
+        # Fire-and-forget thread title generation after stream completes
+        if not thread.title:
+            asyncio.create_task(_generate_thread_title_bg(thread.id, auth.user_id))
+
+    return StreamingResponse(
+        _stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
+        },
     )
-
-    # Fire-and-forget thread title generation (don't block the response)
-    if not thread.title:
-        asyncio.create_task(_generate_thread_title_bg(thread.id, auth.user_id))
-
-    extra = assistant_msg.extra_data or {}
-    return {
-        "id": str(assistant_msg.id),
-        "role": "assistant",
-        "content": assistant_msg.content,
-        "model": assistant_msg.model,
-        "created_at": assistant_msg.created_at.isoformat() if assistant_msg.created_at else None,
-        "thread_title": None,
-        "actions": extra.get("actions", []),
-    }
 
 
 # =============================================================================

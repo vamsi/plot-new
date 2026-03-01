@@ -26,7 +26,6 @@ from sqlalchemy.orm import selectinload
 
 from app.core.auth_context import AuthContext, require_auth
 from app.models.plot import Plot
-from app.models.phase import Phase
 from app.models.task import Task, TaskDependency
 from app.models.thread import Thread
 from app.models.artifact import Artifact
@@ -37,6 +36,16 @@ from app.models.multi_select_value import MultiSelectValue
 from app.models.select_option import SelectOption
 from app.models.integration_instance import IntegrationInstance
 from app.models.enum import CollaboratorRole
+
+
+# Reusable eager-load options for Task queries
+TASK_EAGER_OPTIONS = (
+    selectinload(Task.dependencies),
+    selectinload(Task.property_values).selectinload(PropertyValue.option),
+    selectinload(Task.multi_select_values).selectinload(MultiSelectValue.option),
+    selectinload(Task.blocked_by_links).selectinload(TaskDependency.depends_on_ref),
+    selectinload(Task.blocking_links).selectinload(TaskDependency.task_ref),
+)
 
 
 # =============================================================================
@@ -82,7 +91,6 @@ async def _get_plot(
             Plot.id == plot_id,
             *_plot_access_filter(auth.user_id),
         ).options(
-            selectinload(Plot.phases),
             selectinload(Plot.property_definitions).selectinload(PropertyDefinition.options),
         )
     )
@@ -102,7 +110,6 @@ async def _get_plot_write(
             Plot.id == plot_id,
             *_plot_write_filter(auth.user_id),
         ).options(
-            selectinload(Plot.phases),
             selectinload(Plot.property_definitions).selectinload(PropertyDefinition.options),
         )
     )
@@ -117,52 +124,6 @@ PlotWriteDep = Annotated[Plot, Depends(_get_plot_write)]
 
 
 # =============================================================================
-# PHASE DEPENDENCIES
-# =============================================================================
-
-async def _get_phase(
-    phase_id: UUID = Path(...),
-    auth: AuthContext = Depends(require_auth),
-) -> Phase:
-    """Validate phase belongs to an accessible plot."""
-    result = await auth.db.execute(
-        select(Phase)
-        .join(Plot, Phase.plot_id == Plot.id)
-        .where(
-            Phase.id == phase_id,
-            *_plot_access_filter(auth.user_id),
-        )
-    )
-    phase = result.scalar_one_or_none()
-    if not phase:
-        raise HTTPException(status_code=404, detail="Phase not found")
-    return phase
-
-
-async def _get_phase_write(
-    phase_id: UUID = Path(...),
-    auth: AuthContext = Depends(require_auth),
-) -> Phase:
-    """Validate phase belongs to writable plot."""
-    result = await auth.db.execute(
-        select(Phase)
-        .join(Plot, Phase.plot_id == Plot.id)
-        .where(
-            Phase.id == phase_id,
-            *_plot_write_filter(auth.user_id),
-        )
-    )
-    phase = result.scalar_one_or_none()
-    if not phase:
-        raise HTTPException(status_code=404, detail="Phase not found")
-    return phase
-
-
-PhaseDep = Annotated[Phase, Depends(_get_phase)]
-PhaseWriteDep = Annotated[Phase, Depends(_get_phase_write)]
-
-
-# =============================================================================
 # TASK DEPENDENCIES
 # =============================================================================
 
@@ -174,13 +135,7 @@ async def _get_task(
     result = await auth.db.execute(
         select(Task)
         .join(Plot, Task.plot_id == Plot.id)
-        .options(
-            selectinload(Task.dependencies),
-            selectinload(Task.property_values).selectinload(PropertyValue.option),
-            selectinload(Task.multi_select_values).selectinload(MultiSelectValue.option),
-            selectinload(Task.blocked_by_links).selectinload(TaskDependency.depends_on_ref),
-            selectinload(Task.blocking_links).selectinload(TaskDependency.task_ref),
-        )
+        .options(*TASK_EAGER_OPTIONS)
         .where(
             Task.id == task_id,
             *_plot_access_filter(auth.user_id),
@@ -200,13 +155,7 @@ async def _get_task_write(
     result = await auth.db.execute(
         select(Task)
         .join(Plot, Task.plot_id == Plot.id)
-        .options(
-            selectinload(Task.dependencies),
-            selectinload(Task.property_values).selectinload(PropertyValue.option),
-            selectinload(Task.multi_select_values).selectinload(MultiSelectValue.option),
-            selectinload(Task.blocked_by_links).selectinload(TaskDependency.depends_on_ref),
-            selectinload(Task.blocking_links).selectinload(TaskDependency.task_ref),
-        )
+        .options(*TASK_EAGER_OPTIONS)
         .where(
             Task.id == task_id,
             *_plot_write_filter(auth.user_id),

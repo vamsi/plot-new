@@ -1,14 +1,14 @@
 // =============================================================================
-// OUTLINE PHASE TASKS
-// Phase cards with progress rings, expandable task lists
-// Editable when onPhaseUpdate callback is provided
+// OUTLINE GROUP TASKS
+// Group cards with progress rings, expandable task lists
+// Editable when onGroupUpdate callback is provided
 // =============================================================================
 
 import { useState } from 'react'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 import { ChevronDownIcon } from '@/components/icons'
-import { useScrollReveal, type OutlinePhase } from './use-outline-data'
+import { useScrollReveal, type OutlineGroup } from './use-outline-data'
 import { InlineEdit } from './inline-edit'
 import { PHASE_COLORS } from '@/components/plot-views/shared'
 import type { SharedTask } from '@/types'
@@ -62,25 +62,25 @@ const PRIORITY_COLORS: Record<string, string> = {
 }
 
 // =============================================================================
-// PHASE CARD
+// GROUP CARD
 // =============================================================================
 
-interface PhaseCardProps {
-  phase: OutlinePhase
+interface GroupCardProps {
+  group: OutlineGroup
   index: number
   onTaskClick: (task: SharedTask) => void
-  onPhaseUpdate?: (phaseId: string, data: { name?: string; color?: string; description?: string }) => void
+  onGroupUpdate?: (groupId: string, data: { name?: string; color?: string; description?: string }) => void
 }
 
-function PhaseCard({ phase, index, onTaskClick, onPhaseUpdate }: PhaseCardProps) {
+function GroupCard({ group, index, onTaskClick, onGroupUpdate }: GroupCardProps) {
   const [isExpanded, setIsExpanded] = useState(true)
   const [showAll, setShowAll] = useState(false)
-  const visibleTasks = showAll ? phase.tasks : phase.tasks.slice(0, 6)
-  const hasMore = phase.tasks.length > 6
+  const visibleTasks = showAll ? group.tasks : group.tasks.slice(0, 6)
+  const hasMore = group.tasks.length > 6
 
   return (
     <div className="outline-card overflow-hidden hover:shadow-sm transition-shadow">
-      {/* Phase header — card style with numbered badge + progress ring */}
+      {/* Group header — card style with numbered badge + progress ring */}
       <div
         role="button"
         tabIndex={0}
@@ -88,14 +88,14 @@ function PhaseCard({ phase, index, onTaskClick, onPhaseUpdate }: PhaseCardProps)
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setIsExpanded(!isExpanded) } }}
         className="w-full flex items-center gap-3 p-4 hover:bg-muted/30 transition-colors text-left cursor-pointer"
       >
-        {/* Numbered phase badge — clickable color if editable */}
-        {onPhaseUpdate ? (
+        {/* Numbered group badge — clickable color if editable */}
+        {onGroupUpdate ? (
           <div onClick={(e) => e.stopPropagation()}>
             <Popover>
               <PopoverTrigger asChild>
                 <button
                   className="w-9 h-9 rounded-xl flex items-center justify-center text-white text-sm font-bold flex-shrink-0 hover:ring-2 hover:ring-primary/50 transition-all cursor-pointer"
-                  style={{ backgroundColor: phase.color }}
+                  style={{ backgroundColor: group.color }}
                   title="Change color"
                 >
                   {index + 1}
@@ -106,10 +106,10 @@ function PhaseCard({ phase, index, onTaskClick, onPhaseUpdate }: PhaseCardProps)
                   {PHASE_COLORS.map(color => (
                     <button
                       key={color}
-                      onClick={() => onPhaseUpdate(phase.id, { color })}
+                      onClick={() => onGroupUpdate(group.id, { color })}
                       className={cn(
                         'w-6 h-6 rounded-full transition-transform hover:scale-110',
-                        phase.color === color && 'ring-2 ring-primary ring-offset-2 ring-offset-card',
+                        group.color === color && 'ring-2 ring-primary ring-offset-2 ring-offset-card',
                       )}
                       style={{ backgroundColor: color }}
                     />
@@ -121,7 +121,7 @@ function PhaseCard({ phase, index, onTaskClick, onPhaseUpdate }: PhaseCardProps)
         ) : (
           <div
             className="w-9 h-9 rounded-xl flex items-center justify-center text-white text-sm font-bold flex-shrink-0"
-            style={{ backgroundColor: phase.color }}
+            style={{ backgroundColor: group.color }}
           >
             {index + 1}
           </div>
@@ -129,31 +129,31 @@ function PhaseCard({ phase, index, onTaskClick, onPhaseUpdate }: PhaseCardProps)
 
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
-            {onPhaseUpdate ? (
+            {onGroupUpdate ? (
               <div onClick={(e) => e.stopPropagation()} className="flex-1 min-w-0">
                 <InlineEdit
-                  value={phase.name}
-                  onSave={(name) => onPhaseUpdate(phase.id, { name })}
+                  value={group.name}
+                  onSave={(name) => onGroupUpdate(group.id, { name })}
                   displayClassName="text-sm font-semibold text-foreground truncate"
-                  placeholder="Phase name"
+                  placeholder="Group name"
                 />
               </div>
             ) : (
-              <h3 className="text-sm font-semibold text-foreground truncate flex-1">{phase.name}</h3>
+              <h3 className="text-sm font-semibold text-foreground truncate flex-1">{group.name}</h3>
             )}
           </div>
-          {phase.weeksLabel && (
-            <p className="text-xs text-muted-foreground">{phase.weeksLabel}</p>
+          {group.weeksLabel && (
+            <p className="text-xs text-muted-foreground">{group.weeksLabel}</p>
           )}
         </div>
 
         {/* Progress ring + stats */}
         <div className="flex items-center gap-2.5 flex-shrink-0">
-          <ProgressRing percentage={phase.progressPct} color={phase.color} />
+          <ProgressRing percentage={group.progressPct} color={group.color} />
           <div className="text-right">
-            <p className="text-sm font-semibold text-foreground">{phase.progressPct}%</p>
+            <p className="text-sm font-semibold text-foreground">{group.progressPct}%</p>
             <p className="text-[10px] text-muted-foreground">
-              {phase.completedCount}/{phase.taskCount}
+              {group.completedCount}/{group.taskCount}
             </p>
           </div>
         </div>
@@ -170,20 +170,20 @@ function PhaseCard({ phase, index, onTaskClick, onPhaseUpdate }: PhaseCardProps)
       {/* Expandable content */}
       {isExpanded && (
         <div className="px-4 pb-4 pt-1">
-          {/* Phase description — editable or read-only */}
-          {onPhaseUpdate ? (
+          {/* Group description — editable or read-only */}
+          {onGroupUpdate ? (
             <div className="mb-3 pl-1">
               <InlineEdit
-                value={phase.description || ''}
-                onSave={(description) => onPhaseUpdate(phase.id, { description })}
+                value={group.description || ''}
+                onSave={(description) => onGroupUpdate(group.id, { description })}
                 multiline
-                placeholder="Add phase description..."
+                placeholder="Add group description..."
                 displayClassName="text-xs text-muted-foreground"
                 allowEmpty
               />
             </div>
-          ) : phase.description ? (
-            <p className="text-xs text-muted-foreground mb-3 pl-1 line-clamp-2">{phase.description}</p>
+          ) : group.description ? (
+            <p className="text-xs text-muted-foreground mb-3 pl-1 line-clamp-2">{group.description}</p>
           ) : null}
 
           {/* Tasks list */}
@@ -245,7 +245,7 @@ function PhaseCard({ phase, index, onTaskClick, onPhaseUpdate }: PhaseCardProps)
               onClick={() => setShowAll(true)}
               className="mt-2 pl-1 text-xs text-primary hover:underline"
             >
-              +{phase.tasks.length - 6} more tasks
+              +{group.tasks.length - 6} more tasks
             </button>
           )}
         </div>
@@ -258,17 +258,17 @@ function PhaseCard({ phase, index, onTaskClick, onPhaseUpdate }: PhaseCardProps)
 // MAIN COMPONENT
 // =============================================================================
 
-interface OutlinePhaseTasksProps {
-  phases: OutlinePhase[]
+interface OutlineGroupTasksProps {
+  groups: OutlineGroup[]
   onTaskClick: (task: SharedTask) => void
   animated?: boolean
-  onPhaseUpdate?: (phaseId: string, data: { name?: string; color?: string; description?: string }) => void
+  onGroupUpdate?: (groupId: string, data: { name?: string; color?: string; description?: string }) => void
 }
 
-export function OutlinePhaseTasks({ phases, onTaskClick, animated = true, onPhaseUpdate }: OutlinePhaseTasksProps) {
+export function OutlineGroupTasks({ groups, onTaskClick, animated = true, onGroupUpdate }: OutlineGroupTasksProps) {
   const { ref, isVisible } = useScrollReveal(animated)
 
-  if (phases.length === 0) return null
+  if (groups.length === 0) return null
 
   return (
     <div
@@ -280,17 +280,17 @@ export function OutlinePhaseTasks({ phases, onTaskClick, animated = true, onPhas
     >
       <div className="outline-section pb-8">
         <h2 className="outline-heading mb-5">
-          Phase Breakdown
+          Group Breakdown
         </h2>
 
         <div className="space-y-3">
-          {phases.map((phase, i) => (
-            <PhaseCard
-              key={phase.id}
-              phase={phase}
+          {groups.map((group, i) => (
+            <GroupCard
+              key={group.id}
+              group={group}
               index={i}
               onTaskClick={onTaskClick}
-              onPhaseUpdate={onPhaseUpdate}
+              onGroupUpdate={onGroupUpdate}
             />
           ))}
         </div>
@@ -298,3 +298,6 @@ export function OutlinePhaseTasks({ phases, onTaskClick, animated = true, onPhas
     </div>
   )
 }
+
+// Keep backward-compatible export alias
+export { OutlineGroupTasks as OutlinePhaseTasks }

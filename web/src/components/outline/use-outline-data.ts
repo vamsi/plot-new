@@ -7,9 +7,10 @@ import { useMemo, useRef, useState, useEffect } from 'react'
 import type {
   SharedPlotWithTasks,
   SharedArtifact,
-  SharedPhaseStats,
+  SharedGroupStats,
   SharedTask,
-  PhaseConfig,
+  PropertyDefinition,
+  SelectOption,
   Risk,
   Plot,
   Task,
@@ -20,7 +21,7 @@ import type {
 // TYPES
 // =============================================================================
 
-export interface OutlinePhase {
+export interface OutlineGroup {
   id: string
   name: string
   color: string
@@ -50,8 +51,8 @@ export interface OutlineData {
   totalHours: number
   riskCount: number
 
-  // Phases
-  phases: OutlinePhase[]
+  // Groups (primary property grouping)
+  groups: OutlineGroup[]
 
   // Risks
   risks: Risk[]
@@ -101,6 +102,99 @@ function selectTopArtifacts(artifacts: SharedArtifact[]): SharedArtifact[] {
 }
 
 // =============================================================================
+// HELPERS: Resolve primary property and group tasks
+// =============================================================================
+
+function findPrimaryProperty(
+  primaryPropertyId: string | undefined,
+  propertyDefinitions: PropertyDefinition[],
+): PropertyDefinition | undefined {
+  if (!primaryPropertyId) return undefined
+  return propertyDefinitions.find(pd => pd.id === primaryPropertyId)
+}
+
+function buildGroupsFromProperty(
+  primaryProp: PropertyDefinition,
+  tasks: Task[],
+): OutlineGroup[] {
+  const options = [...(primaryProp.options || [])].sort((a, b) => a.order - b.order)
+
+  // Group tasks by their property value for the primary property
+  const tasksByOptionId = new Map<string, Task[]>()
+  const ungroupedTasks: Task[] = []
+
+  for (const task of tasks) {
+    const propValue = task.properties?.[primaryProp.id]
+    const optionId = propValue?.option?.id
+    if (optionId) {
+      if (!tasksByOptionId.has(optionId)) tasksByOptionId.set(optionId, [])
+      tasksByOptionId.get(optionId)!.push(task)
+    } else {
+      ungroupedTasks.push(task)
+    }
+  }
+
+  const groups: OutlineGroup[] = options.map((opt: SelectOption, index: number) => {
+    const groupTasks = tasksByOptionId.get(opt.id) || []
+    const completed = groupTasks.filter(t => t.status === 'done').length
+    return {
+      id: opt.id,
+      name: opt.label || opt.value,
+      color: opt.color || '#3B82F6',
+      description: opt.description,
+      order: index,
+      taskCount: groupTasks.length,
+      completedCount: completed,
+      progressPct: groupTasks.length > 0 ? Math.round((completed / groupTasks.length) * 100) : 0,
+      tasks: groupTasks.map(t => ({
+        id: t.id,
+        title: t.title,
+        description: t.description,
+        status: t.status,
+        priority: t.priority,
+        order: t.order,
+        due_date: t.due_date,
+        is_done: t.status === 'done',
+        plot_id: t.plot_id,
+        parent_task_id: t.parent_task_id,
+        created_at: t.created_at,
+        updated_at: t.updated_at,
+      })).sort((a, b) => a.order - b.order),
+    }
+  })
+
+  // If there are ungrouped tasks, add them as a final group
+  if (ungroupedTasks.length > 0) {
+    const completed = ungroupedTasks.filter(t => t.status === 'done').length
+    groups.push({
+      id: '_ungrouped',
+      name: 'Ungrouped',
+      color: '#6b7280',
+      order: groups.length,
+      taskCount: ungroupedTasks.length,
+      completedCount: completed,
+      progressPct: ungroupedTasks.length > 0 ? Math.round((completed / ungroupedTasks.length) * 100) : 0,
+      tasks: ungroupedTasks.map(t => ({
+        id: t.id,
+        title: t.title,
+        description: t.description,
+        status: t.status,
+        priority: t.priority,
+        order: t.order,
+        due_date: t.due_date,
+        is_done: t.status === 'done',
+        plot_id: t.plot_id,
+        parent_task_id: t.parent_task_id,
+        created_at: t.created_at,
+        updated_at: t.updated_at,
+      })).sort((a, b) => a.order - b.order),
+    })
+  }
+
+  return groups
+}
+
+// =============================================================================
 // BUILD OUTLINE DATA FROM AUTHENTICATED PLOT (for PlotPage)
 // =============================================================================
 
@@ -109,47 +203,13 @@ export function buildOutlineData(
   tasks: Task[],
   artifacts?: Artifact[],
 ): OutlineData {
-  // Group tasks by phase
-  const tasksByPhase = new Map<string, Task[]>()
-  for (const task of tasks) {
-    const pid = task.phase_id || '_none'
-    if (!tasksByPhase.has(pid)) tasksByPhase.set(pid, [])
-    tasksByPhase.get(pid)!.push(task)
-  }
+  // Build groups from primary property
+  const primaryProp = findPrimaryProperty(plot.primary_property_id, plot.property_definitions || [])
 
-  // Build outline phases
-  const phases: OutlinePhase[] = (plot.phases || [])
-    .sort((a, b) => a.order - b.order)
-    .map((p: PhaseConfig) => {
-      const phaseTasks = tasksByPhase.get(p.id) || []
-      const completed = phaseTasks.filter(c => c.status === 'done').length
-      return {
-        id: p.id,
-        name: p.name,
-        color: p.color || '#3B82F6',
-        description: p.description,
-        weeksLabel: p.weeks_label,
-        order: p.order,
-        taskCount: phaseTasks.length,
-        completedCount: completed,
-        progressPct: phaseTasks.length > 0 ? Math.round((completed / phaseTasks.length) * 100) : 0,
-        tasks: phaseTasks.map(c => ({
-          id: c.id,
-          title: c.title,
-          description: c.description,
-          status: c.status,
-          priority: c.priority,
-          phase_id: c.phase_id,
-          order: c.order,
-          due_date: c.due_date,
-          is_done: c.status === 'done',
-          plot_id: c.plot_id,
-          parent_task_id: c.parent_task_id,
-          created_at: c.created_at,
-          updated_at: c.updated_at,
-        })).sort((a, b) => a.order - b.order),
-      }
-    })
+  let groups: OutlineGroup[] = []
+  if (primaryProp) {
+    groups = buildGroupsFromProperty(primaryProp, tasks)
+  }
 
   const totalHours = (plot.ai_insights as Record<string, unknown>)?.total_hours as number || 0
   const completedTasks = tasks.filter(c => c.status === 'done').length
@@ -187,7 +247,7 @@ export function buildOutlineData(
     totalHours,
     riskCount: (plot.risks || []).length,
 
-    phases,
+    groups,
     risks: plot.risks || [],
     tags: plot.tags || [],
     topArtifacts,
@@ -204,43 +264,40 @@ export function useOutlineData(
   artifacts: SharedArtifact[],
 ): OutlineData {
   return useMemo(() => {
-    const { plot, tasks, phase_stats } = data
+    const { plot, tasks, group_stats } = data
 
-    // Build phase stats lookup
-    const statsMap = new Map<string, SharedPhaseStats>()
-    for (const s of phase_stats || []) {
-      statsMap.set(s.phase_id, s)
+    // Build group stats lookup
+    const statsMap = new Map<string, SharedGroupStats>()
+    for (const s of group_stats || []) {
+      statsMap.set(s.group_id, s)
     }
 
-    // Group tasks by phase
-    const tasksByPhase = new Map<string, SharedTask[]>()
-    for (const task of tasks) {
-      const pid = task.phase_id || '_none'
-      if (!tasksByPhase.has(pid)) tasksByPhase.set(pid, [])
-      tasksByPhase.get(pid)!.push(task)
-    }
+    // Build groups from primary property definitions
+    const primaryProp = findPrimaryProperty(plot.primary_property_id, plot.property_definitions || [])
 
-    // Build outline phases
-    const phases: OutlinePhase[] = (plot.phases || [])
-      .sort((a, b) => a.order - b.order)
-      .map((p: PhaseConfig) => {
-        const stats = statsMap.get(p.id)
-        const phaseTasks = tasksByPhase.get(p.id) || []
-        const total = stats?.total_tasks || phaseTasks.length
-        const completed = stats?.completed_tasks || phaseTasks.filter(c => c.status === 'done').length
+    let groups: OutlineGroup[] = []
+    if (primaryProp) {
+      const options = [...(primaryProp.options || [])].sort((a, b) => a.order - b.order)
+
+      // For shared data, SharedTask doesn't have properties, so we rely on group_stats
+      // Tasks can't be grouped from the task data alone; we just show stats per group
+      groups = options.map((opt: SelectOption, index: number) => {
+        const stats = statsMap.get(opt.id)
+        const total = stats?.total_tasks || 0
+        const completed = stats?.completed_tasks || 0
         return {
-          id: p.id,
-          name: p.name,
-          color: p.color || '#3B82F6',
-          description: p.description,
-          weeksLabel: p.weeks_label,
-          order: p.order,
+          id: opt.id,
+          name: opt.label || opt.value,
+          color: opt.color || '#3B82F6',
+          description: opt.description,
+          order: index,
           taskCount: total,
           completedCount: completed,
           progressPct: total > 0 ? Math.round((completed / total) * 100) : 0,
-          tasks: phaseTasks.sort((a, b) => a.order - b.order),
+          tasks: [], // SharedTask doesn't carry property values, so we can't assign tasks to groups
         }
       })
+    }
 
     // Total hours from AI insights
     const totalHours = plot.ai_insights?.total_hours || 0
@@ -265,7 +322,7 @@ export function useOutlineData(
       totalHours,
       riskCount: (plot.risks || []).length,
 
-      phases,
+      groups,
       risks: plot.risks || [],
       tags: plot.tags || [],
       topArtifacts,

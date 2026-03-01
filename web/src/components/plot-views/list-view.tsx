@@ -32,7 +32,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { ChevronRightIcon, PlusIcon } from '@/components/icons'
-import { MoreHorizontal, Paperclip, Expand } from 'lucide-react'
+import { MoreHorizontal, Paperclip, Expand, Sparkles } from 'lucide-react'
 import { ArtifactPreviewModal } from './shared'
 import { cn } from '@/lib/utils'
 import type { Task, PlotCollaborator, PropertyDefinition } from '@/types'
@@ -288,6 +288,7 @@ interface GroupSectionProps {
   propertyDefinitions?: PropertyDefinition[]
   onPropertyValueChange?: (taskId: string, propertyId: string, data: Record<string, unknown> | null) => void
   onArtifactClick?: (taskId: string, taskTitle: string) => void
+  onRefineGroup?: (group: TaskGroup) => void
 }
 
 function GroupSection({
@@ -306,6 +307,7 @@ function GroupSection({
   propertyDefinitions,
   onPropertyValueChange,
   onArtifactClick,
+  onRefineGroup,
 }: GroupSectionProps) {
   const { setNodeRef } = useDroppable({
     id: `group:${group.id}`,
@@ -339,36 +341,47 @@ function GroupSection({
       )}
     >
       {/* Group Header */}
-      <button
-        onClick={onToggle}
-        className="w-full flex items-center gap-3 px-3 py-2 hover:bg-card-hover transition-colors rounded-lg"
-      >
-        <ChevronRightIcon
-          size={16}
-          className={cn('text-muted-foreground transition-transform duration-200', isExpanded && 'rotate-90')}
-        />
-        {group.color && (
-          <div className="w-3 h-3 rounded-md flex-shrink-0" style={{ backgroundColor: group.color }} />
-        )}
-        <span className={cn('text-sm font-semibold tracking-tight', !group.color && colorClass)}>{group.label}</span>
+      <div className="group/section flex items-center gap-0">
+        <button
+          onClick={onToggle}
+          className="flex-1 flex items-center gap-3 px-3 py-2 hover:bg-card-hover transition-colors rounded-lg"
+        >
+          <ChevronRightIcon
+            size={16}
+            className={cn('text-muted-foreground transition-transform duration-200', isExpanded && 'rotate-90')}
+          />
+          {group.color && (
+            <div className="w-3 h-3 rounded-md flex-shrink-0" style={{ backgroundColor: group.color }} />
+          )}
+          <span className={cn('text-sm font-semibold tracking-tight', !group.color && colorClass)}>{group.label}</span>
 
-        {/* Right-aligned: count + progress bar + percentage */}
-        <div className="flex-1 flex items-center justify-end gap-3">
-          <span className="text-[11px] text-muted-foreground tabular-nums bg-muted/50 rounded-full px-1.5 py-0.5">{group.tasks.length} task{group.tasks.length !== 1 ? 's' : ''}</span>
-          <div className="flex items-center gap-2">
-            <div className="progress-track w-24 h-1.5 rounded-full">
-              <div
-                className="progress-fill h-full rounded-full transition-all duration-300"
-                style={{ width: `${group.progress}%`, backgroundColor: group.color || undefined }}
-              />
+          {/* Right-aligned: count + progress bar + percentage */}
+          <div className="flex-1 flex items-center justify-end gap-3">
+            <span className="text-[11px] text-muted-foreground tabular-nums bg-muted/50 rounded-full px-1.5 py-0.5">{group.tasks.length} task{group.tasks.length !== 1 ? 's' : ''}</span>
+            <div className="flex items-center gap-2">
+              <div className="progress-track w-24 h-1.5 rounded-full">
+                <div
+                  className="progress-fill h-full rounded-full transition-all duration-300"
+                  style={{ width: `${group.progress}%`, backgroundColor: group.color || undefined }}
+                />
+              </div>
+              <span className="text-[10px] text-muted-foreground tabular-nums w-7 text-right font-medium">{group.progress}%</span>
             </div>
-            <span className="text-[10px] text-muted-foreground tabular-nums w-7 text-right font-medium">{group.progress}%</span>
           </div>
-        </div>
-        {typeof group.meta?.weeks === 'string' && (
-          <span className="text-xs text-muted-foreground">{group.meta.weeks}</span>
+          {typeof group.meta?.weeks === 'string' && (
+            <span className="text-xs text-muted-foreground">{group.meta.weeks}</span>
+          )}
+        </button>
+        {onRefineGroup && (
+          <button
+            onClick={(e) => { e.stopPropagation(); onRefineGroup(group) }}
+            className="p-1.5 mr-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-colors opacity-0 group-hover/section:opacity-100"
+            title="Refine with AI"
+          >
+            <Sparkles className="size-3.5" />
+          </button>
         )}
-      </button>
+      </div>
 
       {/* Separator */}
       {isExpanded && <div className="h-px bg-border/40 mx-4" />}
@@ -452,7 +465,6 @@ function GroupSection({
 
 function groupToDefaults(group: TaskGroup): Partial<CreateTaskFormData> {
   if (!group.fieldValue) return {}
-  if (group.fieldKey === 'phase_id') return { phase_id: group.fieldValue }
   if (group.fieldKey === 'status') return { status: group.fieldValue as CreateTaskFormData['status'] }
   if (group.fieldKey === 'priority') return { priority: group.fieldValue as CreateTaskFormData['priority'] }
   if (group.fieldKey.startsWith('prop:')) {
@@ -463,7 +475,6 @@ function groupToDefaults(group: TaskGroup): Partial<CreateTaskFormData> {
 }
 
 function getTaskFieldValue(task: Task, fieldKey: string): string | undefined {
-  if (fieldKey === 'phase_id') return task.phase_id
   if (fieldKey === 'status') return task.status
   if (fieldKey === 'priority') return task.priority
   if (fieldKey.startsWith('prop:')) return task.properties?.[fieldKey.slice(5)]?.option?.id
@@ -475,11 +486,9 @@ function getTaskFieldValue(task: Task, fieldKey: string): string | undefined {
 // =============================================================================
 
 export function ListView({
-  phases,
   tasks,
   onTaskClick,
   onTaskUpdate: onTaskUpdateProp,
-  onTaskCreate,
   onTaskCreateFull,
   onTaskDelete,
   collaborators,
@@ -488,8 +497,9 @@ export function ListView({
   propertyDefinitions,
   viewSettings,
   onPropertyValueChange,
+  onRefineGroup,
 }: LayoutProps) {
-  const currentGroupBy = viewSettings?.groupBy ?? 'phase'
+  const currentGroupBy = viewSettings?.groupBy ?? 'status'
 
   const [localTasks, setLocalTasks] = useState(tasks)
   const [activeId, setActiveId] = useState<string | null>(null)
@@ -503,15 +513,14 @@ export function ListView({
   const groups = useMemo(() => groupTasks({
     tasks: localTasks,
     groupBy: currentGroupBy,
-    phases,
     propertyDefinitions,
-  }), [localTasks, currentGroupBy, phases, propertyDefinitions])
+  }), [localTasks, currentGroupBy, propertyDefinitions])
 
   const fieldKey = useMemo(() => {
     if (currentGroupBy === 'status') return 'status'
     if (currentGroupBy === 'priority') return 'priority'
     if (currentGroupBy.startsWith('prop:')) return currentGroupBy
-    return 'phase_id'
+    return 'none'
   }, [currentGroupBy])
 
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set(groups.map(g => g.id)))
@@ -525,10 +534,6 @@ export function ListView({
   }
 
   const handleInlineCreate = async (group: TaskGroup, title: string) => {
-    if (group.fieldKey === 'phase_id' && group.fieldValue && onTaskCreate) {
-      await onTaskCreate(group.fieldValue, title)
-      return
-    }
     if (onTaskCreateFull) {
       await onTaskCreateFull({ title, ...groupToDefaults(group) })
     }
@@ -573,7 +578,7 @@ export function ListView({
       if (!task) return prev
       if (getTaskFieldValue(task, fieldKey) === targetFieldValue) return prev
 
-      if (fieldKey === 'phase_id' || fieldKey === 'status' || fieldKey === 'priority') {
+      if (fieldKey === 'status' || fieldKey === 'priority') {
         return prev.map(c => c.id === taskId ? { ...c, [fieldKey]: targetFieldValue } : c)
       }
 
@@ -602,7 +607,7 @@ export function ListView({
   }, [fieldKey, propertyDefinitions])
 
   const persistGroupChange = useCallback((taskId: string, newValue: string) => {
-    if (fieldKey === 'phase_id' || fieldKey === 'status' || fieldKey === 'priority') {
+    if (fieldKey === 'status' || fieldKey === 'priority') {
       onTaskUpdateProp?.(taskId, { [fieldKey]: newValue })
     } else if (fieldKey.startsWith('prop:')) {
       const propId = fieldKey.slice(5)
@@ -749,7 +754,7 @@ export function ListView({
                 onToggle={() => toggleGroup(group.id)}
                 onTaskClick={onTaskClick}
                 onTaskUpdate={handleTaskUpdate}
-                onInlineCreate={(onTaskCreate || onTaskCreateFull) ? handleInlineCreate : undefined}
+                onInlineCreate={onTaskCreateFull ? handleInlineCreate : undefined}
                 onOpenCreateDialog={onTaskCreateFull ? handleOpenCreateDialog : undefined}
                 onTaskDelete={onTaskDelete ? (taskId) => onTaskDelete(taskId) : undefined}
                 collaborators={collaborators}
@@ -758,6 +763,7 @@ export function ListView({
                 propertyDefinitions={propertyDefinitions}
                 onPropertyValueChange={onPropertyValueChange}
                 onArtifactClick={(taskId, taskTitle) => setArtifactModalTask({ id: taskId, title: taskTitle })}
+                onRefineGroup={onRefineGroup}
               />
             ))}
           </div>
@@ -778,7 +784,6 @@ export function ListView({
         <CreateTaskDialog
           open={dialogOpen}
           onOpenChange={setDialogOpen}
-          phases={phases}
           defaults={dialogDefaults}
           onSubmit={handleDialogSubmit}
         />

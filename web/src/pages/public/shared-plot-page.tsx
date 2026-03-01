@@ -38,12 +38,6 @@ import type { SharedPlotWithTasks, SharedTask, SharedArtifact, SharedView } from
 // TASK FILTERING & SORTING FOR SHARED VIEWS
 // =============================================================================
 
-interface Phase {
-  id: string
-  name: string
-  color: string
-}
-
 function filterSharedTasks(tasks: SharedTask[], view: SharedView): SharedTask[] {
   const config = view.config
   if (!config) return tasks
@@ -55,9 +49,6 @@ function filterSharedTasks(tasks: SharedTask[], view: SharedView): SharedTask[] 
     if (config.filters?.priority?.length && !config.filters.priority.includes(task.priority)) {
       return false
     }
-    if (config.filters?.phase?.length && task.phase_id && !config.filters.phase.includes(task.phase_id)) {
-      return false
-    }
     if (config.settings?.showCompleted === false && task.status === 'done') {
       return false
     }
@@ -65,7 +56,7 @@ function filterSharedTasks(tasks: SharedTask[], view: SharedView): SharedTask[] 
   })
 }
 
-function sortSharedTasks(tasks: SharedTask[], view: SharedView, phases: Phase[]): SharedTask[] {
+function sortSharedTasks(tasks: SharedTask[], view: SharedView): SharedTask[] {
   const sort = view.config?.sort
   if (!sort) return tasks
 
@@ -90,12 +81,6 @@ function sortSharedTasks(tasks: SharedTask[], view: SharedView, phases: Phase[])
         const aD = a.due_date ? new Date(a.due_date).getTime() : Infinity
         const bD = b.due_date ? new Date(b.due_date).getTime() : Infinity
         comparison = aD - bD
-        break
-      }
-      case 'phase': {
-        const aIdx = phases.findIndex(p => p.id === a.phase_id)
-        const bIdx = phases.findIndex(p => p.id === b.phase_id)
-        comparison = aIdx - bIdx
         break
       }
       default:
@@ -141,12 +126,10 @@ function formatShortDate(dateStr: string): string {
 interface TaskDetailPanelProps {
   task: SharedTask
   artifacts: SharedArtifact[]
-  phaseName?: string
-  phaseColor?: string
   onClose: () => void
 }
 
-function TaskDetailPanel({ task, artifacts, phaseName, phaseColor, onClose }: TaskDetailPanelProps) {
+function TaskDetailPanel({ task, artifacts, onClose }: TaskDetailPanelProps) {
   const taskArtifacts = artifacts.filter(a => a.task_id === task.id)
 
   return (
@@ -186,16 +169,6 @@ function TaskDetailPanel({ task, artifacts, phaseName, phaseColor, onClose }: Ta
                 <span className="text-[13px] text-foreground capitalize">{task.priority}</span>
               </div>
             </div>
-            {/* Phase row */}
-            {phaseName && (
-              <div className="flex items-center min-h-[36px] px-3 mx-1 rounded-lg">
-                <span className="text-[13px] text-muted-foreground w-24">Phase</span>
-                <div className="flex items-center gap-1.5">
-                  <div className="color-dot" style={{ backgroundColor: phaseColor || '#6B7280' }} />
-                  <span className="text-[13px] text-foreground">{phaseName}</span>
-                </div>
-              </div>
-            )}
             {/* Due date row */}
             {task.due_date && (
               <div className="flex items-center min-h-[36px] px-3 mx-1 rounded-lg">
@@ -266,50 +239,44 @@ function TaskDetailPanel({ task, artifacts, phaseName, phaseColor, onClose }: Ta
 // =============================================================================
 
 interface ReadOnlyBoardViewProps {
-  phases: Phase[]
   tasks: SharedTask[]
   onTaskClick: (task: SharedTask) => void
 }
 
-function ReadOnlyBoardView({ phases, tasks, onTaskClick }: ReadOnlyBoardViewProps) {
-  const tasksByPhase = useMemo(() => {
-    const grouped: Record<string, SharedTask[]> = {}
-    phases.forEach(phase => {
-      grouped[phase.id] = tasks.filter(c => c.phase_id === phase.id)
-    })
-    const uncategorized = tasks.filter(c => !c.phase_id || !phases.find(p => p.id === c.phase_id))
-    if (uncategorized.length > 0) {
-      grouped['_uncategorized'] = uncategorized
-    }
-    return grouped
-  }, [phases, tasks])
+const STATUS_COLUMNS = [
+  { value: 'todo', label: 'Backlog', color: '#6B7280' },
+  { value: 'in_progress', label: 'In Progress', color: '#3B82F6' },
+  { value: 'blocked', label: 'Blocked', color: '#EF4444' },
+  { value: 'done', label: 'Done', color: '#22C55E' },
+]
 
-  const allPhases = useMemo(() => {
-    const result = [...phases]
-    if (tasksByPhase['_uncategorized']?.length) {
-      result.push({ id: '_uncategorized', name: 'Uncategorized', color: '#6B7280' })
-    }
-    return result
-  }, [phases, tasksByPhase])
+function ReadOnlyBoardView({ tasks, onTaskClick }: ReadOnlyBoardViewProps) {
+  const tasksByStatus = useMemo(() => {
+    const grouped: Record<string, SharedTask[]> = {}
+    STATUS_COLUMNS.forEach(col => {
+      grouped[col.value] = tasks.filter(c => c.status === col.value)
+    })
+    return grouped
+  }, [tasks])
 
   return (
     <ScrollArea className="h-full">
       <div className="flex gap-4 p-4 pb-8 min-w-max">
-        {allPhases.map(phase => (
+        {STATUS_COLUMNS.map(col => (
           <div
-            key={phase.id}
+            key={col.value}
             className="flex-shrink-0 rounded-lg border border-border/50 bg-card p-3"
             style={{ width: 300 }}
           >
             <div className="flex items-center gap-2 mb-3">
-              <div className="color-dot-lg" style={{ backgroundColor: phase.color }} />
-              <h3 className="text-sm font-medium text-foreground">{phase.name}</h3>
+              <div className="color-dot-lg" style={{ backgroundColor: col.color }} />
+              <h3 className="text-sm font-medium text-foreground">{col.label}</h3>
               <span className="text-xs text-muted-foreground">
-                {tasksByPhase[phase.id]?.length || 0}
+                {tasksByStatus[col.value]?.length || 0}
               </span>
             </div>
             <div className="space-y-2">
-              {(tasksByPhase[phase.id] || []).map(task => {
+              {(tasksByStatus[col.value] || []).map(task => {
                 const isDone = task.status === 'done'
                 return (
                   <div
@@ -405,29 +372,6 @@ export function SharedPlotPage() {
     return () => clearTimeout(timer)
   }, [])
 
-  // Convert plot phases to display format
-  const phases: Phase[] = useMemo(() => {
-    if (!data?.plot.phases) return []
-    return data.plot.phases.map(p => ({
-      id: p.id,
-      name: p.name,
-      color: p.color || '#3B82F6',
-    }))
-  }, [data?.plot.phases])
-
-  // Phase maps for detail panel
-  const phaseMap = useMemo(() => {
-    const m: Record<string, string> = {}
-    phases.forEach(p => { m[p.id] = p.name })
-    return m
-  }, [phases])
-
-  const phaseColorMap = useMemo(() => {
-    const m: Record<string, string> = {}
-    phases.forEach(p => { m[p.id] = p.color })
-    return m
-  }, [phases])
-
   // Shared views from API
   const sharedViews = useMemo(() => {
     return (data?.views || []) as SharedView[]
@@ -448,8 +392,8 @@ export function SharedPlotPage() {
   const viewTasks = useMemo(() => {
     if (!activeView) return allTasks
     const filtered = filterSharedTasks(allTasks, activeView)
-    return sortSharedTasks(filtered, activeView, phases)
-  }, [allTasks, activeView, phases])
+    return sortSharedTasks(filtered, activeView)
+  }, [allTasks, activeView])
 
   const handleTaskClick = useCallback((task: SharedTask) => {
     setSelectedTask(task)
@@ -479,28 +423,26 @@ export function SharedPlotPage() {
     const plotLike = { name: data.plot.name, description: data.plot.description }
     const tasksLike = allTasks.map(c => ({
       title: c.title,
-      phase_id: c.phase_id,
       status: c.status,
       priority: c.priority,
       due_date: c.due_date,
       description: c.description,
     }))
-    exportPlotAsCSV(plotLike as any, tasksLike as any, phases as any)
-  }, [data, allTasks, phases])
+    exportPlotAsCSV(plotLike as any, tasksLike as any)
+  }, [data, allTasks])
 
   const handleExportMarkdown = useCallback(() => {
     if (!data) return
     const plotLike = { name: data.plot.name, description: data.plot.description }
     const tasksLike = allTasks.map(c => ({
       title: c.title,
-      phase_id: c.phase_id,
       status: c.status,
       priority: c.priority,
       due_date: c.due_date,
       description: c.description,
     }))
-    exportPlotAsMarkdown(plotLike as any, tasksLike as any, phases as any)
-  }, [data, allTasks, phases])
+    exportPlotAsMarkdown(plotLike as any, tasksLike as any)
+  }, [data, allTasks])
 
   // Loading state
   if (isLoading) {
@@ -543,7 +485,7 @@ export function SharedPlotPage() {
   // Render the active view (for views mode)
   const renderView = () => {
     const layout = activeView?.layout || 'board'
-    const viewProps = { phases, tasks: viewTasks, onTaskClick: handleTaskClick }
+    const viewProps = { tasks: viewTasks, onTaskClick: handleTaskClick }
     switch (layout) {
       case 'list':
         return <ReadOnlyListView {...viewProps} />
@@ -656,8 +598,6 @@ export function SharedPlotPage() {
         <TaskDetailPanel
           task={selectedTask}
           artifacts={artifacts}
-          phaseName={selectedTask.phase_id ? phaseMap[selectedTask.phase_id] : undefined}
-          phaseColor={selectedTask.phase_id ? phaseColorMap[selectedTask.phase_id] : undefined}
           onClose={() => setSelectedTask(null)}
         />
       )}

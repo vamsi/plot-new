@@ -4,7 +4,7 @@
 //
 // Shows real-time progress as the plot generates:
 //   1. Sidecar (left) with stage timeline + Board area (right) with shimmer
-//   2. Phase confirmation embedded in sidecar's "Reviewing structure" stage
+//   2. Organization confirmation embedded in sidecar's "Reviewing structure" stage
 //   3. Tasks animate into LiveBoard as they arrive
 //   4. Completion summary in sidecar → redirect to PlotPage
 //
@@ -28,7 +28,7 @@ import type { KitArtifact } from '@/components/kit-ready-view'
 import { cn } from '@/lib/utils'
 import { TASK, AGENT_PANEL } from '@/constants'
 import { getStatusConfig, getPriorityConfig } from '@/components/plot-views/shared/constants'
-import type { AIGeneratePlotRequest, AIProposedPhase, Task, Phase } from '@/types'
+import type { AIGeneratePlotRequest, AIOrganizationOption, AIOrganizationProposed, Task } from '@/types'
 
 // =============================================================================
 // TYPES
@@ -36,10 +36,20 @@ import type { AIGeneratePlotRequest, AIProposedPhase, Task, Phase } from '@/type
 
 type GenerationStatus = 'idle' | 'generating' | 'polling' | 'complete' | 'error'
 
+/** Lightweight column definition used only during live generation */
+interface GroupColumn {
+  id: string
+  name: string
+  color: string
+}
+
+/** Task extended with a local grouping option reference (not part of the Task API type) */
+type LiveTask = Task & { _groupOptionId?: string }
+
 interface GenerationState {
   status: GenerationStatus
-  phases: Phase[]
-  tasks: Task[]
+  groupingOptions: GroupColumn[]
+  tasks: LiveTask[]
   taskTarget: number
   plotTitle: string
   statusMessage: string
@@ -160,7 +170,7 @@ function updateTimelineMsg(
 }
 
 // =============================================================================
-// SHIMMER BOARD — Placeholder columns before phases arrive
+// SHIMMER BOARD — Placeholder columns before grouping options arrive
 // =============================================================================
 
 function ShimmerBoard() {
@@ -198,26 +208,26 @@ function ShimmerBoard() {
 }
 
 // =============================================================================
-// PHASE PREVIEW BOARD — Labeled columns with shimmer tasks during confirmation
+// GROUP PREVIEW BOARD — Labeled columns with shimmer tasks during confirmation
 // =============================================================================
 
-function PhasePreviewBoard({ phases }: { phases: AIProposedPhase[] }) {
+function GroupPreviewBoard({ options }: { options: AIOrganizationOption[] }) {
   return (
     <div className="p-5 pb-8 overflow-x-auto h-full">
       <div className="flex gap-6">
-        {phases.map((phase, idx) => (
+        {options.map((option, idx) => (
           <div
-            key={phase.slug}
+            key={idx}
             style={{ width: TASK.COLUMN_WIDTH, animationDelay: `${idx * 80}ms` }}
             className="flex-shrink-0 flex flex-col animate-in fade-in slide-in-from-bottom-2 duration-300"
           >
-            {/* Column Header — real phase name + color */}
+            {/* Column Header — real option label + color */}
             <div className="flex items-center gap-2 mb-4 px-1">
               <span
                 className="text-xs font-semibold uppercase tracking-wider px-2 py-0.5 rounded"
-                style={{ color: phase.color, backgroundColor: `${phase.color}15` }}
+                style={{ color: option.color, backgroundColor: `${option.color}15` }}
               >
-                {phase.name}
+                {option.label}
               </span>
             </div>
             {/* Skeleton tasks */}
@@ -244,14 +254,14 @@ function PhasePreviewBoard({ phases }: { phases: AIProposedPhase[] }) {
 // =============================================================================
 
 interface LiveTaskCardProps {
-  task: Task
-  phase: Phase | undefined
+  task: LiveTask
+  group: GroupColumn | undefined
   isExpanded: boolean
   isEnriched: boolean
   onClick: () => void
 }
 
-function LiveTaskCard({ task, phase, isExpanded, isEnriched, onClick }: LiveTaskCardProps) {
+function LiveTaskCard({ task, group, isExpanded, isEnriched, onClick }: LiveTaskCardProps) {
   const statusCfg = getStatusConfig(task.status || 'todo')
   const priorityCfg = getPriorityConfig(task.priority || 'medium')
   // Tags come from SSE data but aren't in the Task type — safe cast
@@ -283,11 +293,11 @@ function LiveTaskCard({ task, phase, isExpanded, isEnriched, onClick }: LiveTask
       )}>
         <div className="overflow-hidden">
           <div className="px-4 pb-3 space-y-2.5">
-            {/* Phase */}
-            {phase && (
+            {/* Group */}
+            {group && (
               <div className="flex items-center gap-1.5">
-                <span className="color-dot" style={{ backgroundColor: phase.color }} />
-                <span className="text-xs text-muted-foreground">{phase.name}</span>
+                <span className="color-dot" style={{ backgroundColor: group.color }} />
+                <span className="text-xs text-muted-foreground">{group.name}</span>
               </div>
             )}
 
@@ -370,49 +380,49 @@ function LiveTaskCard({ task, phase, isExpanded, isEnriched, onClick }: LiveTask
 // =============================================================================
 
 interface LiveBoardProps {
-  phases: Phase[]
-  tasks: Task[]
+  groups: GroupColumn[]
+  tasks: LiveTask[]
   enrichedTitles: Set<string>
   taskRefs: React.MutableRefObject<Map<string, HTMLDivElement>>
   isGenerating?: boolean
 }
 
-function LiveBoard({ phases, tasks, enrichedTitles, taskRefs, isGenerating }: LiveBoardProps) {
+function LiveBoard({ groups, tasks, enrichedTitles, taskRefs, isGenerating }: LiveBoardProps) {
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null)
 
   return (
     <div className="p-5 pb-8 overflow-x-auto h-full">
       <div className="flex gap-6">
-        {phases.map((phase, idx) => {
-          const phaseTasks = tasks.filter(c => c.phase_id === phase.id)
+        {groups.map((group, idx) => {
+          const groupTasks = tasks.filter(c => c._groupOptionId === group.id)
           return (
             <div
-              key={phase.id}
+              key={group.id}
               style={{ width: TASK.COLUMN_WIDTH, animationDelay: `${idx * 60}ms` }}
               className={cn(
                 "flex-shrink-0 flex flex-col animate-in fade-in slide-in-from-bottom-2 duration-300 rounded-lg transition-shadow",
-                phaseTasks.length === 1 && "ring-1 ring-primary/10"
+                groupTasks.length === 1 && "ring-1 ring-primary/10"
               )}
             >
               {/* Column Header */}
               <div className="flex items-center gap-2 mb-4 px-1">
                 <span
                   className="text-xs font-semibold uppercase tracking-wider px-2 py-0.5 rounded"
-                  style={{ color: phase.color, backgroundColor: `${phase.color}15` }}
+                  style={{ color: group.color, backgroundColor: `${group.color}15` }}
                 >
-                  {phase.name}
+                  {group.name}
                 </span>
                 <span
-                  key={phaseTasks.length}
+                  key={groupTasks.length}
                   className="text-sm text-muted-foreground animate-count-pop"
                 >
-                  {phaseTasks.length}
+                  {groupTasks.length}
                 </span>
               </div>
 
               {/* Tasks or skeleton shimmers */}
               <div className="flex-1 space-y-2">
-                {phaseTasks.length === 0 && isGenerating ? (
+                {groupTasks.length === 0 && isGenerating ? (
                   Array.from({ length: 3 + (idx % 2) }).map((_, j) => (
                     <div
                       key={`skel-${j}`}
@@ -425,7 +435,7 @@ function LiveBoard({ phases, tasks, enrichedTitles, taskRefs, isGenerating }: Li
                     </div>
                   ))
                 ) : (
-                  phaseTasks.map((task, taskIdx) => (
+                  groupTasks.map((task, taskIdx) => (
                     <div
                       key={task.id}
                       ref={(el) => { if (el) taskRefs.current.set(task.title, el) }}
@@ -433,7 +443,7 @@ function LiveBoard({ phases, tasks, enrichedTitles, taskRefs, isGenerating }: Li
                     >
                       <LiveTaskCard
                         task={task}
-                        phase={phase}
+                        group={group}
                         isExpanded={expandedTaskId === task.id}
                         isEnriched={enrichedTitles.has(task.title)}
                         onClick={() => setExpandedTaskId(prev => prev === task.id ? null : task.id)}
@@ -476,7 +486,7 @@ export function GeneratingPage() {
   // Generation state
   const [state, setState] = useState<GenerationState>({
     status: 'idle',
-    phases: [],
+    groupingOptions: [],
     tasks: [],
     taskTarget: 0,
     plotTitle: '',
@@ -489,8 +499,8 @@ export function GeneratingPage() {
   const [agentWidth, setAgentWidth] = useState<number>(AGENT_PANEL.DEFAULT_WIDTH)
   const [isResizing, setIsResizing] = useState(false)
 
-  // Phase confirmation state
-  const [proposedPhases, setProposedPhases] = useState<AIProposedPhase[] | null>(null)
+  // Organization confirmation state
+  const [proposedOrganization, setProposedOrganization] = useState<AIOrganizationProposed | null>(null)
   const [awaitingConfirmation, setAwaitingConfirmation] = useState(false)
 
   // Chat-narrated sidecar state
@@ -506,7 +516,7 @@ export function GeneratingPage() {
   const [showKit, setShowKit] = useState(false)
 
   const generationStartTimeRef = useRef<number>(Date.now())
-  const phaseProposedAtRef = useRef<number>(Date.now())
+  const orgProposedAtRef = useRef<number>(Date.now())
   const taskCountRef = useRef(0)
   const enrichedCountRef = useRef(0)
 
@@ -729,13 +739,13 @@ export function GeneratingPage() {
             break
           case 'heartbeat':
             break
-          case 'phases_proposed': {
-            const phases = data?.phases as AIProposedPhase[]
-            setProposedPhases(phases)
+          case 'organization_proposed': {
+            const proposed = data as unknown as AIOrganizationProposed
+            setProposedOrganization(proposed)
             setAwaitingConfirmation(true)
             setIsConfirmWaiting(false)
-            phaseProposedAtRef.current = Date.now()
-            const classification = data?.classification as { title?: string; summary: string; assumptions: string[]; output_shape: string } | undefined
+            orgProposedAtRef.current = Date.now()
+            const classification = proposed?.classification as { title?: string; summary: string; assumptions: string[]; output_shape: string } | undefined
             if (classification) {
               setState(prev => ({
                 ...prev,
@@ -744,53 +754,49 @@ export function GeneratingPage() {
             }
             const assumptions = classification?.assumptions || []
             setSidecarMessages(prev => replaceLoadingMessage(prev, {
-              id: `phases-${Date.now()}`,
+              id: `org-${Date.now()}`,
               role: 'assistant',
               content: `Here's the proposed structure:`,
-              phases,
+              options: proposed?.primary?.options,
               assumptions: assumptions.length > 0 ? assumptions : undefined,
             }))
             break
           }
-          case 'phases_confirmed': {
-            const confirmedPhases = (data?.phases as Array<{id: string; name: string; slug: string; color: string; description: string}>) || []
+          case 'organization_confirmed': {
+            const confirmedOptions = (data?.options as Array<{id: string; label: string; color: string}>) || []
             setAwaitingConfirmation(false)
-            setProposedPhases(null)
+            setProposedOrganization(null)
             setIsConfirmWaiting(false)
-            // Populate state.phases atomically from confirmed data (don't wait for individual phase events)
+            // Populate state.groupingOptions atomically from confirmed data
             setState(prev => ({
               ...prev,
-              phases: confirmedPhases.map(p => ({
-                id: p.id,
-                name: p.name,
-                color: p.color || '#3B82F6',
-                weeks: '',
-                progress: 0,
+              groupingOptions: confirmedOptions.map(o => ({
+                id: o.id,
+                name: o.label,
+                color: o.color || '#3B82F6',
               })),
             }))
             setSidecarMessages(prev => replaceLoadingMessage(prev, {
               id: TIMELINE_MSG_ID,
               role: 'assistant',
               content: '',
-              stages: createTimelineStages(phaseProposedAtRef.current),
+              stages: createTimelineStages(orgProposedAtRef.current),
             }))
             setCurrentStage('Building task breakdown')
             setActivityCount(null)
             break
           }
-          case 'phase':
+          case 'grouping_option':
             setState(prev => {
-              // Skip if phase already exists (populated from phases_confirmed)
-              const phaseId = data?.id as string
-              if (prev.phases.some(p => p.id === phaseId)) return prev
+              // Skip if option already exists (populated from organization_confirmed)
+              const optionId = data?.id as string
+              if (prev.groupingOptions.some(o => o.id === optionId)) return prev
               return {
                 ...prev,
-                phases: [...prev.phases, {
-                  id: phaseId,
-                  name: data?.name as string,
+                groupingOptions: [...prev.groupingOptions, {
+                  id: optionId,
+                  name: (data?.label as string) || (data?.name as string),
                   color: (data?.color as string) || '#3B82F6',
-                  weeks: '',
-                  progress: 0,
                 }],
               }
             })
@@ -798,19 +804,19 @@ export function GeneratingPage() {
           case 'task': {
             taskCountRef.current += 1
             const count = taskCountRef.current
-            const taskPhaseId = data?.phase_id as string
+            const taskOptionId = data?.grouping_option_id as string
             setState(prev => {
-              // Defensive: if phase_id doesn't match any known phase, assign to first phase
-              const validPhaseIds = new Set(prev.phases.map(p => p.id))
-              const resolvedPhaseId = validPhaseIds.has(taskPhaseId)
-                ? taskPhaseId
-                : (prev.phases[0]?.id || taskPhaseId)
+              // Defensive: if option doesn't match any known group, assign to first group
+              const validOptionIds = new Set(prev.groupingOptions.map(o => o.id))
+              const resolvedOptionId = validOptionIds.has(taskOptionId)
+                ? taskOptionId
+                : (prev.groupingOptions[0]?.id || taskOptionId)
               return {
                 ...prev,
                 tasks: [...prev.tasks, {
                   id: crypto.randomUUID(),
                   title: data?.title as string,
-                  phase_id: resolvedPhaseId,
+                  _groupOptionId: resolvedOptionId,
                   priority: ((data?.priority as string) || 'medium'),
                   status: ((data?.status as string) || 'todo'),
                   order: prev.tasks.length,
@@ -823,7 +829,7 @@ export function GeneratingPage() {
                   properties: {},
                   created_at: new Date().toISOString(),
                   updated_at: new Date().toISOString(),
-                }],
+                } as LiveTask],
               }
             })
             setActivityCount(`${count} tasks`)
@@ -879,7 +885,7 @@ export function GeneratingPage() {
                 {
                   id: `complete-${Date.now()}`,
                   role: 'assistant',
-                  content: `Your plot is ready! ${totalTasks} tasks across ${(data?.phase_count as number) || 'multiple'} phases.`,
+                  content: `Your plot is ready! ${totalTasks} tasks organized and scheduled.`,
                 },
               ])
               setCompletionData({ totalTasks, duration })
@@ -1008,16 +1014,16 @@ export function GeneratingPage() {
     setIsConfirmWaiting(true)
     try {
       if (isPreview && previewToken) {
-        await api.confirmPreviewPhases(previewToken)
+        await api.confirmPreviewOrganization(previewToken)
       } else {
-        await api.confirmGenerationPhases(state.plotId)
+        await api.confirmOrganization(state.plotId)
       }
     } catch (err) {
       console.error('[GeneratingPage] Confirm failed:', err)
       setSidecarMessages(prev => replaceLoadingMessage(prev, {
         id: `error-confirm-${Date.now()}`,
         role: 'assistant',
-        content: 'Failed to confirm phases. Please try again.',
+        content: 'Failed to confirm structure. Please try again.',
       }))
       setIsConfirmWaiting(false)
     }
@@ -1028,13 +1034,13 @@ export function GeneratingPage() {
     setSidecarMessages(prev => [
       ...prev,
       { id: `user-correction-${Date.now()}`, role: 'user', content: correction },
-      { id: `loading-correction-${Date.now()}`, role: 'loading', content: 'Adjusting phases...' },
+      { id: `loading-correction-${Date.now()}`, role: 'loading', content: 'Adjusting structure...' },
     ])
     setIsConfirmWaiting(true)
     const confirmFn = (c?: string) =>
       isPreview && previewToken
-        ? api.confirmPreviewPhases(previewToken, c)
-        : api.confirmGenerationPhases(state.plotId!, c)
+        ? api.confirmPreviewOrganization(previewToken, c)
+        : api.confirmOrganization(state.plotId!, c)
     try {
       await confirmFn(correction)
     } catch (err) {
@@ -1052,7 +1058,7 @@ export function GeneratingPage() {
       setSidecarMessages(prev => replaceLoadingMessage(prev, {
         id: `error-correction-${Date.now()}`,
         role: 'assistant',
-        content: 'Failed to adjust phases. Please try again.',
+        content: 'Failed to adjust structure. Please try again.',
       }))
       setIsConfirmWaiting(false)
     }
@@ -1065,7 +1071,7 @@ export function GeneratingPage() {
   // Progress computation — MUST be before early returns (React Rules of Hooks)
   const isComplete = state.status === 'complete'
   const totalTasks = state.tasks.length
-  const hasBoard = state.phases.length > 0
+  const hasBoard = state.groupingOptions.length > 0
   const enrichedCount = enrichedTitles.size
   const progressPercent = useMemo<number | null>(() => {
     if (isComplete) return 100
@@ -1185,7 +1191,7 @@ export function GeneratingPage() {
                 <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/20">
                   <div className="w-1.5 h-1.5 rounded-full bg-amber-500 flex-shrink-0" />
                   <span className="text-xs font-medium text-amber-600 dark:text-amber-400 whitespace-nowrap">
-                    Review phases
+                    Review structure
                   </span>
                 </div>
               ) : (
@@ -1233,7 +1239,7 @@ export function GeneratingPage() {
               plotId={state.plotId}
               plotTitle={state.plotTitle}
               totalTasks={totalTasks}
-              phaseNames={state.phases.map(p => p.name)}
+              groupNames={state.groupingOptions.map(o => o.name)}
               durationDays={completionData?.duration ? Math.round(completionData.duration / 1000 / 60) : 0}
               kitTotal={kitTotal}
               artifacts={kitArtifacts}
@@ -1245,15 +1251,15 @@ export function GeneratingPage() {
               onOpenPlan={() => {
                 navigate(`/plots/${state.plotId}?view=outline`, { replace: true })
               }}
-              onArtifactClick={(artifactId) => {
+              onArtifactClick={(_artifactId) => {
                 navigate(`/plots/${state.plotId}?view=outline`, { replace: true })
               }}
             />
-          ) : awaitingConfirmation && proposedPhases ? (
-            <PhasePreviewBoard phases={proposedPhases} />
+          ) : awaitingConfirmation && proposedOrganization ? (
+            <GroupPreviewBoard options={proposedOrganization.primary.options} />
           ) : hasBoard ? (
             <LiveBoard
-              phases={state.phases}
+              groups={state.groupingOptions}
               tasks={visibleTasks}
               enrichedTitles={enrichedTitles}
               taskRefs={taskRefs}

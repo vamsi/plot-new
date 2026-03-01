@@ -20,9 +20,9 @@ from app.core.config import settings
 from app.core.auth_context import AuthContext, require_auth
 from app.core.database import get_db
 from app.models.plot import Plot
-from app.models.phase import Phase
-from app.endpoints.phases import phase_to_response as _phase_response
 from app.endpoints.properties import propdef_to_response as _propdef_response
+from app.models.property_definition import PropertyDefinition
+from app.models.property_value import PropertyValue
 from app.models.plot_share import PlotShare
 from app.models.task import Task
 from app.models.artifact import Artifact
@@ -31,7 +31,7 @@ from app.schemas.public import (
     SharedTaskResponse,
     SharedArtifactResponse,
     SharedPlotWithTasksResponse,
-    SharedPhaseStats,
+    SharedGroupStats,
     ExplorePlotResponse,
 )
 
@@ -77,7 +77,7 @@ def _shared_plot_response(plot: Plot, include_overview: bool = True) -> SharedPl
         start_date=plot.start_date,
         end_date=plot.end_date,
         duration_days=plot.duration_days,
-        phases=[_phase_response(p) for p in (plot.phases or [])],
+        primary_property_id=plot.primary_property_id,
         property_definitions=[_propdef_response(pd) for pd in (plot.property_definitions or [])],
         is_public=plot.is_public or False,
         total_tasks=plot.total_tasks or 0,
@@ -106,7 +106,6 @@ def _shared_task_response(task: Task) -> SharedTaskResponse:
         description=task.description,
         status=task.status,
         priority=task.priority,
-        phase_id=task.phase_id,
         order=task.order,
         due_date=task.due_date,
         plot_id=task.plot_id,
@@ -138,6 +137,46 @@ def _shared_artifact_response(artifact: Artifact) -> SharedArtifactResponse:
         created_at=artifact.created_at,
         updated_at=artifact.updated_at,
     )
+
+
+async def _compute_group_stats(db, plot: Plot, tasks: list) -> list:
+    """Compute per-group statistics using the primary grouping property."""
+    if not plot.primary_property_id:
+        return []
+
+    task_ids = [t.id for t in tasks]
+    if not task_ids:
+        return []
+
+    # Load property values for the primary grouping property
+    pv_result = await db.execute(
+        select(PropertyValue).where(
+            PropertyValue.property_id == plot.primary_property_id,
+            PropertyValue.task_id.in_(task_ids),
+        )
+    )
+    pvs = pv_result.scalars().all()
+
+    # Build task_id → option_id mapping
+    task_option_map = {pv.task_id: pv.value_option_id for pv in pvs if pv.value_option_id}
+
+    # Compute stats per option
+    stats_map: dict[str, dict] = defaultdict(lambda: {"total": 0, "done": 0})
+    for task in tasks:
+        opt_id = task_option_map.get(task.id)
+        if opt_id:
+            stats_map[str(opt_id)]["total"] += 1
+            if task.status == "done":
+                stats_map[str(opt_id)]["done"] += 1
+
+    return [
+        SharedGroupStats(
+            group_id=gid,
+            total_tasks=s["total"],
+            completed_tasks=s["done"],
+        )
+        for gid, s in stats_map.items()
+    ]
 
 
 # =============================================================================
@@ -187,7 +226,7 @@ async def get_shared_plot(
     result = await db.execute(
         select(Task)
         .where(Task.plot_id == plot.id, Task.trashed_at.is_(None))
-        .order_by(Task.phase_id, Task.order)
+        .order_by(Task.order)
     )
     tasks = result.scalars().all()
 
@@ -213,28 +252,14 @@ async def get_shared_plot(
     # Overview is included when: allowed_views is empty (all) OR "__overview__" is in allowed_views
     include_overview = not allowed_ids or "__overview__" in allowed_ids
 
-    # Compute per-phase statistics from tasks
-    stats_map: dict[str, dict] = defaultdict(lambda: {"total": 0, "done": 0})
-    for task in tasks:
-        if task.phase_id:
-            stats_map[str(task.phase_id)]["total"] += 1
-            if task.status == "done":
-                stats_map[str(task.phase_id)]["done"] += 1
-
-    phase_stats = [
-        SharedPhaseStats(
-            phase_id=pid,
-            total_tasks=s["total"],
-            completed_tasks=s["done"],
-        )
-        for pid, s in stats_map.items()
-    ]
+    # Compute per-group statistics from property values
+    group_stats = await _compute_group_stats(db, plot, tasks)
 
     return SharedPlotWithTasksResponse(
         plot=_shared_plot_response(plot, include_overview=include_overview),
         tasks=[_shared_task_response(t) for t in tasks],
         views=shared_views,
-        phase_stats=phase_stats,
+        group_stats=group_stats,
     )
 
 
@@ -373,7 +398,7 @@ async def get_shared_plot_brief(
     result = await db.execute(
         select(Task)
         .where(Task.plot_id == plot.id, Task.trashed_at.is_(None))
-        .order_by(Task.phase_id, Task.order)
+        .order_by(Task.order)
     )
     tasks = result.scalars().all()
 
@@ -394,22 +419,8 @@ async def get_shared_plot_brief(
     )
     await db.commit()
 
-    # Compute per-phase statistics
-    stats_map: dict[str, dict] = defaultdict(lambda: {"total": 0, "done": 0})
-    for task in tasks:
-        if task.phase_id:
-            stats_map[str(task.phase_id)]["total"] += 1
-            if task.status == "done":
-                stats_map[str(task.phase_id)]["done"] += 1
-
-    phase_stats = [
-        SharedPhaseStats(
-            phase_id=pid,
-            total_tasks=s["total"],
-            completed_tasks=s["done"],
-        )
-        for pid, s in stats_map.items()
-    ]
+    # Compute per-group statistics
+    group_stats = await _compute_group_stats(db, plot, tasks)
 
     response.headers["Cache-Control"] = "public, max-age=60"
 
@@ -417,7 +428,7 @@ async def get_shared_plot_brief(
         "plot": _shared_plot_response(plot).model_dump(mode="json"),
         "tasks": [_shared_task_response(t).model_dump(mode="json") for t in tasks],
         "artifacts": [_shared_artifact_response(a).model_dump(mode="json") for a in artifacts],
-        "phase_stats": [ps.model_dump(mode="json") for ps in phase_stats],
+        "group_stats": [gs.model_dump(mode="json") for gs in group_stats],
     }
 
 
@@ -546,10 +557,10 @@ async def fork_shared_plot(
     if not share:
         raise HTTPException(status_code=404, detail="Share not found")
 
-    # Load plot with phases
+    # Load plot with property definitions
     result = await auth.db.execute(
         select(Plot)
-        .options(selectinload(Plot.phases))
+        .options(selectinload(Plot.property_definitions))
         .where(Plot.id == share.plot_id)
     )
     plot = result.scalar_one_or_none()
@@ -560,9 +571,24 @@ async def fork_shared_plot(
     result = await auth.db.execute(
         select(Task)
         .where(Task.plot_id == plot.id, Task.trashed_at.is_(None))
-        .order_by(Task.phase_id, Task.order)
+        .order_by(Task.order)
     )
     tasks = result.scalars().all()
+
+    # Load property values for all tasks
+    task_ids = [t.id for t in tasks]
+    pv_result = await auth.db.execute(
+        select(PropertyValue).where(PropertyValue.task_id.in_(task_ids))
+    ) if task_ids else None
+    all_pvs = pv_result.scalars().all() if pv_result else []
+
+    # Load select options for property definitions
+    from app.models.select_option import SelectOption
+    pd_ids = [pd.id for pd in (plot.property_definitions or [])]
+    opt_result = await auth.db.execute(
+        select(SelectOption).where(SelectOption.property_id.in_(pd_ids))
+    ) if pd_ids else None
+    all_options = opt_result.scalars().all() if opt_result else []
 
     # Create forked plot
     forked = Plot(
@@ -590,33 +616,53 @@ async def fork_shared_plot(
     auth.db.add(forked)
     await auth.db.flush()
 
-    # Duplicate phases, mapping old_id → new_phase
-    phase_id_map: dict[uuid.UUID, uuid.UUID] = {}
-    for orig_phase in (plot.phases or []):
-        new_phase = Phase(
-            name=orig_phase.name,
-            slug=orig_phase.slug,
-            color=orig_phase.color,
-            order=orig_phase.order,
-            description=orig_phase.description,
-            weeks_label=orig_phase.weeks_label,
-            icon=orig_phase.icon,
+    # Duplicate property definitions + options, mapping old_id → new_id
+    prop_id_map: dict[uuid.UUID, uuid.UUID] = {}
+    option_id_map: dict[uuid.UUID, uuid.UUID] = {}
+    for orig_pd in (plot.property_definitions or []):
+        new_pd = PropertyDefinition(
             plot_id=forked.id,
-            created_by_id=auth.user_id,
+            name=orig_pd.name,
+            slug=orig_pd.slug,
+            property_type=orig_pd.property_type,
+            is_system=orig_pd.is_system,
+            system_key=orig_pd.system_key,
+            order=orig_pd.order,
         )
-        auth.db.add(new_phase)
+        auth.db.add(new_pd)
         await auth.db.flush()
-        phase_id_map[orig_phase.id] = new_phase.id
+        prop_id_map[orig_pd.id] = new_pd.id
 
-    # Duplicate tasks with statuses reset
+        # Duplicate select options for this property
+        for orig_opt in [o for o in all_options if o.property_id == orig_pd.id]:
+            new_opt = SelectOption(
+                property_id=new_pd.id,
+                value=orig_opt.value,
+                label=orig_opt.label,
+                color=orig_opt.color,
+                description=orig_opt.description,
+                order=orig_opt.order,
+            )
+            auth.db.add(new_opt)
+            await auth.db.flush()
+            option_id_map[orig_opt.id] = new_opt.id
+
+    # Set primary_property_id on forked plot
+    if plot.primary_property_id and plot.primary_property_id in prop_id_map:
+        forked.primary_property_id = prop_id_map[plot.primary_property_id]
+
+    # Build task PV lookup: task_id → list of PropertyValues
+    task_pv_map: dict[uuid.UUID, list] = defaultdict(list)
+    for pv in all_pvs:
+        task_pv_map[pv.task_id].append(pv)
+
+    # Duplicate tasks with statuses reset + their property values
     for task in tasks:
-        new_phase_id = phase_id_map.get(task.phase_id) if task.phase_id else None
         new_task = Task(
             title=task.title,
             description=task.description,
             status="todo",
             priority=task.priority,
-            phase_id=new_phase_id,
             order=task.order,
             due_date=task.due_date,
             ai_suggestions=task.ai_suggestions,
@@ -624,6 +670,23 @@ async def fork_shared_plot(
             created_by_id=auth.user_id,
         )
         auth.db.add(new_task)
+        await auth.db.flush()
+
+        # Duplicate property values
+        for pv in task_pv_map.get(task.id, []):
+            new_prop_id = prop_id_map.get(pv.property_id)
+            if not new_prop_id:
+                continue
+            new_pv = PropertyValue(
+                task_id=new_task.id,
+                property_id=new_prop_id,
+                value_text=pv.value_text,
+                value_number=pv.value_number,
+                value_date=pv.value_date,
+                value_checkbox=pv.value_checkbox,
+                value_option_id=option_id_map.get(pv.value_option_id) if pv.value_option_id else None,
+            )
+            auth.db.add(new_pv)
 
     await auth.db.commit()
     await auth.db.refresh(forked)

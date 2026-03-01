@@ -6,7 +6,7 @@ Produces 3-5 context-aware views based on output_shape, scheduler_mode,
 intent, and complexity. Zero LLM calls — pure deterministic computation.
 """
 
-from app.ai.schemas import Classification, PhaseDef
+from app.ai.schemas import Classification
 from app.ai.shapes import get_shape_spec
 
 
@@ -17,6 +17,7 @@ from app.ai.shapes import get_shape_spec
 def _make_config(
     layout: str,
     scheduler_mode: str,
+    primary_property_id: str | None = None,
     compact: bool = False,
     sort_field: str | None = None,
     sort_dir: str | None = None,
@@ -29,22 +30,23 @@ def _make_config(
         elif layout == "list":
             sort_field, sort_dir = "priority", "desc"
         else:  # grid
-            sort_field, sort_dir = "phase", "asc"
+            sort_field, sort_dir = "priority", "asc"
     sort_dir = sort_dir or "asc"
 
     has_dates = scheduler_mode in ("dag", "slot")
     show_artifacts = layout == "grid"
 
+    group_by = f"prop:{primary_property_id}" if primary_property_id else "status"
+
     return {
         "searchQuery": "",
-        "filters": {"status": [], "priority": [], "phase": []},
+        "filters": {"status": [], "priority": []},
         "sort": {"field": sort_field, "direction": sort_dir},
         "settings": {
             "showCompleted": True,
             "compactMode": compact,
-            "groupBy": "phase",
+            "groupBy": group_by,
             "properties": {
-                "phase": True,
                 "priority": True,
                 "due_date": has_dates,
                 "artifacts": show_artifacts,
@@ -59,6 +61,7 @@ def _make_view(
     name: str,
     layout: str,
     scheduler_mode: str,
+    primary_property_id: str | None = None,
     compact: bool = False,
     sort_field: str | None = None,
     sort_dir: str | None = None,
@@ -68,7 +71,7 @@ def _make_view(
         "id": f"view-ai-{index}-{layout}",
         "name": name,
         "layout": layout,
-        "config": _make_config(layout, scheduler_mode, compact, sort_field, sort_dir),
+        "config": _make_config(layout, scheduler_mode, primary_property_id, compact, sort_field, sort_dir),
         "isDefault": True,
     }
 
@@ -125,6 +128,16 @@ _SHAPE_VIEWS: dict[str, list[_ViewDef]] = {
         ("Board", "board"),
         ("Details", "grid"),
     ],
+    "comparison": [
+        ("Comparison Grid", "grid"),
+        ("Options Board", "board"),
+        ("Evaluation List", "list"),
+    ],
+    "tracker": [
+        ("Tracker Board", "board"),
+        ("Status List", "list"),
+        ("Full Details", "grid"),
+    ],
 }
 
 # Intent-specific name overrides: (shape, intent) → {view_index: new_name}
@@ -140,6 +153,8 @@ _NAME_OVERRIDES: dict[tuple[str, str], dict[int, str]] = {
     ("routine", "ops"):       {0: "Operations", 1: "Ops Board", 2: "Metrics"},
     ("calendar", "campaign"): {0: "Campaign Board", 1: "Content Grid", 2: "Overview"},
     ("itinerary", "personal"):{0: "My Trip", 1: "Trip Calendar", 2: "Activities"},
+    ("itinerary", "travel"):  {0: "Trip Timeline", 1: "Trip Calendar", 2: "Activities"},
+    ("comparison", "research"):{0: "Evaluation Matrix", 1: "Options", 2: "Scoring"},
 }
 
 
@@ -149,7 +164,7 @@ _NAME_OVERRIDES: dict[tuple[str, str], dict[int, str]] = {
 
 def generate_views(
     classification: Classification,
-    phases: list[PhaseDef],
+    primary_property_id: str | None = None,
 ) -> list[dict]:
     """Generate context-aware views based on classification data.
 
@@ -185,6 +200,7 @@ def generate_views(
 
         views.append(_make_view(
             i, name, layout, scheduler_mode,
+            primary_property_id=primary_property_id,
             compact=compact,
             sort_field=sort_field,
             sort_dir=sort_dir,

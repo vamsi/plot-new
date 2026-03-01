@@ -6,7 +6,7 @@ from app.models.base import BaseModel, uuid_fk_type, json_type, array_type
 
 
 class Plot(BaseModel):
-    """Plot model - contains tasks organized in phases."""
+    """Plot model - contains tasks organized by a primary grouping property."""
 
     __tablename__ = "plots"
 
@@ -49,6 +49,9 @@ class Plot(BaseModel):
     total_tasks = Column(Integer, default=0)
     completed_tasks = Column(Integer, default=0)
 
+    # Primary grouping property (the select property whose options serve as board columns)
+    primary_property_id = Column(uuid_fk_type, ForeignKey("property_definitions.id", ondelete="SET NULL"), nullable=True)
+
     # Foreign keys (indexed for query performance)
     created_by_id = Column(uuid_fk_type, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     forked_from_id = Column(uuid_fk_type, ForeignKey("plots.id", ondelete="SET NULL"), nullable=True, index=True)
@@ -60,8 +63,8 @@ class Plot(BaseModel):
     # Relationships
     created_by = relationship("User", foreign_keys=[created_by_id])
     forked_from = relationship("Plot", remote_side="Plot.id", foreign_keys=[forked_from_id])
-    phases = relationship("Phase", back_populates="plot", lazy="selectin", cascade="all, delete-orphan", order_by="Phase.order")
-    property_definitions = relationship("PropertyDefinition", back_populates="plot", lazy="selectin", cascade="all, delete-orphan", order_by="PropertyDefinition.order")
+    primary_property = relationship("PropertyDefinition", foreign_keys=[primary_property_id])
+    property_definitions = relationship("PropertyDefinition", back_populates="plot", lazy="selectin", cascade="all, delete-orphan", order_by="PropertyDefinition.order", foreign_keys="PropertyDefinition.plot_id")
     tasks = relationship("Task", back_populates="plot", lazy="dynamic", cascade="all, delete-orphan")
     threads = relationship("Thread", back_populates="plot", lazy="dynamic", cascade="all, delete-orphan")
     shares = relationship("PlotShare", back_populates="plot", lazy="dynamic", cascade="all, delete-orphan")

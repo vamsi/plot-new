@@ -66,6 +66,8 @@ class PlotIntent(str, enum.Enum):
     EVENT = "event"
     CREATE = "create"
     LEARN = "learn"
+    RESEARCH = "research"
+    TRAVEL = "travel"
     PERSONAL = "personal"
 
 

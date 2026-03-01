@@ -16,6 +16,8 @@ const INTENT_LABELS: Record<string, string> = {
   event: 'Event Planning',
   create: 'Creative Project',
   learn: 'Learning Path',
+  research: 'Research & Analysis',
+  travel: 'Travel Plan',
   personal: 'Personal Plan',
 }
 
@@ -30,6 +32,8 @@ const INTENT_GRADIENTS: Record<string, { bg: string; accent: string }> = {
   event: { bg: 'from-emerald-500/20 via-green-500/12 to-teal-500/5', accent: 'text-emerald-600 dark:text-emerald-400' },
   create: { bg: 'from-fuchsia-500/20 via-pink-500/12 to-rose-500/5', accent: 'text-fuchsia-600 dark:text-fuchsia-400' },
   learn: { bg: 'from-sky-500/20 via-blue-500/12 to-indigo-500/5', accent: 'text-sky-600 dark:text-sky-400' },
+  research: { bg: 'from-teal-500/20 via-cyan-500/12 to-sky-500/5', accent: 'text-teal-600 dark:text-teal-400' },
+  travel: { bg: 'from-sky-500/20 via-cyan-500/12 to-blue-500/5', accent: 'text-sky-600 dark:text-sky-400' },
   personal: { bg: 'from-amber-500/20 via-orange-500/12 to-red-500/5', accent: 'text-amber-600 dark:text-amber-400' },
 }
 

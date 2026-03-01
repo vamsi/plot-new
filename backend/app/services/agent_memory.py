@@ -21,8 +21,6 @@ logger = logging.getLogger("app.services.agent_memory")
 
 # Category constants
 CAT_TONE = "tone"
-CAT_STRUCTURE = "structure"
-CAT_DOMAIN = "domain"
 CAT_STYLE = "style"
 CAT_REJECTION = "rejection"
 CAT_PREFERENCE = "preference"
@@ -30,7 +28,6 @@ CAT_PREFERENCE = "preference"
 # Confidence thresholds
 MIN_CONFIDENCE_TO_INJECT = 0.3
 CONFIDENCE_INCREMENT = 0.15
-CONFIDENCE_DECREMENT = 0.05
 MAX_CONFIDENCE = 1.0
 MAX_MEMORIES_PER_QUERY = 20
 
@@ -119,7 +116,7 @@ def extract_edit_signals(
             "key": "task_removed",
             "value": {
                 "title": original.get("title", ""),
-                "phase": original.get("phase_slug", ""),
+                "group": original.get("grouping_value", ""),
                 "context": context,
             },
         })

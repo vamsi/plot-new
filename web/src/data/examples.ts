@@ -8,10 +8,10 @@ export interface Example {
 }
 
 export const EXAMPLES: Example[] = [
-  { emoji: '🚀', text: 'Launch a new product in 6 weeks — landing page, waitlist, and go-to-market' },
-  { emoji: '📚', text: 'Create a 12-week study plan to learn a new programming language' },
-  { emoji: '📣', text: 'Run a 90-day content marketing campaign for a product launch' },
-  { emoji: '🎯', text: 'Organize a team offsite for 50 people across 3 days' },
-  { emoji: '🗺️', text: 'Build a Q3 product roadmap — 3 engineers, 1 designer' },
-  { emoji: '🎬', text: 'Produce a 10-episode podcast series from concept to distribution' },
+  { emoji: '🚀', text: 'Launch a product in 6 weeks — landing page, press kit, email sequences, and go-to-market plan' },
+  { emoji: '📚', text: 'Learn a new programming language in 12 weeks with projects, exercises, and milestones' },
+  { emoji: '📣', text: 'Run a 90-day content campaign — blog posts, social media calendar, and email sequences' },
+  { emoji: '🎯', text: 'Organize a company offsite for 50 people — travel, workshops, and activities' },
+  { emoji: '🗺️', text: 'Map out a Q3 product roadmap for 3 engineers and 1 designer with sprint milestones' },
+  { emoji: '🎬', text: 'Produce a 10-episode podcast — guest outreach, recording schedule, and distribution plan' },
 ]

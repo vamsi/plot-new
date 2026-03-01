@@ -33,7 +33,7 @@ import { ExtendedProperties } from './extended-properties'
 import { ArtifactCanvas } from './artifact-canvas'
 import { ResearchPanel } from './research-panel'
 import { DependencySection } from './dependency-section'
-import type { TaskDetail, ChecklistItem as ChecklistItemType, Artifact, PhaseConfig, PropertyDefinition, PlotCollaborator, Task, ResearchResult } from '@/types'
+import type { TaskDetail, ChecklistItem as ChecklistItemType, Artifact, PropertyDefinition, PlotCollaborator, Task, ResearchResult } from '@/types'
 import { Loader2 } from 'lucide-react'
 
 // =============================================================================
@@ -45,7 +45,6 @@ interface TaskDetailsProps {
   onUpdate?: (updates: Partial<TaskDetail>) => void
   taskId?: string
   artifacts?: Artifact[]
-  phases?: PhaseConfig[]
   onArtifactGenerated?: () => void
   onDependencyChanged?: () => void
   propertyDefinitions?: PropertyDefinition[]
@@ -396,7 +395,6 @@ export function TaskDetails({
   onUpdate,
   taskId,
   artifacts,
-  phases = [],
   onArtifactGenerated,
   onDependencyChanged,
   propertyDefinitions = [],
@@ -465,7 +463,6 @@ export function TaskDetails({
         {/* 2. PRIMARY PROPERTIES — compact chip row */}
         <PrimaryPropertiesBar
           task={localTask}
-          phases={phases}
           collaborators={collaborators}
           onUpdate={handleUpdate}
         />

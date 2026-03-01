@@ -12,7 +12,7 @@ import { TaskDetails } from '@/components/task-detail'
 import { taskToTaskDetail } from '@/components/task-detail/inline-task-detail'
 import { api } from '@/lib/api'
 import { toast } from 'sonner'
-import type { Task, Artifact, Plot, PhaseConfig, PlotCollaborator, TaskDetail } from '@/types'
+import type { Task, Artifact, Plot, PlotCollaborator, TaskDetail } from '@/types'
 
 // =============================================================================
 // REDIRECT (existing)
@@ -82,8 +82,6 @@ export function TaskFullPage() {
     if ('status' in updates) apiUpdates.status = updates.status
     if ('priority' in updates) apiUpdates.priority = updates.priority
     if ('dueDate' in updates) apiUpdates.due_date = updates.dueDate || null
-    if ('phase_id' in updates) apiUpdates.phase_id = updates.phase_id || null
-
     if (Object.keys(apiUpdates).length === 0) return
 
     // Optimistic update
@@ -139,12 +137,7 @@ export function TaskFullPage() {
     )
   }
 
-  const phases: PhaseConfig[] = plot?.phases ?? []
-  const phaseConfig = phases.find(p => p.id === task.phase_id)
-  const taskDetail = taskToTaskDetail(
-    task,
-    phaseConfig ? { name: phaseConfig.name, color: phaseConfig.color || '#6B7280' } : undefined,
-  )
+  const taskDetail = taskToTaskDetail(task)
 
   return (
     <AppLayout>
@@ -163,7 +156,6 @@ export function TaskFullPage() {
           task={taskDetail}
           taskId={task.id}
           artifacts={artifacts}
-          phases={phases}
           onUpdate={handleUpdate}
           onArtifactGenerated={async () => {
             if (!taskId) return

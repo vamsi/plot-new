@@ -105,9 +105,6 @@ export function CustomPropertyEditor({
           />
         )
         break
-      case 'phase':
-        // Phase is always rendered separately by views (group headers, etc.)
-        return null
       default:
         // Unknown system_key — fall through to custom rendering
         break

@@ -28,9 +28,8 @@ logger = logging.getLogger("app.ai.client")
 
 T = TypeVar("T", bound=BaseModel)
 
-# Anthropic model defaults
+# Anthropic model default
 ANTHROPIC_DEFAULT_MODEL = "claude-sonnet-4-5-20250929"
-ANTHROPIC_FAST_MODEL = "claude-3-5-haiku-20241022"
 
 
 # =============================================================================
@@ -165,6 +164,15 @@ class LLMResult:
     input_tokens: int = 0
     output_tokens: int = 0
     model: str = ""
+
+
+@dataclass
+class ChatStreamResult:
+    """Final result yielded at the end of a chat stream with tools."""
+    text: str
+    tool_calls: list[dict]  # [{"id": str, "name": str, "input": dict}]
+    input_tokens: int = 0
+    output_tokens: int = 0
 
 
 class UsageTracker:
@@ -748,6 +756,244 @@ class LLMClient:
         return text
 
     # -------------------------------------------------------------------------
+    # generate_chat_stream() → Multi-turn streaming (text only)
+    # -------------------------------------------------------------------------
+
+    async def generate_chat_stream(
+        self,
+        system: str,
+        messages: list[dict],
+        max_tokens: int = 2048,
+        temperature: float = 0.7,
+    ) -> AsyncIterator[str]:
+        """Stream text chunks from a multi-turn chat (no tools)."""
+        if self.provider == "openai":
+            async for chunk in self._chat_stream_openai(system, messages, max_tokens, temperature):
+                yield chunk
+        else:
+            async for chunk in self._chat_stream_anthropic(system, messages, max_tokens, temperature):
+                yield chunk
+
+    async def _chat_stream_anthropic(self, system, messages, max_tokens, temperature):
+        async with self._request_semaphore:
+            async with self.anthropic_client.messages.stream(
+                model=self.model,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                system=system,
+                messages=messages,
+            ) as stream:
+                async for text in stream.text_stream:
+                    yield text
+                final = await stream.get_final_message()
+                _record_usage(
+                    content="[chat_stream]",
+                    input_tokens=getattr(final.usage, 'input_tokens', 0),
+                    output_tokens=getattr(final.usage, 'output_tokens', 0),
+                    model=self.model,
+                )
+
+    async def _chat_stream_openai(self, system, messages, max_tokens, temperature):
+        openai_messages = [{"role": "system", "content": system}] + messages
+        async with self._request_semaphore:
+            stream = await self.openai_client.chat.completions.create(
+                model=self.model,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                messages=openai_messages,
+                stream=True,
+                stream_options={"include_usage": True},
+            )
+            input_tokens = 0
+            output_tokens = 0
+            async for chunk in stream:
+                if chunk.choices and chunk.choices[0].delta.content:
+                    yield chunk.choices[0].delta.content
+                if chunk.usage:
+                    input_tokens = chunk.usage.prompt_tokens or 0
+                    output_tokens = chunk.usage.completion_tokens or 0
+            _record_usage(
+                content="[chat_stream]",
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+                model=self.model,
+            )
+
+    # -------------------------------------------------------------------------
+    # generate_chat_stream_with_tools() → Multi-turn streaming + tool capture
+    # -------------------------------------------------------------------------
+
+    async def generate_chat_stream_with_tools(
+        self,
+        system: str,
+        messages: list[dict],
+        tools: list[dict],
+        max_tokens: int = 2048,
+        temperature: float = 0.7,
+    ) -> AsyncIterator[str | ChatStreamResult]:
+        """Stream text from multi-turn chat, capturing tool calls at end.
+
+        Yields ``str`` chunks for text deltas, then a final ``ChatStreamResult``
+        containing the accumulated text and any tool calls.
+        """
+        if self.provider == "openai":
+            async for item in self._chat_stream_tools_openai(
+                system, messages, tools, max_tokens, temperature
+            ):
+                yield item
+        else:
+            async for item in self._chat_stream_tools_anthropic(
+                system, messages, tools, max_tokens, temperature
+            ):
+                yield item
+
+    async def _chat_stream_tools_anthropic(self, system, messages, tools, max_tokens, temperature):
+        async with self._request_semaphore:
+            async with self.anthropic_client.messages.stream(
+                model=self.model,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                system=system,
+                messages=messages,
+                tools=tools,
+                tool_choice={"type": "auto"},
+            ) as stream:
+                tool_inputs: dict[int, dict] = {}  # block index → {id, name, json_str}
+                full_text = ""
+
+                async for event in stream:
+                    if event.type == "content_block_start":
+                        cb = event.content_block
+                        if hasattr(cb, "type") and cb.type == "tool_use":
+                            tool_inputs[event.index] = {
+                                "id": cb.id,
+                                "name": cb.name,
+                                "json_str": "",
+                            }
+                    elif event.type == "content_block_delta":
+                        if event.delta.type == "text_delta":
+                            full_text += event.delta.text
+                            yield event.delta.text
+                        elif event.delta.type == "input_json_delta":
+                            if event.index in tool_inputs:
+                                tool_inputs[event.index]["json_str"] += event.delta.partial_json
+
+                final = await stream.get_final_message()
+                _record_usage(
+                    content="[chat_stream_tools]",
+                    input_tokens=getattr(final.usage, 'input_tokens', 0),
+                    output_tokens=getattr(final.usage, 'output_tokens', 0),
+                    model=self.model,
+                )
+
+                tool_calls = []
+                for info in tool_inputs.values():
+                    tool_calls.append({
+                        "id": info["id"],
+                        "name": info["name"],
+                        "input": json.loads(info["json_str"]) if info["json_str"] else {},
+                    })
+
+                yield ChatStreamResult(
+                    text=full_text,
+                    tool_calls=tool_calls,
+                    input_tokens=getattr(final.usage, 'input_tokens', 0),
+                    output_tokens=getattr(final.usage, 'output_tokens', 0),
+                )
+
+    async def _chat_stream_tools_openai(self, system, messages, tools, max_tokens, temperature):
+        openai_messages = [{"role": "system", "content": system}] + messages
+
+        # Convert tools to OpenAI format if needed
+        openai_tools = []
+        for t in tools:
+            if "type" in t and t["type"] == "function":
+                openai_tools.append(t)
+            else:
+                openai_tools.append({
+                    "type": "function",
+                    "function": {
+                        "name": t["name"],
+                        "description": t.get("description", ""),
+                        "parameters": t.get("input_schema", {"type": "object", "properties": {}}),
+                    },
+                })
+
+        async with self._request_semaphore:
+            stream = await self.openai_client.chat.completions.create(
+                model=self.model,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                messages=openai_messages,
+                tools=openai_tools,
+                tool_choice="auto",
+                stream=True,
+                stream_options={"include_usage": True},
+            )
+
+            full_text = ""
+            tool_call_buffers: dict[int, dict] = {}
+            input_tokens = 0
+            output_tokens = 0
+
+            async for chunk in stream:
+                if chunk.choices:
+                    delta = chunk.choices[0].delta
+                    if delta.content:
+                        full_text += delta.content
+                        yield delta.content
+                    if delta.tool_calls:
+                        for tc in delta.tool_calls:
+                            idx = tc.index
+                            if idx not in tool_call_buffers:
+                                tool_call_buffers[idx] = {
+                                    "id": tc.id or "",
+                                    "name": "",
+                                    "arguments": "",
+                                }
+                            if tc.id:
+                                tool_call_buffers[idx]["id"] = tc.id
+                            if tc.function and tc.function.name:
+                                tool_call_buffers[idx]["name"] = tc.function.name
+                            if tc.function and tc.function.arguments:
+                                tool_call_buffers[idx]["arguments"] += tc.function.arguments
+                if chunk.usage:
+                    input_tokens = chunk.usage.prompt_tokens or 0
+                    output_tokens = chunk.usage.completion_tokens or 0
+
+            _record_usage(
+                content="[chat_stream_tools]",
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+                model=self.model,
+            )
+
+            tool_calls = []
+            for info in tool_call_buffers.values():
+                tool_calls.append({
+                    "id": info["id"],
+                    "name": info["name"],
+                    "input": json.loads(info["arguments"]) if info["arguments"] else {},
+                })
+
+            yield ChatStreamResult(
+                text=full_text,
+                tool_calls=tool_calls,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+            )
+
+    # -------------------------------------------------------------------------
+    # Tool schema helper
+    # -------------------------------------------------------------------------
+
+    def tool_schema_for(self, output_model: type) -> dict:
+        """Return a cleaned JSON schema suitable for tool use definitions."""
+        if self.provider == "openai":
+            return self._schema_for_model(output_model)
+        return self._clean_schema_for_model(output_model)
+
+    # -------------------------------------------------------------------------
     # generate_with_tools() → Agentic tool loop (text response)
     # -------------------------------------------------------------------------
 
@@ -994,9 +1240,11 @@ class LLMClient:
             tool_use_blocks = [b for b in response.content if b.type == "tool_use"]
 
             if not tool_use_blocks:
-                # No tool calls — force a final structured call
+                # No tool calls — extract text from response and force a structured call
+                text_parts = [b.text for b in response.content if hasattr(b, "text")]
+                fallback_prompt = "\n".join(text_parts) if text_parts else "Please provide the structured output now."
                 return await self._structured_anthropic(
-                    system, msgs[-1]["content"] if msgs else "", output_model, max_tokens, temperature
+                    system, fallback_prompt, output_model, max_tokens, temperature
                 )
 
             # Check if the output tool was called

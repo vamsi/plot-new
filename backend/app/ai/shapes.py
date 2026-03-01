@@ -65,6 +65,18 @@ SHAPES: dict[str, ShapeSpec] = {
         task_detail_focus="priority flag, quick time estimate, concise notes",
         scheduler_mode="pass",
     ),
+    "comparison": ShapeSpec(
+        name="comparison",
+        phase_semantics="Options or alternatives being evaluated (e.g. Tool A, Tool B, Tool C — or criteria categories like Cost, Features, Support)",
+        task_detail_focus="pros, cons, scoring against criteria, cost/pricing, fit assessment, evidence, recommendation",
+        scheduler_mode="pass",
+    ),
+    "tracker": ShapeSpec(
+        name="tracker",
+        phase_semantics="Status categories or pipeline stages (e.g. Applied, Interviewing, Offer, Closed — or Active, On Hold, Completed)",
+        task_detail_focus="current status, date logged, key notes, next action, contact info, priority",
+        scheduler_mode="pass",
+    ),
 }
 
 
@@ -85,6 +97,8 @@ _INTENT_SHAPE_DEFAULTS: dict[str, str] = {
     "event": "schedule",
     "ops": "routine",
     "campaign": "calendar",
+    "research": "comparison",
+    "travel": "itinerary",
 }
 
 # Keyword patterns → shape (checked in order, first match wins).
@@ -92,6 +106,10 @@ _INTENT_SHAPE_DEFAULTS: dict[str, str] = {
 _PROMPT_SHAPE_PATTERNS: list[tuple[str, str]] = [
     # Checklist (specific multi-word patterns — check before travel keywords)
     (r"\b(checklist|packing\s+list|grocery|shopping\s+list|to[\s-]?do\s+list|moving\s+checklist|cleaning\s+list)", "checklist"),
+    # Comparison / evaluation (check before generic patterns)
+    (r"\b(compare|vs\.?|versus|pros?\s+and\s+cons?|evaluate\s+\w|which\s+(is|are)\s+better|decide\s+between|choose\s+between|head[\s-]to[\s-]head|benchmark|side[\s-]by[\s-]side|rank\s+\w|score\s+\w|rate\s+\w|assess\s+\w)", "comparison"),
+    # Tracker / registry (check before pipeline keywords)
+    (r"\b(track\s+(my|our|the)|tracker|log\s+(my|our|the)|monitor\s+(my|our)|keep\s+track|manage\s+my\s+\w+\s*(list|application|contact|lead|inventory|habit|progress))", "tracker"),
     # Content calendar (multi-word patterns — check before generic "plan")
     (r"\b(content\s+(calendar|plan|strateg)|social\s+media|posting|editorial|newsletter|blog\s+(calendar|plan)|youtube\s+plan|podcast\s+plan)", "calendar"),
     # Budget / finance
@@ -105,6 +123,48 @@ _PROMPT_SHAPE_PATTERNS: list[tuple[str, str]] = [
     # Learning / curriculum
     (r"\b(learn|study|course|curriculum|tutorial|training\s+program|lesson|masterclass|bootcamp|syllabus|education)", "curriculum"),
 ]
+
+
+# Prompt patterns that indicate content/recommendation mode (tasks = items, not actions)
+_CONTENT_MODE_PATTERNS: list[str] = [
+    # Meal / food planning
+    r"\b(meals?\s+plan|meals?\s+for|menu|what\s+to\s+(eat|cook)|breakfast|lunch|dinner|snack|recipe|diet\s+plan|food\s+plan)",
+    # Reading / watching / listening
+    r"\b(book.?\s+(list|to\s+read|recommend)|reading\s+list|watch\s*list|movie.?\s+to\s+watch|show.?\s+to\s+watch|podcast.?\s+to\s+listen|playlist|album.?\s+to\s+listen|song.?\s+to\s+listen)",
+    # Gift / shopping ideas
+    r"\b(gift\s+idea|present\s+idea|what\s+to\s+(buy|get|gift)|shopping\s+idea)",
+    # Travel activities / places
+    r"\b(place.?\s+to\s+visit|thing.?\s+to\s+do\s+in|attraction|sightse|itinerar|trip\s+to|travel\s+to|vacation|restaurant.?\s+to\s+try|bar.?\s+to\s+visit|spot.?\s+to\s+visit)",
+    # Exercise / workout specifics
+    r"\b(exercise|workout\s+(plan|routine)|gym\s+(plan|routine)|training\s+(plan|routine))",
+    # Questions / prompts / quizzes
+    r"\b(interview\s+question|quiz\s+question|discussion\s+(question|prompt)|FAQ\b|trivia\s+question|icebreaker\s+(question|activit)|conversation\s+starter|survey\s+question)",
+    # Names / ideas / brainstorming
+    r"\b(name\s+idea|brand\s+name|startup\s+idea|date\s+idea|party\s+(idea|theme)|topic\s+idea|baby\s+name|product\s+name|brainstorm|side\s+hustle\s+idea|business\s+idea)",
+    # Tools / apps / resources
+    r"\b(best\s+(tool|app|software|resource|plugin|extension|platform|service)\w*\s+(for|to)|tool.?\s+for\s+\w|app.?\s+for\s+\w|must[\s-]have\s+(tool|app))",
+    # Activities / games / team building
+    r"\b(team\s+building\s+(activit|game|idea)|icebreaker|game.?\s+(for|to\s+play)|activit(y|ies)\s+for\s+\w|workshop\s+activit|fun\s+thing.?\s+to\s+do)",
+    # Recommendations / ideas pattern
+    r"\b(recommend|suggestion|idea.?\s+for|pick.?\s+for|best\s+\w+\s+for)",
+    # "give me" / "list of" / "what are" patterns
+    r"\b(give\s+me|list\s+of|what\s+(are|should)|suggest)\b.*\b(meal|recipe|book|movie|show|place|exercise|gift|idea|name|song|podcast|restaurant|activity|game|app|tool|question|theme|topic)",
+]
+
+
+def infer_content_mode(intent: str, prompt: str) -> bool:
+    """Infer whether the prompt wants content/item tasks vs action tasks.
+
+    Content mode = tasks ARE the items (meals, books, exercises, places).
+    Action mode = tasks are steps to accomplish a goal.
+    """
+    prompt_lower = prompt.lower()
+
+    for pattern in _CONTENT_MODE_PATTERNS:
+        if re.search(pattern, prompt_lower):
+            return True
+
+    return False
 
 
 def infer_output_shape(intent: str, prompt: str, complexity: str = "medium") -> str:

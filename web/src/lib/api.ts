@@ -10,7 +10,6 @@ import type {
   Thread,
   Message,
   Artifact,
-  PhaseConfig,
   PropertyDefinition,
   SelectOption,
   AIGeneratePlotRequest,
@@ -24,7 +23,7 @@ import type {
   PlotCollaborator,
   SharedPlot,
   SharedTask,
-  SharedPhaseStats,
+  SharedGroupStats,
   SharedPlotWithTasks,
   SharedArtifact,
   BatchArtifactStartResponse,
@@ -178,7 +177,6 @@ interface GeneratePlotData {
 interface CreateTaskData {
   title: string
   description?: string
-  phase_id?: string
   priority?: Task['priority']
   status?: Task['status']
   start_date?: string
@@ -696,6 +694,28 @@ class ApiClient {
   }
 
   // ---------------------------------------------------------------------------
+  // Templates
+  // ---------------------------------------------------------------------------
+
+  async saveAsTemplate(plotId: string, templateName?: string): Promise<Plot> {
+    const params = templateName ? `?template_name=${encodeURIComponent(templateName)}` : ''
+    return this.request<Plot>(`/plots/${plotId}/save-as-template${params}`, {
+      method: 'POST',
+    })
+  }
+
+  async getTemplates(): Promise<{ items: Plot[]; total: number }> {
+    return this.request<{ items: Plot[]; total: number }>('/plots/templates')
+  }
+
+  async createFromTemplate(templateId: string, newName?: string): Promise<Plot> {
+    const params = newName ? `?new_name=${encodeURIComponent(newName)}` : ''
+    return this.request<Plot>(`/plots/from-template/${templateId}${params}`, {
+      method: 'POST',
+    })
+  }
+
+  // ---------------------------------------------------------------------------
   // Tasks
   // ---------------------------------------------------------------------------
 
@@ -864,41 +884,6 @@ class ApiClient {
   async deleteArtifact(artifactId: string): Promise<void> {
     return this.request<void>(`/artifacts/${artifactId}`, {
       method: 'DELETE',
-    })
-  }
-
-  // ---------------------------------------------------------------------------
-  // Phases
-  // ---------------------------------------------------------------------------
-
-  async getPhases(plotId: string): Promise<PhaseConfig[]> {
-    return this.request<PhaseConfig[]>(`/plots/${plotId}/phases`)
-  }
-
-  async createPhase(plotId: string, data: { name: string; slug: string; order?: number; color?: string; description?: string }): Promise<PhaseConfig> {
-    return this.request<PhaseConfig>(`/plots/${plotId}/phases`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    })
-  }
-
-  async updatePhase(phaseId: string, data: { name?: string; color?: string; description?: string; order?: number }): Promise<PhaseConfig> {
-    return this.request<PhaseConfig>(`/phases/${phaseId}`, {
-      method: 'PATCH',
-      body: JSON.stringify(data),
-    })
-  }
-
-  async deletePhase(phaseId: string): Promise<void> {
-    return this.request<void>(`/phases/${phaseId}`, {
-      method: 'DELETE',
-    })
-  }
-
-  async reorderPhases(plotId: string, items: { id: string; order: number }[]): Promise<PhaseConfig[]> {
-    return this.request<PhaseConfig[]>(`/plots/${plotId}/phases/reorder`, {
-      method: 'PUT',
-      body: JSON.stringify(items),
     })
   }
 
@@ -1090,11 +1075,11 @@ class ApiClient {
     })
   }
 
-  async confirmGenerationPhases(
+  async confirmOrganization(
     plotId: string,
     correction?: string
   ): Promise<{ status: string; corrected: boolean }> {
-    return this.request<{ status: string; corrected: boolean }>(`/ai/generate/${plotId}/confirm-phases`, {
+    return this.request<{ status: string; corrected: boolean }>(`/ai/generate/${plotId}/confirm-organization`, {
       method: 'POST',
       body: JSON.stringify({ correction: correction || null }),
     })
@@ -1159,13 +1144,13 @@ class ApiClient {
   }
 
   /**
-   * Confirm or correct phases during preview generation (no auth).
+   * Confirm or correct organization during preview generation (no auth).
    */
-  async confirmPreviewPhases(
+  async confirmPreviewOrganization(
     previewToken: string,
     correction?: string
   ): Promise<{ status: string; corrected: boolean }> {
-    const url = `${this.baseUrl}/ai/preview/${previewToken}/confirm-phases`
+    const url = `${this.baseUrl}/ai/preview/${previewToken}/confirm-organization`
 
     const response = await fetch(url, {
       method: 'POST',
@@ -1223,12 +1208,166 @@ class ApiClient {
   async plotChatAI(
     plotId: string,
     threadId: string,
-    message: string
+    message: string,
+    groupScope?: string,
   ): Promise<AIPlotChatResponse> {
+    const body: Record<string, unknown> = { thread_id: threadId, message }
+    if (groupScope) body.group_scope = groupScope
     return this.request<AIPlotChatResponse>(`/ai/plots/${plotId}/chat`, {
       method: 'POST',
-      body: JSON.stringify({ thread_id: threadId, message }),
+      body: JSON.stringify(body),
     })
+  }
+
+  /**
+   * Stream task-level chat via SSE. Calls onDelta for text chunks and
+   * returns the final persisted message from the "done" event.
+   */
+  async chatAIStream(
+    threadId: string,
+    data: AIChatRequest,
+    onDelta: (text: string) => void,
+    onActions?: (actions: Array<{ action: string; [key: string]: unknown }>) => void,
+  ): Promise<AIChatResponse> {
+    const url = `${this.baseUrl}/ai/threads/${threadId}/chat`
+    const token = this.getTokenManager().getAccessToken()
+
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(data),
+    })
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: 'Chat stream failed' }))
+      throw new ApiError(error.detail, response.status)
+    }
+    if (!response.body) throw new ApiError('No response body', 500)
+
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+    let result: AIChatResponse | null = null
+
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+
+      const chunk = decoder.decode(value, { stream: true })
+      console.log('[chatAIStream] raw chunk:', JSON.stringify(chunk).slice(0, 200))
+      buffer += chunk
+      const lines = buffer.split('\n')
+      buffer = lines.pop() || ''
+
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue
+        try {
+          const event = JSON.parse(line.slice(6))
+          console.log('[chatAIStream] event:', event.type, event.type === 'text_delta' ? event.delta?.slice(0, 50) : '')
+          if (event.type === 'text_delta') {
+            onDelta(event.delta)
+          } else if (event.type === 'actions') {
+            onActions?.(event.actions)
+          } else if (event.type === 'done') {
+            result = event.message as AIChatResponse
+          } else if (event.type === 'error') {
+            throw new ApiError(event.message || 'Stream error', 500)
+          }
+        } catch (e) {
+          console.warn('[chatAIStream] parse error:', e, 'line:', line.slice(0, 100))
+          if (e instanceof ApiError) throw e
+        }
+      }
+    }
+
+    console.log('[chatAIStream] stream ended, result:', result ? 'yes' : 'no')
+    if (!result) throw new ApiError('Stream ended without done event', 500)
+    return result
+  }
+
+  /**
+   * Stream plot-level chat via SSE. Calls onDelta for text chunks,
+   * onIntent for intent classification, and returns the final response.
+   */
+  async plotChatAIStream(
+    plotId: string,
+    threadId: string,
+    message: string,
+    callbacks: {
+      onDelta?: (text: string) => void
+      onIntent?: (intent: string, confidence: number) => void
+      onResponse?: (result: Record<string, unknown>) => void
+    },
+    groupScope?: string,
+  ): Promise<AIPlotChatResponse> {
+    const url = `${this.baseUrl}/ai/plots/${plotId}/chat`
+    const token = this.getTokenManager().getAccessToken()
+    const body: Record<string, unknown> = { thread_id: threadId, message }
+    if (groupScope) body.group_scope = groupScope
+
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(body),
+    })
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: 'Plot chat stream failed' }))
+      throw new ApiError(error.detail, response.status)
+    }
+    if (!response.body) throw new ApiError('No response body', 500)
+
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+    let result: AIPlotChatResponse | null = null
+
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+
+      const chunk = decoder.decode(value, { stream: true })
+      console.log('[plotChatAIStream] raw chunk:', JSON.stringify(chunk).slice(0, 200))
+      buffer += chunk
+      const lines = buffer.split('\n')
+      buffer = lines.pop() || ''
+
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue
+        try {
+          const event = JSON.parse(line.slice(6))
+          console.log('[plotChatAIStream] event:', event.type, event.type === 'text_delta' ? event.delta?.slice(0, 50) : '')
+          if (event.type === 'text_delta') {
+            callbacks.onDelta?.(event.delta)
+          } else if (event.type === 'intent') {
+            callbacks.onIntent?.(event.intent, event.confidence)
+          } else if (event.type === 'response') {
+            // Non-streamable response (proposal, clarification, skill, etc.)
+            callbacks.onResponse?.(event)
+          } else if (event.type === 'done') {
+            result = {
+              message: event.message,
+              response_type: event.response_type,
+            } as AIPlotChatResponse
+          } else if (event.type === 'error') {
+            throw new ApiError(event.message || 'Stream error', 500)
+          }
+        } catch (e) {
+          console.warn('[plotChatAIStream] parse error:', e, 'line:', line.slice(0, 100))
+          if (e instanceof ApiError) throw e
+        }
+      }
+    }
+
+    console.log('[plotChatAIStream] stream ended, result:', result ? 'yes' : 'no')
+    if (!result) throw new ApiError('Stream ended without done event', 500)
+    return result
   }
 
   async applyPlotChanges(
@@ -1341,7 +1480,7 @@ class ApiClient {
     plot: SharedPlot
     tasks: SharedTask[]
     artifacts: SharedArtifact[]
-    phase_stats: SharedPhaseStats[]
+    group_stats: SharedGroupStats[]
   }> {
     return this.request(`/public/share/${token}/brief`)
   }
@@ -1358,7 +1497,7 @@ class ApiClient {
 
   /**
    * Fork a shared plot into the authenticated user's account.
-   * Creates a full copy with phases and tasks (statuses reset to todo).
+   * Creates a full copy with tasks (statuses reset to todo).
    */
   async forkSharedPlot(shareToken: string): Promise<{ plot_id: string }> {
     return this.request<{ plot_id: string }>(`/public/fork/${shareToken}`, {

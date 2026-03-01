@@ -19,19 +19,12 @@ from app.schemas.user import (
     OnboardingRequest,
     OnboardingResponse,
 )
-from app.schemas.phase import (
-    PhaseCreate,
-    PhaseUpdate,
-    PhaseResponse,
-    PhaseReorderItem,
-)
 from app.schemas.plot import (
     PlotCreate,
     PlotUpdate,
     PlotResponse,
     PlotListResponse,
     PlotGenerateRequest,
-    PhaseConfig,
     RiskItem,
 )
 from app.schemas.task import (
@@ -108,18 +101,12 @@ __all__ = [
     "VerifyCodeResponse",
     "OnboardingRequest",
     "OnboardingResponse",
-    # Phase
-    "PhaseCreate",
-    "PhaseUpdate",
-    "PhaseResponse",
-    "PhaseReorderItem",
     # Plot
     "PlotCreate",
     "PlotUpdate",
     "PlotResponse",
     "PlotListResponse",
     "PlotGenerateRequest",
-    "PhaseConfig",
     "RiskItem",
     # Task
     "TaskCreate",
