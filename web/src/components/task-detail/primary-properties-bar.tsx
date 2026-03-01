@@ -24,10 +24,10 @@ import type { TaskDetail, PlotCollaborator } from '@/types'
 // =============================================================================
 
 const STATUS_OPTIONS = [
-  { value: 'todo', label: 'Backlog', variant: 'secondary' as const },
-  { value: 'in_progress', label: 'In Progress', variant: 'default' as const },
+  { value: 'todo', label: 'To Do', variant: 'secondary' as const },
+  { value: 'in_progress', label: 'Doing', variant: 'default' as const },
+  { value: 'review', label: 'Review', variant: 'secondary' as const },
   { value: 'done', label: 'Done', variant: 'success' as const },
-  { value: 'blocked', label: 'Blocked', variant: 'destructive' as const },
 ] as const
 
 const PRIORITY_OPTIONS = [

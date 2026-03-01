@@ -59,7 +59,7 @@ export function usePlotData({ plotId }: UsePlotDataOptions) {
 
   // Computed stats
   const tasksComplete = useMemo(
-    () => plot?.tasks.filter((c: Task) => c.is_done).length ?? 0,
+    () => plot?.tasks.filter((c: Task) => c.status === 'done').length ?? 0,
     [plot]
   )
   const totalTasks = plot?.tasks.length ?? 0

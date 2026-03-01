@@ -46,10 +46,10 @@ export interface CreateTaskFormData {
 // =============================================================================
 
 const STATUS_OPTIONS = [
-  { value: 'todo', label: 'Backlog' },
-  { value: 'in_progress', label: 'In Progress' },
+  { value: 'todo', label: 'To Do' },
+  { value: 'in_progress', label: 'Doing' },
+  { value: 'review', label: 'Review' },
   { value: 'done', label: 'Done' },
-  { value: 'blocked', label: 'Blocked' },
 ] as const
 
 const PRIORITY_OPTIONS = [

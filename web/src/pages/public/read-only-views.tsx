@@ -20,9 +20,9 @@ export interface ReadOnlyViewProps {
 
 function getStatusDotClass(status: string): string {
   switch (status) {
-    case 'in_progress': return 'status-dot status-dot-in-progress'
+    case 'in_progress': return 'status-dot status-dot-doing'
     case 'done': return 'status-dot status-dot-done'
-    case 'blocked': return 'status-dot status-dot-blocked'
+    case 'review': return 'status-dot status-dot-review'
     default: return 'status-dot status-dot-todo'
   }
 }
@@ -37,10 +37,10 @@ function formatShortDate(dateStr: string): string {
 // =============================================================================
 
 const STATUS_GROUPS = [
-  { value: 'todo', label: 'Backlog', color: '#6B7280' },
-  { value: 'in_progress', label: 'In Progress', color: '#3B82F6' },
-  { value: 'blocked', label: 'Blocked', color: '#EF4444' },
-  { value: 'done', label: 'Done', color: '#22C55E' },
+  { value: 'todo', label: 'To Do', color: 'var(--status-todo)' },
+  { value: 'in_progress', label: 'Doing', color: 'var(--status-doing)' },
+  { value: 'review', label: 'Review', color: 'var(--status-review)' },
+  { value: 'done', label: 'Done', color: 'var(--status-done)' },
 ]
 
 export function ReadOnlyListView({ tasks, onTaskClick }: ReadOnlyViewProps) {
@@ -246,7 +246,7 @@ export function ReadOnlyCalendarView({ tasks, onTaskClick }: ReadOnlyViewProps) 
                         </span>
                         <div className="space-y-0.5 mt-1">
                           {dayTasks.slice(0, 3).map(task => {
-                            const statusColor = task.status === 'done' ? '#22C55E' : task.status === 'in_progress' ? '#3B82F6' : task.status === 'blocked' ? '#EF4444' : '#6B7280'
+                            const statusColor = task.status === 'done' ? 'var(--status-done)' : task.status === 'in_progress' ? 'var(--status-doing)' : task.status === 'review' ? 'var(--status-review)' : 'var(--status-todo)'
                             return (
                               <button
                                 key={task.id}
@@ -308,10 +308,10 @@ function parseDateLocal(str: string): Date {
 }
 
 const TIMELINE_GROUPS = [
-  { value: 'todo', label: 'Backlog', color: '#6B7280' },
-  { value: 'in_progress', label: 'In Progress', color: '#3B82F6' },
-  { value: 'blocked', label: 'Blocked', color: '#EF4444' },
-  { value: 'done', label: 'Done', color: '#22C55E' },
+  { value: 'todo', label: 'To Do', color: 'var(--status-todo)' },
+  { value: 'in_progress', label: 'Doing', color: 'var(--status-doing)' },
+  { value: 'review', label: 'Review', color: 'var(--status-review)' },
+  { value: 'done', label: 'Done', color: 'var(--status-done)' },
 ]
 
 export function ReadOnlyTimelineView({ tasks, onTaskClick }: ReadOnlyViewProps) {
@@ -604,13 +604,13 @@ export function ReadOnlyTimelineView({ tasks, onTaskClick }: ReadOnlyViewProps) 
                     {groupTasks.map(task => {
                       const bar = getTaskBar(task)
                       const isDone = task.status === 'done'
-                      const isBlocked = task.status === 'blocked'
+                      const isReview = task.status === 'review'
                       const isInProgress = task.status === 'in_progress'
 
                       const barColor = isDone
                         ? 'var(--muted-foreground)'
-                        : isBlocked
-                          ? 'var(--status-blocked)'
+                        : isReview
+                          ? 'var(--status-review)'
                           : isInProgress
                             ? group.color
                             : `${group.color}80`

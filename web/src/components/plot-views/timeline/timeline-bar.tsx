@@ -16,14 +16,14 @@ interface TimelineBarProps {
 }
 
 export function TimelineBar({ task, groupColor, left, width, isDragging, onMouseDown, dayWidth }: TimelineBarProps) {
-  const isDone = task.is_done
-  const isBlocked = task.status === 'blocked'
+  const isDone = task.status === 'done'
+  const isReview = task.status === 'review'
   const isInProgress = task.status === 'in_progress'
 
   const bgColor = isDone
     ? 'var(--muted-foreground)'
-    : isBlocked
-      ? 'var(--status-blocked)'
+    : isReview
+      ? 'var(--status-review)'
       : isInProgress
         ? groupColor
         : `${groupColor}80`

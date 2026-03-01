@@ -76,7 +76,6 @@ export function createMockTask(overrides: Partial<Task> = {}): Task {
     plot_id: 'plot-1',
     assigned_to_id: undefined,
     parent_task_id: undefined,
-    is_done: false,
     trashed_at: null,
     dependency_ids: [],
     artifact_count: 0,

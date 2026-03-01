@@ -109,7 +109,6 @@ def _build_dep_list(links, ref_attr: str) -> list[DependencyInfo]:
                 task_id=ref.id,
                 title=ref.title,
                 status=ref.status,
-                is_done=ref.is_done or False,
             ))
     return result
 
@@ -126,7 +125,6 @@ def task_to_response(task: Task) -> TaskResponse:
         due_date=task.due_date,
         ai_generated=task.ai_generated or False,
         ai_suggestions=task.ai_suggestions or {},
-        is_done=task.is_done or False,
         trashed_at=task.trashed_at,
         plot_id=task.plot_id,
         assigned_to_id=task.assigned_to_id,
@@ -149,7 +147,6 @@ def task_to_list_response(task: Task, artifact_count: int = 0) -> TaskListRespon
         order=task.order,
         start_date=task.start_date,
         due_date=task.due_date,
-        is_done=task.is_done or False,
         trashed_at=task.trashed_at,
         ai_suggestions=task.ai_suggestions or {},
         assigned_to_id=task.assigned_to_id,
@@ -221,7 +218,6 @@ async def create_task(
         parent_task_id=data.parent_task_id,
         created_by_id=auth.user_id,
         ai_generated=False,
-        is_done=False,
     )
     auth.db.add(task)
     await auth.db.flush()
@@ -305,7 +301,6 @@ async def list_all_user_tasks(
             order=task.order,
             start_date=task.start_date,
             due_date=task.due_date,
-            is_done=task.is_done or False,
             ai_suggestions=task.ai_suggestions or {},
             assigned_to_id=task.assigned_to_id,
             dependency_count=len(task.dependencies) if task.dependencies else 0,
@@ -337,7 +332,7 @@ async def update_task(
     auth: AuthContext = Depends(require_auth),
 ):
     """Update a task."""
-    was_done = task.is_done
+    was_done = (task.status == "done")
     old_due_date = task.due_date
     update_data = data.model_dump(exclude_unset=True)
 
@@ -350,23 +345,15 @@ async def update_task(
         "ai_generated": task.ai_generated,
     }
 
-    # Sync is_done <-> status
-    if "is_done" in update_data:
-        if update_data["is_done"]:
-            update_data["status"] = "done"
-        elif task.status == "done":
-            update_data["status"] = "todo"
-    elif "status" in update_data:
-        update_data["is_done"] = (update_data["status"] == "done")
-
     for field, value in update_data.items():
         setattr(task, field, value)
 
-    # Update plot.completed_tasks if is_done changed
-    if was_done != task.is_done:
+    # Update plot.completed_tasks if done-ness changed
+    now_done = (task.status == "done")
+    if was_done != now_done:
         plot = await auth.db.get(Plot, task.plot_id)
         if plot:
-            plot.completed_tasks = max(0, (plot.completed_tasks or 0) + (1 if task.is_done else -1))
+            plot.completed_tasks = max(0, (plot.completed_tasks or 0) + (1 if now_done else -1))
 
     # Dual-write: sync changed fields to system properties
     from app.services.system_properties import sync_task_columns_to_properties
@@ -431,7 +418,7 @@ async def delete_task(
     # Only decrement counters if task is NOT already trashed (counters already decremented on trash)
     if not task.trashed_at and plot:
         plot.total_tasks = max(0, (plot.total_tasks or 0) - 1)
-        if task.is_done:
+        if task.status == "done":
             plot.completed_tasks = max(0, (plot.completed_tasks or 0) - 1)
 
     await auth.db.delete(task)
@@ -486,7 +473,7 @@ async def trash_task(
     plot = await auth.db.get(Plot, task.plot_id)
     if plot:
         plot.total_tasks = max(0, (plot.total_tasks or 0) - 1)
-        if task.is_done:
+        if task.status == "done":
             plot.completed_tasks = max(0, (plot.completed_tasks or 0) - 1)
 
     await auth.db.commit()
@@ -513,7 +500,7 @@ async def restore_task(
     plot = await auth.db.get(Plot, task.plot_id)
     if plot:
         plot.total_tasks = (plot.total_tasks or 0) + 1
-        if task.is_done:
+        if task.status == "done":
             plot.completed_tasks = (plot.completed_tasks or 0) + 1
 
     await auth.db.commit()

@@ -42,7 +42,6 @@ const mockTask = {
   priority: 'medium',
   phase_id: 'phase-1',
   order: 0,
-  is_done: false,
   trashed_at: null,
   ai_generated: false,
   ai_suggestions: {},

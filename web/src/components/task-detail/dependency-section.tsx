@@ -221,7 +221,7 @@ function DepRow({
         onClick={onClick}
         className={cn(
           'text-sm truncate flex-1 text-left hover:underline',
-          dep.done ? 'text-muted-foreground line-through' : 'text-foreground'
+          dep.done ? 'text-muted-foreground' : 'text-foreground'
         )}
       >
         {dep.title}

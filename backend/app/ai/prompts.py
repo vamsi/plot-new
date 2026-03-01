@@ -438,11 +438,11 @@ FOR EACH TASK, provide:
    BAD: "Research venues for your event."
    GOOD: "Research Napa Valley venues accommodating 150+ guests with indoor and outdoor spaces. Focus on wineries with October availability — peak harvest season. Check noise ordinance compliance for evening events."
 
-2. STATUS: One of: todo, in_progress, done, blocked, cancelled
+2. STATUS: One of: todo, in_progress, review, done, cancelled
    - in_progress: ONLY for 2-3 root tasks that should start immediately
-   - todo: Unblocked tasks ready to start (max 5-6)
-   - blocked: Tasks with unresolved blockers
-   - Everything else: todo
+   - todo: All other tasks (default)
+   - review: Tasks awaiting human review/approval
+   - Use blocked_by_titles for dependency blocking, NOT status
 
 3. PRIORITY: One of: critical, high, medium, low
    - critical: Blocking everything, hard deadline
@@ -557,11 +557,11 @@ TASK DETAIL RULES (for EVERY task)
    BAD: "Research venues for your event."
    GOOD: "Research Napa Valley venues accommodating 150+ guests with indoor and outdoor spaces. Focus on wineries with October availability — peak harvest season. Check noise ordinance compliance for evening events."
 
-2. STATUS: One of: todo, in_progress, done, blocked, cancelled
+2. STATUS: One of: todo, in_progress, review, done, cancelled
    - in_progress: ONLY for 2-3 root tasks that should start immediately
-   - todo: Unblocked tasks ready to start (max 5-6)
-   - blocked: Tasks with unresolved blockers
-   - Everything else: todo
+   - todo: All other tasks (default)
+   - review: Tasks awaiting human review/approval
+   - Use blocked_by_titles for dependency blocking, NOT status
 
 3. PRIORITY: One of: critical, high, medium, low
    - critical: Blocking everything, hard deadline
@@ -712,7 +712,7 @@ CAPABILITIES
 You can EXECUTE actions on this task by including them in your response. Available actions:
 
 1. update_status — Change task status
-   params: {{"status": "todo" | "in_progress" | "done" | "blocked" | "cancelled"}}
+   params: {{"status": "todo" | "in_progress" | "review" | "done" | "cancelled"}}
 
 2. update_priority — Change task priority
    params: {{"priority": "critical" | "high" | "medium" | "low"}}
@@ -766,7 +766,7 @@ PLOT CONTEXT:
 
 INTENTS:
 - READ: The user wants specific factual information about the plot (counts, lists, filters, lookups).
-  Examples: "How many tasks are in Design?", "What's the completion rate?", "Show me blocked tasks", "List all high priority tasks"
+  Examples: "How many tasks are in Design?", "What's the completion rate?", "Show me tasks in review", "List all high priority tasks"
 - MODIFY: The user wants to change the plot (add/remove/update tasks, groups, or scope).
   Examples: "Add 3 QA tasks", "Remove the testing phase", "Change priority of design tasks to high", "Add a marketing track"
 - PROGRESS: The user wants an overall health assessment, risk analysis, or strategic progress review.

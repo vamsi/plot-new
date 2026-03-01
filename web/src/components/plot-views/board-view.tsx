@@ -73,7 +73,7 @@ interface TaskCardProps {
 }
 
 function TaskCard({ task, onClick, onUpdate, onDelete, isDragging, isHighlighted, collaborators, properties, compactMode, propertyDefinitions, onPropertyValueChange, onArtifactClick }: TaskCardProps) {
-  const isDone = task.is_done
+  const isDone = task.status === 'done'
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   const handleDelete = useCallback(() => {
@@ -97,9 +97,11 @@ function TaskCard({ task, onClick, onUpdate, onDelete, isDragging, isHighlighted
     >
       {/* Header: Checkbox + Title + Menu */}
       <div className={cn('flex items-start justify-between gap-2', !compactMode && 'mb-3')}>
-        <div className="mt-0.5">
-          <DoneCheckbox size="default" isDone={isDone} onToggle={() => onUpdate({ is_done: !isDone })} />
-        </div>
+        {properties?.checkbox !== false && (
+          <div className="mt-0.5">
+            <DoneCheckbox size="default" isDone={isDone} onToggle={() => onUpdate({ status: isDone ? 'todo' : 'done' })} />
+          </div>
+        )}
         <h4
           onClick={onClick}
           className={cn(

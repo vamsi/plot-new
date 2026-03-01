@@ -161,7 +161,7 @@ export function OutlineMetrics({
   const canEditDates = !!(onStartDateChange && onEndDateChange)
 
   // Status distribution
-  const statusCounts = { todo: 0, in_progress: 0, done: 0, blocked: 0 }
+  const statusCounts = { todo: 0, in_progress: 0, review: 0, done: 0 }
   groups.forEach(group => {
     group.tasks.forEach(task => {
       const s = task.status as keyof typeof statusCounts
@@ -216,8 +216,8 @@ export function OutlineMetrics({
                 {statusCounts.in_progress > 0 && (
                   <div className="bg-orange-500" style={{ width: `${(statusCounts.in_progress / totalTasks) * 100}%` }} />
                 )}
-                {statusCounts.blocked > 0 && (
-                  <div className="bg-red-500" style={{ width: `${(statusCounts.blocked / totalTasks) * 100}%` }} />
+                {statusCounts.review > 0 && (
+                  <div className="bg-purple-500" style={{ width: `${(statusCounts.review / totalTasks) * 100}%` }} />
                 )}
               </div>
             )}

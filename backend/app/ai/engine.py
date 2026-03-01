@@ -59,8 +59,8 @@ logger = logging.getLogger("app.ai.engine")
 _STATUS_MAP = {
     "todo": "todo",
     "in_progress": "in_progress",
+    "review": "review",
     "done": "done",
-    "blocked": "blocked",
     "cancelled": "cancelled",
 }
 
@@ -2044,8 +2044,6 @@ class DecompositionEngine:
 
         def _score(task) -> int:
             score = 0
-            if task.status == "blocked":
-                score += 8
             if task.due_date and task.due_date < today and task.status != "done":
                 score += 7
             if (task.priority or "").lower() == "critical":
@@ -2096,8 +2094,6 @@ class DecompositionEngine:
             t for t in tasks
             if t.due_date and t.due_date < date.today() and t.status != "done"
         ]
-        blocked = [t for t in tasks if t.status == "blocked"]
-
         status_parts = ", ".join(f"{count} {s}" for s, count in status_counts.items())
         priority_parts = ", ".join(f"{count} {p}" for p, count in priority_counts.items())
         group_parts = ", ".join(f"{name} ({count})" for name, count in group_task_counts.items())
@@ -2108,8 +2104,7 @@ class DecompositionEngine:
 - By group: {group_parts}
 - By priority: {priority_parts}
 - Estimated hours: {round(total_hours)}h total
-- Overdue: {len(overdue)} task{'s' if len(overdue) != 1 else ''}{' (' + ', '.join(t.title for t in overdue[:5]) + ')' if overdue else ''}
-- Blocked: {len(blocked)} task{'s' if len(blocked) != 1 else ''}{' (' + ', '.join(t.title for t in blocked[:5]) + ')' if blocked else ''}"""
+- Overdue: {len(overdue)} task{'s' if len(overdue) != 1 else ''}{' (' + ', '.join(t.title for t in overdue[:5]) + ')' if overdue else ''}"""
 
         groups_lines = []
         for o in grouping_options:
@@ -3186,8 +3181,6 @@ Keep it under 250 words.""",
             t for t in tasks
             if t.due_date and t.due_date < date.today() and t.status != "done"
         ]
-        blocked = [t for t in tasks if t.status == "blocked"]
-
         status_parts = ", ".join(f"{count} {s}" for s, count in status_counts.items())
         priority_parts = ", ".join(f"{count} {p}" for p, count in priority_counts.items())
         group_parts = ", ".join(f"{name} ({count})" for name, count in group_task_counts.items())
@@ -3198,8 +3191,7 @@ Keep it under 250 words.""",
 - By group: {group_parts}
 - By priority: {priority_parts}
 - Estimated hours: {round(total_hours)}h total
-- Overdue: {len(overdue)} task{'s' if len(overdue) != 1 else ''}{' (' + ', '.join(t.title for t in overdue[:5]) + ')' if overdue else ''}
-- Blocked: {len(blocked)} task{'s' if len(blocked) != 1 else ''}{' (' + ', '.join(t.title for t in blocked[:5]) + ')' if blocked else ''}"""
+- Overdue: {len(overdue)} task{'s' if len(overdue) != 1 else ''}{' (' + ', '.join(t.title for t in overdue[:5]) + ')' if overdue else ''}"""
 
         groups_lines = []
         for opt in grouping_options:

@@ -429,7 +429,6 @@ async def clear_property_value(
     # Dual-write: if this is a system property, clear the task column
     if prop_def.system_key == "status":
         task.status = "todo"
-        task.is_done = False
     elif prop_def.system_key == "priority":
         task.priority = "medium"
     elif prop_def.system_key == "due_date":

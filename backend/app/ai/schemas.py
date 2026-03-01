@@ -174,7 +174,7 @@ class EnrichedTask(BaseModel):
     description: str = Field(description="2-4 sentences, specific and actionable")
     grouping_value: str = Field(description="Slug of the grouping option this task belongs to")
     order: int = Field(default=0, description="Task order within plot")
-    status: str = Field(description="One of: todo, in_progress, done, blocked, cancelled")
+    status: str = Field(description="One of: todo, in_progress, review, done, cancelled")
     priority: str = Field(description="One of: critical, high, medium, low")
     estimate_hours: float = Field(description="Realistic hours estimate, 0.5-80")
     blocked_by_titles: list[str] = Field(

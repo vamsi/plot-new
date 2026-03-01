@@ -36,7 +36,6 @@ const mockTask = {
   status: 'todo',
   priority: 'medium',
   order: 0,
-  is_done: false,
   trashed_at: null,
   ai_generated: false,
   ai_suggestions: {},

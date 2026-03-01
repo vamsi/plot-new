@@ -33,10 +33,10 @@ function taskToTaskDetail(task: Task): TaskDetail {
     labels: [],
     checklist: aiChecklist.map((item, i) => ({ id: `ai-${i}`, text: item.title, checked: item.checked })),
     dependsOn: (task.blocked_by || []).map((d: DependencyInfo) => ({
-      id: d.task_id, title: d.title, done: d.is_done
+      id: d.task_id, title: d.title, done: d.status === 'done'
     })),
     blocking: (task.blocking || []).map((d: DependencyInfo) => ({
-      id: d.task_id, title: d.title, done: d.is_done
+      id: d.task_id, title: d.title, done: d.status === 'done'
     })),
     acceptanceCriteria: acceptanceCriteria.length > 0 ? acceptanceCriteria : undefined,
     artifactHints: artifactHints.length > 0 ? artifactHints : undefined,

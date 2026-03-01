@@ -61,8 +61,8 @@ export function exportPlotAsCSV(
 
 const STATUS_SECTIONS = [
   { value: 'todo', label: 'To Do' },
-  { value: 'in_progress', label: 'In Progress' },
-  { value: 'blocked', label: 'Blocked' },
+  { value: 'in_progress', label: 'Doing' },
+  { value: 'review', label: 'Review' },
   { value: 'done', label: 'Done' },
 ] as const
 

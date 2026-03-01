@@ -80,10 +80,6 @@ class PlotChatRequest(BaseModel):
     group_scope: Optional[str] = Field(None, description="Limit modifications to tasks in this group (slug)")
 
 
-class BatchArtifactRequest(BaseModel):
-    mark_done: bool = Field(default=False, description="If true, mark tasks as done after all their artifacts are generated")
-
-
 class ApplyChangesRequest(BaseModel):
     proposal_id: str
     accepted_indices: list[int] | None = None
@@ -483,7 +479,6 @@ async def reject_changes(
 @router.post("/ai/plots/{plot_id}/generate-artifacts")
 async def start_batch_artifacts(
     plot: PlotWriteDep,
-    data: BatchArtifactRequest = BatchArtifactRequest(),
     auth: AuthContext = Depends(require_auth),
 ):
     """Start background generation of all suggested artifacts for a plot."""
@@ -508,7 +503,7 @@ async def start_batch_artifacts(
         }
 
     # Launch background task
-    task = start_batch(plot_id=str(plot.id), user_id=auth.user_id, mark_done=data.mark_done)
+    task = start_batch(plot_id=str(plot.id), user_id=auth.user_id)
 
     return {
         "task_id": str(plot.id),

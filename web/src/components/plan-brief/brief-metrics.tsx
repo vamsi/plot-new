@@ -29,7 +29,7 @@ export function BriefMetrics({
   const { ref, isVisible } = useScrollReveal()
 
   // Status distribution
-  const statusCounts = { todo: 0, in_progress: 0, done: 0, blocked: 0 }
+  const statusCounts = { todo: 0, in_progress: 0, review: 0, done: 0 }
   groups.forEach(group => {
     group.tasks.forEach(task => {
       const s = task.status as keyof typeof statusCounts
@@ -80,8 +80,8 @@ export function BriefMetrics({
                 {statusCounts.in_progress > 0 && (
                   <div className="bg-blue-500 transition-all duration-700" style={{ width: `${(statusCounts.in_progress / totalTasks) * 100}%` }} />
                 )}
-                {statusCounts.blocked > 0 && (
-                  <div className="bg-red-500 transition-all duration-700" style={{ width: `${(statusCounts.blocked / totalTasks) * 100}%` }} />
+                {statusCounts.review > 0 && (
+                  <div className="bg-purple-500 transition-all duration-700" style={{ width: `${(statusCounts.review / totalTasks) * 100}%` }} />
                 )}
               </div>
               {/* Status legend */}
@@ -96,9 +96,9 @@ export function BriefMetrics({
                     <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />{statusCounts.in_progress}
                   </span>
                 )}
-                {statusCounts.blocked > 0 && (
+                {statusCounts.review > 0 && (
                   <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
-                    <span className="w-1.5 h-1.5 rounded-full bg-red-500" />{statusCounts.blocked}
+                    <span className="w-1.5 h-1.5 rounded-full bg-purple-500" />{statusCounts.review}
                   </span>
                 )}
               </div>

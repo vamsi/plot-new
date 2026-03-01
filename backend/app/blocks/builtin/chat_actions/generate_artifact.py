@@ -24,6 +24,13 @@ async def handler(db, task, plot, params, user_id, *, engine=None, **kwargs):
             artifact_type=att_type,
             artifact_title=att_title,
         )
+        # Artifact generation moves task to review
+        old_status = task.status
+        if old_status not in ("review", "done"):
+            task.status = "review"
+            # Adjust completed_tasks counter if transitioning away from done
+            if plot and old_status == "done":
+                plot.completed_tasks = max(0, (plot.completed_tasks or 0) - 1)
         return {
             "action": "generate_artifact",
             "artifact_id": str(artifact.id),

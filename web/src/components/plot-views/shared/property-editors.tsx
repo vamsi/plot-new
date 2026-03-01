@@ -212,7 +212,7 @@ export function DueDateEditor({ dueDate, status = 'todo', onSelect, variant = 'f
           className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors w-20"
         >
           <CalendarIcon size={14} className="opacity-60" />
-          <span className={cn('text-xs', overdue && 'text-status-blocked font-medium')}>
+          <span className={cn('text-xs', overdue && 'text-destructive font-medium')}>
             {formattedDate || '—'}
           </span>
         </button>
@@ -226,7 +226,7 @@ export function DueDateEditor({ dueDate, status = 'todo', onSelect, variant = 'f
         className="property-row hover:bg-muted/50 rounded px-1 -mx-1 transition-colors w-full"
       >
         <CalendarIcon size={14} className="property-icon" />
-        <span className={cn('text-sm', overdue ? 'text-status-blocked font-medium' : '')}>
+        <span className={cn('text-sm', overdue ? 'text-destructive font-medium' : '')}>
           {formattedDate || <span className="text-muted-foreground">No date</span>}
         </span>
       </button>

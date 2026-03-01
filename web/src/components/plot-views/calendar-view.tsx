@@ -52,7 +52,7 @@ function DraggableTaskPill({ task, statusColor, onClick }: TaskPillProps) {
     ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` }
     : undefined
 
-  const isDone = task.is_done
+  const isDone = task.status === 'done'
 
   return (
     <div
@@ -92,7 +92,7 @@ function DraggableTaskPill({ task, statusColor, onClick }: TaskPillProps) {
 // =============================================================================
 
 function TaskPillOverlay({ task, statusColor }: { task: Task; statusColor: string }) {
-  const isDone = task.is_done
+  const isDone = task.status === 'done'
 
   return (
     <div
@@ -258,7 +258,7 @@ function SelectedDatePanel({ date, tasks, onTaskClick, onClose }: DatePanelProps
                 <div className="flex-1 min-w-0">
                   <p className={cn(
                     'task-title truncate',
-                    task.is_done && 'task-title-done'
+                    task.status === 'done' && 'task-title-done'
                   )}>
                     {task.title}
                   </p>
@@ -465,7 +465,7 @@ export function CalendarView({ tasks, onTaskClick }: LayoutProps) {
     })
     return {
       total: tasksThisMonth.length,
-      done: tasksThisMonth.filter((c) => c.is_done).length,
+      done: tasksThisMonth.filter((c) => c.status === 'done').length,
     }
   }, [localTasks, month, year])
 
@@ -568,10 +568,10 @@ export function CalendarView({ tasks, onTaskClick }: LayoutProps) {
             {/* Status Legend */}
             <div className="mt-4 flex items-center gap-4 text-xs text-muted-foreground">
               {[
-                { label: 'Backlog', color: 'var(--muted-foreground)' },
-                { label: 'In Progress', color: 'var(--status-in-progress)' },
+                { label: 'To Do', color: 'var(--muted-foreground)' },
+                { label: 'Doing', color: 'var(--status-doing)' },
+                { label: 'Review', color: 'var(--status-review)' },
                 { label: 'Done', color: 'var(--status-done)' },
-                { label: 'Blocked', color: 'var(--status-blocked)' },
               ].map((item) => (
                 <div key={item.label} className="flex items-center gap-1.5">
                   <div className="color-dot" style={{ backgroundColor: item.color }} />

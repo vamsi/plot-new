@@ -4,7 +4,7 @@
 //   npm run generate-types
 // This produces types/generated.ts for comparison with these manual definitions.
 
-export type TaskStatus = 'todo' | 'in_progress' | 'done' | 'blocked' | 'cancelled'
+export type TaskStatus = 'todo' | 'in_progress' | 'review' | 'done' | 'cancelled'
 export type TaskPriority = 'critical' | 'high' | 'medium' | 'low'
 export type ArtifactType = 'spreadsheet' | 'document' | 'checklist' | 'email' | 'visual' | 'code' | 'custom' | (string & {})
 export type MessageRole = 'user' | 'assistant' | 'system'
@@ -146,7 +146,6 @@ export interface Task {
   plot_id: string
   assigned_to_id?: string
   parent_task_id?: string
-  is_done: boolean
   trashed_at?: string | null
   dependency_ids: string[]
   blocked_by?: DependencyInfo[]
@@ -259,7 +258,6 @@ export interface DependencyInfo {
   task_id: string
   title: string
   status: string
-  is_done: boolean
 }
 
 export interface TaskDetail {
@@ -622,7 +620,6 @@ export interface SharedTask {
   order: number
   start_date?: string
   due_date?: string
-  is_done: boolean
   plot_id: string
   parent_task_id?: string
   created_at: string

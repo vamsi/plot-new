@@ -29,9 +29,6 @@ class Task(BaseModel):
     start_date = Column(Date, nullable=True)
     due_date = Column(Date, nullable=True)
 
-    # Done toggle
-    is_done = Column(Boolean, default=False, nullable=False, index=True)
-
     # AI-generated content
     ai_generated = Column(Boolean, default=False)
     ai_suggestions = Column(json_type, default=lambda: {})

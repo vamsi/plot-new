@@ -20,9 +20,9 @@ import type { TaskListItem } from '@/types'
 const TABS = [
   { key: 'all', label: 'All' },
   { key: 'todo', label: 'To Do' },
-  { key: 'in_progress', label: 'In Progress' },
+  { key: 'in_progress', label: 'Doing' },
+  { key: 'review', label: 'Review' },
   { key: 'done', label: 'Done' },
-  { key: 'blocked', label: 'Blocked' },
 ] as const
 
 type TabKey = (typeof TABS)[number]['key']
@@ -54,12 +54,12 @@ function TaskRow({
         <div
           className={cn(
             'w-4 h-4 rounded-sm border flex items-center justify-center transition-colors',
-            task.is_done
+            task.status === 'done'
               ? 'bg-primary border-primary'
               : 'border-muted-foreground/30 hover:border-primary/50'
           )}
         >
-          {task.is_done && (
+          {task.status === 'done' && (
             <svg width="10" height="10" viewBox="0 0 12 12" fill="none" className="text-white">
               <path d="M2 6l3 3 5-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
             </svg>
@@ -72,7 +72,7 @@ function TaskRow({
         to={`/tasks/${task.id}`}
         className={cn(
           'flex-1 text-sm truncate hover:text-primary transition-colors',
-          task.is_done ? 'line-through text-muted-foreground' : 'text-foreground'
+          task.status === 'done' ? 'text-muted-foreground' : 'text-foreground'
         )}
       >
         {task.title}
@@ -125,23 +125,22 @@ export function TasksPage() {
   }, [])
 
   const handleToggleDone = useCallback(async (task: TaskListItem) => {
-    const newDone = !task.is_done
-    const newStatus = newDone ? 'done' : 'todo'
+    const newStatus = task.status === 'done' ? 'todo' : 'done'
 
     // Optimistic update
     setTasks(prev =>
       prev.map(t =>
-        t.id === task.id ? { ...t, is_done: newDone, status: newStatus } : t
+        t.id === task.id ? { ...t, status: newStatus } : t
       )
     )
 
     try {
-      await api.updateTask(task.id, { is_done: newDone })
+      await api.updateTask(task.id, { status: newStatus })
     } catch {
       // Revert on failure
       setTasks(prev =>
         prev.map(t =>
-          t.id === task.id ? { ...t, is_done: task.is_done, status: task.status } : t
+          t.id === task.id ? { ...t, status: task.status } : t
         )
       )
       toast.error('Failed to update task')
@@ -157,7 +156,7 @@ export function TasksPage() {
     todo: tasks.filter(t => t.status === 'todo').length,
     in_progress: tasks.filter(t => t.status === 'in_progress').length,
     done: tasks.filter(t => t.status === 'done').length,
-    blocked: tasks.filter(t => t.status === 'blocked').length,
+    review: tasks.filter(t => t.status === 'review').length,
   }
 
   return (

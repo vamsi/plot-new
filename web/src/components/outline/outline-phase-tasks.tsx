@@ -220,7 +220,7 @@ function GroupCard({ group, index, onTaskClick, onGroupUpdate }: GroupCardProps)
                   <span
                     className={cn(
                       'text-xs truncate flex-1',
-                      isDone ? 'text-muted-foreground line-through' : 'text-foreground',
+                      isDone ? 'text-muted-foreground' : 'text-foreground',
                     )}
                   >
                     {task.title}

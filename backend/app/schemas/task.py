@@ -34,7 +34,6 @@ class TaskUpdate(BaseSchema):
     due_date: Optional[date] = None
     assigned_to_id: Optional[UUID] = None
     settings: Optional[dict] = None
-    is_done: Optional[bool] = None
 
 
 class DependencyInfo(BaseSchema):
@@ -43,7 +42,6 @@ class DependencyInfo(BaseSchema):
     task_id: UUID
     title: str
     status: str
-    is_done: bool
 
 
 class AddDependencyRequest(BaseSchema):
@@ -63,7 +61,6 @@ class TaskResponse(BaseResponseSchema):
     due_date: Optional[date]
     ai_generated: bool
     ai_suggestions: dict
-    is_done: bool
     trashed_at: Optional[datetime] = None
     plot_id: UUID
     assigned_to_id: Optional[UUID]
@@ -83,7 +80,6 @@ class TaskListResponse(BaseResponseSchema):
     order: int
     start_date: Optional[date]
     due_date: Optional[date]
-    is_done: bool
     trashed_at: Optional[datetime] = None
     ai_suggestions: dict = {}
     assigned_to_id: Optional[UUID]
@@ -103,7 +99,6 @@ class TaskListWithContext(BaseResponseSchema):
     order: int
     start_date: Optional[date]
     due_date: Optional[date]
-    is_done: bool
     ai_suggestions: dict = {}
     assigned_to_id: Optional[UUID]
     dependency_count: int = 0

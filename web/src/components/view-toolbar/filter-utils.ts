@@ -45,7 +45,7 @@ export function filterTasks(
     }
 
     // Show completed setting
-    if (!settings.showCompleted && task.is_done) {
+    if (!settings.showCompleted && task.status === 'done') {
       return false
     }
 
@@ -70,7 +70,7 @@ export function sortTasks(tasks: Task[], sort: SortState, _phases?: unknown[], p
           comparison = a.title.localeCompare(b.title)
           break
         case 'status': {
-          const statusOrder: Record<string, number> = { todo: 0, in_progress: 1, blocked: 2, done: 3 }
+          const statusOrder: Record<string, number> = { todo: 0, in_progress: 1, review: 2, done: 3 }
           comparison = (statusOrder[a.status] ?? 99) - (statusOrder[b.status] ?? 99)
           break
         }

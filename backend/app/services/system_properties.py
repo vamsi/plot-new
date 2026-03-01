@@ -19,10 +19,10 @@ from app.models.enum import PropertyType
 
 # Default options for system SELECT properties
 STATUS_DEFAULT_OPTIONS = [
-    {"value": "todo", "label": "Backlog", "color": "#94a3b8"},
-    {"value": "in_progress", "label": "In Progress", "color": "#3b82f6"},
+    {"value": "todo", "label": "To Do", "color": "#94a3b8"},
+    {"value": "in_progress", "label": "Doing", "color": "#3b82f6"},
+    {"value": "review", "label": "Review", "color": "#8b5cf6"},
     {"value": "done", "label": "Done", "color": "#22c55e"},
-    {"value": "blocked", "label": "Blocked", "color": "#ef4444"},
     {"value": "cancelled", "label": "Cancelled", "color": "#6b7280"},
 ]
 
@@ -205,7 +205,6 @@ async def sync_property_to_task_column(
             opt = result.scalar_one_or_none()
             if opt:
                 task.status = opt.value
-                task.is_done = opt.value == "done"
     elif key == "priority":
         option_id = value_data.get("value_option_id")
         if option_id:

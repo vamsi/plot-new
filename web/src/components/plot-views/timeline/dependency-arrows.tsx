@@ -125,7 +125,7 @@ export function DependencyArrows({
           fromY: from.centerY,
           toX: to.left,
           toY: to.centerY,
-          done: dep.is_done,
+          done: dep.status === 'done',
         })
       }
     }

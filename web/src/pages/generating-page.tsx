@@ -827,7 +827,6 @@ export function GeneratingPage() {
                   plot_id: prev.plotId || '',
                   ai_generated: true,
                   ai_suggestions: {},
-                  is_done: false,
                   dependency_ids: [],
                   properties: {},
                   created_at: new Date().toISOString(),

@@ -145,22 +145,6 @@ function BulkPriorityButton({ onSelect }: { onSelect: (v: string) => void }) {
   )
 }
 
-function BulkDoneButton({ onToggle }: { onToggle: (done: boolean) => void }) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button className="text-xs px-2 py-1 rounded bg-card hover:bg-card-hover border border-border transition-colors">
-          Mark as...
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-32">
-        <DropdownMenuItem onClick={() => onToggle(true)}>Done</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => onToggle(false)}>Not done</DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
 // =============================================================================
 // GRID ROW
 // =============================================================================
@@ -186,6 +170,7 @@ interface GridRowProps {
   getColWidth: (id: string, def: number) => number
   onPropertyValueChange?: (taskId: string, propId: string, data: Record<string, unknown> | null) => void
   onArtifactClick?: (taskId: string, title: string) => void
+  showCheckbox?: boolean
 }
 
 function GridRow({
@@ -209,8 +194,9 @@ function GridRow({
   getColWidth,
   onPropertyValueChange,
   onArtifactClick,
+  showCheckbox,
 }: GridRowProps) {
-  const isDone = task.is_done
+  const isDone = task.status === 'done'
   const isEditingTitle = editingTitle !== null
 
   const cellCn = (col: number, extra?: string) =>
@@ -253,14 +239,16 @@ function GridRow({
       </div>
 
       {/* Done checkbox */}
-      <div
-        data-row={rowIdx} data-col={COL_DONE}
-        className={cellCn(COL_DONE, 'justify-center')}
-        style={{ width: DONE_W }}
-        onClick={() => onCellClick(COL_DONE)}
-      >
-        <DoneCheckbox size="compact" isDone={isDone} onToggle={() => onUpdate({ is_done: !isDone })} />
-      </div>
+      {showCheckbox !== false && (
+        <div
+          data-row={rowIdx} data-col={COL_DONE}
+          className={cellCn(COL_DONE, 'justify-center')}
+          style={{ width: DONE_W }}
+          onClick={() => onCellClick(COL_DONE)}
+        >
+          <DoneCheckbox size="compact" isDone={isDone} onToggle={() => onUpdate({ status: isDone ? 'todo' : 'done' })} />
+        </div>
+      )}
 
       {/* Title */}
       <div
@@ -396,7 +384,8 @@ export function GridView({
       })
   }, [propertyDefinitions, properties])
 
-  const colCount = 3 + propertyColumns.length
+  const showCheckbox = properties?.checkbox !== false
+  const colCount = (showCheckbox ? 3 : 2) + propertyColumns.length
 
   const getColWidth = useCallback((id: string, def: number) => columnWidths[id] ?? def, [columnWidths])
 
@@ -501,7 +490,7 @@ export function GridView({
   }, [tasks])
 
   const stats = useMemo(() => ({
-    done: tasks.filter(t => t.is_done).length,
+    done: tasks.filter(t => t.status === 'done').length,
   }), [tasks])
 
   // ---------------------------------------------------------------------------
@@ -566,7 +555,7 @@ export function GridView({
     }
 
     if (col === COL_DONE) {
-      handleUpdate(task.id, { is_done: !task.is_done })
+      handleUpdate(task.id, { status: task.status === 'done' ? 'todo' : 'done' })
       return
     }
 
@@ -780,7 +769,6 @@ export function GridView({
           <div className="h-4 w-px bg-border" />
           <BulkStatusButton onSelect={s => bulkUpdate({ status: s })} />
           <BulkPriorityButton onSelect={p => bulkUpdate({ priority: p })} />
-          <BulkDoneButton onToggle={done => bulkUpdate({ is_done: done })} />
           <button
             onClick={() => setSelectedRows(new Set())}
             className="text-xs text-muted-foreground hover:text-foreground ml-auto"
@@ -822,7 +810,7 @@ export function GridView({
             </div>
 
             {/* Done column spacer */}
-            <div className="flex-shrink-0 border-r border-border" style={{ width: DONE_W }} />
+            {showCheckbox && <div className="flex-shrink-0 border-r border-border" style={{ width: DONE_W }} />}
 
             {/* Title column header */}
             <div className="relative flex-shrink-0 border-r border-border" style={{ width: titleW, minWidth: TITLE_MIN_W }}>
@@ -964,6 +952,7 @@ export function GridView({
                           getColWidth={getColWidth}
                           onPropertyValueChange={onPropertyValueChange}
                           onArtifactClick={(id, title) => setArtifactModalTask({ id, title })}
+                          showCheckbox={showCheckbox}
                         />
                       )
                     })}
@@ -1015,6 +1004,7 @@ export function GridView({
                       getColWidth={getColWidth}
                       onPropertyValueChange={onPropertyValueChange}
                       onArtifactClick={(id, title) => setArtifactModalTask({ id, title })}
+                      showCheckbox={showCheckbox}
                     />
                   </div>
                 )
@@ -1025,7 +1015,7 @@ export function GridView({
           {/* Footer */}
           <div className="flex items-center bg-card/90 backdrop-blur-sm border-t border-border/60 sticky bottom-0" style={{ height: HEADER_H }}>
             <div className="flex-shrink-0 border-r border-border" style={{ width: SELECT_W }} />
-            <div className="flex-shrink-0 border-r border-border" style={{ width: DONE_W }} />
+            {showCheckbox && <div className="flex-shrink-0 border-r border-border" style={{ width: DONE_W }} />}
             <div
               className="px-3 text-xs font-medium text-foreground flex-shrink-0 border-r border-border"
               style={{ width: titleW, minWidth: TITLE_MIN_W }}

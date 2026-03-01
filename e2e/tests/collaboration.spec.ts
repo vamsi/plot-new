@@ -54,7 +54,6 @@ test.describe('Collaboration', () => {
           status: 'todo',
           priority: 'medium',
           order: 0,
-          is_done: false,
           tags: [],
           plot_id: 'plot-shared-1',
           created_at: '2025-01-01T00:00:00Z',

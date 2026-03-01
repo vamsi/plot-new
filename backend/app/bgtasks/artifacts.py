@@ -8,7 +8,7 @@ streaming.
 Usage:
     from app.bgtasks.artifacts import start_batch, stream_events, get_task
 
-    task = start_batch(plot_id=..., user_id=..., mark_done=False)
+    task = start_batch(plot_id=..., user_id=...)
     async for event_str in stream_events(str(plot_id)):
         yield event_str
 """
@@ -50,7 +50,6 @@ MAX_CONCURRENCY = 10
 @dataclass
 class ArtifactBatchTask:
     plot_id: str
-    mark_done: bool = False
     events: list[dict] = field(default_factory=list)
     done: bool = False
     error: str | None = None
@@ -70,12 +69,11 @@ def get_task(plot_id: str) -> ArtifactBatchTask | None:
 def start_batch(
     plot_id: str,
     user_id: UUID,
-    mark_done: bool = False,
 ) -> ArtifactBatchTask:
     """Launch a background batch artifact generation task. Returns immediately."""
     _cleanup_old_tasks()
 
-    task = ArtifactBatchTask(plot_id=plot_id, mark_done=mark_done)
+    task = ArtifactBatchTask(plot_id=plot_id)
     _tasks[plot_id] = task
     task._asyncio_task = asyncio.create_task(
         _run_batch(task=task, user_id=user_id)
@@ -239,13 +237,12 @@ async def _generate_single_artifact(
     return artifact
 
 
-async def _mark_task_done(task_id: UUID) -> None:
-    """Mark a task as done in a fresh DB session."""
+async def _mark_task_review(task_id: UUID) -> None:
+    """Move a task to review status in a fresh DB session."""
     async with async_session_maker() as db:
         t = await db.get(Task, task_id)
-        if t and not t.is_done:
-            t.is_done = True
-            t.status = "done"
+        if t and t.status not in ("review", "done"):
+            t.status = "review"
             await db.commit()
 
 
@@ -382,12 +379,10 @@ async def _run_batch(
                 "data": {"total": task.total},
             })
 
-            # Build per-task tracking for mark_done:
-            # task_id -> set of hint titles remaining in queue
+            # Build per-task tracking: task_id -> set of hint titles remaining in queue
             remaining_per_task: dict[UUID, set[str]] = {}
-            if task.mark_done:
-                for tid, _, _, htitle in queue:
-                    remaining_per_task.setdefault(tid, set()).add(htitle)
+            for tid, _, _, htitle in queue:
+                remaining_per_task.setdefault(tid, set()).add(htitle)
 
             # Semaphore-based concurrency: each item runs independently,
             # limited to BATCH_SIZE concurrent generations. This avoids
@@ -461,21 +456,21 @@ async def _run_batch(
                             },
                         })
 
-                    # Track remaining artifacts per task for mark_done
-                    if task.mark_done and tid in remaining_per_task:
+                    # Track remaining artifacts per task — mark review when all complete
+                    if tid in remaining_per_task:
                         remaining_per_task[tid].discard(hint_title)
                         if len(remaining_per_task[tid]) == 0:
                             try:
-                                await _mark_task_done(tid)
+                                await _mark_task_review(tid)
                                 task.emit({
-                                    "type": "task_done",
+                                    "type": "task_review",
                                     "data": {
                                         "task_id": str(tid),
                                         "task_title": task_title,
                                     },
                                 })
                             except Exception as e:
-                                logger.error(f"[BatchArtifact] Failed to mark task done: {tid}: {e}")
+                                logger.error(f"[BatchArtifact] Failed to mark task review: {tid}: {e}")
 
             # Launch all items concurrently — semaphore caps actual parallelism
             await asyncio.gather(

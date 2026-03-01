@@ -68,7 +68,7 @@ function sortSharedTasks(tasks: SharedTask[], view: SharedView): SharedTask[] {
         comparison = a.title.localeCompare(b.title)
         break
       case 'status': {
-        const order: Record<string, number> = { todo: 0, in_progress: 1, blocked: 2, done: 3 }
+        const order: Record<string, number> = { todo: 0, in_progress: 1, review: 2, done: 3 }
         comparison = (order[a.status] ?? 99) - (order[b.status] ?? 99)
         break
       }
@@ -97,19 +97,19 @@ function sortSharedTasks(tasks: SharedTask[], view: SharedView): SharedTask[] {
 
 function getStatusBadgeClass(status: string): string {
   switch (status) {
-    case 'in_progress': return 'bg-status-in-progress/15 text-status-in-progress'
+    case 'in_progress': return 'bg-status-doing/15 text-status-doing'
     case 'done': return 'bg-status-done/15 text-status-done'
-    case 'blocked': return 'bg-status-blocked/15 text-status-blocked'
+    case 'review': return 'bg-status-review/15 text-status-review'
     default: return 'bg-muted text-muted-foreground'
   }
 }
 
 function getStatusLabel(status: string): string {
   switch (status) {
-    case 'todo': return 'Backlog'
-    case 'in_progress': return 'In Progress'
+    case 'todo': return 'To Do'
+    case 'in_progress': return 'Doing'
     case 'done': return 'Done'
-    case 'blocked': return 'Blocked'
+    case 'review': return 'Review'
     default: return status.replace('_', ' ')
   }
 }
@@ -244,10 +244,10 @@ interface ReadOnlyBoardViewProps {
 }
 
 const STATUS_COLUMNS = [
-  { value: 'todo', label: 'Backlog', color: '#6B7280' },
-  { value: 'in_progress', label: 'In Progress', color: '#3B82F6' },
-  { value: 'blocked', label: 'Blocked', color: '#EF4444' },
-  { value: 'done', label: 'Done', color: '#22C55E' },
+  { value: 'todo', label: 'To Do', color: 'var(--status-todo)' },
+  { value: 'in_progress', label: 'Doing', color: 'var(--status-doing)' },
+  { value: 'review', label: 'Review', color: 'var(--status-review)' },
+  { value: 'done', label: 'Done', color: 'var(--status-done)' },
 ]
 
 function ReadOnlyBoardView({ tasks, onTaskClick }: ReadOnlyBoardViewProps) {

@@ -31,7 +31,7 @@ interface LeftRowProps {
 }
 
 function LeftTaskRow({ task, onClick, onUpdate, isActive, properties, collaborators }: LeftRowProps) {
-  const isDone = task.is_done
+  const isDone = task.status === 'done'
   const status = getStatusConfig(task.status)
   const priority = getPriorityConfig(task.priority)
 
@@ -46,11 +46,13 @@ function LeftTaskRow({ task, onClick, onUpdate, isActive, properties, collaborat
         isDone && 'task-done',
       )}
     >
-      <DoneCheckbox
-        size="compact"
-        isDone={isDone}
-        onToggle={() => onUpdate({ is_done: !isDone })}
-      />
+      {properties?.checkbox !== false && (
+        <DoneCheckbox
+          size="compact"
+          isDone={isDone}
+          onToggle={() => onUpdate({ status: isDone ? 'todo' : 'done' })}
+        />
+      )}
 
       <div className={cn('status-badge', status.badgeClass)}>
         {status.label}

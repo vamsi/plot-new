@@ -48,9 +48,9 @@ export function formatDateKey(date: Date): string {
 /**
  * Calculates progress percentage for a group of tasks.
  */
-export function calculateProgress(tasks: { status: string; is_done?: boolean }[]): number {
+export function calculateProgress(tasks: { status: string }[]): number {
   if (tasks.length === 0) return 0
-  const doneCount = tasks.filter(t => t.is_done ?? t.status === 'done').length
+  const doneCount = tasks.filter(t => t.status === 'done').length
   return Math.round((doneCount / tasks.length) * 100)
 }
 
@@ -60,9 +60,9 @@ export function calculateProgress(tasks: { status: string; is_done?: boolean }[]
  */
 export function getStatusCSSColor(status: string): string {
   switch (status) {
-    case 'in_progress': return 'var(--status-in-progress)'
+    case 'in_progress': return 'var(--status-doing)'
     case 'done': return 'var(--status-done)'
-    case 'blocked': return 'var(--status-blocked)'
+    case 'review': return 'var(--status-review)'
     default: return 'var(--muted-foreground)'
   }
 }
@@ -72,8 +72,8 @@ export function getStatusCSSColor(status: string): string {
  */
 export function getProgressColorClass(progress: number): string {
   if (progress >= 80) return 'text-status-done'
-  if (progress > 0) return 'text-status-in-progress'
-  return 'text-status-backlog'
+  if (progress > 0) return 'text-status-doing'
+  return 'text-status-todo'
 }
 
 /**

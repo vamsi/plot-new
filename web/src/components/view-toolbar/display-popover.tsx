@@ -158,7 +158,7 @@ export function DisplayPopover({
           </select>
         </div>
 
-        {/* Show completed & Compact mode */}
+        {/* Show completed, Show checkbox & Compact mode */}
         <div className="border-t border-border px-3 py-3 space-y-1">
           <button
             role="switch"
@@ -169,6 +169,17 @@ export function DisplayPopover({
             <span className="text-sm text-foreground">Show completed</span>
             <div className={cn('w-8 h-[18px] rounded-full transition-colors relative', settings.showCompleted ? 'bg-primary' : 'bg-muted-foreground/30')}>
               <div className={cn('absolute top-[2px] w-[14px] h-[14px] rounded-full bg-white transition-transform', settings.showCompleted ? 'translate-x-[16px]' : 'translate-x-[2px]')} />
+            </div>
+          </button>
+          <button
+            role="switch"
+            aria-checked={properties.checkbox !== false}
+            onClick={() => toggleProperty('checkbox')}
+            className="w-full flex items-center justify-between py-1.5 px-1 rounded hover:bg-secondary/50 transition-colors"
+          >
+            <span className="text-sm text-foreground">Show checkbox</span>
+            <div className={cn('w-8 h-[18px] rounded-full transition-colors relative', properties.checkbox !== false ? 'bg-primary' : 'bg-muted-foreground/30')}>
+              <div className={cn('absolute top-[2px] w-[14px] h-[14px] rounded-full bg-white transition-transform', properties.checkbox !== false ? 'translate-x-[16px]' : 'translate-x-[2px]')} />
             </div>
           </button>
           <button

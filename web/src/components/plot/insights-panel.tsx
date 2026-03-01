@@ -152,7 +152,7 @@ export function InsightsPanel({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const tasksComplete = tasks.filter((c) => c.is_done).length
+  const tasksComplete = tasks.filter((c) => c.status === 'done').length
   const totalTasks = tasks.length
 
   const handleAnalyze = async () => {

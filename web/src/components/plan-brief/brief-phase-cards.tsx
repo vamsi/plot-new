@@ -104,7 +104,7 @@ function GroupCard({ group, index }: { group: OutlineGroup; index: number }) {
                 </div>
                 <span className={cn(
                   'text-xs truncate',
-                  isDone ? 'text-muted-foreground/60 line-through' : 'text-foreground/80',
+                  isDone ? 'text-muted-foreground/60' : 'text-foreground/80',
                 )}>
                   {task.title}
                 </span>

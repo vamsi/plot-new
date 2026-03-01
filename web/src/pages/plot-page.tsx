@@ -147,10 +147,10 @@ export function PlotPage() {
     setShowGenerateDialog(true)
   }, [batchRunning])
 
-  const handleGenerateArtifacts = useCallback(async (markDone: boolean) => {
+  const handleGenerateArtifacts = useCallback(async () => {
     if (!plotId) return
     try {
-      const result = await api.startBatchArtifacts(plotId, { mark_done: markDone })
+      const result = await api.startBatchArtifacts(plotId)
       if (result.status === 'no_hints') return
       setBatchRunning(true)
       setShowBatchProgress(true)
@@ -399,8 +399,8 @@ export function PlotPage() {
     try {
       await api.updateTask(taskId, updates)
 
-      // If is_done changed, refresh plot to get updated completed_tasks counter
-      if ('is_done' in updates && plotId) {
+      // If status changed, refresh plot to get updated completed_tasks counter
+      if ('status' in updates && plotId) {
         const refreshedPlot = await api.getPlot(plotId)
         useActivePlotStore.getState().setCurrentPlot(refreshedPlot)
       }

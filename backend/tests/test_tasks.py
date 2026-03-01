@@ -56,7 +56,6 @@ class TestCreateTask:
         assert body["status"] == "todo"
         assert body["priority"] == "medium"
         assert body["plot_id"] == str(test_plot.id)
-        assert body["is_done"] is False
 
     async def test_create_task_with_status_and_priority(
         self, client: AsyncClient, test_user: User, test_plot: Plot
@@ -225,7 +224,6 @@ class TestGetTask:
         assert "priority" in body
         assert "plot_id" in body
         assert "order" in body
-        assert "is_done" in body
         assert "ai_generated" in body
         assert "tags" in body
         assert "properties" in body
@@ -258,7 +256,7 @@ class TestUpdateTask:
     async def test_update_task_status(
         self, client: AsyncClient, test_user: User, test_plot: Plot
     ):
-        """Updating status to done also sets is_done to True."""
+        """Updating status to done works."""
         task = await _create_task_via_api(client, test_plot.id, test_user)
 
         resp = await client.patch(
@@ -269,23 +267,21 @@ class TestUpdateTask:
         assert resp.status_code == 200
         body = resp.json()
         assert body["status"] == "done"
-        assert body["is_done"] is True
 
-    async def test_update_task_is_done_syncs_status(
+    async def test_update_task_status_review(
         self, client: AsyncClient, test_user: User, test_plot: Plot
     ):
-        """Setting is_done=True also updates status to done."""
+        """Updating status to review works."""
         task = await _create_task_via_api(client, test_plot.id, test_user)
 
         resp = await client.patch(
             f"/api/tasks/{task['id']}",
-            json={"is_done": True},
+            json={"status": "review"},
             headers=auth_headers(test_user),
         )
         assert resp.status_code == 200
         body = resp.json()
-        assert body["is_done"] is True
-        assert body["status"] == "done"
+        assert body["status"] == "review"
 
     async def test_update_task_non_member(
         self, client: AsyncClient, test_user: User, other_user: User, test_plot: Plot

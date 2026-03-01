@@ -86,7 +86,7 @@ function TaskRow({
   propertyDefinitions,
   onArtifactClick,
 }: TaskRowProps) {
-  const isDone = task.is_done
+  const isDone = task.status === 'done'
   const [confirmDelete, setConfirmDelete] = useState(false)
   const artifactCount = task.artifact_count ?? 0
 
@@ -120,7 +120,9 @@ function TaskRow({
       )}
     >
       {/* Done Checkbox */}
-      <DoneCheckbox size="compact" isDone={isDone} onToggle={() => onUpdate({ is_done: !isDone })} />
+      {properties?.checkbox !== false && (
+        <DoneCheckbox size="compact" isDone={isDone} onToggle={() => onUpdate({ status: isDone ? 'todo' : 'done' })} />
+      )}
 
       {/* Title — click opens detail */}
       <span

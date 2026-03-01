@@ -57,14 +57,10 @@
   --color-info-foreground: var(--info-foreground);
 
   /* Status colors */
-  --color-status-backlog: var(--status-backlog);
   --color-status-todo: var(--status-todo);
-  --color-status-in-progress: var(--status-in-progress);
-  --color-status-active: var(--status-active);
-  --color-status-live: var(--status-live);
+  --color-status-doing: var(--status-doing);
+  --color-status-review: var(--status-review);
   --color-status-done: var(--status-done);
-  --color-status-completed: var(--status-completed);
-  --color-status-blocked: var(--status-blocked);
 
   /* Priority colors */
   --color-priority-critical: var(--priority-critical);
@@ -138,14 +134,10 @@
   --accent-foreground: hsl(24 10% 10%);
 
   /* Status Colors */
-  --status-backlog: hsl(220 9% 46%);
   --status-todo: hsl(220 9% 46%);
-  --status-in-progress: hsl(25 95% 53%);
-  --status-active: hsl(25 95% 53%);
-  --status-live: hsl(142 71% 45%);
+  --status-doing: hsl(25 95% 53%);
+  --status-review: hsl(258 90% 66%);
   --status-done: hsl(142 71% 45%);
-  --status-completed: hsl(142 71% 45%);
-  --status-blocked: hsl(0 84% 60%);
 
   /* Priority Colors */
   --priority-critical: hsl(0 84% 60%);
@@ -209,15 +201,11 @@
   --accent: hsl(24 6% 16%);
   --accent-foreground: hsl(40 20% 95%);
 
-  /* Status Colors - Same in dark mode */
-  --status-backlog: hsl(220 9% 60%);
+  /* Status Colors - Dark mode */
   --status-todo: hsl(220 9% 60%);
-  --status-in-progress: hsl(25 95% 60%);
-  --status-active: hsl(25 95% 60%);
-  --status-live: hsl(142 71% 50%);
+  --status-doing: hsl(25 95% 60%);
+  --status-review: hsl(258 90% 72%);
   --status-done: hsl(142 71% 50%);
-  --status-completed: hsl(142 71% 50%);
-  --status-blocked: hsl(0 84% 65%);
 
   /* Priority Colors - Slightly brighter in dark */
   --priority-critical: hsl(0 84% 65%);
@@ -316,7 +304,7 @@
 }
 
 @utility task-title-done {
-  @apply line-through text-muted-foreground;
+  @apply text-muted-foreground;
 }
 
 /* Status badge (List, Timeline, Grid overlay) */
@@ -377,14 +365,10 @@
 }
 
 /* Status text colors */
-@utility status-text-backlog { color: var(--status-backlog); }
 @utility status-text-todo { color: var(--status-todo); }
-@utility status-text-in-progress { color: var(--status-in-progress); }
-@utility status-text-active { color: var(--status-active); }
-@utility status-text-live { color: var(--status-live); }
+@utility status-text-doing { color: var(--status-doing); }
+@utility status-text-review { color: var(--status-review); }
 @utility status-text-done { color: var(--status-done); }
-@utility status-text-completed { color: var(--status-completed); }
-@utility status-text-blocked { color: var(--status-blocked); }
 
 /* Priority dots */
 @utility priority-dot {
@@ -400,9 +384,9 @@
   @apply w-2 h-2 rounded-full flex-shrink-0;
 }
 @utility status-dot-todo { @apply bg-muted-foreground/40; }
-@utility status-dot-in-progress { background-color: var(--status-in-progress); }
+@utility status-dot-doing { background-color: var(--status-doing); }
+@utility status-dot-review { background-color: var(--status-review); }
 @utility status-dot-done { background-color: var(--status-done); }
-@utility status-dot-blocked { background-color: var(--status-blocked); }
 
 @utility time-badge {
   @apply inline-flex items-center gap-1 text-xs text-muted-foreground;

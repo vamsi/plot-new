@@ -186,7 +186,6 @@ interface CreateTaskData {
 interface UpdateTaskData extends Partial<CreateTaskData> {
   order?: number
   dependency_ids?: string[]
-  is_done?: boolean
 }
 
 interface CreateThreadData {
@@ -1539,12 +1538,12 @@ class ApiClient {
   // BATCH ARTIFACT GENERATION
   // ===========================================================================
 
-  async startBatchArtifacts(plotId: string, options?: { mark_done?: boolean }): Promise<BatchArtifactStartResponse> {
+  async startBatchArtifacts(plotId: string): Promise<BatchArtifactStartResponse> {
     return this.request<BatchArtifactStartResponse>(
       `/ai/plots/${plotId}/generate-artifacts`,
       {
         method: 'POST',
-        body: JSON.stringify({ mark_done: options?.mark_done ?? false }),
+        body: JSON.stringify({}),
       },
     )
   }

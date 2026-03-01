@@ -120,7 +120,7 @@ export const PRIORITY_TEXT_COLORS: Record<string, string> = {
 export const STATUS_ORDER: Record<string, number> = {
   in_progress: 0,
   todo: 1,
-  blocked: 2,
+  review: 2,
   done: 3,
   cancelled: 4,
 } as const

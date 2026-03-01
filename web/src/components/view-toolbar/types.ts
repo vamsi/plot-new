@@ -20,6 +20,7 @@ export interface SortState {
 }
 
 export interface PropertiesVisibility {
+  checkbox: boolean
   status: boolean
   priority: boolean
   due_date: boolean
@@ -61,10 +62,10 @@ export type SavedView = View
 // =============================================================================
 
 export const STATUS_OPTIONS = [
-  { value: 'todo', label: 'Backlog' },
-  { value: 'in_progress', label: 'In Progress' },
+  { value: 'todo', label: 'To Do' },
+  { value: 'in_progress', label: 'Doing' },
+  { value: 'review', label: 'Review' },
   { value: 'done', label: 'Done' },
-  { value: 'blocked', label: 'Blocked' },
 ]
 
 export const PRIORITY_OPTIONS = [
@@ -91,6 +92,7 @@ export const PROPERTY_LABELS: Record<string, string> = {
 }
 
 export const DEFAULT_PROPERTIES: PropertiesVisibility = {
+  checkbox: true,
   status: true,
   priority: true,
   due_date: true,
