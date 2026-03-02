@@ -68,7 +68,7 @@ export function createMockTask(overrides: Partial<Task> = {}): Task {
     title: 'Test Task',
     description: 'A test task description',
     status: 'todo',
-    priority: 'medium',
+    priority: null,
     order: 0,
     due_date: undefined,
     ai_generated: false,

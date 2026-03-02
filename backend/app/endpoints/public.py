@@ -98,6 +98,16 @@ def _shared_plot_response(plot: Plot, include_overview: bool = True) -> SharedPl
     )
 
 
+from app.services.system_properties import extract_priority as _extract_priority
+
+
+# Eager-load options for public task queries (property_values → option + definition)
+_PUBLIC_TASK_OPTIONS = (
+    selectinload(Task.property_values).selectinload(PropertyValue.option),
+    selectinload(Task.property_values).selectinload(PropertyValue.property_definition),
+)
+
+
 def _shared_task_response(task: Task) -> SharedTaskResponse:
     """Convert Task to public response - excludes ai_suggestions."""
     return SharedTaskResponse(
@@ -105,7 +115,7 @@ def _shared_task_response(task: Task) -> SharedTaskResponse:
         title=task.title,
         description=task.description,
         status=task.status,
-        priority=task.priority,
+        priority=_extract_priority(task),
         order=task.order,
         due_date=task.due_date,
         plot_id=task.plot_id,
@@ -225,6 +235,7 @@ async def get_shared_plot(
     # Get tasks for the plot (exclude trashed)
     result = await db.execute(
         select(Task)
+        .options(*_PUBLIC_TASK_OPTIONS)
         .where(Task.plot_id == plot.id, Task.trashed_at.is_(None))
         .order_by(Task.order)
     )
@@ -331,6 +342,7 @@ async def get_shared_task_artifacts(
     # Verify the task belongs to the shared plot and is not trashed
     result = await db.execute(
         select(Task)
+        .options(*_PUBLIC_TASK_OPTIONS)
         .where(Task.id == task_id, Task.plot_id == share.plot_id, Task.trashed_at.is_(None))
     )
     task = result.scalar_one_or_none()
@@ -397,6 +409,7 @@ async def get_shared_plot_brief(
     # Get tasks (exclude trashed)
     result = await db.execute(
         select(Task)
+        .options(*_PUBLIC_TASK_OPTIONS)
         .where(Task.plot_id == plot.id, Task.trashed_at.is_(None))
         .order_by(Task.order)
     )
@@ -662,7 +675,6 @@ async def fork_shared_plot(
             title=task.title,
             description=task.description,
             status="todo",
-            priority=task.priority,
             order=task.order,
             due_date=task.due_date,
             ai_suggestions=task.ai_suggestions,

@@ -46,7 +46,7 @@ function filterSharedTasks(tasks: SharedTask[], view: SharedView): SharedTask[] 
     if (config.filters?.status?.length && !config.filters.status.includes(task.status)) {
       return false
     }
-    if (config.filters?.priority?.length && !config.filters.priority.includes(task.priority)) {
+    if (config.filters?.priority?.length && (!task.priority || !config.filters.priority.includes(task.priority))) {
       return false
     }
     if (config.settings?.showCompleted === false && task.status === 'done') {
@@ -73,8 +73,8 @@ function sortSharedTasks(tasks: SharedTask[], view: SharedView): SharedTask[] {
         break
       }
       case 'priority': {
-        const order: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 }
-        comparison = (order[a.priority] ?? 99) - (order[b.priority] ?? 99)
+        const order: Record<string, number> = { urgent: 0, high: 1, medium: 2, low: 3 }
+        comparison = (a.priority ? (order[a.priority] ?? 99) : 999) - (b.priority ? (order[b.priority] ?? 99) : 999)
         break
       }
       case 'due_date': {
@@ -162,13 +162,15 @@ function TaskDetailPanel({ task, artifacts, onClose }: TaskDetailPanelProps) {
               </span>
             </div>
             {/* Priority row */}
-            <div className="flex items-center min-h-[36px] px-3 mx-1 rounded-lg">
-              <span className="text-[13px] text-muted-foreground w-24">Priority</span>
-              <div className="flex items-center gap-1.5">
-                <div className={cn('priority-dot', `priority-dot-${task.priority}`)} />
-                <span className="text-[13px] text-foreground capitalize">{task.priority}</span>
+            {task.priority && (
+              <div className="flex items-center min-h-[36px] px-3 mx-1 rounded-lg">
+                <span className="text-[13px] text-muted-foreground w-24">Priority</span>
+                <div className="flex items-center gap-1.5">
+                  <div className={cn('priority-dot', `priority-dot-${task.priority}`)} />
+                  <span className="text-[13px] text-foreground capitalize">{task.priority}</span>
+                </div>
               </div>
-            </div>
+            )}
             {/* Due date row */}
             {task.due_date && (
               <div className="flex items-center min-h-[36px] px-3 mx-1 rounded-lg">
@@ -294,7 +296,7 @@ function ReadOnlyBoardView({ tasks, onTaskClick }: ReadOnlyBoardViewProps) {
                       {task.title}
                     </h4>
                     <div className="flex items-center gap-2">
-                      <div className={cn('priority-dot', `priority-dot-${task.priority}`)} />
+                      {task.priority && <div className={cn('priority-dot', `priority-dot-${task.priority}`)} />}
                       <span className={cn('status-badge', getStatusBadgeClass(task.status))}>
                         {getStatusLabel(task.status)}
                       </span>

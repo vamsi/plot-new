@@ -53,7 +53,8 @@ const STATUS_OPTIONS = [
 ] as const
 
 const PRIORITY_OPTIONS = [
-  { value: 'critical', label: 'Critical' },
+  { value: '', label: 'None' },
+  { value: 'urgent', label: 'Urgent' },
   { value: 'high', label: 'High' },
   { value: 'medium', label: 'Medium' },
   { value: 'low', label: 'Low' },
@@ -73,7 +74,7 @@ export function CreateTaskDialog({
 }: CreateTaskDialogProps) {
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
-  const [priority, setPriority] = useState<string>(defaults?.priority ?? 'medium')
+  const [priority, setPriority] = useState<string>(defaults?.priority ?? '')
   const [status, setStatus] = useState<string>(defaults?.status ?? 'todo')
   const [dueDate, setDueDate] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -85,7 +86,7 @@ export function CreateTaskDialog({
   const resetForm = () => {
     setTitle('')
     setDescription('')
-    setPriority(defaults?.priority ?? 'medium')
+    setPriority(defaults?.priority ?? '')
     setStatus(defaults?.status ?? 'todo')
     setDueDate('')
     setCustomValues(defaults?.customPropertyValues ?? {})
@@ -105,7 +106,7 @@ export function CreateTaskDialog({
       await onSubmit({
         title: trimmedTitle,
         description: description.trim() || undefined,
-        priority,
+        priority: priority || undefined,
         status,
         due_date: dueDate || undefined,
         customPropertyValues: Object.keys(customValues).length > 0 ? customValues : undefined,

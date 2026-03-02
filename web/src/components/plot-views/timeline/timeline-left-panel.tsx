@@ -68,7 +68,7 @@ function LeftTaskRow({ task, onClick, onUpdate, isActive, properties, collaborat
       </span>
 
       <div className="flex items-center gap-1.5 flex-shrink-0">
-        {properties?.priority !== false && (
+        {properties?.priority !== false && priority && (
           <span className={cn('flex-shrink-0', priority.className)} title={priority.label}>
             <FlagIcon size={10} />
           </span>

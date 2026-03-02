@@ -47,7 +47,7 @@ class SharedTaskResponse(BaseSchema):
     title: str
     description: Optional[str]
     status: str
-    priority: str
+    priority: Optional[str] = None
     order: int
     due_date: Optional[date]
     plot_id: UUID

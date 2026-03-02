@@ -266,12 +266,14 @@ function SelectedDatePanel({ date, tasks, onTaskClick, onClose }: DatePanelProps
                 </div>
 
                 {/* Properties */}
-                <div className="flex items-center gap-3 flex-shrink-0">
-                  <div className="flex items-center gap-1 text-muted-foreground">
-                    <FlagIcon size={12} className={cn('opacity-60', priority.className)} />
-                    <span className={cn('text-xs', priority.className)}>{priority.label}</span>
+                {priority && (
+                  <div className="flex items-center gap-3 flex-shrink-0">
+                    <div className="flex items-center gap-1 text-muted-foreground">
+                      <FlagIcon size={12} className={cn('opacity-60', priority.className)} />
+                      <span className={cn('text-xs', priority.className)}>{priority.label}</span>
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
             )
           })

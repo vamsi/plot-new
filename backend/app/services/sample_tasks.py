@@ -12,12 +12,12 @@ from uuid import UUID
 # Using string values directly to avoid circular imports
 STATUS_TODO = "todo"
 STATUS_IN_PROGRESS = "in_progress"
-PRIORITY_CRITICAL = "critical"
+PRIORITY_URGENT = "urgent"
 PRIORITY_HIGH = "high"
 PRIORITY_MEDIUM = "medium"
 PRIORITY_LOW = "low"
 
-PRIORITIES = [PRIORITY_CRITICAL, PRIORITY_HIGH, PRIORITY_MEDIUM, PRIORITY_LOW]
+PRIORITIES = [PRIORITY_URGENT, PRIORITY_HIGH, PRIORITY_MEDIUM, PRIORITY_LOW]
 PRIORITY_WEIGHTS = [0.1, 0.3, 0.4, 0.2]  # Weighted distribution
 
 
@@ -37,7 +37,8 @@ def generate_sample_tasks(goal: str, plot_id: UUID, user_id: UUID, slug_to_optio
 
     This is a placeholder that will be replaced with AI generation.
     slug_to_option_id maps grouping option slugs to their UUID SelectOption IDs.
-    Returns task dicts with a 'grouping_slug' field for later PropertyValue creation.
+    Returns task dicts with 'grouping_slug' and 'priority' fields extracted
+    separately (not passed to Task()) — caller handles these via property system.
     """
     goal_lower = goal.lower()
     tasks = []
@@ -207,7 +208,7 @@ def _get_review_tasks(goal: str, plot_id: UUID, user_id: UUID) -> List[dict]:
 def _wedding_tasks(plot_id: UUID, user_id: UUID) -> List[dict]:
     """Wedding-specific sample tasks."""
     templates = [
-        ("Book venue", "Research and book the perfect wedding venue", "planning", PRIORITY_CRITICAL),
+        ("Book venue", "Research and book the perfect wedding venue", "planning", PRIORITY_URGENT),
         ("Hire photographer", "Find and book a professional wedding photographer", "preparation", PRIORITY_HIGH),
         ("Send invitations", "Design and send out wedding invitations", "preparation", PRIORITY_HIGH),
         ("Choose catering", "Select menu and book catering service", "preparation", PRIORITY_HIGH),
@@ -240,11 +241,11 @@ def _software_tasks(plot_id: UUID, user_id: UUID) -> List[dict]:
     templates = [
         ("Design UI/UX mockups", "Create wireframes and design mockups", "planning", PRIORITY_HIGH),
         ("Set up development environment", "Configure development tools and repositories", "preparation", PRIORITY_HIGH),
-        ("Implement core features", "Build the main functionality", "execution", PRIORITY_CRITICAL),
+        ("Implement core features", "Build the main functionality", "execution", PRIORITY_URGENT),
         ("Write unit tests", "Create automated tests for code quality", "execution", PRIORITY_HIGH),
         ("Set up CI/CD pipeline", "Automate build and deployment process", "preparation", PRIORITY_MEDIUM),
         ("Create database schema", "Design and implement data models", "planning", PRIORITY_HIGH),
-        ("Implement authentication", "Build user login and security features", "execution", PRIORITY_CRITICAL),
+        ("Implement authentication", "Build user login and security features", "execution", PRIORITY_URGENT),
         ("Performance optimization", "Improve speed and efficiency", "review", PRIORITY_MEDIUM),
         ("Security audit", "Review code for vulnerabilities", "review", PRIORITY_HIGH),
         ("User acceptance testing", "Have real users test the application", "review", PRIORITY_HIGH),
@@ -269,14 +270,14 @@ def _software_tasks(plot_id: UUID, user_id: UUID) -> List[dict]:
 def _event_tasks(plot_id: UUID, user_id: UUID) -> List[dict]:
     """Event/party/conference-specific sample tasks."""
     templates = [
-        ("Book venue", "Reserve location for the event", "planning", PRIORITY_CRITICAL),
+        ("Book venue", "Reserve location for the event", "planning", PRIORITY_URGENT),
         ("Create guest list", "Compile list of attendees", "planning", PRIORITY_HIGH),
         ("Send invitations", "Design and distribute invitations", "preparation", PRIORITY_HIGH),
         ("Arrange catering", "Select menu and book food service", "preparation", PRIORITY_HIGH),
         ("Plan entertainment", "Book speakers, performers, or activities", "preparation", PRIORITY_MEDIUM),
         ("Set up registration", "Create sign-up system for attendees", "preparation", PRIORITY_MEDIUM),
         ("Coordinate volunteers", "Recruit and assign event helpers", "execution", PRIORITY_MEDIUM),
-        ("Event day logistics", "Manage setup and flow on the day", "execution", PRIORITY_CRITICAL),
+        ("Event day logistics", "Manage setup and flow on the day", "execution", PRIORITY_URGENT),
     ]
 
     return [
@@ -303,8 +304,8 @@ def _moving_tasks(plot_id: UUID, user_id: UUID) -> List[dict]:
         ("Declutter and donate", "Sort items and donate what's not needed", "preparation", PRIORITY_MEDIUM),
         ("Pack non-essentials", "Box up items not needed immediately", "preparation", PRIORITY_MEDIUM),
         ("Update address", "Notify banks, subscriptions, and contacts", "preparation", PRIORITY_HIGH),
-        ("Transfer utilities", "Set up electricity, water, internet at new place", "preparation", PRIORITY_CRITICAL),
-        ("Moving day", "Supervise the move and transport belongings", "execution", PRIORITY_CRITICAL),
+        ("Transfer utilities", "Set up electricity, water, internet at new place", "preparation", PRIORITY_URGENT),
+        ("Moving day", "Supervise the move and transport belongings", "execution", PRIORITY_URGENT),
         ("Unpack essentials", "Set up bedroom, kitchen, and bathroom first", "execution", PRIORITY_HIGH),
         ("Explore neighborhood", "Find grocery stores, restaurants, services", "review", PRIORITY_LOW),
     ]

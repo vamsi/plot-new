@@ -9,7 +9,7 @@ from app.models.user.user import User
 from app.models.plot import Plot
 from app.models.task import Task
 from app.models.plot_collaborator import PlotCollaborator
-from app.models.enum import CollaboratorRole, TaskStatus, TaskPriority
+from app.models.enum import CollaboratorRole, TaskStatus
 from tests.conftest import auth_headers
 
 

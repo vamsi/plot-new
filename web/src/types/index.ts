@@ -5,7 +5,7 @@
 // This produces types/generated.ts for comparison with these manual definitions.
 
 export type TaskStatus = 'todo' | 'in_progress' | 'review' | 'done' | 'cancelled'
-export type TaskPriority = 'critical' | 'high' | 'medium' | 'low'
+export type TaskPriority = 'urgent' | 'high' | 'medium' | 'low'
 export type ArtifactType = 'spreadsheet' | 'document' | 'checklist' | 'email' | 'visual' | 'code' | 'custom' | (string & {})
 export type MessageRole = 'user' | 'assistant' | 'system'
 export type PlotIntent = 'build' | 'launch' | 'campaign' | 'pipeline' | 'roadmap' | 'ops' | 'event' | 'create' | 'learn' | 'research' | 'travel' | 'personal'
@@ -137,7 +137,7 @@ export interface Task {
   title: string
   description?: string
   status: string
-  priority: string
+  priority: string | null
   order: number
   start_date?: string
   due_date?: string
@@ -264,7 +264,7 @@ export interface TaskDetail {
   id: string
   title: string
   status: string
-  priority: string
+  priority: string | null
   dueDate: string
   description: string
   labels: Label[]
@@ -318,7 +318,7 @@ export interface AIGroupingOption {
 export interface AITask {
   title: string
   grouping_option_id?: string
-  priority: string
+  priority: string | null
   status: string
   estimate_hours: number
   tags: string[]
@@ -455,7 +455,7 @@ export interface ProposalData {
     description: string
     grouping_value: string
     status: string
-    priority: string
+    priority: string | null
     estimate_hours: number
   }>
 }
@@ -618,7 +618,7 @@ export interface SharedTask {
   title: string
   description?: string
   status: string
-  priority: string
+  priority: string | null
   order: number
   start_date?: string
   due_date?: string
@@ -872,7 +872,7 @@ export interface ResearchSubtask {
   title: string
   description: string
   estimate_hours: number
-  priority: string
+  priority: string | null
 }
 
 export interface ResearchResult {

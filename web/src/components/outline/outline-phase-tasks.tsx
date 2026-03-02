@@ -55,7 +55,7 @@ function ProgressRing({ percentage, color, size = 44 }: { percentage: number; co
 // =============================================================================
 
 const PRIORITY_COLORS: Record<string, string> = {
-  critical: 'bg-red-500',
+  urgent: 'bg-red-500',
   high: 'bg-orange-500',
   medium: 'bg-yellow-500',
   low: 'bg-blue-400',
@@ -227,13 +227,15 @@ function GroupCard({ group, index, onTaskClick, onGroupUpdate }: GroupCardProps)
                   </span>
 
                   {/* Priority dot */}
-                  <div
-                    className={cn(
-                      'color-dot',
-                      PRIORITY_COLORS[task.priority] || 'bg-muted',
-                    )}
-                    title={task.priority}
-                  />
+                  {task.priority && (
+                    <div
+                      className={cn(
+                        'color-dot',
+                        PRIORITY_COLORS[task.priority] || 'bg-muted',
+                      )}
+                      title={task.priority}
+                    />
+                  )}
                 </button>
               )
             })}

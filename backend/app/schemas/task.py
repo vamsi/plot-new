@@ -2,9 +2,20 @@
 from datetime import date, datetime
 from typing import Optional, List
 from uuid import UUID
-from pydantic import Field
+from pydantic import Field, field_validator
 from app.schemas.base import BaseSchema, BaseResponseSchema
 from app.models.enum import ActivityType
+
+_VALID_PRIORITIES = {"urgent", "high", "medium", "low"}
+
+
+def _validate_priority(v: str | None) -> str | None:
+    """Accept valid priority strings or empty/null (clears priority)."""
+    if not v:
+        return None
+    if v not in _VALID_PRIORITIES:
+        raise ValueError(f"Invalid priority: {v!r}. Must be one of: {', '.join(sorted(_VALID_PRIORITIES))}")
+    return v
 
 
 class TaskCreate(BaseSchema):
@@ -13,13 +24,15 @@ class TaskCreate(BaseSchema):
     title: str = Field(..., min_length=1, max_length=500)
     description: Optional[str] = None
     status: str = "todo"
-    priority: str = "medium"
+    priority: Optional[str] = None
     order: int = 0
     start_date: Optional[date] = None
     due_date: Optional[date] = None
     assigned_to_id: Optional[UUID] = None
     parent_task_id: Optional[UUID] = None
     dependency_ids: Optional[List[UUID]] = None
+
+    _check_priority = field_validator("priority", mode="before")(_validate_priority)
 
 
 class TaskUpdate(BaseSchema):
@@ -34,6 +47,8 @@ class TaskUpdate(BaseSchema):
     due_date: Optional[date] = None
     assigned_to_id: Optional[UUID] = None
     settings: Optional[dict] = None
+
+    _check_priority = field_validator("priority", mode="before")(_validate_priority)
 
 
 class DependencyInfo(BaseSchema):
@@ -55,7 +70,7 @@ class TaskResponse(BaseResponseSchema):
     title: str
     description: Optional[str]
     status: str
-    priority: str
+    priority: Optional[str] = None
     order: int
     start_date: Optional[date]
     due_date: Optional[date]
@@ -76,7 +91,7 @@ class TaskListResponse(BaseResponseSchema):
 
     title: str
     status: str
-    priority: str
+    priority: Optional[str] = None
     order: int
     start_date: Optional[date]
     due_date: Optional[date]
@@ -95,7 +110,7 @@ class TaskListWithContext(BaseResponseSchema):
 
     title: str
     status: str
-    priority: str
+    priority: Optional[str] = None
     order: int
     start_date: Optional[date]
     due_date: Optional[date]

@@ -25,7 +25,7 @@ interface ExportPlot {
 interface ExportTask {
   title: string
   status: string
-  priority: string
+  priority: string | null
   due_date?: string | null
   description?: string | null
 }
@@ -43,7 +43,7 @@ export function exportPlotAsCSV(
   const rows = tasks.map(task => [
     task.title,
     task.status,
-    task.priority,
+    task.priority || '',
     task.due_date || '',
     (task.description || '').replace(/\n/g, ' '),
   ])

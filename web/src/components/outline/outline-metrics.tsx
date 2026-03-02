@@ -170,9 +170,10 @@ export function OutlineMetrics({
   })
 
   // Priority distribution
-  const priorityCounts = { critical: 0, high: 0, medium: 0, low: 0 }
+  const priorityCounts = { urgent: 0, high: 0, medium: 0, low: 0 }
   groups.forEach(group => {
     group.tasks.forEach(task => {
+      if (!task.priority) return
       const p = task.priority as keyof typeof priorityCounts
       if (p in priorityCounts) priorityCounts[p]++
     })
@@ -255,12 +256,12 @@ export function OutlineMetrics({
         </div>
 
         {/* Priority breakdown */}
-        {(priorityCounts.critical > 0 || priorityCounts.high > 0) && (
+        {(priorityCounts.urgent > 0 || priorityCounts.high > 0) && (
           <div className="mt-3 outline-card p-4">
             <p className="outline-heading mb-3">Priority Distribution</p>
             <div className="flex items-center gap-4 flex-wrap">
-              {priorityCounts.critical > 0 && (
-                <PriorityPill label="Critical" count={priorityCounts.critical} color="bg-red-500" />
+              {priorityCounts.urgent > 0 && (
+                <PriorityPill label="Urgent" count={priorityCounts.urgent} color="bg-red-500" />
               )}
               {priorityCounts.high > 0 && (
                 <PriorityPill label="High" count={priorityCounts.high} color="bg-orange-500" />

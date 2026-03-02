@@ -85,9 +85,11 @@ function TaskRow({
       </div>
 
       {/* Priority */}
-      <span className={cn('text-xs flex-shrink-0 w-16 text-right', priorityCfg.className)}>
-        {priorityCfg.label}
-      </span>
+      {priorityCfg && (
+        <span className={cn('text-xs flex-shrink-0 w-16 text-right', priorityCfg.className)}>
+          {priorityCfg.label}
+        </span>
+      )}
 
       {/* Plot name */}
       <Link

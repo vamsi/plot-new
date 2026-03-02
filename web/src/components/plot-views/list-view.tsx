@@ -478,7 +478,7 @@ function groupToDefaults(group: TaskGroup): Partial<CreateTaskFormData> {
 
 function getTaskFieldValue(task: Task, fieldKey: string): string | undefined {
   if (fieldKey === 'status') return task.status
-  if (fieldKey === 'priority') return task.priority
+  if (fieldKey === 'priority') return task.priority ?? undefined
   if (fieldKey.startsWith('prop:')) return task.properties?.[fieldKey.slice(5)]?.option?.id
   return undefined
 }

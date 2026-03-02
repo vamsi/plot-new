@@ -51,7 +51,7 @@ export const STATUS_OPTIONS = [
  * Used in dropdowns and badges across all layouts.
  */
 export const PRIORITY_OPTIONS = [
-  { value: 'critical', label: 'Critical', className: 'text-priority-critical' },
+  { value: 'urgent', label: 'Urgent', className: 'text-priority-urgent' },
   { value: 'high', label: 'High', className: 'text-priority-high' },
   { value: 'medium', label: 'Medium', className: 'text-priority-medium' },
   { value: 'low', label: 'Low', className: 'text-priority-low' },
@@ -104,8 +104,9 @@ export function getStatusConfig(status: string) {
 /**
  * Helper to get priority config by value.
  */
-export function getPriorityConfig(priority: string) {
-  return PRIORITY_OPTIONS.find(o => o.value === priority) ?? PRIORITY_OPTIONS[2]
+export function getPriorityConfig(priority: string | null | undefined) {
+  if (!priority) return null
+  return PRIORITY_OPTIONS.find(o => o.value === priority) ?? null
 }
 
 /**

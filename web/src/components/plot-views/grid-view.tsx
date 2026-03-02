@@ -403,7 +403,7 @@ export function GridView({
           cmp = (STATUS_ORDER[a.status] ?? 99) - (STATUS_ORDER[b.status] ?? 99)
           break
         case 'priority':
-          cmp = (PRIORITY_ORDER[a.priority] ?? 99) - (PRIORITY_ORDER[b.priority] ?? 99)
+          cmp = (a.priority ? (PRIORITY_ORDER[a.priority] ?? 99) : 999) - (b.priority ? (PRIORITY_ORDER[b.priority] ?? 99) : 999)
           break
         case 'due_date':
           cmp = (a.due_date ? new Date(a.due_date).getTime() : Infinity) -

@@ -100,14 +100,14 @@ export const TIME = {
 // =============================================================================
 
 export const PRIORITY_COLORS: Record<string, string> = {
-  critical: 'bg-priority-critical',
+  urgent: 'bg-priority-urgent',
   high: 'bg-priority-high',
   medium: 'bg-priority-medium',
   low: 'bg-priority-low',
 } as const
 
 export const PRIORITY_TEXT_COLORS: Record<string, string> = {
-  critical: 'text-priority-critical',
+  urgent: 'text-priority-urgent',
   high: 'text-priority-high',
   medium: 'text-priority-medium',
   low: 'text-priority-low',
@@ -126,7 +126,7 @@ export const STATUS_ORDER: Record<string, number> = {
 } as const
 
 export const PRIORITY_ORDER: Record<string, number> = {
-  critical: 0,
+  urgent: 0,
   high: 1,
   medium: 2,
   low: 3,

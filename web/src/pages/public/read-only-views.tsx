@@ -711,10 +711,14 @@ export function ReadOnlyGridView({ tasks, onTaskClick }: ReadOnlyViewProps) {
                 </span>
               </div>
               <div className="w-28 py-2.5 px-3">
-                <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <span className={cn('priority-dot', `priority-dot-${task.priority}`)} />
-                  <span className="capitalize">{task.priority}</span>
-                </span>
+                {task.priority ? (
+                  <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <span className={cn('priority-dot', `priority-dot-${task.priority}`)} />
+                    <span className="capitalize">{task.priority}</span>
+                  </span>
+                ) : (
+                  <span className="text-xs text-muted-foreground/50">—</span>
+                )}
               </div>
               <div className="w-28 py-2.5 px-3 text-xs text-muted-foreground">
                 {task.due_date ? formatShortDate(task.due_date) : ''}

@@ -64,12 +64,7 @@ _STATUS_MAP = {
     "cancelled": "cancelled",
 }
 
-_PRIORITY_MAP = {
-    "critical": "critical",
-    "high": "high",
-    "medium": "medium",
-    "low": "low",
-}
+from app.services.system_properties import PRIORITY_MAP as _PRIORITY_MAP
 
 _ARTIFACT_TYPE_MAP = {
     "spreadsheet": ArtifactType.SPREADSHEET,
@@ -110,6 +105,15 @@ _SELECT_OPTION_COLORS = [
 
 _SYSTEM_PROPERTY_KEYS = {"status", "priority", "due_date", "assigned_to"}
 _SYSTEM_PROPERTY_SLUGS = {"status", "priority", "due-date", "assigned-to"}
+
+# Eager-load options needed for _get_task_priority() to access property_values → option + definition
+_TASK_PV_OPTIONS = (
+    selectinload(Task.property_values).selectinload(PropertyValue.option),
+    selectinload(Task.property_values).selectinload(PropertyValue.property_definition),
+)
+
+
+from app.services.system_properties import extract_priority as _get_task_priority
 
 
 def _normalize_property_slug(raw_slug) -> str:
@@ -652,7 +656,8 @@ class DecompositionEngine:
                 grouping_slug_to_option_id = {o.value: o.id for o in grouping_options}
 
         result = await db.execute(
-            select(Task).where(Task.plot_id == plot_id, Task.trashed_at.is_(None)).order_by(Task.order)
+            select(Task).options(*_TASK_PV_OPTIONS)
+            .where(Task.plot_id == plot_id, Task.trashed_at.is_(None)).order_by(Task.order)
         )
         tasks = result.scalars().all()
 
@@ -777,11 +782,11 @@ class DecompositionEngine:
         added_count = 0
         for nc in surgeon_result.new_tasks:
             max_order += 1
+            mapped_priority = _PRIORITY_MAP.get(nc.priority) if nc.priority else None
             new_task = Task(
                 title=nc.title,
                 description=nc.description,
                 status=_STATUS_MAP.get(nc.status, "todo"),
-                priority=_PRIORITY_MAP.get(nc.priority, "medium"),
                 order=max_order,
                 ai_generated=True,
                 ai_suggestions={
@@ -795,7 +800,7 @@ class DecompositionEngine:
                 created_by_id=plot.created_by_id,
             )
             db.add(new_task)
-            added_tasks.append({"task": new_task, "title": nc.title})
+            added_tasks.append({"task": new_task, "title": nc.title, "priority": mapped_priority})
             added_count += 1
 
         # Update plot task count
@@ -818,6 +823,12 @@ class DecompositionEngine:
                     opt_id = grouping_slug_to_option_id.get(nc_data.grouping_value, first_option_id)
                     if opt_id:
                         db.add(PropertyValue(task_id=nc_task_obj.id, property_id=plot.primary_property_id, value_option_id=opt_id))
+
+        # Set priority PropertyValues for new tasks
+        from app.services.system_properties import set_priority_property_value
+        for item in added_tasks:
+            if item.get("priority"):
+                await set_priority_property_value(db, item["task"].id, plot_id, item["priority"])
 
         # Custom property handling (all wrapped in try/except for safety)
         try:
@@ -973,7 +984,7 @@ class DecompositionEngine:
     ) -> Artifact:
         """Generate an artifact for a task and save to DB."""
         result = await db.execute(
-            select(Task).where(Task.id == task_id)
+            select(Task).options(*_TASK_PV_OPTIONS).where(Task.id == task_id)
         )
         task = result.scalar_one_or_none()
         if not task:
@@ -1159,7 +1170,7 @@ class DecompositionEngine:
             raise ValueError(f"Thread {thread_id} not found")
 
         result = await db.execute(
-            select(Task).where(Task.id == thread.task_id)
+            select(Task).options(*_TASK_PV_OPTIONS).where(Task.id == thread.task_id)
         )
         task = result.scalar_one_or_none()
         plot = await db.get(Plot, task.plot_id) if task else None
@@ -1229,7 +1240,7 @@ class DecompositionEngine:
                 task_title=task.title if task else "Unknown",
                 task_description=task.description if task else "",
                 task_status=task.status if task else "todo",
-                task_priority=task.priority if task else "medium",
+                task_priority=(_get_task_priority(task) if task else None) or "none",
                 task_phase=task_phase_name,
                 checklist=suggestions.get("checklist", []),
                 related_tasks=related,
@@ -1320,7 +1331,7 @@ class DecompositionEngine:
             raise ValueError(f"Thread {thread_id} not found")
 
         result = await db.execute(
-            select(Task).where(Task.id == thread.task_id)
+            select(Task).options(*_TASK_PV_OPTIONS).where(Task.id == thread.task_id)
         )
         task = result.scalar_one_or_none()
         plot = await db.get(Plot, task.plot_id) if task else None
@@ -1388,7 +1399,7 @@ class DecompositionEngine:
                 task_title=task.title if task else "Unknown",
                 task_description=task.description if task else "",
                 task_status=task.status if task else "todo",
-                task_priority=task.priority if task else "medium",
+                task_priority=(_get_task_priority(task) if task else None) or "none",
                 task_phase=task_phase_name,
                 checklist=suggestions.get("checklist", []),
                 related_tasks=related,
@@ -1557,7 +1568,7 @@ class DecompositionEngine:
                 grouping_slugs = [o.value for o in grouping_options]
 
         result = await db.execute(
-            select(Task).where(Task.plot_id == plot_id, Task.trashed_at.is_(None)).order_by(Task.order)
+            select(Task).options(*_TASK_PV_OPTIONS).where(Task.plot_id == plot_id, Task.trashed_at.is_(None)).order_by(Task.order)
         )
         tasks = result.scalars().all()
 
@@ -1743,7 +1754,7 @@ class DecompositionEngine:
                 grouping_slugs = [o.value for o in grouping_options]
 
         result = await db.execute(
-            select(Task).where(Task.plot_id == plot_id, Task.trashed_at.is_(None)).order_by(Task.order)
+            select(Task).options(*_TASK_PV_OPTIONS).where(Task.plot_id == plot_id, Task.trashed_at.is_(None)).order_by(Task.order)
         )
         tasks = result.scalars().all()
 
@@ -2046,9 +2057,10 @@ class DecompositionEngine:
             score = 0
             if task.due_date and task.due_date < today and task.status != "done":
                 score += 7
-            if (task.priority or "").lower() == "critical":
+            tp = (_get_task_priority(task) or "").lower()
+            if tp == "urgent":
                 score += 4
-            elif (task.priority or "").lower() == "high":
+            elif tp == "high":
                 score += 2
 
             if focus_tokens:
@@ -2081,7 +2093,7 @@ class DecompositionEngine:
         from collections import Counter
 
         status_counts = Counter(t.status for t in tasks)
-        priority_counts = Counter(t.priority for t in tasks if t.priority)
+        priority_counts = Counter(p for t in tasks for p in [_get_task_priority(t)] if p)
         group_task_counts = Counter(
             task_grouping_names.get(t.id, "Unassigned") for t in tasks
         )
@@ -2121,7 +2133,7 @@ class DecompositionEngine:
         for t in tasks_for_context:
             group_name = task_grouping_names.get(t.id, "Unassigned")
             due = f", due {t.due_date}" if t.due_date else ""
-            tasks_lines.append(f"- [{group_name}] {t.title} ({t.status}, {t.priority or 'medium'}{due})")
+            tasks_lines.append(f"- [{group_name}] {t.title} ({t.status}, {_get_task_priority(t) or 'none'}{due})")
         if omitted_count:
             tasks_lines.append(f"- ... {omitted_count} additional tasks omitted for brevity")
         tasks_block = "TASKS:\n" + "\n".join(tasks_lines)
@@ -2213,7 +2225,7 @@ class DecompositionEngine:
             task_title=task.title,
             task_description=task.description or "",
             task_phase=phase_name,
-            task_priority=task.priority or "medium",
+            task_priority=_get_task_priority(task) or "none",
             related_tasks=related_titles,
             memory_context=memory_context,
             mcp_tools=mcp_tools,
@@ -2454,7 +2466,7 @@ class DecompositionEngine:
         first_option_id = next(iter(slug_to_option_id.values()), None) if slug_to_option_id else None
 
         result = await db.execute(
-            select(Task).where(Task.plot_id == plot_id, Task.trashed_at.is_(None)).order_by(Task.order)
+            select(Task).options(*_TASK_PV_OPTIONS).where(Task.plot_id == plot_id, Task.trashed_at.is_(None)).order_by(Task.order)
         )
         tasks = result.scalars().all()
         title_to_task = {t.title.lower().strip(): t for t in tasks}
@@ -2515,11 +2527,11 @@ class DecompositionEngine:
             if (offset + i) not in accepted_set:
                 continue
             max_order += 1
+            nc_priority = _PRIORITY_MAP.get(nc.get("priority", ""), None) if nc.get("priority") else None
             new_task = Task(
                 title=nc["title"],
                 description=nc["description"],
                 status=_STATUS_MAP.get(nc.get("status", "todo"), "todo"),
-                priority=_PRIORITY_MAP.get(nc.get("priority", "medium"), "medium"),
                 order=max_order,
                 ai_generated=True,
                 ai_suggestions={
@@ -2533,7 +2545,7 @@ class DecompositionEngine:
                 created_by_id=plot.created_by_id,
             )
             db.add(new_task)
-            added_tasks.append({"task": new_task, "title": nc["title"], "grouping_value": nc.get("grouping_value")})
+            added_tasks.append({"task": new_task, "title": nc["title"], "grouping_value": nc.get("grouping_value"), "priority": nc_priority})
             added_count += 1
 
         # Update plot task count
@@ -2574,6 +2586,12 @@ class DecompositionEngine:
                     opt_id = slug_to_option_id.get(gv, first_option_id)
                     if opt_id:
                         db.add(PropertyValue(task_id=item["task"].id, property_id=primary_prop_id, value_option_id=opt_id))
+
+        # Set priority PropertyValues for new tasks
+        from app.services.system_properties import set_priority_property_value
+        for item in added_tasks:
+            if item.get("priority"):
+                await set_priority_property_value(db, item["task"].id, plot_id, item["priority"])
 
         added_tasks_result = [
             {"id": str(item["task"].id), "title": item["title"]}
@@ -2712,7 +2730,7 @@ class DecompositionEngine:
             grouping_options = list(result.scalars().all())
 
         result = await db.execute(
-            select(Task)
+            select(Task).options(*_TASK_PV_OPTIONS)
             .where(Task.plot_id == plot_id, Task.trashed_at.is_(None))
             .order_by(Task.order)
         )
@@ -2961,13 +2979,13 @@ Keep it under 250 words.""",
         if first_option_id and hasattr(first_option_id, 'id'):
             first_option_id = first_option_id.id
 
-        temp_to_task: list[tuple[str, Task, str | None]] = []  # (temp_id, task, grouping_value)
+        temp_to_task: list[tuple[str, Task, str | None, str | None]] = []  # (temp_id, task, grouping_value, priority)
         for td in task_data_list:
+            mapped_priority = _PRIORITY_MAP.get(td.get("priority", ""), None) if td.get("priority") else None
             task = Task(
                 title=td["title"],
                 description=td["description"],
                 status=_STATUS_MAP.get(td.get("status", "todo"), "todo"),
-                priority=_PRIORITY_MAP.get(td.get("priority", "medium"), "medium"),
                 order=td.get("order", 0),
                 due_date=td.get("due_date"),
                 ai_generated=True,
@@ -2982,10 +3000,10 @@ Keep it under 250 words.""",
                 created_by_id=user_id,
             )
             db.add(task)
-            temp_to_task.append((td["id"], task, td.get("grouping_value")))
+            temp_to_task.append((td["id"], task, td.get("grouping_value"), mapped_priority))
 
         await db.flush()  # Single round-trip for all tasks
-        id_map: dict[str, object] = {tid: t.id for tid, t, _ in temp_to_task}
+        id_map: dict[str, object] = {tid: t.id for tid, t, _, _ in temp_to_task}
 
         # Create PropertyValues for grouping, status, and priority per task
         status_prop = sys_props.get("status")
@@ -2993,7 +3011,7 @@ Keep it under 250 words.""",
         status_option_map = option_maps.get("status", {})
         priority_option_map = option_maps.get("priority", {})
 
-        for td_id, task_obj, grouping_value in temp_to_task:
+        for td_id, task_obj, grouping_value, task_priority in temp_to_task:
             # Grouping property value
             if grouping_value:
                 opt_id = slug_to_option_id.get(grouping_value)
@@ -3014,8 +3032,8 @@ Keep it under 250 words.""",
                 if opt_id:
                     db.add(PropertyValue(task_id=task_obj.id, property_id=status_prop.id, value_option_id=opt_id))
 
-            if priority_prop and task_obj.priority:
-                opt_id = priority_option_map.get(task_obj.priority)
+            if priority_prop and task_priority:
+                opt_id = priority_option_map.get(task_priority)
                 if opt_id:
                     db.add(PropertyValue(task_id=task_obj.id, property_id=priority_prop.id, value_option_id=opt_id))
 
@@ -3149,7 +3167,7 @@ Keep it under 250 words.""",
             grouping_options = list(result.scalars().all())
 
         result = await db.execute(
-            select(Task).where(Task.plot_id == plot_id, Task.trashed_at.is_(None)).order_by(Task.order)
+            select(Task).options(*_TASK_PV_OPTIONS).where(Task.plot_id == plot_id, Task.trashed_at.is_(None)).order_by(Task.order)
         )
         tasks = result.scalars().all()
 
@@ -3168,7 +3186,7 @@ Keep it under 250 words.""",
 
         # Build context blocks
         status_counts = Counter(t.status for t in tasks)
-        priority_counts = Counter(t.priority for t in tasks if t.priority)
+        priority_counts = Counter(p for t in tasks for p in [_get_task_priority(t)] if p)
         group_task_counts = Counter(
             task_grouping_names.get(t.id, "Unassigned") for t in tasks
         )
@@ -3207,7 +3225,7 @@ Keep it under 250 words.""",
         for t in tasks_for_context:
             group_name = task_grouping_names.get(t.id, "Unassigned")
             due = f", due {t.due_date}" if t.due_date else ""
-            tasks_lines.append(f"- [{group_name}] {t.title} ({t.status}, {t.priority or 'medium'}{due})")
+            tasks_lines.append(f"- [{group_name}] {t.title} ({t.status}, {_get_task_priority(t) or 'none'}{due})")
         if omitted_count:
             tasks_lines.append(f"- ... {omitted_count} additional tasks omitted for brevity")
         tasks_block = "TASKS:\n" + "\n".join(tasks_lines)
@@ -3278,7 +3296,7 @@ Keep it under 250 words.""",
 
         # Get related tasks
         result = await db.execute(
-            select(Task).where(
+            select(Task).options(*_TASK_PV_OPTIONS).where(
                 Task.plot_id == task.plot_id,
                 Task.trashed_at.is_(None),
                 Task.id != task.id,
@@ -3308,7 +3326,7 @@ Keep it under 250 words.""",
                 task_title=task.title,
                 task_description=task.description or "",
                 task_phase=group_name,
-                task_priority=task.priority or "medium",
+                task_priority=_get_task_priority(task) or "none",
                 related_tasks=related_titles,
                 memory_context=memory_context,
                 mcp_tools=mcp_tool_defs if mcp_tools else None,
@@ -3419,7 +3437,7 @@ Keep it under 250 words.""",
             grouping_options = list(result.scalars().all())
 
         result = await db.execute(
-            select(Task).where(Task.plot_id == plot_id, Task.trashed_at.is_(None)).order_by(Task.order)
+            select(Task).options(*_TASK_PV_OPTIONS).where(Task.plot_id == plot_id, Task.trashed_at.is_(None)).order_by(Task.order)
         )
         tasks = result.scalars().all()
 
@@ -3438,7 +3456,7 @@ Keep it under 250 words.""",
 
         # Statistics block
         status_counts = Counter(t.status for t in tasks)
-        priority_counts = Counter(t.priority for t in tasks if t.priority)
+        priority_counts = Counter(p for t in tasks for p in [_get_task_priority(t)] if p)
         group_task_counts = Counter(
             task_grouping_names.get(t.id, "Unassigned") for t in tasks
         )

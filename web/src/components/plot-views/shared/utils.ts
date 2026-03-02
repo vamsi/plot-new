@@ -288,17 +288,22 @@ function groupByPriority(tasks: Task[], propertyDefinitions?: PropertyDefinition
   for (const opt of resolvedOptions) {
     tasksByPriority.set(opt.value, [])
   }
+  const noPriority: Task[] = []
 
   for (const task of tasks) {
+    if (!task.priority) {
+      noPriority.push(task)
+      continue
+    }
     const bucket = tasksByPriority.get(task.priority)
     if (bucket) {
       bucket.push(task)
     } else {
-      tasksByPriority.get(resolvedOptions[2]?.value ?? resolvedOptions[0].value)!.push(task)
+      noPriority.push(task)
     }
   }
 
-  return resolvedOptions.map(opt => {
+  const groups: TaskGroup[] = resolvedOptions.map(opt => {
     const groupTasks = tasksByPriority.get(opt.value) ?? []
     return {
       id: opt.value,
@@ -311,6 +316,20 @@ function groupByPriority(tasks: Task[], propertyDefinitions?: PropertyDefinition
       meta: { className: opt.className },
     }
   })
+
+  if (noPriority.length > 0) {
+    groups.push({
+      id: '__no_priority__',
+      label: 'No Priority',
+      color: undefined,
+      tasks: noPriority,
+      fieldKey: 'priority',
+      fieldValue: undefined,
+      progress: calculateProgress(noPriority),
+    })
+  }
+
+  return groups
 }
 
 function groupBySelectProperty(tasks: Task[], propDef: PropertyDefinition): TaskGroup[] {

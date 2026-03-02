@@ -13,7 +13,7 @@ class TaskStatus(str, enum.Enum):
 
 class TaskPriority(str, enum.Enum):
     """Priority levels for tasks."""
-    CRITICAL = "critical"
+    URGENT = "urgent"
     HIGH = "high"
     MEDIUM = "medium"
     LOW = "low"

@@ -444,11 +444,12 @@ FOR EACH TASK, provide:
    - review: Tasks awaiting human review/approval
    - Use blocked_by_titles for dependency blocking, NOT status
 
-3. PRIORITY: One of: critical, high, medium, low
-   - critical: Blocking everything, hard deadline
+3. PRIORITY: One of: urgent, high, medium, low (or omit for routine tasks)
+   - urgent: Blocking everything, hard deadline, business-critical
    - high: On critical path
    - medium: Important but flexible
    - low: Nice to have
+   Only assign priority when there's a clear signal (deadline, blocker, business-critical). Omit priority for routine tasks.
 
 4. ESTIMATE_HOURS: Realistic hours (0.5-80). Include buffer.
    - Research: 2-8h, Design: 4-24h, Build: 4-40h, Review: 1-4h, Setup: 2-16h
@@ -563,11 +564,12 @@ TASK DETAIL RULES (for EVERY task)
    - review: Tasks awaiting human review/approval
    - Use blocked_by_titles for dependency blocking, NOT status
 
-3. PRIORITY: One of: critical, high, medium, low
-   - critical: Blocking everything, hard deadline
+3. PRIORITY: One of: urgent, high, medium, low (or omit for routine tasks)
+   - urgent: Blocking everything, hard deadline, business-critical
    - high: On critical path
    - medium: Important but flexible
    - low: Nice to have
+   Only assign priority when there's a clear signal (deadline, blocker, business-critical). Omit priority for routine tasks.
 
 4. ESTIMATE_HOURS: Realistic hours (0.5-80). Include buffer.
    - Research: 2-8h, Design: 4-24h, Build: 4-40h, Review: 1-4h, Setup: 2-16h
@@ -715,7 +717,7 @@ You can EXECUTE actions on this task by including them in your response. Availab
    params: {{"status": "todo" | "in_progress" | "review" | "done" | "cancelled"}}
 
 2. update_priority — Change task priority
-   params: {{"priority": "critical" | "high" | "medium" | "low"}}
+   params: {{"priority": "urgent" | "high" | "medium" | "low"}}
 
 3. toggle_checklist_item — Toggle a checklist item
    params: {{"index": 0}}  (0-based index into the checklist)

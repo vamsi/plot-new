@@ -177,13 +177,13 @@ _STATUS_COERCE: dict[str, str] = {
 _VALID_STATUSES = {"todo", "in_progress", "review", "done", "cancelled"}
 
 _PRIORITY_COERCE: dict[str, str] = {
-    "urgent": "critical", "blocker": "critical", "highest": "critical", "p0": "critical",
+    "critical": "urgent", "blocker": "urgent", "highest": "urgent", "p0": "urgent",
     "important": "high", "p1": "high",
     "normal": "medium", "default": "medium", "moderate": "medium", "p2": "medium",
     "minor": "low", "nice_to_have": "low", "nice to have": "low",
     "trivial": "low", "lowest": "low", "p3": "low",
 }
-_VALID_PRIORITIES = {"critical", "high", "medium", "low"}
+_VALID_PRIORITIES = {"urgent", "high", "medium", "low"}
 
 _ARTIFACT_TYPE_COERCE: dict[str, str] = {
     "sheet": "spreadsheet", "excel": "spreadsheet", "table": "spreadsheet", "csv": "spreadsheet",
@@ -205,13 +205,13 @@ def _coerce_status(v: object) -> str:
     return _STATUS_COERCE.get(s, "todo")
 
 
-def _coerce_priority(v: object) -> str:
-    if not isinstance(v, str):
-        return "medium"
+def _coerce_priority(v: object) -> str | None:
+    if not isinstance(v, str) or not v.strip():
+        return None
     s = v.strip().lower().replace("-", "_")
     if s in _VALID_PRIORITIES:
         return s
-    return _PRIORITY_COERCE.get(s, "medium")
+    return _PRIORITY_COERCE.get(s, None)
 
 
 def _coerce_estimate_hours(v: object) -> float:
@@ -262,8 +262,8 @@ class EnrichedTask(BaseModel):
     status: Annotated[str, BeforeValidator(_coerce_status)] = Field(
         default="todo", description="One of: todo, in_progress, review, done, cancelled"
     )
-    priority: Annotated[str, BeforeValidator(_coerce_priority)] = Field(
-        default="medium", description="One of: critical, high, medium, low"
+    priority: Annotated[str | None, BeforeValidator(_coerce_priority)] = Field(
+        default=None, description="One of: urgent, high, medium, low. Omit for routine tasks."
     )
     estimate_hours: Annotated[float, BeforeValidator(_coerce_estimate_hours)] = Field(
         default=4.0, description="Realistic hours estimate, 0.5-80"
@@ -347,7 +347,7 @@ class NewTask(BaseModel):
     grouping_value: str = Field(description="Slug of the grouping option this task belongs to")
     order: int
     status: Annotated[str, BeforeValidator(_coerce_status)] = "todo"
-    priority: Annotated[str, BeforeValidator(_coerce_priority)] = "medium"
+    priority: Annotated[str | None, BeforeValidator(_coerce_priority)] = None
     estimate_hours: Annotated[float, BeforeValidator(_coerce_estimate_hours)] = 4.0
     blocked_by_titles: list[str] = Field(default_factory=list)
     checklist: list[ChecklistItemInput] = Field(default_factory=list)
@@ -430,7 +430,7 @@ class ResearchSubtask(BaseModel):
     title: str = Field(description="Action-oriented title, 4-10 words")
     description: str = Field(description="2-4 sentences, specific and actionable")
     estimate_hours: float = Field(description="Realistic hours estimate")
-    priority: str = Field(default="medium", description="One of: critical, high, medium, low")
+    priority: str | None = Field(default=None, description="One of: urgent, high, medium, low")
 
 
 class ResearchResult(BaseModel):

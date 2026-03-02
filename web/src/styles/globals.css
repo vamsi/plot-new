@@ -63,7 +63,7 @@
   --color-status-done: var(--status-done);
 
   /* Priority colors */
-  --color-priority-critical: var(--priority-critical);
+  --color-priority-urgent: var(--priority-urgent);
   --color-priority-high: var(--priority-high);
   --color-priority-medium: var(--priority-medium);
   --color-priority-low: var(--priority-low);
@@ -140,7 +140,7 @@
   --status-done: hsl(142 71% 45%);
 
   /* Priority Colors */
-  --priority-critical: hsl(0 84% 60%);
+  --priority-urgent: hsl(0 84% 60%);
   --priority-high: hsl(25 95% 53%);
   --priority-medium: hsl(217 91% 60%);
   --priority-low: hsl(220 9% 46%);
@@ -208,7 +208,7 @@
   --status-done: hsl(142 71% 50%);
 
   /* Priority Colors - Slightly brighter in dark */
-  --priority-critical: hsl(0 84% 65%);
+  --priority-urgent: hsl(0 84% 65%);
   --priority-high: hsl(25 95% 60%);
   --priority-medium: hsl(217 91% 65%);
   --priority-low: hsl(220 9% 55%);
@@ -374,7 +374,7 @@
 @utility priority-dot {
   @apply w-2 h-2 rounded-full flex-shrink-0;
 }
-@utility priority-dot-critical { background-color: var(--priority-critical); }
+@utility priority-dot-urgent { background-color: var(--priority-urgent); }
 @utility priority-dot-high { background-color: var(--priority-high); }
 @utility priority-dot-medium { background-color: var(--priority-medium); }
 @utility priority-dot-low { background-color: var(--priority-low); }

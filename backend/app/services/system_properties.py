@@ -1,7 +1,7 @@
 """
 System Property Service
 =======================
-Centralizes creation and dual-write logic for system properties
+Centralizes creation, read, and write logic for system properties
 (status, priority, due_date, assigned_to).
 """
 import uuid as _uuid
@@ -17,6 +17,32 @@ from app.models.task import Task
 from app.models.enum import PropertyType
 
 
+# Canonical map for normalizing priority strings (e.g. from AI output)
+PRIORITY_MAP = {
+    "urgent": "urgent",
+    "critical": "urgent",  # backward compat
+    "high": "high",
+    "medium": "medium",
+    "low": "low",
+}
+
+# Valid priority values (for validation)
+VALID_PRIORITIES = frozenset({"urgent", "high", "medium", "low"})
+
+
+def extract_priority(task: Task) -> str | None:
+    """Extract priority from the property system (selectin-loaded property_values).
+
+    Requires task.property_values to be eagerly loaded with
+    .selectinload(PropertyValue.option) and .selectinload(PropertyValue.property_definition).
+    """
+    for pv in (task.property_values or []):
+        pd = pv.property_definition
+        if pd and pd.system_key == "priority" and pv.option:
+            return pv.option.value
+    return None
+
+
 # Default options for system SELECT properties
 STATUS_DEFAULT_OPTIONS = [
     {"value": "todo", "label": "To Do", "color": "#94a3b8"},
@@ -27,7 +53,7 @@ STATUS_DEFAULT_OPTIONS = [
 ]
 
 PRIORITY_DEFAULT_OPTIONS = [
-    {"value": "critical", "label": "Critical", "color": "#dc2626"},
+    {"value": "urgent", "label": "Urgent", "color": "#dc2626"},
     {"value": "high", "label": "High", "color": "#f97316"},
     {"value": "medium", "label": "Medium", "color": "#eab308"},
     {"value": "low", "label": "Low", "color": "#22c55e"},
@@ -128,16 +154,16 @@ async def sync_task_columns_to_properties(
     """
     Column -> PropertyValue direction.
     Called from tasks.py after column update.
-    Syncs task.status, task.priority, task.due_date,
+    Syncs task.status, task.due_date,
     task.assigned_to_id to their corresponding PropertyValues.
+    Note: priority is handled directly through the property system.
     """
     if not changed_fields:
         return
 
-    # Map of field -> system_key
+    # Map of field -> system_key (priority excluded — uses property system directly)
     FIELD_TO_KEY = {
         "status": "status",
-        "priority": "priority",
         "due_date": "due_date",
         "assigned_to_id": "assigned_to",
     }
@@ -175,9 +201,6 @@ async def sync_task_columns_to_properties(
         if key == "status":
             option_id = await _find_option_by_value(db, pd.id, task.status)
             _upsert_select_pv(db, task.id, pd, option_id, existing_pvs)
-        elif key == "priority":
-            option_id = await _find_option_by_value(db, pd.id, task.priority)
-            _upsert_select_pv(db, task.id, pd, option_id, existing_pvs)
         elif key == "due_date":
             _upsert_date_pv(db, task.id, pd, task.due_date, existing_pvs)
         elif key == "assigned_to":
@@ -205,15 +228,6 @@ async def sync_property_to_task_column(
             opt = result.scalar_one_or_none()
             if opt:
                 task.status = opt.value
-    elif key == "priority":
-        option_id = value_data.get("value_option_id")
-        if option_id:
-            result = await db.execute(
-                select(SelectOption).where(SelectOption.id == option_id)
-            )
-            opt = result.scalar_one_or_none()
-            if opt:
-                task.priority = opt.value
     elif key == "due_date":
         task.due_date = value_data.get("value_date")
     elif key == "assigned_to":
@@ -275,3 +289,53 @@ def _upsert_person_pv(
             pv.value_user_id = user_id
         else:
             db.add(PropertyValue(task_id=task_id, property_id=pd.id, value_user_id=user_id))
+
+
+async def set_priority_property_value(
+    db: AsyncSession, task_id: UUID, plot_id: UUID, priority_value: str,
+) -> None:
+    """Write a priority value through the property system (upsert)."""
+    result = await db.execute(
+        select(PropertyDefinition).where(
+            PropertyDefinition.plot_id == plot_id,
+            PropertyDefinition.is_system == True,
+            PropertyDefinition.system_key == "priority",
+        )
+    )
+    pd = result.scalar_one_or_none()
+    if not pd:
+        return
+    option_id = await _find_option_by_value(db, pd.id, priority_value)
+    if not option_id:
+        return
+    # Check for existing PV
+    pv_result = await db.execute(
+        select(PropertyValue).where(
+            PropertyValue.task_id == task_id,
+            PropertyValue.property_id == pd.id,
+        )
+    )
+    pv = pv_result.scalar_one_or_none()
+    if pv:
+        pv.value_option_id = option_id
+    else:
+        db.add(PropertyValue(task_id=task_id, property_id=pd.id, value_option_id=option_id))
+
+
+async def clear_priority_property_value(
+    db: AsyncSession, task_id: UUID, plot_id: UUID,
+) -> None:
+    """Remove the priority PropertyValue (set priority to None)."""
+    result = await db.execute(
+        select(PropertyValue)
+        .join(PropertyDefinition, PropertyValue.property_id == PropertyDefinition.id)
+        .where(
+            PropertyValue.task_id == task_id,
+            PropertyDefinition.plot_id == plot_id,
+            PropertyDefinition.is_system == True,
+            PropertyDefinition.system_key == "priority",
+        )
+    )
+    pv = result.scalar_one_or_none()
+    if pv:
+        await db.delete(pv)

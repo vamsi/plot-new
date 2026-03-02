@@ -720,10 +720,10 @@ class ValidatorAgent:
         if huge:
             warnings.append(f"{len(huge)} tasks with estimates >80h (should be split)")
 
-        # Priority distribution — skip for checklist/routine/document where uniform priority is fine
+        # Priority distribution — only check tasks that have a priority set (many may be "none")
         if output_shape not in ("checklist", "routine", "document"):
-            priorities = [c.get("priority") for c in tasks]
-            if len(set(priorities)) <= 1 and count > 5:
+            priorities = [c.get("priority") for c in tasks if c.get("priority")]
+            if len(priorities) > 5 and len(set(priorities)) <= 1:
                 warnings.append("All tasks have the same priority — should be distributed")
 
         # Certainty-based insights
@@ -1467,7 +1467,7 @@ class ResearchAgent:
             task_title=task_title,
             task_description=task_description or "No description provided",
             task_phase=task_phase or "Unassigned",
-            task_priority=task_priority or "medium",
+            task_priority=task_priority or "none",
             related_tasks_block=related_block,
             memory_context=memory_context,
             task_title_rules=get_task_title_rules(content_mode),

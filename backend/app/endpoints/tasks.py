@@ -38,6 +38,9 @@ router = APIRouter()
 # RESPONSE CONVERTERS
 # =============================================================================
 
+from app.services.system_properties import extract_priority as _extract_priority
+
+
 def _build_properties_dict(task: Task) -> dict:
     """Build properties dict keyed by property_definition ID for API response."""
     props: dict = {}
@@ -119,7 +122,7 @@ def task_to_response(task: Task) -> TaskResponse:
         title=task.title,
         description=task.description,
         status=task.status,
-        priority=task.priority,
+        priority=_extract_priority(task),
         order=task.order,
         start_date=task.start_date,
         due_date=task.due_date,
@@ -143,7 +146,7 @@ def task_to_list_response(task: Task, artifact_count: int = 0) -> TaskListRespon
         id=task.id,
         title=task.title,
         status=task.status,
-        priority=task.priority,
+        priority=_extract_priority(task),
         order=task.order,
         start_date=task.start_date,
         due_date=task.due_date,
@@ -209,7 +212,6 @@ async def create_task(
         title=data.title,
         description=data.description,
         status=data.status or "todo",
-        priority=data.priority or "medium",
         order=data.order or 0,
         start_date=data.start_date,
         due_date=data.due_date,
@@ -222,14 +224,18 @@ async def create_task(
     auth.db.add(task)
     await auth.db.flush()
 
-    # Dual-write: sync all system properties
-    from app.services.system_properties import sync_task_columns_to_properties
-    changed = {"status", "priority"}
+    # Sync system properties (status, due_date, assigned_to — NOT priority)
+    from app.services.system_properties import sync_task_columns_to_properties, set_priority_property_value
+    changed = {"status"}
     if data.due_date:
         changed.add("due_date")
     if data.assigned_to_id:
         changed.add("assigned_to_id")
     await sync_task_columns_to_properties(db=auth.db, task=task, plot_id=plot.id, changed_fields=changed)
+
+    # Write priority through property system (only if provided)
+    if data.priority:
+        await set_priority_property_value(db=auth.db, task_id=task.id, plot_id=plot.id, priority_value=data.priority)
 
     # Increment plot.total_tasks
     plot.total_tasks = (plot.total_tasks or 0) + 1
@@ -281,6 +287,7 @@ async def list_all_user_tasks(
         .options(
             selectinload(Task.dependencies),
             selectinload(Task.property_values).selectinload(PropertyValue.option),
+            selectinload(Task.property_values).selectinload(PropertyValue.property_definition),
             selectinload(Task.multi_select_values).selectinload(MultiSelectValue.option),
         )
         .where(Task.trashed_at.is_(None), *_plot_access_filter(auth.user_id))
@@ -297,7 +304,7 @@ async def list_all_user_tasks(
             id=task.id,
             title=task.title,
             status=task.status,
-            priority=task.priority,
+            priority=_extract_priority(task),
             order=task.order,
             start_date=task.start_date,
             due_date=task.due_date,
@@ -340,10 +347,14 @@ async def update_task(
     original_snapshot = {
         "title": task.title,
         "description": task.description,
-        "priority": task.priority,
+        "priority": _extract_priority(task),
         "status": task.status,
         "ai_generated": task.ai_generated,
     }
+
+    # Pop priority from update_data — handled through property system
+    priority_value = update_data.pop("priority", None)
+    priority_was_set = "priority" in data.model_fields_set
 
     for field, value in update_data.items():
         setattr(task, field, value)
@@ -355,12 +366,19 @@ async def update_task(
         if plot:
             plot.completed_tasks = max(0, (plot.completed_tasks or 0) + (1 if now_done else -1))
 
-    # Dual-write: sync changed fields to system properties
-    from app.services.system_properties import sync_task_columns_to_properties
+    # Sync changed column fields to system properties (not priority)
+    from app.services.system_properties import sync_task_columns_to_properties, set_priority_property_value, clear_priority_property_value
     await sync_task_columns_to_properties(
         db=auth.db, task=task, plot_id=task.plot_id,
         changed_fields=set(update_data.keys()),
     )
+
+    # Route priority through property system
+    if priority_was_set:
+        if priority_value:
+            await set_priority_property_value(db=auth.db, task_id=task.id, plot_id=task.plot_id, priority_value=priority_value)
+        else:
+            await clear_priority_property_value(db=auth.db, task_id=task.id, plot_id=task.plot_id)
 
     # Cascade due_date changes to dependent tasks
     if "due_date" in update_data and task.due_date and old_due_date:

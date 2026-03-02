@@ -38,9 +38,10 @@ export function BriefMetrics({
   })
 
   // Priority distribution
-  const priorityCounts = { critical: 0, high: 0, medium: 0, low: 0 }
+  const priorityCounts = { urgent: 0, high: 0, medium: 0, low: 0 }
   groups.forEach(group => {
     group.tasks.forEach(task => {
+      if (!task.priority) return
       const p = task.priority as keyof typeof priorityCounts
       if (p in priorityCounts) priorityCounts[p]++
     })
@@ -139,12 +140,12 @@ export function BriefMetrics({
         </div>
 
         {/* Priority breakdown */}
-        {(priorityCounts.critical > 0 || priorityCounts.high > 0) && (
+        {(priorityCounts.urgent > 0 || priorityCounts.high > 0) && (
           <div className="mt-4 brief-card p-6">
             <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-semibold mb-4">Priority Distribution</p>
             <div className="flex items-center gap-5 flex-wrap">
-              {priorityCounts.critical > 0 && (
-                <PriorityPill label="Critical" count={priorityCounts.critical} color="bg-red-500" />
+              {priorityCounts.urgent > 0 && (
+                <PriorityPill label="Urgent" count={priorityCounts.urgent} color="bg-red-500" />
               )}
               {priorityCounts.high > 0 && (
                 <PriorityPill label="High" count={priorityCounts.high} color="bg-orange-500" />

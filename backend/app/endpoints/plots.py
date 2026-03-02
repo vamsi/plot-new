@@ -303,12 +303,16 @@ async def generate_plot(
     # Generate sample tasks based on the goal
     sample_tasks = generate_sample_tasks(data.goal, plot.id, auth.user_id, slug_to_option_id)
     task_grouping_pairs = []  # (Task, grouping_slug)
+    task_priority_pairs = []  # (Task, priority_value)
     for task_data in sample_tasks:
         grouping_slug = task_data.pop("grouping_slug", None)
+        priority_value = task_data.pop("priority", None)
         task_obj = Task(**task_data)
         auth.db.add(task_obj)
         if grouping_slug:
             task_grouping_pairs.append((task_obj, grouping_slug))
+        if priority_value:
+            task_priority_pairs.append((task_obj, priority_value))
 
     await auth.db.flush()  # Get task IDs
 
@@ -322,6 +326,11 @@ async def generate_plot(
                 value_option_id=opt_id,
             )
             auth.db.add(pv)
+
+    # Set priority through the property system
+    from app.services.system_properties import set_priority_property_value
+    for task_obj, priority_value in task_priority_pairs:
+        await set_priority_property_value(auth.db, task_obj.id, plot.id, priority_value)
 
     # Update plot task counts
     plot.total_tasks = len(sample_tasks)
@@ -445,7 +454,6 @@ async def _duplicate_tasks_with_deps(db, original_plot_id, new_plot_id, user_id,
             title=task.title,
             description=task.description,
             status="todo" if reset_status else task.status,
-            priority=task.priority,
             order=task.order,
             due_date=None if strip_dates else task.due_date,
             ai_suggestions=task.ai_suggestions,

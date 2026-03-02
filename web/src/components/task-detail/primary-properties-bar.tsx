@@ -31,7 +31,7 @@ const STATUS_OPTIONS = [
 ] as const
 
 const PRIORITY_OPTIONS = [
-  { value: 'critical', label: 'Critical', variant: 'destructive' as const },
+  { value: 'urgent', label: 'Urgent', variant: 'destructive' as const },
   { value: 'high', label: 'High', variant: 'warning' as const },
   { value: 'medium', label: 'Medium', variant: 'default' as const },
   { value: 'low', label: 'Low', variant: 'secondary' as const },
@@ -66,15 +66,21 @@ function StatusChip({ status, onSelect }: { status: string; onSelect: (v: string
   )
 }
 
-function PriorityChip({ priority, onSelect }: { priority: string; onSelect: (v: string) => void }) {
-  const opt = PRIORITY_OPTIONS.find(o => o.value === priority) || PRIORITY_OPTIONS[2]
+function PriorityChip({ priority, onSelect }: { priority: string | null; onSelect: (v: string) => void }) {
+  const opt = priority ? PRIORITY_OPTIONS.find(o => o.value === priority) : null
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button className="focus:outline-hidden">
-          <Badge variant={opt.variant} className="capitalize cursor-pointer hover:opacity-80 text-[11px] h-6">
-            {opt.label}
-          </Badge>
+          {opt ? (
+            <Badge variant={opt.variant} className="capitalize cursor-pointer hover:opacity-80 text-[11px] h-6">
+              {opt.label}
+            </Badge>
+          ) : (
+            <Badge variant="outline" className="cursor-pointer hover:opacity-80 text-[11px] h-6 text-muted-foreground">
+              Set priority
+            </Badge>
+          )}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-40">
@@ -86,6 +92,14 @@ function PriorityChip({ priority, onSelect }: { priority: string; onSelect: (v: 
             {priority === o.value && <CheckIcon size={12} className="ml-auto text-primary" />}
           </DropdownMenuItem>
         ))}
+        {priority && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => onSelect('')} className="text-muted-foreground">
+              No priority
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

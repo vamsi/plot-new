@@ -18,9 +18,8 @@ class Task(BaseModel):
     title = Column(String(500), nullable=False)
     description = Column(Text, nullable=True)
 
-    # Status and priority
+    # Status
     status = Column(String(30), default="todo", nullable=False)
-    priority = Column(String(20), default="medium", nullable=False)
 
     # Ordering
     order = Column(Integer, default=0)

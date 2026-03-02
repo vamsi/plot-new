@@ -28,7 +28,7 @@ export function filterTasks(
     }
 
     // Priority filter
-    if (filters.priority.length > 0 && !filters.priority.includes(task.priority)) {
+    if (filters.priority.length > 0 && (!task.priority || !filters.priority.includes(task.priority))) {
       return false
     }
 
@@ -75,8 +75,8 @@ export function sortTasks(tasks: Task[], sort: SortState, _phases?: unknown[], p
           break
         }
         case 'priority': {
-          const priorityOrder: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 }
-          comparison = (priorityOrder[a.priority] ?? 99) - (priorityOrder[b.priority] ?? 99)
+          const priorityOrder: Record<string, number> = { urgent: 0, high: 1, medium: 2, low: 3 }
+          comparison = (a.priority ? (priorityOrder[a.priority] ?? 99) : 999) - (b.priority ? (priorityOrder[b.priority] ?? 99) : 999)
           break
         }
         case 'due_date': {

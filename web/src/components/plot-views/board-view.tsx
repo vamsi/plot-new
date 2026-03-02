@@ -383,7 +383,7 @@ function groupToDefaults(group: TaskGroup): Partial<CreateTaskFormData> {
 /** Read the task's current value for the active groupBy field */
 function getTaskFieldValue(task: Task, fieldKey: string): string | undefined {
   if (fieldKey === 'status') return task.status
-  if (fieldKey === 'priority') return task.priority
+  if (fieldKey === 'priority') return task.priority ?? undefined
   if (fieldKey.startsWith('prop:')) return task.properties?.[fieldKey.slice(5)]?.option?.id
   return undefined
 }
@@ -465,10 +465,13 @@ export function BoardView({ tasks, onTaskClick, highlightedCardId, onTaskUpdate:
       if (!task) return prev
 
       // Already in this group? Skip.
-      if (getTaskFieldValue(task, fieldKey) === targetFieldValue) return prev
+      const currentVal = getTaskFieldValue(task, fieldKey) ?? ''
+      if (currentVal === targetFieldValue) return prev
 
       if (fieldKey === 'status' || fieldKey === 'priority') {
-        return prev.map(c => c.id === taskId ? { ...c, [fieldKey]: targetFieldValue } : c)
+        // Empty string means "clear" (e.g. dragging to "No Priority")
+        const newValue = targetFieldValue || null
+        return prev.map(c => c.id === taskId ? { ...c, [fieldKey]: newValue } : c)
       }
 
       if (fieldKey.startsWith('prop:')) {
@@ -500,7 +503,8 @@ export function BoardView({ tasks, onTaskClick, highlightedCardId, onTaskUpdate:
    */
   const persistGroupChange = useCallback((taskId: string, newValue: string) => {
     if (fieldKey === 'status' || fieldKey === 'priority') {
-      onTaskUpdateProp?.(taskId, { [fieldKey]: newValue })
+      // Empty string means "clear" (e.g. dragging to "No Priority")
+      onTaskUpdateProp?.(taskId, { [fieldKey]: newValue || null })
     } else if (fieldKey.startsWith('prop:')) {
       const propId = fieldKey.slice(5)
       onPropertyValueChange?.(taskId, propId, { value_option_id: newValue })
@@ -521,18 +525,20 @@ export function BoardView({ tasks, onTaskClick, highlightedCardId, onTaskUpdate:
 
     const overId = over.id as string
 
-    // Find target group's fieldValue
+    // Find target group's fieldValue (undefined means "no value" group like "No Priority")
     let targetValue: string | undefined
     if (overId.startsWith('group:')) {
       const gid = overId.slice(6)
-      targetValue = groups.find(g => g.id === gid)?.fieldValue
+      const targetGroup = groups.find(g => g.id === gid)
+      // Use empty string for groups with no fieldValue (e.g. "No Priority")
+      targetValue = targetGroup ? (targetGroup.fieldValue ?? '') : undefined
     } else {
       // Over a task — infer from the task's current field value
       const overTask = localTasks.find(c => c.id === overId)
-      if (overTask) targetValue = getTaskFieldValue(overTask, fieldKey)
+      if (overTask) targetValue = getTaskFieldValue(overTask, fieldKey) ?? ''
     }
 
-    if (targetValue) {
+    if (targetValue !== undefined) {
       moveTaskLocally(active.id as string, targetValue)
     }
   }
@@ -549,8 +555,8 @@ export function BoardView({ tasks, onTaskClick, highlightedCardId, onTaskUpdate:
     if (!task) return
 
     // Persist group change to API if the value actually changed
-    const currentValue = getTaskFieldValue(task, fieldKey)
-    if (currentValue && currentValue !== originalValue) {
+    const currentValue = getTaskFieldValue(task, fieldKey) ?? ''
+    if (currentValue !== (originalValue ?? '')) {
       persistGroupChange(task.id, currentValue)
     }
 

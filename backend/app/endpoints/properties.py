@@ -386,8 +386,8 @@ async def set_property_value(
         )
         auth.db.add(pv)
 
-    # Dual-write: sync system properties to task columns
-    if prop_def.system_key in ("status", "priority", "due_date", "assigned_to"):
+    # Dual-write: sync system properties to task columns (priority excluded — property-only)
+    if prop_def.system_key in ("status", "due_date", "assigned_to"):
         from app.services.system_properties import sync_property_to_task_column
         await sync_property_to_task_column(
             db=auth.db, task=task, prop_def=prop_def,
@@ -429,12 +429,11 @@ async def clear_property_value(
     # Dual-write: if this is a system property, clear the task column
     if prop_def.system_key == "status":
         task.status = "todo"
-    elif prop_def.system_key == "priority":
-        task.priority = "medium"
     elif prop_def.system_key == "due_date":
         task.due_date = None
     elif prop_def.system_key == "assigned_to":
         task.assigned_to_id = None
+    # Note: priority has no task column — clearing the PropertyValue is sufficient
 
     # Also clear any multi-select values for this property
     await auth.db.execute(

@@ -10,7 +10,7 @@ from app.models.plot import Plot
 from app.models.task import Task
 from app.models.artifact import Artifact
 from app.models.plot_share import PlotShare
-from app.models.enum import ArtifactType, TaskStatus, TaskPriority
+from app.models.enum import ArtifactType, TaskStatus
 from tests.conftest import auth_headers
 
 

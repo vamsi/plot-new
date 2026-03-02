@@ -272,7 +272,7 @@ export function DueDateEditor({ dueDate, status = 'todo', onSelect, variant = 'f
 // =============================================================================
 
 interface PriorityEditorProps {
-  priority: string
+  priority: string | null
   onSelect: (priority: string) => void
   /** Display mode: 'full' shows icon + label, 'compact' shows smaller */
   variant?: 'full' | 'compact'
@@ -282,10 +282,21 @@ interface PriorityEditorProps {
 
 export function PriorityEditor({ priority, onSelect, variant = 'full', options }: PriorityEditorProps) {
   const resolvedOptions = options || PRIORITY_OPTIONS
-  const config = resolvedOptions.find(o => o.value === priority) ?? getPriorityConfig(priority)
+  const config = priority ? (resolvedOptions.find(o => o.value === priority) ?? getPriorityConfig(priority)) : null
 
   const renderTrigger = () => {
     if (variant === 'compact') {
+      if (!config) {
+        return (
+          <button
+            onClick={e => e.stopPropagation()}
+            className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors w-20"
+          >
+            <FlagIcon size={14} className="opacity-40" />
+            <span className="text-xs text-muted-foreground">—</span>
+          </button>
+        )
+      }
       return (
         <button
           onClick={e => e.stopPropagation()}
@@ -298,6 +309,17 @@ export function PriorityEditor({ priority, onSelect, variant = 'full', options }
     }
 
     // Full variant
+    if (!config) {
+      return (
+        <button
+          onClick={e => e.stopPropagation()}
+          className="property-row hover:bg-muted/50 rounded px-1 -mx-1 transition-colors w-full"
+        >
+          <FlagIcon size={14} className="property-icon" />
+          <span className="text-sm text-muted-foreground">No priority</span>
+        </button>
+      )
+    }
     return (
       <button
         onClick={e => e.stopPropagation()}
@@ -326,6 +348,17 @@ export function PriorityEditor({ priority, onSelect, variant = 'full', options }
             {priority === option.value && <CheckIcon size={12} className="ml-auto text-primary" />}
           </DropdownMenuItem>
         ))}
+        {priority && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={e => { e.stopPropagation(); onSelect('') }}
+              className="text-muted-foreground"
+            >
+              No priority
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

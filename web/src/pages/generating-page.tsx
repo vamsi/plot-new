@@ -265,7 +265,7 @@ interface LiveTaskCardProps {
 
 function LiveTaskCard({ task, group, isExpanded, isEnriched, isEnriching, onClick }: LiveTaskCardProps) {
   const statusCfg = getStatusConfig(task.status || 'todo')
-  const priorityCfg = getPriorityConfig(task.priority || 'medium')
+  const priorityCfg = getPriorityConfig(task.priority)
   // Tags come from SSE data but aren't in the Task type — safe cast
   const tags: string[] = (task as unknown as Record<string, unknown>).tags as string[] || []
   const visibleTags = tags.slice(0, 3)
@@ -305,11 +305,15 @@ function LiveTaskCard({ task, group, isExpanded, isEnriched, isEnriching, onClic
 
             {/* Priority + Status row */}
             <div className="flex items-center gap-2">
-              <div className="flex items-center gap-1.5">
-                <span className={cn('priority-dot', `priority-dot-${task.priority || 'medium'}`)} />
-                <span className={cn('text-xs', priorityCfg.className)}>{priorityCfg.label}</span>
-              </div>
-              <span className="text-muted-foreground/30 text-xs">&middot;</span>
+              {priorityCfg && (
+                <>
+                  <div className="flex items-center gap-1.5">
+                    <span className={cn('priority-dot', `priority-dot-${task.priority}`)} />
+                    <span className={cn('text-xs', priorityCfg.className)}>{priorityCfg.label}</span>
+                  </div>
+                  <span className="text-muted-foreground/30 text-xs">&middot;</span>
+                </>
+              )}
               <span className={cn('status-badge', statusCfg.badgeClass)}>{statusCfg.label}</span>
             </div>
 
@@ -831,7 +835,7 @@ export function GeneratingPage() {
                   id: crypto.randomUUID(),
                   title: data?.title as string,
                   _groupOptionId: resolvedOptionId,
-                  priority: ((data?.priority as string) || 'medium'),
+                  priority: (data?.priority as string) || null,
                   status: ((data?.status as string) || 'todo'),
                   order: prev.tasks.length,
                   tags: (data?.tags as string[]) || [],

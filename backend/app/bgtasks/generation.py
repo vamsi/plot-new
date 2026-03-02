@@ -996,7 +996,7 @@ async def _run_generation(
                             grouping_value=skel.grouping_value,
                             order=skel.order,
                             status="todo",
-                            priority="medium",
+                            priority=None,
                             estimate_hours=fallback_hours,
                             blocked_by_titles=[],
                             checklist=[],
@@ -1025,7 +1025,7 @@ async def _run_generation(
                                 grouping_value=opt_s,
                                 order=gs.order,
                                 status="todo",
-                                priority="medium",
+                                priority=None,
                                 estimate_hours=_fb_hours,
                                 blocked_by_titles=[],
                                 checklist=[],
@@ -1042,7 +1042,7 @@ async def _run_generation(
                             grouping_value=opt_s,
                             order=len(enriched_tasks) + 1,
                             status="todo",
-                            priority="medium",
+                            priority=None,
                             estimate_hours=_fb_hours,
                             blocked_by_titles=[],
                             checklist=[],
@@ -1413,7 +1413,7 @@ def _select_kit_artifacts(task_data_list: list[dict], max_artifacts: int = 10) -
         return []
 
     # Score: priority weight + type diversity + group diversity
-    priority_weights = {"critical": 5, "high": 4, "medium": 3, "low": 2}
+    priority_weights = {"urgent": 5, "high": 4, "medium": 3, "low": 2}
     types_seen: set[str] = set()
     groups_seen: set[str] = set()
     scored = []

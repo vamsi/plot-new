@@ -69,7 +69,7 @@ export const STATUS_OPTIONS = [
 ]
 
 export const PRIORITY_OPTIONS = [
-  { value: 'critical', label: 'Critical' },
+  { value: 'urgent', label: 'Urgent' },
   { value: 'high', label: 'High' },
   { value: 'medium', label: 'Medium' },
   { value: 'low', label: 'Low' },

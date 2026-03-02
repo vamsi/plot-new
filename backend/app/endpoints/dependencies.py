@@ -42,6 +42,7 @@ from app.models.enum import CollaboratorRole
 TASK_EAGER_OPTIONS = (
     selectinload(Task.dependencies),
     selectinload(Task.property_values).selectinload(PropertyValue.option),
+    selectinload(Task.property_values).selectinload(PropertyValue.property_definition),
     selectinload(Task.multi_select_values).selectinload(MultiSelectValue.option),
     selectinload(Task.blocked_by_links).selectinload(TaskDependency.depends_on_ref),
     selectinload(Task.blocking_links).selectinload(TaskDependency.task_ref),

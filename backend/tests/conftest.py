@@ -189,7 +189,7 @@ from app.models.plot_share import PlotShare
 from app.models.property_definition import PropertyDefinition
 from app.models.property_value import PropertyValue
 from app.models.select_option import SelectOption
-from app.models.enum import TaskStatus, TaskPriority, ArtifactType, PropertyType, MessageRole
+from app.models.enum import TaskStatus, ArtifactType, PropertyType, MessageRole
 
 
 @pytest_asyncio.fixture
@@ -216,7 +216,6 @@ async def test_task(db: AsyncSession, test_plot: Plot) -> Task:
         title="Test Task",
         description="A test task",
         status=TaskStatus.TODO,
-        priority=TaskPriority.MEDIUM,
         order=0,
         plot_id=test_plot.id,
     )
