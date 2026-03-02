@@ -858,12 +858,34 @@ async def _run_generation(
                     async with enrich_semaphore:
                         batch_titles = [s["title"] for s in batch]
                         logger.info(f"[BG]   Batch {idx + 1}/{len(batches)}: starting enrichment for {len(batch)} tasks")
+
+                        # Emit batch started event for frontend progress
+                        task.emit({
+                            "type": "enrich_batch_started",
+                            "data": {"batch": idx + 1, "total_batches": len(batches), "titles": batch_titles},
+                        })
+
+                        # Create on_retry closure to emit retry events
+                        def _on_retry(attempt: int, max_attempts: int, error: Exception) -> None:
+                            reason = "validation_error" if "validat" in str(error).lower() else type(error).__name__
+                            task.emit({
+                                "type": "enrich_batch_retry",
+                                "data": {
+                                    "batch": idx + 1,
+                                    "attempt": attempt,
+                                    "max_attempts": max_attempts,
+                                    "titles": batch_titles,
+                                    "reason": reason,
+                                },
+                            })
+
                         enriched_ok = False
                         _enrich_t0 = time.monotonic()
                         try:
                             with track_usage() as _t_enrich:
                                 batch_tasks = await enricher_agent._enrich_single_batch(
-                                    enricher_system, prompt, batch, all_titles, idx
+                                    enricher_system, prompt, batch, all_titles, idx,
+                                    on_retry=_on_retry,
                                 )
                             _enrich_trackers.append(_t_enrich)
                             logger.info(f"[BG]   Batch {idx + 1}/{len(batches)}: enriched {len(batch_tasks)} tasks in {time.monotonic() - _enrich_t0:.1f}s")

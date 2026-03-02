@@ -16,7 +16,7 @@ import re
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Type, TypeVar, AsyncIterator, Generator
+from typing import Callable, Type, TypeVar, AsyncIterator, Generator
 
 import anthropic
 import openai
@@ -383,18 +383,21 @@ class LLMClient:
         output_model: Type[T],
         max_tokens: int = 16384,
         temperature: float = 0.4,
+        on_retry: Callable[[int, int, Exception], None] | None = None,
     ) -> T:
         """
         Generate structured output parsed into a Pydantic model.
 
         Anthropic: tool_use with tool_choice="any"
         OpenAI: function calling with tool_choice
+
+        on_retry: optional callback(attempt, max_attempts, error) called before retry sleep.
         """
         if self.provider == "openai":
-            return await self._structured_openai(system, user, output_model, max_tokens, temperature)
-        return await self._structured_anthropic(system, user, output_model, max_tokens, temperature)
+            return await self._structured_openai(system, user, output_model, max_tokens, temperature, on_retry)
+        return await self._structured_anthropic(system, user, output_model, max_tokens, temperature, on_retry)
 
-    async def _structured_anthropic(self, system, user, output_model, max_tokens, temperature):
+    async def _structured_anthropic(self, system, user, output_model, max_tokens, temperature, on_retry=None):
         cleaned_schema = self._clean_schema_for_model(output_model)
 
         tool = {
@@ -438,10 +441,12 @@ class LLMClient:
                 )
                 if attempt == self.max_retries or not retryable:
                     raise
+                if on_retry:
+                    on_retry(attempt + 1, self.max_retries + 1, e)
                 await asyncio.sleep(_retry_delay_seconds(attempt, e))
                 temperature = min(1.0, temperature + 0.1)
 
-    async def _structured_openai(self, system, user, output_model, max_tokens, temperature):
+    async def _structured_openai(self, system, user, output_model, max_tokens, temperature, on_retry=None):
         import time as _time
         schema = self._schema_for_model(output_model)
 
@@ -515,6 +520,8 @@ class LLMClient:
                 )
                 if attempt == self.max_retries or not retryable:
                     raise
+                if on_retry:
+                    on_retry(attempt + 1, self.max_retries + 1, e)
                 await asyncio.sleep(_retry_delay_seconds(attempt, e))
                 temperature = min(1.0, temperature + 0.1)
 

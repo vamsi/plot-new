@@ -259,10 +259,11 @@ interface LiveTaskCardProps {
   group: GroupColumn | undefined
   isExpanded: boolean
   isEnriched: boolean
+  isEnriching: boolean
   onClick: () => void
 }
 
-function LiveTaskCard({ task, group, isExpanded, isEnriched, onClick }: LiveTaskCardProps) {
+function LiveTaskCard({ task, group, isExpanded, isEnriched, isEnriching, onClick }: LiveTaskCardProps) {
   const statusCfg = getStatusConfig(task.status || 'todo')
   const priorityCfg = getPriorityConfig(task.priority || 'medium')
   // Tags come from SSE data but aren't in the Task type — safe cast
@@ -333,10 +334,15 @@ function LiveTaskCard({ task, group, isExpanded, isEnriched, onClick }: LiveTask
                   <CheckIcon size={10} className="text-success" />
                   <span className="text-[10px] text-success">Details added</span>
                 </>
+              ) : isEnriching ? (
+                <>
+                  <span className="w-1.5 h-1.5 rounded-full bg-primary animate-spin border border-primary border-t-transparent" />
+                  <span className="text-[10px] text-primary">Enriching...</span>
+                </>
               ) : (
                 <>
-                  <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
-                  <span className="text-[10px] text-muted-foreground">Generating details...</span>
+                  <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground/40 animate-pulse" />
+                  <span className="text-[10px] text-muted-foreground">Waiting...</span>
                 </>
               )}
             </div>
@@ -384,11 +390,12 @@ interface LiveBoardProps {
   groups: GroupColumn[]
   tasks: LiveTask[]
   enrichedTitles: Set<string>
+  enrichingTitles: Set<string>
   taskRefs: React.MutableRefObject<Map<string, HTMLDivElement>>
   isGenerating?: boolean
 }
 
-function LiveBoard({ groups, tasks, enrichedTitles, taskRefs, isGenerating }: LiveBoardProps) {
+function LiveBoard({ groups, tasks, enrichedTitles, enrichingTitles, taskRefs, isGenerating }: LiveBoardProps) {
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null)
 
   return (
@@ -447,6 +454,7 @@ function LiveBoard({ groups, tasks, enrichedTitles, taskRefs, isGenerating }: Li
                         group={group}
                         isExpanded={expandedTaskId === task.id}
                         isEnriched={enrichedTitles.has(task.title)}
+                        isEnriching={enrichingTitles.has(task.title)}
                         onClick={() => setExpandedTaskId(prev => prev === task.id ? null : task.id)}
                       />
                     </div>
@@ -547,6 +555,9 @@ export function GeneratingPage() {
 
   // Track which task titles have been enriched (for glow animation)
   const [enrichedTitles, setEnrichedTitles] = useState<Set<string>>(new Set())
+
+  // Track which task titles are currently being enriched (in-flight batch)
+  const [enrichingTitles, setEnrichingTitles] = useState<Set<string>>(new Set())
 
   // Refs for task DOM elements (keyed by title) — used for auto-scroll
   const taskRefs = useRef<Map<string, HTMLDivElement>>(new Map())
@@ -840,6 +851,34 @@ export function GeneratingPage() {
             ))
             break
           }
+          case 'enrich_batch_started': {
+            const batchTitles: string[] = (data?.titles as string[]) || []
+            const batch = data?.batch as number
+            const totalBatches = data?.total_batches as number
+            // Track in-flight titles for task card indicator
+            setEnrichingTitles(prev => {
+              const next = new Set(prev)
+              for (const t of batchTitles) next.add(t)
+              return next
+            })
+            if (batch && totalBatches) {
+              setSidecarMessages(prev => updateTimelineMsg(prev, stages =>
+                updateTimelineDetail(stages, 'enriching', `Batch ${batch}/${totalBatches}`)
+              ))
+            }
+            break
+          }
+          case 'enrich_batch_retry': {
+            const batch = data?.batch as number
+            const attempt = data?.attempt as number
+            const maxAttempts = data?.max_attempts as number
+            if (batch && attempt && maxAttempts) {
+              setSidecarMessages(prev => updateTimelineMsg(prev, stages =>
+                updateTimelineDetail(stages, 'enriching', `Retrying batch ${batch} (attempt ${attempt}/${maxAttempts})`)
+              ))
+            }
+            break
+          }
           case 'task_enriched': {
             const titles: string[] = (data?.titles as string[]) || []
             if (titles.length > 0) {
@@ -848,6 +887,12 @@ export function GeneratingPage() {
               setEnrichedTitles(prev => {
                 const next = new Set(prev)
                 for (const t of titles) next.add(t)
+                return next
+              })
+              // Clear enriching titles for this batch
+              setEnrichingTitles(prev => {
+                const next = new Set(prev)
+                for (const t of titles) next.delete(t)
                 return next
               })
               const firstTitle = titles[0]
@@ -1264,6 +1309,7 @@ export function GeneratingPage() {
               groups={state.groupingOptions}
               tasks={visibleTasks}
               enrichedTitles={enrichedTitles}
+              enrichingTitles={enrichingTitles}
               taskRefs={taskRefs}
               isGenerating={state.status === 'generating'}
             />

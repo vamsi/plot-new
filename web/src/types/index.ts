@@ -388,6 +388,8 @@ export type AISSEEventType =
   | 'grouping_option'
   | 'task'
   | 'task_enriched'
+  | 'enrich_batch_started'
+  | 'enrich_batch_retry'
   | 'dependency'
   | 'complete'
   | 'error'

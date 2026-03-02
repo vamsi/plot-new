@@ -163,20 +163,111 @@ class ChecklistItem(BaseModel):
 ChecklistItemInput = Annotated[ChecklistItem, BeforeValidator(_coerce_checklist_item)]
 
 
+# ---- Coercion maps for common LLM hallucinations ----
+
+_STATUS_COERCE: dict[str, str] = {
+    "pending": "todo", "not_started": "todo", "not started": "todo",
+    "open": "todo", "backlog": "todo", "new": "todo", "planned": "todo",
+    "active": "in_progress", "in-progress": "in_progress", "in progress": "in_progress",
+    "started": "in_progress", "wip": "in_progress", "working": "in_progress",
+    "reviewing": "review", "in_review": "review", "in review": "review",
+    "complete": "done", "completed": "done", "finished": "done", "closed": "done",
+    "canceled": "cancelled", "dropped": "cancelled", "removed": "cancelled",
+}
+_VALID_STATUSES = {"todo", "in_progress", "review", "done", "cancelled"}
+
+_PRIORITY_COERCE: dict[str, str] = {
+    "urgent": "critical", "blocker": "critical", "highest": "critical", "p0": "critical",
+    "important": "high", "p1": "high",
+    "normal": "medium", "default": "medium", "moderate": "medium", "p2": "medium",
+    "minor": "low", "nice_to_have": "low", "nice to have": "low",
+    "trivial": "low", "lowest": "low", "p3": "low",
+}
+_VALID_PRIORITIES = {"critical", "high", "medium", "low"}
+
+_ARTIFACT_TYPE_COERCE: dict[str, str] = {
+    "sheet": "spreadsheet", "excel": "spreadsheet", "table": "spreadsheet", "csv": "spreadsheet",
+    "doc": "document", "text": "document", "report": "document", "brief": "document",
+    "list": "checklist", "todo": "checklist", "tasks": "checklist",
+    "mail": "email", "message": "email", "letter": "email",
+    "image": "visual", "design": "visual", "diagram": "visual", "chart": "visual",
+    "script": "code", "program": "code", "snippet": "code",
+}
+_VALID_ARTIFACT_TYPES = {"spreadsheet", "document", "checklist", "email", "visual", "code"}
+
+
+def _coerce_status(v: object) -> str:
+    if not isinstance(v, str):
+        return "todo"
+    s = v.strip().lower().replace("-", "_")
+    if s in _VALID_STATUSES:
+        return s
+    return _STATUS_COERCE.get(s, "todo")
+
+
+def _coerce_priority(v: object) -> str:
+    if not isinstance(v, str):
+        return "medium"
+    s = v.strip().lower().replace("-", "_")
+    if s in _VALID_PRIORITIES:
+        return s
+    return _PRIORITY_COERCE.get(s, "medium")
+
+
+def _coerce_estimate_hours(v: object) -> float:
+    if isinstance(v, (int, float)):
+        return max(0.5, min(float(v), 80.0))
+    if isinstance(v, str):
+        try:
+            return max(0.5, min(float(v), 80.0))
+        except (ValueError, TypeError):
+            return 4.0
+    return 4.0
+
+
+def _coerce_description(v: object) -> str:
+    if not v or (isinstance(v, str) and not v.strip()):
+        return ""
+    return str(v)
+
+
+def _coerce_artifact_hint(v: object) -> object:
+    """Accept string (title only) or dict with type coercion."""
+    if isinstance(v, str):
+        return {"type": "document", "title": v}
+    if isinstance(v, dict):
+        t = str(v.get("type", "document")).strip().lower()
+        if t not in _VALID_ARTIFACT_TYPES:
+            v["type"] = _ARTIFACT_TYPE_COERCE.get(t, "document")
+        return v
+    return v
+
+
 class ArtifactHint(BaseModel):
     type: str = Field(description="One of: spreadsheet, document, checklist, email, visual, code")
     title: str = Field(description="Descriptive title like 'Venue Comparison Matrix'")
 
 
+ArtifactHintInput = Annotated[ArtifactHint, BeforeValidator(_coerce_artifact_hint)]
+
+
 class EnrichedTask(BaseModel):
     """Agent 2 output per task: full details."""
     title: str
-    description: str = Field(description="2-4 sentences, specific and actionable")
+    description: Annotated[str, BeforeValidator(_coerce_description)] = Field(
+        default="", description="2-4 sentences, specific and actionable"
+    )
     grouping_value: str = Field(description="Slug of the grouping option this task belongs to")
     order: int = Field(default=0, description="Task order within plot")
-    status: str = Field(description="One of: todo, in_progress, review, done, cancelled")
-    priority: str = Field(description="One of: critical, high, medium, low")
-    estimate_hours: float = Field(description="Realistic hours estimate, 0.5-80")
+    status: Annotated[str, BeforeValidator(_coerce_status)] = Field(
+        default="todo", description="One of: todo, in_progress, review, done, cancelled"
+    )
+    priority: Annotated[str, BeforeValidator(_coerce_priority)] = Field(
+        default="medium", description="One of: critical, high, medium, low"
+    )
+    estimate_hours: Annotated[float, BeforeValidator(_coerce_estimate_hours)] = Field(
+        default=4.0, description="Realistic hours estimate, 0.5-80"
+    )
     blocked_by_titles: list[str] = Field(
         default_factory=list,
         description="EXACT titles of tasks that must complete before this one"
@@ -187,7 +278,7 @@ class EnrichedTask(BaseModel):
         default=None,
         description="Who does this: engineer, designer, pm, vendor, you, etc."
     )
-    artifact_hints: list[ArtifactHint] = Field(default_factory=list)
+    artifact_hints: list[ArtifactHintInput] = Field(default_factory=list)
     custom_property_values: list[TaskPropertyValue] = Field(
         default_factory=list,
         description="Values for custom properties defined at the plot level"
@@ -255,14 +346,14 @@ class NewTask(BaseModel):
     description: str
     grouping_value: str = Field(description="Slug of the grouping option this task belongs to")
     order: int
-    status: str = "todo"
-    priority: str = "medium"
-    estimate_hours: float = 4.0
+    status: Annotated[str, BeforeValidator(_coerce_status)] = "todo"
+    priority: Annotated[str, BeforeValidator(_coerce_priority)] = "medium"
+    estimate_hours: Annotated[float, BeforeValidator(_coerce_estimate_hours)] = 4.0
     blocked_by_titles: list[str] = Field(default_factory=list)
     checklist: list[ChecklistItemInput] = Field(default_factory=list)
     acceptance_criteria: list[str] = Field(default_factory=list)
     role: str | None = None
-    artifact_hints: list[ArtifactHint] = Field(default_factory=list)
+    artifact_hints: list[ArtifactHintInput] = Field(default_factory=list)
     custom_property_values: list[TaskPropertyValue] = Field(
         default_factory=list,
         description="Values for custom properties on this new task"

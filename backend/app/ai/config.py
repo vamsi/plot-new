@@ -101,7 +101,7 @@ ENRICHER_BATCH_SIZE = 3
 
 # Batch size for streaming pipeline (generation.py) — larger batches since
 # tasks are generated per-phase and arrive in bigger groups
-ENRICHER_BATCH_SIZE_STREAMING = 10
+ENRICHER_BATCH_SIZE_STREAMING = 5
 
 # Max concurrent enrichment API calls (Anthropic rate limit friendly)
 ENRICHER_MAX_CONCURRENT = 8

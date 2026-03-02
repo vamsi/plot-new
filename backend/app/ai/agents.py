@@ -278,6 +278,7 @@ class EnricherAgent:
         batch: list[dict],
         all_titles: list[str],
         batch_idx: int,
+        on_retry: "Callable[[int, int, Exception], None] | None" = None,
     ) -> list[EnrichedTask]:
         """Enrich a single batch of tasks."""
         batch_titles = {s["title"] for s in batch}
@@ -322,6 +323,7 @@ class EnricherAgent:
             output_model=EnricherOutput,
             max_tokens=token_budget,
             temperature=TEMP_DETAILS,
+            on_retry=on_retry,
         )
 
         logger.info(f"[Enricher] Batch {batch_idx + 1}: {len(result.tasks)} tasks")
