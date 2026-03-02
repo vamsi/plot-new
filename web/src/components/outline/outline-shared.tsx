@@ -1,17 +1,76 @@
 // =============================================================================
-// OUTLINE ARTIFACTS
-// Gallery of AI-generated artifact previews with type badges
+// OUTLINE SHARED — Common utilities for outline-view and outline-read-only
 // =============================================================================
 
 import { cn } from '@/lib/utils'
-import { useScrollReveal } from './use-outline-data'
-import type { SharedArtifact } from '@/types'
 
 // =============================================================================
-// TYPE CONFIG (emoji icons + subtle background colors)
+// STATUS
 // =============================================================================
 
-const TYPE_CONFIG: Record<string, { icon: string; bg: string }> = {
+export const STATUS_LABELS: Record<string, string> = {
+  todo: 'To Do',
+  in_progress: 'Doing',
+  review: 'Review',
+  done: 'Done',
+  cancelled: 'Cancelled',
+}
+
+export const STATUS_ORDER = ['todo', 'in_progress', 'review', 'done', 'cancelled'] as const
+
+export function StatusIcon({ status }: { status: string }) {
+  const size = 18
+  const label = STATUS_LABELS[status] || 'To Do'
+  let icon: React.ReactNode
+  switch (status) {
+    case 'done':
+      icon = (
+        <svg width={size} height={size} viewBox="0 0 18 18" fill="none">
+          <circle cx="9" cy="9" r="8" fill="var(--status-done)" />
+          <path d="M5.5 9.5l2.5 2.5 4.5-5" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )
+      break
+    case 'in_progress':
+      icon = (
+        <svg width={size} height={size} viewBox="0 0 18 18" fill="none">
+          <circle cx="9" cy="9" r="7.25" stroke="var(--status-doing)" strokeWidth="1.5" />
+          <path d="M9 5v4l2.5 2.5" stroke="var(--status-doing)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )
+      break
+    case 'review':
+      icon = (
+        <svg width={size} height={size} viewBox="0 0 18 18" fill="none">
+          <circle cx="9" cy="9" r="7.25" stroke="var(--status-review)" strokeWidth="1.5" />
+          <circle cx="9" cy="9" r="3" stroke="var(--status-review)" strokeWidth="1.5" />
+          <circle cx="9" cy="9" r="1" fill="var(--status-review)" />
+        </svg>
+      )
+      break
+    case 'cancelled':
+      icon = (
+        <svg width={size} height={size} viewBox="0 0 18 18" fill="none">
+          <circle cx="9" cy="9" r="7.25" stroke="var(--muted-foreground)" strokeWidth="1.5" opacity="0.5" />
+          <path d="M6.5 6.5l5 5M11.5 6.5l-5 5" stroke="var(--muted-foreground)" strokeWidth="1.5" strokeLinecap="round" opacity="0.5" />
+        </svg>
+      )
+      break
+    default: // todo
+      icon = (
+        <svg width={size} height={size} viewBox="0 0 18 18" fill="none">
+          <circle cx="9" cy="9" r="7.25" stroke="var(--status-todo)" strokeWidth="1.5" />
+        </svg>
+      )
+  }
+  return <span title={label}>{icon}</span>
+}
+
+// =============================================================================
+// ARTIFACT TYPE CONFIG
+// =============================================================================
+
+export const ARTIFACT_TYPE_CONFIG: Record<string, { icon: string; bg: string }> = {
   spreadsheet: { icon: '📊', bg: 'bg-emerald-500/10' },
   document: { icon: '📄', bg: 'bg-blue-500/10' },
   checklist: { icon: '✅', bg: 'bg-amber-500/10' },
@@ -21,11 +80,38 @@ const TYPE_CONFIG: Record<string, { icon: string; bg: string }> = {
   custom: { icon: '📎', bg: 'bg-gray-500/10' },
 }
 
+export function getArtifactTypeConfig(artifact: { artifact_type_key?: string; artifact_type: string }) {
+  const typeKey = artifact.artifact_type_key ?? artifact.artifact_type
+  return ARTIFACT_TYPE_CONFIG[typeKey] || ARTIFACT_TYPE_CONFIG.custom
+}
+
 // =============================================================================
-// ARTIFACT PREVIEW RENDERERS
+// HELPERS
 // =============================================================================
 
-function ArtifactPreview({ type, content }: { type: string; content: Record<string, unknown> }) {
+export function relativeTime(dateStr: string): string {
+  const now = Date.now()
+  const then = new Date(dateStr).getTime()
+  if (isNaN(then)) return ''
+  const diffMs = now - then
+  if (diffMs < 0) return ''
+  const diffMin = Math.floor(diffMs / 60_000)
+  if (diffMin < 1) return 'just now'
+  if (diffMin < 60) return `${diffMin}m ago`
+  const diffHr = Math.floor(diffMin / 60)
+  if (diffHr < 24) return `${diffHr}h ago`
+  const diffDay = Math.floor(diffHr / 24)
+  if (diffDay === 1) return 'yesterday'
+  if (diffDay < 30) return `${diffDay}d ago`
+  const diffMo = Math.floor(diffDay / 30)
+  return `${diffMo}mo ago`
+}
+
+// =============================================================================
+// ARTIFACT PREVIEW (for modal grid cards)
+// =============================================================================
+
+export function ArtifactPreview({ type, content }: { type: string; content: Record<string, unknown> }) {
   switch (type) {
     case 'spreadsheet': {
       const headers = (content.headers as string[]) || []
@@ -78,6 +164,7 @@ function ArtifactPreview({ type, content }: { type: string; content: Record<stri
     case 'code': {
       const code = String(content.content || '')
       const filename = String(content.filename || '')
+      if (!code) return null
       return (
         <div className="mt-2">
           {filename && <span className="text-[10px] text-muted-foreground font-mono">{filename}</span>}
@@ -100,85 +187,4 @@ function ArtifactPreview({ type, content }: { type: string; content: Record<stri
     default:
       return null
   }
-}
-
-// =============================================================================
-// MAIN COMPONENT
-// =============================================================================
-
-interface OutlineArtifactsProps {
-  artifacts: SharedArtifact[]
-  totalCount: number
-  onSwitchToViews?: () => void
-  animated?: boolean
-}
-
-export function OutlineArtifacts({
-  artifacts,
-  totalCount,
-  onSwitchToViews,
-  animated = true,
-}: OutlineArtifactsProps) {
-  const { ref, isVisible } = useScrollReveal(animated)
-
-  if (artifacts.length === 0) return null
-
-  return (
-    <div
-      ref={ref}
-      className={cn(
-        'transition-all duration-700 ease-out delay-200',
-        isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8',
-      )}
-    >
-      <div className="outline-section pb-8">
-        <div className="flex items-center justify-between mb-5">
-          <h2 className="outline-heading">
-            Key Artifacts
-          </h2>
-          {totalCount > artifacts.length && onSwitchToViews && (
-            <button
-              onClick={onSwitchToViews}
-              className="text-xs text-primary hover:underline"
-            >
-              View all {totalCount} artifacts
-            </button>
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {artifacts.map(artifact => {
-            const artifactTypeKey = artifact.artifact_type_key ?? artifact.artifact_type
-            const config = TYPE_CONFIG[artifactTypeKey] || TYPE_CONFIG.custom
-            const preview = artifact.preview_content || artifact.content || {}
-
-            return (
-              <div
-                key={artifact.id}
-                className="outline-card p-4 hover:shadow-sm transition-all"
-              >
-                {/* Header with emoji type badge */}
-                <div className="flex items-start gap-3 mb-2">
-                  <div className={cn('w-9 h-9 rounded-xl flex items-center justify-center text-base flex-shrink-0', config.bg)}>
-                    {config.icon}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <h4 className="text-sm font-medium text-foreground truncate">
-                      {artifact.title}
-                    </h4>
-                    <span className="text-xs text-muted-foreground">
-                      {artifact.type_label || artifact.artifact_type}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Type-specific preview */}
-                <ArtifactPreview type={artifactTypeKey} content={preview} />
-              </div>
-            )
-          })}
-        </div>
-      </div>
-    </div>
-  )
 }

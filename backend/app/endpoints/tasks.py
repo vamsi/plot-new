@@ -15,6 +15,8 @@ from sqlalchemy.orm import selectinload
 from app.core.auth_context import AuthContext, require_auth
 from app.models.task import Task, TaskActivity, TaskDependency
 from app.models.artifact import Artifact
+from app.models.thread import Thread, Message
+from app.models.enum import MessageRole
 from app.models.plot import Plot
 from app.models.property_value import PropertyValue
 from app.models.multi_select_value import MultiSelectValue
@@ -32,6 +34,24 @@ from app.schemas import (
 from app.services.events import emit_event
 
 router = APIRouter()
+
+
+# =============================================================================
+# SHARED SUBQUERIES
+# =============================================================================
+
+# Correlated subquery: last AI assistant message for each task (truncated to 150 chars).
+# Used in list_tasks and public share endpoints.
+LAST_AI_MSG_SUBQUERY = (
+    select(func.substr(Message.content, 1, 150))
+    .join(Thread, Message.thread_id == Thread.id)
+    .where(Thread.task_id == Task.id, Message.role == MessageRole.ASSISTANT)
+    .correlate(Task)
+    .order_by(Message.created_at.desc())
+    .limit(1)
+    .scalar_subquery()
+    .label("last_ai_message")
+)
 
 
 # =============================================================================
@@ -141,7 +161,7 @@ def task_to_response(task: Task) -> TaskResponse:
     )
 
 
-def task_to_list_response(task: Task, artifact_count: int = 0) -> TaskListResponse:
+def task_to_list_response(task: Task, artifact_count: int = 0, last_ai_message: str | None = None) -> TaskListResponse:
     return TaskListResponse(
         id=task.id,
         title=task.title,
@@ -155,6 +175,7 @@ def task_to_list_response(task: Task, artifact_count: int = 0) -> TaskListRespon
         assigned_to_id=task.assigned_to_id,
         dependency_count=len(task.dependencies) if task.dependencies else 0,
         artifact_count=artifact_count,
+        last_ai_message=last_ai_message,
         blocked_by=_build_dep_list(task.blocked_by_links, "depends_on_ref"),
         blocking=_build_dep_list(task.blocking_links, "task_ref"),
         properties=_build_properties_dict(task),
@@ -185,7 +206,7 @@ async def list_tasks(
     )
 
     query = (
-        select(Task, artifact_count_subq)
+        select(Task, artifact_count_subq, LAST_AI_MSG_SUBQUERY)
         .options(*TASK_EAGER_OPTIONS)
         .where(Task.plot_id == plot.id, Task.trashed_at.is_(None))
     )
@@ -198,7 +219,7 @@ async def list_tasks(
     result = await auth.db.execute(query)
     rows = result.all()
 
-    return [task_to_list_response(row[0], artifact_count=row[1]) for row in rows]
+    return [task_to_list_response(row[0], artifact_count=row[1], last_ai_message=row[2]) for row in rows]
 
 
 @router.post("/plots/{plot_id}/tasks", response_model=TaskResponse, status_code=201)

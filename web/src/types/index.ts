@@ -151,6 +151,7 @@ export interface Task {
   blocked_by?: DependencyInfo[]
   blocking?: DependencyInfo[]
   artifact_count?: number
+  last_ai_message?: string
   properties: Record<string, PropertyValueData>
   created_at: string
   updated_at: string
@@ -624,6 +625,7 @@ export interface SharedTask {
   due_date?: string
   plot_id: string
   parent_task_id?: string
+  last_ai_message?: string
   created_at: string
   updated_at: string
 }

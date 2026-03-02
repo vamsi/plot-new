@@ -579,14 +579,7 @@ export function SharedPlotPage() {
           <OutlineReadOnly
             data={data}
             artifacts={artifacts}
-            overviewHtml={plot.overview_html}
             onTaskClick={handleTaskClick}
-            onSwitchToViews={() => {
-              setMode('views')
-              if (sharedViews.length > 0) {
-                setActiveViewId(sharedViews[0].id)
-              }
-            }}
             onUseTemplate={handleFork}
             isForking={isForking}
           />

@@ -160,6 +160,7 @@ export interface VerifyCodeResponse {
 interface CreatePlotData {
   name: string
   description?: string
+  icon?: string
   goal?: string
   intent?: string
   start_date?: string

@@ -52,6 +52,7 @@ class SharedTaskResponse(BaseSchema):
     due_date: Optional[date]
     plot_id: UUID
     parent_task_id: Optional[UUID]
+    last_ai_message: Optional[str] = None
     created_at: datetime
     updated_at: datetime
 

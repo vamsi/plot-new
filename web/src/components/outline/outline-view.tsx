@@ -1,23 +1,100 @@
 // =============================================================================
-// OUTLINE VIEW (for PlotPage)
-// Rich presentation sections + optional notes editor
+// OUTLINE VIEW — Plot hero + task table
 // =============================================================================
 
-import { useMemo, useEffect } from 'react'
-import { useEditor, EditorContent } from '@tiptap/react'
-import { PenLine } from 'lucide-react'
-import { buildOutlineData } from './use-outline-data'
-import { OutlineHero } from './outline-hero'
-import { OutlineMetrics } from './outline-metrics'
-import { OutlineGroupTimeline } from './outline-phase-timeline'
-import { OutlineGroupTasks } from './outline-phase-tasks'
-import { OutlineRisks } from './outline-risks'
-import { OutlineArtifacts } from './outline-artifacts'
-import { OutlineExecutiveSummary } from './outline-executive-summary'
-import { createEditorExtensions, createSlashCommand, BubbleToolbar, FixedToolbar } from '@/components/plot-views/editor'
-import { useOutlineEdits } from '@/hooks/use-outline-edits'
-import type { OverviewData } from '@/hooks/use-outline-notes'
-import type { Plot, Task, Artifact, SharedTask } from '@/types'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import { ArtifactEditorModal } from '@/components/task-detail/artifact-editor-modal'
+import { EmojiPickerPopover } from '@/components/emoji-picker-popover'
+import { cn } from '@/lib/utils'
+import { api } from '@/lib/api'
+import { groupTasks } from '@/components/plot-views/shared'
+import { useActivePlotStore } from '@/stores/active-plot-store'
+import { usePlotLibraryStore } from '@/stores/plot-library-store'
+import {
+  StatusIcon,
+  ARTIFACT_TYPE_CONFIG,
+  getArtifactTypeConfig,
+  relativeTime,
+  ArtifactPreview,
+} from './outline-shared'
+import type { Plot, Task, Artifact } from '@/types'
+
+// =============================================================================
+// TASK ARTIFACTS MODAL
+// =============================================================================
+
+function TaskArtifactsModal({
+  open,
+  onOpenChange,
+  taskTitle,
+  artifacts,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  taskTitle: string
+  artifacts: Artifact[]
+}) {
+  const [openArtifact, setOpenArtifact] = useState<Artifact | null>(null)
+
+  return (
+    <>
+      {/* Hide (don't unmount) the gallery while the editor is open to preserve scroll position */}
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className={cn('sm:max-w-3xl max-h-[80vh] flex flex-col gap-0 p-0', openArtifact && 'hidden')}>
+          <div className="px-5 pt-5 pb-3 pr-10 flex items-center gap-3">
+            <DialogTitle className="text-base font-semibold truncate">{taskTitle}</DialogTitle>
+            <span className="text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
+              {artifacts.length} artifact{artifacts.length !== 1 ? 's' : ''}
+            </span>
+          </div>
+
+          <ScrollArea className="flex-1 px-5 pb-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {artifacts.map((artifact) => {
+                const typeKey = artifact.artifact_type_key ?? artifact.artifact_type
+                const config = ARTIFACT_TYPE_CONFIG[typeKey] || ARTIFACT_TYPE_CONFIG.custom
+                const preview = artifact.preview_content || artifact.content || {}
+
+                return (
+                  <button
+                    key={artifact.id}
+                    onClick={() => setOpenArtifact(artifact)}
+                    className="text-left p-4 rounded-lg border border-border bg-background hover:border-foreground/20 hover:shadow-sm transition-all group"
+                  >
+                    <div className="flex items-start gap-3 mb-1">
+                      <div className={cn('w-9 h-9 rounded-lg flex items-center justify-center text-base flex-shrink-0', config.bg)}>
+                        {config.icon}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <h4 className="text-sm font-medium text-foreground truncate group-hover:text-foreground/90">
+                          {artifact.title}
+                        </h4>
+                        <span className="text-[11px] text-muted-foreground">
+                          {artifact.type_label || artifact.artifact_type}
+                        </span>
+                      </div>
+                    </div>
+                    <ArtifactPreview type={typeKey} content={preview} />
+                  </button>
+                )
+              })}
+            </div>
+          </ScrollArea>
+        </DialogContent>
+      </Dialog>
+
+      {openArtifact && (
+        <ArtifactEditorModal
+          artifact={openArtifact}
+          open={!!openArtifact}
+          onClose={() => setOpenArtifact(null)}
+        />
+      )}
+    </>
+  )
+}
 
 // =============================================================================
 // PROPS
@@ -28,10 +105,6 @@ interface OutlineViewProps {
   plot: Plot
   tasks: Task[]
   artifacts?: Artifact[]
-  notesEnabled: boolean
-  initialContent: string
-  initialBlob?: Record<string, unknown>
-  onContentChange: (data: OverviewData) => void
   onTaskClick?: (taskId: string) => void
 }
 
@@ -44,138 +117,257 @@ export function OutlineView({
   plot,
   tasks,
   artifacts,
-  notesEnabled,
-  initialContent,
-  initialBlob,
-  onContentChange,
   onTaskClick,
 }: OutlineViewProps) {
-  const outline = useMemo(
-    () => buildOutlineData(plot, tasks, artifacts),
-    [plot, tasks, artifacts],
-  )
+  const [artifactModal, setArtifactModal] = useState<{ taskTitle: string; artifacts: Artifact[] } | null>(null)
+  const { setCurrentPlot } = useActivePlotStore()
 
-  const edits = useOutlineEdits({ plotId })
+  // Quiet save — optimistic update, no isLoading toggle (avoids full-page spinner flash)
+  const savePlotField = useCallback(async (data: Partial<Pick<Plot, 'name' | 'description' | 'icon'>>) => {
+    setCurrentPlot({ ...plot, ...data } as Plot)
+    try {
+      const updated = await api.updatePlot(plotId, data)
+      setCurrentPlot(updated)
+      const lib = usePlotLibraryStore.getState()
+      usePlotLibraryStore.setState({
+        plots: lib.plots.map((p) => (p.id === plotId ? updated : p)),
+      })
+    } catch {
+      setCurrentPlot(plot) // revert on error
+    }
+  }, [plot, plotId, setCurrentPlot])
 
-  const handleTaskClick = (task: SharedTask) => {
-    onTaskClick?.(task.id)
+  // Refs for blur-save comparison
+  const titleRef = useRef<HTMLInputElement>(null)
+  const descRef = useRef<HTMLTextAreaElement>(null)
+
+  const handleTitleBlur = useCallback(() => {
+    const val = titleRef.current?.value.trim()
+    if (val !== undefined && val !== plot.name) {
+      savePlotField({ name: val || 'Untitled' })
+    }
+  }, [plot.name, savePlotField])
+
+  const handleTitleKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      titleRef.current?.blur()
+    } else if (e.key === 'Escape') {
+      e.preventDefault()
+      if (titleRef.current) titleRef.current.value = plot.name
+      titleRef.current?.blur()
+    }
+  }, [plot.name])
+
+  const handleDescBlur = useCallback(() => {
+    const val = descRef.current?.value.trim() ?? ''
+    if (val !== (plot.description ?? '')) {
+      savePlotField({ description: val })
+    }
+  }, [plot.description, savePlotField])
+
+  const autoResizeTextarea = useCallback((e: React.FormEvent<HTMLTextAreaElement>) => {
+    const el = e.currentTarget
+    el.style.height = 'auto'
+    el.style.height = `${el.scrollHeight}px`
+  }, [])
+
+  // Auto-resize textarea to fit content on mount
+  useEffect(() => {
+    if (descRef.current) {
+      descRef.current.style.height = 'auto'
+      descRef.current.style.height = `${descRef.current.scrollHeight}px`
+    }
+  }, [])
+
+  // Group artifacts by task_id
+  const artifactsByTask = useMemo(() => {
+    const map = new Map<string, Artifact[]>()
+    for (const a of artifacts ?? []) {
+      const list = map.get(a.task_id)
+      if (list) list.push(a)
+      else map.set(a.task_id, [a])
+    }
+    return map
+  }, [artifacts])
+
+  // Group tasks (by primary property if available, otherwise status)
+  const nonEmptyGroups = useMemo(() => {
+    const groupBy = plot.primary_property_id
+      ? `prop:${plot.primary_property_id}`
+      : 'status'
+    const groups = groupTasks({
+      tasks,
+      groupBy,
+      propertyDefinitions: plot.property_definitions,
+      primaryPropertyId: plot.primary_property_id,
+    })
+    return groups
+      .filter(g => g.tasks.length > 0)
+      .map(g => ({
+        ...g,
+        tasks: [...g.tasks].sort((a, b) => a.order - b.order),
+      }))
+  }, [tasks, plot.primary_property_id, plot.property_definitions])
+
+  if (tasks.length === 0) {
+    return (
+      <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
+        No tasks yet
+      </div>
+    )
   }
 
-  // Tiptap editor for notes section
-  const slashCommand = useMemo(() => createSlashCommand(), [])
-  const extensions = useMemo(() => createEditorExtensions(slashCommand), [slashCommand])
-
-  const editor = useEditor({
-    extensions,
-    content: initialBlob || initialContent || '',
-    editorProps: {
-      attributes: {
-        class: 'overview-editor focus:outline-none min-h-[200px] px-5 py-4',
-      },
-    },
-    onUpdate: ({ editor: ed }) => {
-      onContentChange({
-        blob: ed.getJSON(),
-        text: ed.getText(),
-        html: ed.getHTML(),
-      })
-    },
-  })
-
-  // Sync content when initialBlob/initialContent changes (e.g. plot reload)
-  useEffect(() => {
-    if (!editor || editor.isFocused) return
-
-    if (initialBlob) {
-      const currentBlob = JSON.stringify(editor.getJSON())
-      const newBlob = JSON.stringify(initialBlob)
-      if (currentBlob !== newBlob) {
-        editor.commands.setContent(initialBlob)
-      }
-    } else if (initialContent !== undefined) {
-      const currentContent = editor.getHTML()
-      if (currentContent !== initialContent) {
-        editor.commands.setContent(initialContent || '')
-      }
-    }
-  }, [initialBlob, initialContent]) // eslint-disable-line react-hooks/exhaustive-deps
-
   return (
-    <div className="h-full overflow-y-auto py-2" id="plot-outline-view">
-      {/* Outline presentation sections */}
-      <OutlineHero
-        plotName={outline.plotName}
-        description={outline.description}
-        intent={outline.intent}
-        durationLabel={outline.durationLabel}
-        totalTasks={outline.totalTasks}
-        completedTasks={outline.completedTasks}
-        createdByName={outline.createdByName}
-        tags={outline.tags}
-        icon={plot.icon}
-        plotScore={outline.score}
-        animated={false}
-        onNameChange={(name) => edits.savePlotField('name', name)}
-        onDescriptionChange={(desc) => edits.savePlotField('description', desc)}
-        onIntentChange={(intent) => edits.savePlotField('intent', intent)}
-        onTagsChange={(tags) => edits.savePlotField('tags', tags)}
-        onIconChange={(icon) => edits.savePlotField('icon', icon)}
-      />
-
-      {/* Executive Summary */}
-      <OutlineExecutiveSummary summary={plot.executive_summary || ''} animated={false} />
-
-      <OutlineMetrics
-        completionPct={outline.completionPct}
-        completedTasks={outline.completedTasks}
-        totalTasks={outline.totalTasks}
-        durationLabel={outline.durationLabel}
-        totalHours={outline.totalHours}
-        riskCount={outline.riskCount}
-        groups={outline.groups}
-        animated={false}
-        startDate={plot.start_date}
-        endDate={plot.end_date}
-        onStartDateChange={(date) => edits.savePlotField('start_date', date)}
-        onEndDateChange={(date) => edits.savePlotField('end_date', date)}
-      />
-
-      <OutlineGroupTimeline groups={outline.groups} animated={false} />
-
-      <OutlineGroupTasks
-        groups={outline.groups}
-        onTaskClick={handleTaskClick}
-        animated={false}
-        onGroupUpdate={(groupId, data) => edits.saveGroupOption(groupId, data)}
-      />
-
-      <OutlineRisks
-        risks={plot.risks || []}
-        animated={false}
-        onRisksChange={(risks) => edits.saveRisks(risks)}
-      />
-
-      <OutlineArtifacts
-        artifacts={outline.topArtifacts}
-        totalCount={outline.totalArtifacts}
-        animated={false}
-      />
-
-      {/* Notes editor section */}
-      {notesEnabled && (
-        <div className="outline-section pb-12">
-          <div className="outline-card overflow-hidden">
-            <div className="flex items-center gap-2 px-5 py-3 border-b border-border bg-muted/30">
-              <PenLine size={14} className="text-muted-foreground" />
-              <span className="text-sm font-medium text-foreground">Notes</span>
-            </div>
-            {editor && <FixedToolbar editor={editor} />}
-            <div className="relative">
-              {editor && <BubbleToolbar editor={editor} />}
-              <EditorContent editor={editor} />
-            </div>
-          </div>
+    <div className="h-full overflow-y-auto" id="plot-outline-view">
+      {/* Hero header — inline editable */}
+      <div className="outline-section pt-10 pb-8 sm:pt-14 sm:pb-10 group">
+        <div className="mb-4">
+          <EmojiPickerPopover
+            value={plot.icon || null}
+            size="lg"
+            onChange={(emoji) => savePlotField({ icon: emoji })}
+            onRemove={() => savePlotField({ icon: '' })}
+          />
         </div>
+        {/* key={plot.id} resets defaultValue when navigating between plots */}
+        <input
+          ref={titleRef}
+          key={plot.id}
+          defaultValue={plot.name}
+          onBlur={handleTitleBlur}
+          onKeyDown={handleTitleKeyDown}
+          placeholder="Untitled"
+          className="display-title mb-4 bg-transparent outline-none w-full"
+        />
+        <textarea
+          ref={descRef}
+          key={`desc-${plot.id}`}
+          defaultValue={plot.description || ''}
+          onBlur={handleDescBlur}
+          onInput={autoResizeTextarea}
+          placeholder="Add a description..."
+          rows={1}
+          className="display-subtitle mb-6 bg-transparent outline-none resize-none w-full overflow-hidden placeholder:text-muted-foreground/40"
+        />
+      </div>
+
+      {/* Task table — full-width so row borders reach page edges */}
+      <div className="pb-12">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left text-xs text-muted-foreground uppercase tracking-wider">
+              <th className="pb-3 pt-3 pr-2 pl-6 sm:pl-8 font-medium w-10 sticky top-0 bg-background z-10 border-b border-border"></th>
+              <th className="pb-3 pt-3 pr-3 font-medium sticky top-0 bg-background z-10 border-b border-border">Task</th>
+              <th className="pb-3 pt-3 pr-3 font-medium w-[140px] sticky top-0 bg-background z-10 border-b border-border">Artifacts</th>
+              <th className="pb-3 pt-3 pr-6 sm:pr-8 font-medium w-[80px] text-right sticky top-0 bg-background z-10 border-b border-border">Updated</th>
+            </tr>
+          </thead>
+          <tbody>
+            {nonEmptyGroups.map((group, gi) => (
+              <Fragment key={group.id}>
+                {/* Group divider */}
+                {nonEmptyGroups.length > 1 && (
+                  <>
+                    {gi > 0 && <tr><td colSpan={4} className="h-9" /></tr>}
+                    <tr>
+                      <td colSpan={4} className="sticky top-[35px] z-[5] p-0">
+                        <div className="flex items-center justify-between py-2.5 px-6 sm:px-8 bg-muted">
+                          <span className="text-xs font-semibold tracking-tight text-foreground/60">
+                            {group.label}
+                          </span>
+                          <span className="text-[11px] text-muted-foreground/50 tabular-nums">
+                            {group.tasks.length}
+                          </span>
+                        </div>
+                      </td>
+                    </tr>
+                  </>
+                )}
+
+                {/* Tasks in this group */}
+                {group.tasks.map((task) => {
+                  const taskArtifacts = artifactsByTask.get(task.id) ?? []
+
+                  return (
+                    <tr
+                      key={task.id}
+                      className="border-b border-border/40 hover:bg-muted/30 transition-colors group"
+                    >
+                      {/* Status icon */}
+                      <td className="py-3 pr-2 pl-6 sm:pl-8">
+                        <StatusIcon status={task.status} />
+                      </td>
+
+                      {/* Task title + AI message subtitle */}
+                      <td className="py-3 pr-3">
+                        <button
+                          onClick={() => onTaskClick?.(task.id)}
+                          className="text-left"
+                        >
+                          <span className="font-medium text-foreground group-hover:text-primary transition-colors">
+                            {task.title}
+                          </span>
+                          {task.last_ai_message && (
+                            <p className="text-xs text-muted-foreground truncate max-w-md mt-0.5">
+                              {task.last_ai_message}
+                            </p>
+                          )}
+                        </button>
+                      </td>
+
+                      {/* Artifacts — emoji icon tiles, clickable */}
+                      <td className="py-3 pr-3">
+                        {taskArtifacts.length > 0 && (
+                          <button
+                            onClick={() => setArtifactModal({ taskTitle: task.title, artifacts: taskArtifacts })}
+                            className="flex items-center gap-1.5 hover:opacity-80 transition-opacity"
+                            title={taskArtifacts.map(a => a.title).join(', ')}
+                          >
+                            {taskArtifacts.slice(0, 3).map((a) => {
+                              const config = getArtifactTypeConfig(a)
+                              return (
+                                <span
+                                  key={a.id}
+                                  className={cn(
+                                    'w-8 h-8 rounded-md flex items-center justify-center text-base flex-shrink-0',
+                                    config.bg,
+                                  )}
+                                >
+                                  {config.icon}
+                                </span>
+                              )
+                            })}
+                            {taskArtifacts.length > 3 && (
+                              <span className="text-xs text-muted-foreground ml-0.5">
+                                +{taskArtifacts.length - 3}
+                              </span>
+                            )}
+                          </button>
+                        )}
+                      </td>
+
+                      {/* Updated */}
+                      <td className="py-3 pr-6 sm:pr-8 text-right text-xs text-muted-foreground whitespace-nowrap">
+                        {relativeTime(task.updated_at)}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Task Artifacts Modal */}
+      {artifactModal && (
+        <TaskArtifactsModal
+          open
+          onOpenChange={(open) => { if (!open) setArtifactModal(null) }}
+          taskTitle={artifactModal.taskTitle}
+          artifacts={artifactModal.artifacts}
+        />
       )}
     </div>
   )

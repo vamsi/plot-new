@@ -15,6 +15,7 @@ import { usePlotLibraryStore } from './plot-library-store'
 export interface CreatePlotInput {
   name: string
   description?: string
+  icon?: string
   goal?: string
   start_date?: string
   end_date?: string

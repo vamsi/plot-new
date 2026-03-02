@@ -26,6 +26,7 @@ from app.models.property_value import PropertyValue
 from app.models.plot_share import PlotShare
 from app.models.task import Task
 from app.models.artifact import Artifact
+from app.endpoints.tasks import LAST_AI_MSG_SUBQUERY
 from app.schemas.public import (
     SharedPlotResponse,
     SharedTaskResponse,
@@ -108,7 +109,7 @@ _PUBLIC_TASK_OPTIONS = (
 )
 
 
-def _shared_task_response(task: Task) -> SharedTaskResponse:
+def _shared_task_response(task: Task, last_ai_message: str | None = None) -> SharedTaskResponse:
     """Convert Task to public response - excludes ai_suggestions."""
     return SharedTaskResponse(
         id=task.id,
@@ -120,6 +121,7 @@ def _shared_task_response(task: Task) -> SharedTaskResponse:
         due_date=task.due_date,
         plot_id=task.plot_id,
         parent_task_id=task.parent_task_id,
+        last_ai_message=last_ai_message,
         created_at=task.created_at,
         updated_at=task.updated_at,
     )
@@ -232,14 +234,15 @@ async def get_shared_plot(
             detail="Share not found"
         )
 
-    # Get tasks for the plot (exclude trashed)
+    # Get tasks for the plot (exclude trashed) with last AI message
     result = await db.execute(
-        select(Task)
+        select(Task, LAST_AI_MSG_SUBQUERY)
         .options(*_PUBLIC_TASK_OPTIONS)
         .where(Task.plot_id == plot.id, Task.trashed_at.is_(None))
         .order_by(Task.order)
     )
-    tasks = result.scalars().all()
+    task_rows = result.all()
+    tasks = [row[0] for row in task_rows]
 
     # Increment view count
     await db.execute(
@@ -268,7 +271,7 @@ async def get_shared_plot(
 
     return SharedPlotWithTasksResponse(
         plot=_shared_plot_response(plot, include_overview=include_overview),
-        tasks=[_shared_task_response(t) for t in tasks],
+        tasks=[_shared_task_response(t, last_ai_message=msg) for t, msg in task_rows],
         views=shared_views,
         group_stats=group_stats,
     )
@@ -406,14 +409,15 @@ async def get_shared_plot_brief(
             detail="Share not found"
         )
 
-    # Get tasks (exclude trashed)
+    # Get tasks (exclude trashed) with last AI message
     result = await db.execute(
-        select(Task)
+        select(Task, LAST_AI_MSG_SUBQUERY)
         .options(*_PUBLIC_TASK_OPTIONS)
         .where(Task.plot_id == plot.id, Task.trashed_at.is_(None))
         .order_by(Task.order)
     )
-    tasks = result.scalars().all()
+    task_rows = result.all()
+    tasks = [row[0] for row in task_rows]
 
     # Get artifacts for all tasks
     result = await db.execute(
@@ -439,7 +443,7 @@ async def get_shared_plot_brief(
 
     return {
         "plot": _shared_plot_response(plot).model_dump(mode="json"),
-        "tasks": [_shared_task_response(t).model_dump(mode="json") for t in tasks],
+        "tasks": [_shared_task_response(t, last_ai_message=msg).model_dump(mode="json") for t, msg in task_rows],
         "artifacts": [_shared_artifact_response(a).model_dump(mode="json") for a in artifacts],
         "group_stats": [gs.model_dump(mode="json") for gs in group_stats],
     }

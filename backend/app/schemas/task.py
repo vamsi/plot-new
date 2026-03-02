@@ -100,6 +100,7 @@ class TaskListResponse(BaseResponseSchema):
     assigned_to_id: Optional[UUID]
     dependency_count: int = 0
     artifact_count: int = 0
+    last_ai_message: Optional[str] = None
     blocked_by: List[DependencyInfo] = []
     blocking: List[DependencyInfo] = []
     properties: dict = {}

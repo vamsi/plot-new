@@ -167,7 +167,6 @@ export function PlotPage() {
   }, [plotId])
 
   // Outline state
-  const notesEnabled = !!((currentPlot?.settings as Record<string, unknown> | undefined)?.outline_notes_enabled ?? (currentPlot?.settings as Record<string, unknown> | undefined)?.overview_enabled)
   const viewParam = searchParams.get('view')
   const isOutlineActive = viewParam === 'outline' || viewParam === 'overview'
 
@@ -188,14 +187,13 @@ export function PlotPage() {
     setAgentContext(prev => ({ ...prev, taskId: null, taskTitle: null }))
   }, [setSearchParams])
 
-  // Outline notes hook
+  // Outline artifacts
   const {
     artifacts: outlineArtifacts,
-    saveContent: saveOutlineNotesContent,
   } = useOutlineNotes({
     plotId: plotId || '',
     tasks: plot?.tasks ?? [],
-    enabled: notesEnabled && isOutlineActive,
+    enabled: isOutlineActive,
   })
 
   // Trash
@@ -696,10 +694,6 @@ export function PlotPage() {
                     plot={currentPlot!}
                     tasks={plot.tasks}
                     artifacts={outlineArtifacts}
-                    notesEnabled={notesEnabled}
-                    initialContent={currentPlot?.overview_html || ''}
-                    initialBlob={currentPlot?.overview_blob}
-                    onContentChange={saveOutlineNotesContent}
                     onTaskClick={handleTaskClick}
                   />
                 </div>
