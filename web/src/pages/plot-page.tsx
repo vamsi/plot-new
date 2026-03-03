@@ -4,7 +4,7 @@
 // =============================================================================
 
 import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react'
-import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
+import { useParams, useNavigate, useSearchParams, useLocation } from 'react-router-dom'
 import { usePlotData } from '@/hooks/use-plot-data'
 import { useViewManager } from '@/hooks/use-view-manager'
 import { AgentSidecar } from '@/components/agent-sidecar'
@@ -72,8 +72,10 @@ function getLayoutComponent(key: string): React.ComponentType<any> | undefined {
 export function PlotPage() {
   const { plotId, taskId: routeTaskId } = useParams<{ plotId: string; taskId?: string }>()
   const navigate = useNavigate()
+  const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
   const containerRef = useRef<HTMLDivElement>(null)
+  const withinPlotRef = useRef(false)
 
   // Plot data hook
   const {
@@ -332,16 +334,24 @@ export function PlotPage() {
         setAgentContext(prev => ({ ...prev, taskId: task.id, taskTitle: task.title }))
         // Navigate to task route using plot key and task key
         const plotRef = currentPlot?.key || plotId
-        navigate(`/plots/${plotRef}/tasks/${task.key}`)
+        navigate(`/plots/${plotRef}/tasks/${task.key}`, { state: { withinPlot: true } })
       }
     },
     [plot?.tasks, currentPlot?.key, plotId, navigate]
   )
 
+  useEffect(() => {
+    withinPlotRef.current = !!location.state?.withinPlot
+  }, [location.state])
+
   const handleInlineTaskBack = useCallback(() => {
-    setAgentContext(prev => ({ ...prev, taskId: null, taskTitle: null }))
-    const plotRef = currentPlot?.key || plotId
-    navigate(`/plots/${plotRef}`, { replace: true })
+    if (withinPlotRef.current) {
+      navigate(-1) // Browser back — restores previous task OR view with ?view= param
+    } else {
+      // Direct URL entry or external navigation — go to plot root
+      const plotRef = currentPlot?.key || plotId
+      navigate(`/plots/${plotRef}`, { replace: true })
+    }
   }, [currentPlot?.key, plotId, navigate])
 
   const handleContextChange = useCallback((context: AgentContext) => {
