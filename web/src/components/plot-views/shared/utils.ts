@@ -3,7 +3,7 @@
 // =============================================================================
 
 import type { Task, PropertyDefinition, PropertyValueData } from '@/types'
-import type { TaskGroup } from './types'
+import type { GroupableTask, TaskGroup } from './types'
 import { getStatusOptions, getPriorityOptions } from './constants'
 
 /**
@@ -147,8 +147,8 @@ export function comparePropertyValues(
 // GROUP TASKS
 // =============================================================================
 
-interface GroupTasksInput {
-  tasks: Task[]
+interface GroupTasksInput<T extends GroupableTask = Task> {
+  tasks: T[]
   groupBy: string   // 'status' | 'priority' | 'none' | `prop:${id}`
   propertyDefinitions?: PropertyDefinition[]
   /** Primary grouping property ID — used to translate legacy 'phase' groupBy */
@@ -158,8 +158,9 @@ interface GroupTasksInput {
 /**
  * Groups tasks according to the selected groupBy setting.
  * Always returns all groups (even empty ones) so they serve as DnD targets.
+ * Generic over T so both Task and SharedTask can be passed without casts.
  */
-export function groupTasks({ tasks, groupBy, propertyDefinitions, primaryPropertyId }: GroupTasksInput): TaskGroup[] {
+export function groupTasks<T extends GroupableTask = Task>({ tasks, groupBy, propertyDefinitions, primaryPropertyId }: GroupTasksInput<T>): TaskGroup<T>[] {
   // Backward compat: saved views may still have groupBy === 'phase'.
   // Translate to the plot's primary grouping property if available.
   let effectiveGroupBy = groupBy
@@ -181,11 +182,11 @@ export function groupTasks({ tasks, groupBy, propertyDefinitions, primaryPropert
   }
 
   if (effectiveGroupBy === 'status') {
-    return groupByStatus(tasks, propertyDefinitions)
+    return groupByStatus<T>(tasks, propertyDefinitions)
   }
 
   if (effectiveGroupBy === 'priority') {
-    return groupByPriority(tasks, propertyDefinitions)
+    return groupByPriority<T>(tasks, propertyDefinitions)
   }
 
   // Custom property: `prop:{id}`
@@ -193,7 +194,7 @@ export function groupTasks({ tasks, groupBy, propertyDefinitions, primaryPropert
     const propId = effectiveGroupBy.slice(5)
     const propDef = propertyDefinitions?.find(pd => pd.id === propId)
     if (propDef && propDef.property_type === 'select') {
-      return groupBySelectProperty(tasks, propDef)
+      return groupBySelectProperty<T>(tasks, propDef)
     }
     // Unsupported property type — fall back to single group
     return [{
@@ -217,9 +218,9 @@ export function groupTasks({ tasks, groupBy, propertyDefinitions, primaryPropert
   }]
 }
 
-function groupByStatus(tasks: Task[], propertyDefinitions?: PropertyDefinition[]): TaskGroup[] {
+function groupByStatus<T extends GroupableTask>(tasks: T[], propertyDefinitions?: PropertyDefinition[]): TaskGroup<T>[] {
   const resolvedOptions = getStatusOptions(propertyDefinitions)
-  const tasksByStatus = new Map<string, Task[]>()
+  const tasksByStatus = new Map<string, T[]>()
   for (const opt of resolvedOptions) {
     tasksByStatus.set(opt.value, [])
   }
@@ -249,13 +250,13 @@ function groupByStatus(tasks: Task[], propertyDefinitions?: PropertyDefinition[]
   })
 }
 
-function groupByPriority(tasks: Task[], propertyDefinitions?: PropertyDefinition[]): TaskGroup[] {
+function groupByPriority<T extends GroupableTask>(tasks: T[], propertyDefinitions?: PropertyDefinition[]): TaskGroup<T>[] {
   const resolvedOptions = getPriorityOptions(propertyDefinitions)
-  const tasksByPriority = new Map<string, Task[]>()
+  const tasksByPriority = new Map<string, T[]>()
   for (const opt of resolvedOptions) {
     tasksByPriority.set(opt.value, [])
   }
-  const noPriority: Task[] = []
+  const noPriority: T[] = []
 
   for (const task of tasks) {
     if (!task.priority) {
@@ -270,7 +271,7 @@ function groupByPriority(tasks: Task[], propertyDefinitions?: PropertyDefinition
     }
   }
 
-  const groups: TaskGroup[] = resolvedOptions.map(opt => {
+  const groups: TaskGroup<T>[] = resolvedOptions.map(opt => {
     const groupTasks = tasksByPriority.get(opt.value) ?? []
     return {
       id: opt.value,
@@ -299,13 +300,13 @@ function groupByPriority(tasks: Task[], propertyDefinitions?: PropertyDefinition
   return groups
 }
 
-function groupBySelectProperty(tasks: Task[], propDef: PropertyDefinition): TaskGroup[] {
+function groupBySelectProperty<T extends GroupableTask>(tasks: T[], propDef: PropertyDefinition): TaskGroup<T>[] {
   const options = [...propDef.options].sort((a, b) => a.order - b.order)
-  const tasksByOption = new Map<string, Task[]>()
+  const tasksByOption = new Map<string, T[]>()
   for (const opt of options) {
     tasksByOption.set(opt.id, [])
   }
-  const uncategorized: Task[] = []
+  const uncategorized: T[] = []
 
   for (const task of tasks) {
     const propValue = task.properties?.[propDef.id]
@@ -317,7 +318,7 @@ function groupBySelectProperty(tasks: Task[], propDef: PropertyDefinition): Task
     }
   }
 
-  const groups: TaskGroup[] = options.map(opt => {
+  const groups: TaskGroup<T>[] = options.map(opt => {
     const groupTasks = tasksByOption.get(opt.id) ?? []
     return {
       id: opt.id,

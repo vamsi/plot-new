@@ -4,6 +4,17 @@
 
 import type { Task, PlotCollaborator, PropertyDefinition, PropertyValueData } from '@/types'
 
+/**
+ * Minimal fields required by groupTasks().
+ * Both Task and SharedTask satisfy this interface, eliminating the need for casts.
+ */
+export interface GroupableTask {
+  id: string
+  status: string
+  priority: string | null
+  properties: Record<string, PropertyValueData>
+}
+
 /** Variant for custom property editors: full (detail panel), compact (card), cell (grid) */
 export type EditorVariant = 'full' | 'compact' | 'cell'
 
@@ -58,8 +69,9 @@ export interface LayoutProps {
 /**
  * A group of tasks, produced by groupTasks().
  * Used by Board (columns), List (collapsible sections), and Grid (group header rows).
+ * Generic over T so read-only views can use SharedTask without casts.
  */
-export interface TaskGroup {
+export interface TaskGroup<T extends GroupableTask = Task> {
   /** Unique group identifier (status value, priority value, option id, or '__ungrouped__') */
   id: string
   /** Display label */
@@ -67,7 +79,7 @@ export interface TaskGroup {
   /** Optional color indicator (hex) */
   color?: string
   /** Tasks belonging to this group */
-  tasks: Task[]
+  tasks: T[]
   /** Which task field this group corresponds to */
   fieldKey: 'status' | 'priority' | 'none' | string  // string for `prop:{id}`
   /** Value to assign when a task is dragged into this group */

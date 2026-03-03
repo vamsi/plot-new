@@ -14,6 +14,7 @@ export {
   TASK_ROW_HEIGHT,
   TASK,
   GRID_VIEW,
+  GRID_COL_WIDTHS,
   TIMELINE_VIEW,
   // Calendar
   CALENDAR,

@@ -40,12 +40,47 @@ export const TASK = {
 export const GRID_VIEW = {
   ROW_HEIGHT: TASK_ROW_HEIGHT,
   HEADER_HEIGHT: 36,
+  TITLE_DEFAULT_WIDTH: 260,
+} as const
+
+/** Default pixel widths for grid columns, shared between authenticated and read-only views */
+export const GRID_COL_WIDTHS = {
+  system: {
+    status: 132,
+    priority: 112,
+    due_date: 120,
+    assigned_to: 96,
+  },
+  type: {
+    text: 176,
+    number: 100,
+    select: 164,
+    multi_select: 200,
+    date: 120,
+    checkbox: 64,
+    url: 176,
+    person: 96,
+  },
 } as const
 
 export const TIMELINE_VIEW = {
   CELL_WIDTH: 48,
   ROW_HEIGHT: TASK_ROW_HEIGHT,
   HEADER_HEIGHT: 48,
+  /** Day column width in read-only Gantt chart */
+  DAY_WIDTH: 36,
+  /** Default bar span in days when no start_date is provided */
+  DEFAULT_SPAN: 7,
+  /** Days to show before today */
+  DAYS_BEFORE: 14,
+  /** Total visible days in the viewport */
+  DAYS_TO_SHOW: 120,
+  /** Navigation step in days (left/right arrows) */
+  NAV_STEP: 30,
+  /** Gantt header height including month + day rows */
+  GANTT_HEADER_HEIGHT: 52,
+  /** Left panel width for task names */
+  LEFT_PANEL_WIDTH: 240,
 } as const
 
 // =============================================================================

@@ -629,6 +629,7 @@ export interface SharedTask {
   plot_id: string
   parent_task_id?: string
   last_ai_message?: string
+  properties: Record<string, PropertyValueData>
   created_at: string
   updated_at: string
 }
@@ -656,7 +657,7 @@ export interface SharedView {
   layout: LayoutType
   config?: {
     searchQuery?: string
-    filters?: { status?: string[]; priority?: string[] }
+    filters?: { status?: string[]; priority?: string[]; customProperties?: Record<string, string[]> }
     sort?: { field: string; direction: 'asc' | 'desc' }
     settings?: {
       showCompleted?: boolean

@@ -61,7 +61,7 @@ LAST_AI_MSG_SUBQUERY = (
 from app.services.system_properties import extract_priority as _extract_priority
 
 
-def _build_properties_dict(task: Task) -> dict:
+def build_properties_dict(task: Task) -> dict:
     """Build properties dict keyed by property_definition ID for API response."""
     props: dict = {}
 
@@ -173,7 +173,7 @@ def task_to_response(task: Task, plot_key: str | None = None) -> TaskResponse:
         dependency_ids=[dep.id for dep in task.dependencies] if task.dependencies else [],
         blocked_by=_build_dep_list(task.blocked_by_links, "depends_on_ref"),
         blocking=_build_dep_list(task.blocking_links, "task_ref"),
-        properties=_build_properties_dict(task),
+        properties=build_properties_dict(task),
         created_at=task.created_at,
         updated_at=task.updated_at,
     )
@@ -198,7 +198,7 @@ def task_to_list_response(task: Task, artifact_count: int = 0, last_ai_message: 
         last_ai_message=last_ai_message,
         blocked_by=_build_dep_list(task.blocked_by_links, "depends_on_ref"),
         blocking=_build_dep_list(task.blocking_links, "task_ref"),
-        properties=_build_properties_dict(task),
+        properties=build_properties_dict(task),
         created_at=task.created_at,
         updated_at=task.updated_at,
     )
@@ -359,7 +359,7 @@ async def list_all_user_tasks(
             assigned_to_id=task.assigned_to_id,
             dependency_count=len(task.dependencies) if task.dependencies else 0,
             artifact_count=artifact_count,
-            properties=_build_properties_dict(task),
+            properties=build_properties_dict(task),
             plot_id=task.plot_id,
             plot_name=plot_name,
             created_at=task.created_at,

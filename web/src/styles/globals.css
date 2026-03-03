@@ -333,6 +333,21 @@
   @apply w-4 h-4 text-muted-foreground/60 flex-shrink-0;
 }
 
+/* ─── Read-only / shared view layout ─── */
+
+@utility page-container {
+  @apply max-w-[1440px] mx-auto px-6;
+}
+
+@utility view-infobar {
+  @apply h-10 flex items-center justify-between mx-4 mt-3 px-4
+         rounded-xl bg-card/80 backdrop-blur-sm border border-border/50 flex-shrink-0;
+}
+
+@utility view-content-box {
+  @apply border border-border/50 rounded-xl overflow-hidden;
+}
+
 /* ─── Outline view ─── */
 
 @utility outline-section {

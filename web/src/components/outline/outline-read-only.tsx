@@ -4,10 +4,12 @@
 // =============================================================================
 
 import { Fragment, useMemo, useState } from 'react'
+import { ArrowLeft } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/utils'
 import { OutlineFooter } from './outline-footer'
+import { ArtifactRenderer } from '@/components/task-detail'
 import {
   STATUS_LABELS,
   STATUS_ORDER,
@@ -34,6 +36,41 @@ function SharedTaskArtifactsModal({
   taskTitle: string
   artifacts: SharedArtifact[]
 }) {
+  const [openArtifact, setOpenArtifact] = useState<SharedArtifact | null>(null)
+
+  // If viewing a single artifact, show its full content
+  if (openArtifact) {
+    const config = getArtifactTypeConfig(openArtifact)
+    return (
+      <Dialog open={open} onOpenChange={(v) => { if (!v) { setOpenArtifact(null); onOpenChange(false) } }}>
+        <DialogContent className="sm:max-w-3xl max-h-[80vh] flex flex-col gap-0 p-0">
+          <div className="px-5 pt-5 pb-3 pr-10 flex items-center gap-3 flex-shrink-0">
+            <button
+              onClick={() => setOpenArtifact(null)}
+              className="p-1 -ml-1 rounded-md hover:bg-muted transition-colors text-muted-foreground flex-shrink-0"
+              aria-label="Back"
+            >
+              <ArrowLeft size={16} />
+            </button>
+            <span className={cn('w-8 h-8 rounded-md flex items-center justify-center text-base flex-shrink-0', config.bg)}>
+              {config.icon}
+            </span>
+            <DialogTitle className="text-base font-semibold truncate">{openArtifact.title}</DialogTitle>
+            <span className="text-[10px] font-medium text-muted-foreground bg-muted px-2 py-0.5 rounded uppercase tracking-wider flex-shrink-0">
+              {openArtifact.type_label || openArtifact.artifact_type}
+            </span>
+          </div>
+          <div className="overflow-y-auto px-5 pb-5">
+            <ArtifactRenderer
+              type={openArtifact.artifact_type_key ?? String(openArtifact.artifact_type)}
+              content={openArtifact.content}
+            />
+          </div>
+        </DialogContent>
+      </Dialog>
+    )
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-3xl max-h-[80vh] flex flex-col gap-0 p-0">
@@ -52,9 +89,10 @@ function SharedTaskArtifactsModal({
               const preview = artifact.preview_content || artifact.content || {}
 
               return (
-                <div
+                <button
                   key={artifact.id}
-                  className="p-4 rounded-lg border border-border bg-background"
+                  onClick={() => setOpenArtifact(artifact)}
+                  className="p-4 rounded-lg border border-border bg-background text-left hover:border-primary/30 hover:shadow-sm transition-all"
                 >
                   <div className="flex items-start gap-3 mb-1">
                     <div className={cn('w-9 h-9 rounded-lg flex items-center justify-center text-base flex-shrink-0', config.bg)}>
@@ -70,7 +108,7 @@ function SharedTaskArtifactsModal({
                     </div>
                   </div>
                   <ArtifactPreview type={typeKey} content={preview} />
-                </div>
+                </button>
               )
             })}
           </div>
@@ -156,20 +194,21 @@ export function OutlineReadOnly({
         )}
       </div>
 
-      {/* Task table — full-width so row borders reach page edges */}
-      <div className="pb-12">
+      {/* Task table — aligned with hero via outline-section, bordered container */}
+      <div className="outline-section pb-8">
         {tasks.length === 0 ? (
           <div className="flex items-center justify-center py-20 text-muted-foreground text-sm">
             No tasks yet
           </div>
         ) : (
+          <div className="view-content-box">
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-xs text-muted-foreground uppercase tracking-wider">
-                <th className="pb-3 pt-3 pr-2 pl-6 sm:pl-8 font-medium w-10 sticky top-0 bg-background-secondary z-10 border-b border-border"></th>
-                <th className="pb-3 pt-3 pr-3 font-medium sticky top-0 bg-background-secondary z-10 border-b border-border">Task</th>
-                <th className="pb-3 pt-3 pr-3 font-medium w-[140px] sticky top-0 bg-background-secondary z-10 border-b border-border">Artifacts</th>
-                <th className="pb-3 pt-3 pr-6 sm:pr-8 font-medium w-[80px] text-right sticky top-0 bg-background-secondary z-10 border-b border-border">Updated</th>
+                <th className="pb-3 pt-3 pr-2 pl-4 font-medium w-10 sticky top-0 bg-card z-10 border-b border-border"></th>
+                <th className="pb-3 pt-3 pr-3 font-medium sticky top-0 bg-card z-10 border-b border-border">Task</th>
+                <th className="pb-3 pt-3 pr-3 font-medium w-[140px] sticky top-0 bg-card z-10 border-b border-border">Artifacts</th>
+                <th className="pb-3 pt-3 pr-4 font-medium w-[80px] text-right sticky top-0 bg-card z-10 border-b border-border">Updated</th>
               </tr>
             </thead>
             <tbody>
@@ -181,7 +220,7 @@ export function OutlineReadOnly({
                       {gi > 0 && <tr><td colSpan={4} className="h-9" /></tr>}
                       <tr>
                         <td colSpan={4} className="sticky top-[35px] z-[5] p-0">
-                          <div className="flex items-center justify-between py-2.5 px-6 sm:px-8 bg-muted">
+                          <div className="flex items-center justify-between py-2.5 px-4 bg-muted">
                             <span className="text-xs font-semibold tracking-tight text-foreground/60">
                               {group.label}
                             </span>
@@ -201,19 +240,20 @@ export function OutlineReadOnly({
                     return (
                       <tr
                         key={task.id}
-                        className="border-b border-border/40 hover:bg-muted/30 transition-colors group"
+                        onClick={() => onTaskClick(task)}
+                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTaskClick(task) } }}
+                        tabIndex={0}
+                        role="button"
+                        className="border-b border-border/40 hover:bg-muted/30 transition-colors group cursor-pointer"
                       >
                         {/* Status icon */}
-                        <td className="py-3 pr-2 pl-6 sm:pl-8">
+                        <td className="py-3 pr-2 pl-4">
                           <StatusIcon status={task.status} />
                         </td>
 
                         {/* Task title + AI message subtitle */}
                         <td className="py-3 pr-3">
-                          <button
-                            onClick={() => onTaskClick(task)}
-                            className="text-left"
-                          >
+                          <div className="text-left">
                             <span className="font-medium text-foreground group-hover:text-primary transition-colors">
                               {task.title}
                             </span>
@@ -222,14 +262,14 @@ export function OutlineReadOnly({
                                 {task.last_ai_message}
                               </p>
                             )}
-                          </button>
+                          </div>
                         </td>
 
                         {/* Artifacts — emoji icon tiles, clickable */}
                         <td className="py-3 pr-3">
                           {taskArtifacts.length > 0 && (
                             <button
-                              onClick={() => setArtifactModal({ taskTitle: task.title, artifacts: taskArtifacts })}
+                              onClick={(e) => { e.stopPropagation(); setArtifactModal({ taskTitle: task.title, artifacts: taskArtifacts }) }}
                               className="flex items-center gap-1.5 hover:opacity-80 transition-opacity"
                               title={taskArtifacts.map(a => a.title).join(', ')}
                             >
@@ -257,7 +297,7 @@ export function OutlineReadOnly({
                         </td>
 
                         {/* Updated */}
-                        <td className="py-3 pr-6 sm:pr-8 text-right text-xs text-muted-foreground whitespace-nowrap">
+                        <td className="py-3 pr-4 text-right text-xs text-muted-foreground whitespace-nowrap">
                           {relativeTime(task.updated_at)}
                         </td>
                       </tr>
@@ -267,6 +307,7 @@ export function OutlineReadOnly({
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </div>
 

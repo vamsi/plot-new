@@ -23,6 +23,7 @@ from app.models.plot import Plot
 from app.endpoints.properties import propdef_to_response as _propdef_response
 from app.models.property_definition import PropertyDefinition
 from app.models.property_value import PropertyValue
+from app.models.multi_select_value import MultiSelectValue
 from app.models.plot_share import PlotShare
 from app.models.task import Task
 from app.models.artifact import Artifact
@@ -58,9 +59,9 @@ def _normalize_risks(raw_risks: list | None) -> list[dict]:
 
 def _shared_plot_response(plot: Plot, include_overview: bool = True) -> SharedPlotResponse:
     """Convert Plot to public response with outline data."""
-    settings = plot.settings or {}
+    plot_settings = plot.settings or {}
     overview_enabled = bool(
-        settings.get("outline_notes_enabled") or settings.get("overview_enabled")
+        plot_settings.get("outline_notes_enabled") or plot_settings.get("overview_enabled")
     )
 
     # Creator name (requires joinedload on created_by)
@@ -100,12 +101,14 @@ def _shared_plot_response(plot: Plot, include_overview: bool = True) -> SharedPl
 
 
 from app.services.system_properties import extract_priority as _extract_priority
+from app.endpoints.tasks import build_properties_dict
 
 
-# Eager-load options for public task queries (property_values → option + definition)
+# Eager-load options for public task queries (property_values + multi_select_values)
 _PUBLIC_TASK_OPTIONS = (
     selectinload(Task.property_values).selectinload(PropertyValue.option),
     selectinload(Task.property_values).selectinload(PropertyValue.property_definition),
+    selectinload(Task.multi_select_values).selectinload(MultiSelectValue.option),
 )
 
 
@@ -118,10 +121,12 @@ def _shared_task_response(task: Task, last_ai_message: str | None = None) -> Sha
         status=task.status,
         priority=_extract_priority(task),
         order=task.order,
+        start_date=task.start_date,
         due_date=task.due_date,
         plot_id=task.plot_id,
         parent_task_id=task.parent_task_id,
         last_ai_message=last_ai_message,
+        properties=build_properties_dict(task),
         created_at=task.created_at,
         updated_at=task.updated_at,
     )

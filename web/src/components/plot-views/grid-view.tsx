@@ -18,7 +18,7 @@ import { Paperclip, Expand, ChevronRight } from 'lucide-react'
 import { ChevronDownIcon, ChevronUpIcon } from '@/components/icons'
 import { ArtifactPreviewModal } from './shared'
 import { cn } from '@/lib/utils'
-import { PRIORITY_ORDER, STATUS_ORDER, GRID_VIEW } from '@/constants'
+import { PRIORITY_ORDER, STATUS_ORDER, GRID_VIEW, GRID_COL_WIDTHS } from '@/constants'
 import { usePlotConfigStore } from '@/stores/plot-config-store'
 import type { Task, PlotCollaborator, PropertyDefinition } from '@/types'
 
@@ -58,29 +58,14 @@ const COL_SELECT = 0
 const COL_DONE = 1
 const COL_TITLE = 2
 
-// Pixel widths for system columns
-const SYS_WIDTH: Record<string, number> = {
-  status: 132,
-  priority: 112,
-  due_date: 120,
-  assigned_to: 96,
-}
-
-const TYPE_WIDTH: Record<string, number> = {
-  text: 176,
-  number: 100,
-  select: 164,
-  multi_select: 200,
-  date: 120,
-  checkbox: 64,
-  url: 176,
-  person: 96,
-}
+// Pixel widths from shared constants
+const SYS_WIDTH: Record<string, number> = { ...GRID_COL_WIDTHS.system }
+const TYPE_WIDTH: Record<string, number> = { ...GRID_COL_WIDTHS.type }
 
 const MIN_COL_W = 60
 const SELECT_W = 36
 const DONE_W = 32
-const TITLE_DEFAULT_W = 260
+const TITLE_DEFAULT_W = GRID_VIEW.TITLE_DEFAULT_WIDTH
 const TITLE_MIN_W = 180
 const ROW_H = GRID_VIEW.ROW_HEIGHT
 const HEADER_H = GRID_VIEW.HEADER_HEIGHT
@@ -391,7 +376,7 @@ export function GridView({
   // ---------------------------------------------------------------------------
   // Auto-fit title column to fill available width on first load
   // ---------------------------------------------------------------------------
-  const [autoTitleWidth, setAutoTitleWidth] = useState(TITLE_DEFAULT_W)
+  const [autoTitleWidth, setAutoTitleWidth] = useState<number>(TITLE_DEFAULT_W)
 
   useEffect(() => {
     const el = gridRef.current

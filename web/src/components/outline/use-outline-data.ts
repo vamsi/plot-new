@@ -154,7 +154,7 @@ function buildGroupsFromProperty(
         priority: t.priority,
         order: t.order,
         due_date: t.due_date,
-
+        properties: t.properties || {},
         plot_id: t.plot_id,
         parent_task_id: t.parent_task_id,
         created_at: t.created_at,
@@ -182,7 +182,7 @@ function buildGroupsFromProperty(
         priority: t.priority,
         order: t.order,
         due_date: t.due_date,
-
+        properties: t.properties || {},
         plot_id: t.plot_id,
         parent_task_id: t.parent_task_id,
         created_at: t.created_at,

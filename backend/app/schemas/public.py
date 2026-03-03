@@ -2,6 +2,7 @@
 from typing import Any, Optional, List
 from uuid import UUID
 from datetime import date, datetime
+from pydantic import Field
 from app.schemas.base import BaseSchema
 from app.schemas.property import PropertyDefinitionResponse
 from app.models.enum import ArtifactType
@@ -49,10 +50,12 @@ class SharedTaskResponse(BaseSchema):
     status: str
     priority: Optional[str] = None
     order: int
+    start_date: Optional[date]
     due_date: Optional[date]
     plot_id: UUID
     parent_task_id: Optional[UUID]
     last_ai_message: Optional[str] = None
+    properties: dict[str, Any] = Field(default_factory=dict)
     created_at: datetime
     updated_at: datetime
 
