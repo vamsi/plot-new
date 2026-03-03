@@ -27,21 +27,24 @@ export const INSIGHTS_PANEL = {
 // TASK DIMENSIONS
 // =============================================================================
 
+/** Unified task row height used across list, grid, and timeline views */
+export const TASK_ROW_HEIGHT = 42
+
 export const TASK = {
-  ROW_HEIGHT: 48,
+  ROW_HEIGHT: TASK_ROW_HEIGHT,
   HEADER_HEIGHT: 36,
   COLUMN_WIDTH: 300,
   GAP: 10,
 } as const
 
 export const GRID_VIEW = {
-  ROW_HEIGHT: 40,
+  ROW_HEIGHT: TASK_ROW_HEIGHT,
   HEADER_HEIGHT: 36,
 } as const
 
 export const TIMELINE_VIEW = {
   CELL_WIDTH: 48,
-  ROW_HEIGHT: 40,
+  ROW_HEIGHT: TASK_ROW_HEIGHT,
   HEADER_HEIGHT: 48,
 } as const
 

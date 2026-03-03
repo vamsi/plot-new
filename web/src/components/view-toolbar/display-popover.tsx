@@ -5,6 +5,7 @@
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Button } from '@/components/ui/button'
+import { Select } from '@/components/ui/select'
 import { SlidersHorizontal } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { PropertyDefinition } from '@/types'
@@ -124,38 +125,39 @@ export function DisplayPopover({
         <div className="border-t border-border px-3 py-3 space-y-1.5">
           <label className="text-xs font-medium text-muted-foreground">Order by</label>
           <div className="flex items-center gap-2">
-            <select
-              value={sort.field}
-              onChange={(e) => onSortChange({ ...sort, field: e.target.value })}
-              className="flex-1 h-8 px-2 text-sm bg-secondary rounded-md border-none outline-hidden focus:ring-2 focus:ring-primary/50 text-foreground"
-            >
-              {dynamicSortOptions.map((opt) => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
-              ))}
-            </select>
-            <select
-              value={sort.direction}
-              onChange={(e) => onSortChange({ ...sort, direction: e.target.value as SortState['direction'] })}
-              className="w-20 h-8 px-2 text-sm bg-secondary rounded-md border-none outline-hidden focus:ring-2 focus:ring-primary/50 text-foreground"
-            >
-              <option value="asc">Asc</option>
-              <option value="desc">Desc</option>
-            </select>
+            <div className="flex-1 min-w-0">
+              <Select
+                value={sort.field}
+                onChange={(e) => onSortChange({ ...sort, field: e.target.value })}
+              >
+                {dynamicSortOptions.map((opt) => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                ))}
+              </Select>
+            </div>
+            <div className="w-20 flex-shrink-0">
+              <Select
+                value={sort.direction}
+                onChange={(e) => onSortChange({ ...sort, direction: e.target.value as SortState['direction'] })}
+              >
+                <option value="asc">Asc</option>
+                <option value="desc">Desc</option>
+              </Select>
+            </div>
           </div>
         </div>
 
         {/* Group by */}
         <div className="border-t border-border px-3 py-3 space-y-1.5">
           <label className="text-xs font-medium text-muted-foreground">Group by</label>
-          <select
+          <Select
             value={settings.groupBy ?? 'status'}
             onChange={(e) => onSettingsChange({ ...settings, groupBy: e.target.value })}
-            className="w-full h-8 px-2 text-sm bg-secondary rounded-md border-none outline-hidden focus:ring-2 focus:ring-primary/50 text-foreground"
           >
             {groupByOptions.map(opt => (
               <option key={opt.value} value={opt.value}>{opt.label}</option>
             ))}
-          </select>
+          </Select>
         </div>
 
         {/* Show completed, Show checkbox & Compact mode */}

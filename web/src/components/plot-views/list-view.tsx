@@ -31,6 +31,12 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import {
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+} from '@/components/ui/popover'
+import { TASK_ROW_HEIGHT } from '@/constants'
 import { ChevronRightIcon, PlusIcon } from '@/components/icons'
 import { MoreHorizontal, Paperclip, Expand, Sparkles } from 'lucide-react'
 import { ArtifactPreviewModal } from './shared'
@@ -43,13 +49,13 @@ import {
   type TaskGroup,
   groupTasks,
   getProgressColorClass,
-  getPropertyDisplayValue,
   getStatusConfig,
   STATUS_OPTIONS,
   DoneCheckbox,
   PriorityEditor,
   DueDateEditor,
   AssigneeEditor,
+  CustomPropertyEditor,
   EmptyGroupState,
 } from './shared'
 import { CreateTaskDialog, type CreateTaskFormData } from './create-task-dialog'
@@ -60,6 +66,9 @@ import { useVirtualList } from '@/hooks/use-virtual-list'
 // Clean single-line row: status border | checkbox | title | chips | meta | menu
 // =============================================================================
 
+/** Max custom properties shown inline before collapsing into "+N" popover (list rows are wide) */
+const MAX_VISIBLE_PROPS = 4
+
 interface TaskRowProps {
   task: Task
   onClick: () => void
@@ -68,7 +77,6 @@ interface TaskRowProps {
   isDragging?: boolean
   collaborators?: PlotCollaborator[]
   properties?: PropertiesVisibility
-  compactMode?: boolean
   propertyDefinitions?: PropertyDefinition[]
   onPropertyValueChange?: (taskId: string, propertyId: string, data: Record<string, unknown> | null) => void
   onArtifactClick?: (taskId: string, taskTitle: string) => void
@@ -82,8 +90,8 @@ function TaskRow({
   isDragging,
   collaborators,
   properties,
-  compactMode,
   propertyDefinitions,
+  onPropertyValueChange,
   onArtifactClick,
 }: TaskRowProps) {
   const isDone = task.status === 'done'
@@ -109,12 +117,15 @@ function TaskRow({
 
   const statusConfig = getStatusConfig(task.status)
 
+  const inlineProps = visibleCustomProps.slice(0, MAX_VISIBLE_PROPS)
+  const overflowProps = visibleCustomProps.slice(MAX_VISIBLE_PROPS)
+
   return (
     <div
+      style={{ height: TASK_ROW_HEIGHT }}
       className={cn(
-        'flex items-center gap-2 border-b border-border/30 group transition-all',
+        'flex items-center gap-2 px-3 border-b border-border/30 group transition-all',
         'hover:bg-card-hover',
-        compactMode ? 'py-1.5 px-3' : 'py-2 px-3',
         isDone && 'task-done',
         isDragging && 'bg-card-hover shadow-xs',
       )}
@@ -135,19 +146,56 @@ function TaskRow({
         {task.title}
       </span>
 
-      {/* Custom property chips — small read-only pills */}
-      {visibleCustomProps.map(pd => {
-        const displayValue = getPropertyDisplayValue(task.properties?.[pd.id], pd.property_type)
-        if (!displayValue) return null
-        return (
-          <span
-            key={pd.id}
-            className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground truncate max-w-[120px] flex-shrink-0 hidden sm:inline"
+      {/* Custom property editors — editable inline chips */}
+      {inlineProps.map(pd => (
+        <div key={pd.id} className="flex-shrink-0 hidden sm:block" onClick={e => e.stopPropagation()}>
+          <CustomPropertyEditor
+            variant="compact"
+            definition={pd}
+            task={task}
+            onTaskUpdate={onUpdate}
+            value={task.properties?.[pd.id]}
+            onValueChange={data => onPropertyValueChange?.(task.id, pd.id, data)}
+            collaborators={collaborators}
+          />
+        </div>
+      ))}
+
+      {/* Overflow "+N" popover */}
+      {overflowProps.length > 0 && (
+        <Popover>
+          <PopoverTrigger asChild>
+            <button
+              onClick={e => e.stopPropagation()}
+              className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground hover:bg-accent hover:text-foreground transition-colors flex-shrink-0 hidden sm:inline-flex"
+            >
+              +{overflowProps.length}
+            </button>
+          </PopoverTrigger>
+          <PopoverContent
+            align="end"
+            className="w-56 p-2 space-y-1.5"
+            onClick={e => e.stopPropagation()}
           >
-            {displayValue}
-          </span>
-        )
-      })}
+            {overflowProps.map(pd => (
+              <div key={pd.id} className="flex items-center gap-2">
+                <span className="text-[10px] text-muted-foreground truncate w-16 flex-shrink-0">{pd.name}</span>
+                <div className="flex-1 min-w-0">
+                  <CustomPropertyEditor
+                    variant="compact"
+                    definition={pd}
+                    task={task}
+                    onTaskUpdate={onUpdate}
+                    value={task.properties?.[pd.id]}
+                    onValueChange={data => onPropertyValueChange?.(task.id, pd.id, data)}
+                    collaborators={collaborators}
+                  />
+                </div>
+              </div>
+            ))}
+          </PopoverContent>
+        </Popover>
+      )}
 
       {/* Meta zone — right-aligned, no-shrink */}
       <div className="flex items-center gap-1.5 flex-shrink-0 ml-auto">
@@ -286,7 +334,6 @@ interface GroupSectionProps {
   onTaskDelete?: (taskId: string) => void
   collaborators?: PlotCollaborator[]
   properties?: PropertiesVisibility
-  compactMode?: boolean
   propertyDefinitions?: PropertyDefinition[]
   onPropertyValueChange?: (taskId: string, propertyId: string, data: Record<string, unknown> | null) => void
   onArtifactClick?: (taskId: string, taskTitle: string) => void
@@ -305,7 +352,6 @@ function GroupSection({
   onTaskDelete,
   collaborators,
   properties,
-  compactMode,
   propertyDefinitions,
   onPropertyValueChange,
   onArtifactClick,
@@ -404,7 +450,6 @@ function GroupSection({
                 onDelete={onTaskDelete}
                 collaborators={collaborators}
                 properties={properties}
-                compactMode={compactMode}
                 propertyDefinitions={propertyDefinitions}
                 onPropertyValueChange={onPropertyValueChange}
                 onArtifactClick={onArtifactClick}
@@ -495,7 +540,6 @@ export function ListView({
   onTaskDelete,
   collaborators,
   properties,
-  compactMode,
   propertyDefinitions,
   viewSettings,
   onPropertyValueChange,
@@ -693,7 +737,7 @@ export function ListView({
   const flatTasks = isNoneGrouping ? (groups[0]?.tasks ?? []) : []
   const { parentRef, virtualizer, virtualItems, totalSize } = useVirtualList({
     count: flatTasks.length,
-    estimateSize: compactMode ? 40 : 48,
+    estimateSize: TASK_ROW_HEIGHT,
     overscan: 20,
   })
 
@@ -732,7 +776,6 @@ export function ListView({
                         onDelete={onTaskDelete}
                         collaborators={collaborators}
                         properties={properties}
-                        compactMode={compactMode}
                         propertyDefinitions={propertyDefinitions}
                         onPropertyValueChange={onPropertyValueChange}
                         onArtifactClick={(taskId, taskTitle) => setArtifactModalTask({ id: taskId, title: taskTitle })}
@@ -761,7 +804,6 @@ export function ListView({
                 onTaskDelete={onTaskDelete ? (taskId) => onTaskDelete(taskId) : undefined}
                 collaborators={collaborators}
                 properties={properties}
-                compactMode={compactMode}
                 propertyDefinitions={propertyDefinitions}
                 onPropertyValueChange={onPropertyValueChange}
                 onArtifactClick={(taskId, taskTitle) => setArtifactModalTask({ id: taskId, title: taskTitle })}
@@ -792,14 +834,12 @@ export function ListView({
       )}
 
       {/* Artifact Preview Modal */}
-      {artifactModalTask && (
-        <ArtifactPreviewModal
-          open={!!artifactModalTask}
-          onOpenChange={(open) => { if (!open) setArtifactModalTask(null) }}
-          taskId={artifactModalTask.id}
-          taskTitle={artifactModalTask.title}
-        />
-      )}
+      <ArtifactPreviewModal
+        open={!!artifactModalTask}
+        onOpenChange={(open) => { if (!open) setArtifactModalTask(null) }}
+        taskId={artifactModalTask?.id ?? ''}
+        taskTitle={artifactModalTask?.title ?? ''}
+      />
     </DndContext>
   )
 }

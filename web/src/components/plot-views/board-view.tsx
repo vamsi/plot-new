@@ -32,6 +32,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import {
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+} from '@/components/ui/popover'
 import { PlusIcon } from '@/components/icons'
 import { MoreHorizontal, Expand, Paperclip, Sparkles } from 'lucide-react'
 import { ArtifactPreviewModal } from './shared'
@@ -59,7 +64,7 @@ import { useVirtualList } from '@/hooks/use-virtual-list'
 
 interface TaskCardProps {
   task: Task
-  onClick: () => void
+  onClick?: () => void
   onUpdate: (updates: Partial<Task>) => void
   onDelete?: (taskId: string) => void
   isDragging?: boolean
@@ -72,9 +77,19 @@ interface TaskCardProps {
   onArtifactClick?: (taskId: string, taskTitle: string) => void
 }
 
+/** Max custom properties shown inline before collapsing into "+N more" popover (cards are narrower than list rows) */
+const MAX_VISIBLE_CARD_PROPS = 3
+
 function TaskCard({ task, onClick, onUpdate, onDelete, isDragging, isHighlighted, collaborators, properties, compactMode, propertyDefinitions, onPropertyValueChange, onArtifactClick }: TaskCardProps) {
   const isDone = task.status === 'done'
   const [confirmDelete, setConfirmDelete] = useState(false)
+
+  const visibleProps = useMemo(() =>
+    propertyDefinitions?.filter(pd => pd.system_key !== 'status' && properties?.[pd.id] !== false) ?? [],
+    [propertyDefinitions, properties]
+  )
+  const inlineProps = visibleProps.slice(0, MAX_VISIBLE_CARD_PROPS)
+  const overflowProps = visibleProps.slice(MAX_VISIBLE_CARD_PROPS)
 
   const handleDelete = useCallback(() => {
     if (!confirmDelete) {
@@ -87,8 +102,10 @@ function TaskCard({ task, onClick, onUpdate, onDelete, isDragging, isHighlighted
   return (
     <div
       tabIndex={0}
+      onClick={onClick}
       className={cn(
         'task-card transition-all duration-300 group focus-ring rounded-xl',
+        onClick && 'cursor-pointer',
         'shadow-sm hover:shadow-md',
         isDragging && 'shadow-lg scale-[1.02] border-border-hover',
         isDone && 'task-done',
@@ -98,14 +115,13 @@ function TaskCard({ task, onClick, onUpdate, onDelete, isDragging, isHighlighted
       {/* Header: Checkbox + Title + Menu */}
       <div className={cn('flex items-start justify-between gap-2', !compactMode && 'mb-3')}>
         {properties?.checkbox !== false && (
-          <div className="mt-0.5">
+          <div className="mt-0.5" onClick={e => e.stopPropagation()}>
             <DoneCheckbox size="default" isDone={isDone} onToggle={() => onUpdate({ status: isDone ? 'todo' : 'done' })} />
           </div>
         )}
         <h4
-          onClick={onClick}
           className={cn(
-            'task-title leading-snug flex-1 cursor-pointer hover:text-primary transition-colors text-truncate-2',
+            'task-title leading-snug flex-1 text-truncate-2',
             isDone && 'task-title-done'
           )}
         >
@@ -136,21 +152,52 @@ function TaskCard({ task, onClick, onUpdate, onDelete, isDragging, isHighlighted
       {/* Properties (hidden in compact mode) */}
       {!compactMode && (
         <div className="space-y-1">
-          {/* Unified property loop — system + custom */}
-          {propertyDefinitions
-            ?.filter(pd => pd.system_key !== 'status' && properties?.[pd.id] !== false)
-            .map(pd => (
-              <CustomPropertyEditor
-                key={pd.id}
-                variant="compact"
-                definition={pd}
-                task={task}
-                onTaskUpdate={updates => onUpdate(updates)}
-                value={task.properties?.[pd.id]}
-                onValueChange={data => onPropertyValueChange?.(task.id, pd.id, data)}
-                collaborators={collaborators}
-              />
-            ))}
+          {inlineProps.map(pd => (
+            <CustomPropertyEditor
+              key={pd.id}
+              variant="compact"
+              definition={pd}
+              task={task}
+              onTaskUpdate={onUpdate}
+              value={task.properties?.[pd.id]}
+              onValueChange={data => onPropertyValueChange?.(task.id, pd.id, data)}
+              collaborators={collaborators}
+            />
+          ))}
+          {overflowProps.length > 0 && (
+            <Popover>
+              <PopoverTrigger asChild>
+                <button
+                  onClick={e => e.stopPropagation()}
+                  className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+                >
+                  +{overflowProps.length} more
+                </button>
+              </PopoverTrigger>
+              <PopoverContent
+                align="start"
+                className="w-56 p-2 space-y-1.5"
+                onClick={e => e.stopPropagation()}
+              >
+                {overflowProps.map(pd => (
+                  <div key={pd.id} className="flex items-center gap-2">
+                    <span className="text-[10px] text-muted-foreground truncate w-16 flex-shrink-0">{pd.name}</span>
+                    <div className="flex-1 min-w-0">
+                      <CustomPropertyEditor
+                        variant="compact"
+                        definition={pd}
+                        task={task}
+                        onTaskUpdate={onUpdate}
+                        value={task.properties?.[pd.id]}
+                        onValueChange={data => onPropertyValueChange?.(task.id, pd.id, data)}
+                        collaborators={collaborators}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </PopoverContent>
+            </Popover>
+          )}
           {properties?.artifacts !== false && (task.artifact_count ?? 0) > 0 && (
             <button
               onClick={(e) => { e.stopPropagation(); onArtifactClick?.(task.id, task.title) }}
@@ -171,7 +218,7 @@ function TaskCard({ task, onClick, onUpdate, onDelete, isDragging, isHighlighted
 // Adds drag-and-drop capabilities to TaskCard
 // =============================================================================
 
-function SortableTask({ task, onClick, onUpdate, onDelete, isHighlighted, collaborators, properties, compactMode, propertyDefinitions, onPropertyValueChange, onArtifactClick }: Omit<TaskCardProps, 'isDragging'>) {
+function SortableTask({ task, onClick, onUpdate, onDelete, isHighlighted, collaborators, properties, compactMode, propertyDefinitions, onPropertyValueChange, onArtifactClick }: Omit<TaskCardProps, 'isDragging'> & { onClick: () => void }) {
   const {
     attributes,
     listeners,
@@ -181,15 +228,33 @@ function SortableTask({ task, onClick, onUpdate, onDelete, isHighlighted, collab
     isDragging,
   } = useSortable({ id: task.id })
 
+  const wasDragged = useRef(false)
+
+  useEffect(() => {
+    if (isDragging) wasDragged.current = true
+  }, [isDragging])
+
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
     opacity: isDragging ? 0.5 : 1,
   }
 
+  const handleClick = useCallback((e: React.MouseEvent) => {
+    // Don't navigate if we just finished a drag
+    if (wasDragged.current) {
+      wasDragged.current = false
+      return
+    }
+    // Don't navigate if click was on an interactive child
+    const target = e.target as HTMLElement
+    if (target.closest('button, a, input, textarea, select, [role="combobox"], [role="option"], [role="menuitem"], [role="listbox"], [data-radix-collection-item]')) return
+    onClick()
+  }, [onClick])
+
   return (
-    <div ref={setNodeRef} style={style} {...attributes} {...listeners}>
-      <TaskCard task={task} onClick={onClick} onUpdate={onUpdate} onDelete={onDelete} isDragging={isDragging} isHighlighted={isHighlighted} collaborators={collaborators} properties={properties} compactMode={compactMode} propertyDefinitions={propertyDefinitions} onPropertyValueChange={onPropertyValueChange} onArtifactClick={onArtifactClick} />
+    <div ref={setNodeRef} style={style} {...attributes} {...listeners} onClickCapture={handleClick} className="cursor-pointer">
+      <TaskCard task={task} onUpdate={onUpdate} onDelete={onDelete} isDragging={isDragging} isHighlighted={isHighlighted} collaborators={collaborators} properties={properties} compactMode={compactMode} propertyDefinitions={propertyDefinitions} onPropertyValueChange={onPropertyValueChange} onArtifactClick={onArtifactClick} />
     </div>
   )
 }
@@ -258,17 +323,16 @@ function GroupColumn({ group, onTaskClick, onTaskUpdate, onInlineCreate, onOpenC
       )}
     >
       {/* Column Header */}
-      <div className="flex items-center gap-2 mb-3">
+      <div className="flex items-center gap-2 mb-3 min-w-0">
         {group.color && (
           <div className="w-3 h-3 rounded-md flex-shrink-0" style={{ backgroundColor: group.color }} />
         )}
-        <span className={cn('text-sm font-semibold tracking-tight', !group.color && colorClass)}>{group.label}</span>
-        <span className="text-[11px] text-muted-foreground tabular-nums bg-muted/50 rounded-full px-1.5 py-0.5 min-w-[20px] text-center">{group.tasks.length}</span>
-        <div className="flex-1" />
+        <span className={cn('text-sm font-semibold tracking-tight truncate min-w-0', !group.color && colorClass)}>{group.label}</span>
+        <span className="text-[11px] text-muted-foreground tabular-nums bg-muted/50 rounded-full px-1.5 py-0.5 min-w-[20px] text-center flex-shrink-0">{group.tasks.length}</span>
         {onRefineGroup && (
           <button
             onClick={() => onRefineGroup(group)}
-            className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-colors opacity-0 group-hover/col:opacity-100"
+            className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-colors opacity-0 group-hover/col:opacity-100 flex-shrink-0 ml-auto"
             title="Refine with AI"
           >
             <Sparkles className="size-3.5" />
@@ -621,8 +685,16 @@ export function BoardView({ tasks, onTaskClick, highlightedCardId, onTaskUpdate:
       {/* Drag Overlay */}
       <DragOverlay>
         {activeTask && (
-          <div style={{ width: TASK.COLUMN_WIDTH }}>
-            <TaskCard task={activeTask} onClick={() => {}} onUpdate={() => {}} isDragging />
+          <div style={isNoneGrouping ? undefined : { width: TASK.COLUMN_WIDTH }}>
+            <TaskCard
+              task={activeTask}
+              onUpdate={() => {}}
+              isDragging
+              collaborators={collaborators}
+              properties={properties}
+              compactMode={compactMode}
+              propertyDefinitions={propertyDefinitions}
+            />
           </div>
         )}
       </DragOverlay>
@@ -638,14 +710,12 @@ export function BoardView({ tasks, onTaskClick, highlightedCardId, onTaskUpdate:
       )}
 
       {/* Artifact Preview Modal */}
-      {artifactModalTask && (
-        <ArtifactPreviewModal
-          open={!!artifactModalTask}
-          onOpenChange={(open) => { if (!open) setArtifactModalTask(null) }}
-          taskId={artifactModalTask.id}
-          taskTitle={artifactModalTask.title}
-        />
-      )}
+      <ArtifactPreviewModal
+        open={!!artifactModalTask}
+        onOpenChange={(open) => { if (!open) setArtifactModalTask(null) }}
+        taskId={artifactModalTask?.id ?? ''}
+        taskTitle={artifactModalTask?.title ?? ''}
+      />
     </DndContext>
   )
 }

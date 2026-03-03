@@ -2,6 +2,8 @@
 // TIMELINE TYPES & CONFIG
 // =============================================================================
 
+import { TASK_ROW_HEIGHT } from '@/constants'
+
 // ── Zoom Levels ──
 
 export type ZoomLevel = 'week' | 'month' | 'quarter' | 'year'
@@ -25,7 +27,7 @@ export const TIMELINE_CONFIG = {
   dayWidth: 36,
   daysToShow: 120,
   daysBefore: 30,
-  rowHeight: 40,
+  rowHeight: TASK_ROW_HEIGHT,
   headerHeight: 52,
   dragThreshold: 5,
   minLeftWidth: 180,

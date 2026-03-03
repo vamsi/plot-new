@@ -2,7 +2,7 @@
 // SHARED UTILITIES FOR LAYOUT COMPONENTS
 // =============================================================================
 
-import type { Task, PropertyDefinition, PropertyValueData, PropertyType } from '@/types'
+import type { Task, PropertyDefinition, PropertyValueData } from '@/types'
 import type { TaskGroup } from './types'
 import { getStatusOptions, getPriorityOptions } from './constants'
 
@@ -88,39 +88,6 @@ export function toSlug(label: string): string {
     .replace(/[^a-z0-9-]/g, '')
     .replace(/-+/g, '-')
     .replace(/^-|-$/g, '')
-}
-
-/**
- * Get a display string for a property value, based on its type.
- * Centralizes the logic so consumers don't re-derive display text.
- */
-export function getPropertyDisplayValue(
-  value: PropertyValueData | undefined,
-  type: PropertyType,
-): string {
-  if (!value) return ''
-
-  switch (type) {
-    case 'text':
-    case 'url':
-      return String(value.text || value.value || '')
-    case 'number':
-      return value.number !== undefined ? String(value.number)
-        : typeof value.value === 'number' ? String(value.value) : ''
-    case 'date':
-      return value.date || (typeof value.value === 'string' ? value.value : '')
-    case 'checkbox':
-      return (value.bool ?? value.value) ? 'Yes' : 'No'
-    case 'select':
-      return value.option?.label || ''
-    case 'multi_select':
-      if (value.options?.length) return value.options.map(o => o.label).join(', ')
-      return ''
-    case 'person':
-      return value.user_id || ''
-    default:
-      return String(value.value || '')
-  }
 }
 
 /**

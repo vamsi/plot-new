@@ -11,6 +11,7 @@ export {
   AGENT_PANEL,
   INSIGHTS_PANEL,
   // Task dimensions
+  TASK_ROW_HEIGHT,
   TASK,
   GRID_VIEW,
   TIMELINE_VIEW,

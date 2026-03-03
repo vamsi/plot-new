@@ -17,18 +17,23 @@ import {
 } from '@dnd-kit/core'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Button } from '@/components/ui/button'
-import { ChevronLeftIcon, ChevronRightIcon, FlagIcon } from '@/components/icons'
+import {
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+} from '@/components/ui/popover'
+import { ChevronLeftIcon, ChevronRightIcon } from '@/components/icons'
+import { Paperclip } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { CALENDAR, DAYS_SHORT, MONTHS } from '@/constants'
 import type { Task } from '@/types'
 
 import {
   type LayoutProps,
+  ArtifactPreviewModal,
   formatDateKey,
   toISODateString,
-  getStatusConfig,
   getStatusCSSColor,
-  getPriorityConfig,
 } from './shared'
 
 // =============================================================================
@@ -40,9 +45,10 @@ interface TaskPillProps {
   task: Task
   statusColor: string
   onClick: () => void
+  onArtifactClick?: (taskId: string, taskTitle: string) => void
 }
 
-function DraggableTaskPill({ task, statusColor, onClick }: TaskPillProps) {
+function DraggableTaskPill({ task, statusColor, onClick, onArtifactClick }: TaskPillProps) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: task.id,
     data: { task },
@@ -53,11 +59,12 @@ function DraggableTaskPill({ task, statusColor, onClick }: TaskPillProps) {
     : undefined
 
   const isDone = task.status === 'done'
+  const artifactCount = task.artifact_count ?? 0
 
   return (
     <div
       ref={setNodeRef}
-      style={{ ...style, height: CALENDAR.TASK_HEIGHT, borderLeftColor: statusColor }}
+      style={{ ...style, height: CALENDAR.TASK_HEIGHT }}
       {...attributes}
       {...listeners}
       onClick={(e) => {
@@ -66,8 +73,8 @@ function DraggableTaskPill({ task, statusColor, onClick }: TaskPillProps) {
       }}
       tabIndex={0}
       className={cn(
-        'flex items-center gap-1.5 px-2 rounded cursor-grab transition-all focus-ring',
-        'hover:bg-card-hover border border-transparent border-l-2 hover:border-border hover:border-l-2',
+        'flex items-center gap-1.5 px-2 rounded-md cursor-grab transition-all focus-ring',
+        'border border-border/40 hover:border-border hover:bg-card hover:shadow-sm',
         isDone && 'task-done',
         isDragging && 'opacity-50 cursor-grabbing'
       )}
@@ -82,6 +89,15 @@ function DraggableTaskPill({ task, statusColor, onClick }: TaskPillProps) {
       )}>
         {task.title}
       </span>
+      {artifactCount > 0 && (
+        <button
+          onClick={(e) => { e.stopPropagation(); e.preventDefault(); onArtifactClick?.(task.id, task.title) }}
+          className="flex items-center gap-0.5 ml-auto flex-shrink-0 text-muted-foreground hover:text-foreground transition-colors"
+        >
+          <Paperclip className="w-2.5 h-2.5" />
+          <span className="text-[9px] tabular-nums">{artifactCount}</span>
+        </button>
+      )}
     </div>
   )
 }
@@ -127,12 +143,11 @@ interface DayCellProps {
   isCurrentMonth: boolean
   isToday: boolean
   isWeekend: boolean
-  isSelected: boolean
   isLastColumn: boolean
   isLastRow: boolean
   tasks: Task[]
-  onDateClick: () => void
   onTaskClick: (taskId: string) => void
+  onArtifactClick?: (taskId: string, taskTitle: string) => void
 }
 
 function DroppableDayCell({
@@ -141,12 +156,11 @@ function DroppableDayCell({
   isCurrentMonth,
   isToday,
   isWeekend,
-  isSelected,
   isLastColumn,
   isLastRow,
   tasks,
-  onDateClick,
   onTaskClick,
+  onArtifactClick,
 }: DayCellProps) {
   const { setNodeRef, isOver } = useDroppable({
     id: formatDateKey(date),
@@ -156,15 +170,13 @@ function DroppableDayCell({
   return (
     <div
       ref={setNodeRef}
-      onClick={onDateClick}
       style={{ minHeight: CALENDAR.DAY_CELL_HEIGHT }}
       className={cn(
-        'p-2 border-b border-r border-border/50 transition-colors cursor-pointer',
+        'p-2 border-b border-r border-border/50 transition-colors',
         !isCurrentMonth && 'bg-muted/5 opacity-30',
-        isCurrentMonth && 'bg-background hover:bg-card-hover',
+        isCurrentMonth && 'bg-background',
         isWeekend && isCurrentMonth && 'bg-muted/5',
         isToday && 'ring-1 ring-inset ring-primary/50',
-        isSelected && 'bg-primary/5',
         isOver && isCurrentMonth && 'bg-primary/10 ring-2 ring-inset ring-primary',
         isLastColumn && 'border-r-0',
         isLastRow && 'border-b-0'
@@ -185,9 +197,53 @@ function DroppableDayCell({
           {day}
         </span>
         {tasks.length > CALENDAR.MAX_VISIBLE_TASKS && (
-          <span className="text-[10px] text-muted-foreground">
-            +{tasks.length - CALENDAR.MAX_VISIBLE_TASKS}
-          </span>
+          <Popover>
+            <PopoverTrigger asChild>
+              <button
+                onClick={e => e.stopPropagation()}
+                className="text-[10px] text-muted-foreground hover:text-foreground hover:bg-muted rounded px-1 py-0.5 transition-colors"
+              >
+                +{tasks.length - CALENDAR.MAX_VISIBLE_TASKS} more
+              </button>
+            </PopoverTrigger>
+            <PopoverContent
+              align="start"
+              className="w-64 p-2 space-y-1"
+              onClick={e => e.stopPropagation()}
+            >
+              <p className="text-[11px] font-medium text-muted-foreground px-1 mb-1">
+                {date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
+                <span className="ml-1 text-muted-foreground/60">· {tasks.length} tasks</span>
+              </p>
+              {tasks.map(task => (
+                <button
+                  key={task.id}
+                  onClick={() => onTaskClick(task.id)}
+                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-left hover:bg-card-hover transition-colors"
+                >
+                  <div
+                    className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+                    style={{ backgroundColor: getStatusCSSColor(task.status) }}
+                  />
+                  <span className={cn(
+                    'text-xs truncate',
+                    task.status === 'done' && 'line-through text-muted-foreground'
+                  )}>
+                    {task.title}
+                  </span>
+                  {(task.artifact_count ?? 0) > 0 && (
+                    <button
+                      onClick={e => { e.stopPropagation(); onArtifactClick?.(task.id, task.title) }}
+                      className="ml-auto flex items-center gap-0.5 text-muted-foreground hover:text-foreground flex-shrink-0"
+                    >
+                      <Paperclip className="w-2.5 h-2.5" />
+                      <span className="text-[9px]">{task.artifact_count}</span>
+                    </button>
+                  )}
+                </button>
+              ))}
+            </PopoverContent>
+          </Popover>
         )}
       </div>
 
@@ -199,85 +255,9 @@ function DroppableDayCell({
             task={task}
             statusColor={getStatusCSSColor(task.status)}
             onClick={() => onTaskClick(task.id)}
+            onArtifactClick={onArtifactClick}
           />
         ))}
-      </div>
-    </div>
-  )
-}
-
-// =============================================================================
-// SELECTED DATE PANEL
-// Expanded view when clicking on a date
-// =============================================================================
-
-interface DatePanelProps {
-  date: Date
-  tasks: Task[]
-  onTaskClick: (taskId: string) => void
-  onClose: () => void
-}
-
-function SelectedDatePanel({ date, tasks, onTaskClick, onClose }: DatePanelProps) {
-  return (
-    <div className="mt-5 border border-border/50 rounded-xl bg-card/80 backdrop-blur-sm overflow-hidden shadow-sm">
-      {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-border/50 bg-card/50">
-        <h3 className="text-sm font-medium text-foreground">
-          {date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
-        </h3>
-        <Button variant="ghost" size="sm" onClick={onClose} className="text-xs text-muted-foreground h-7">
-          Close
-        </Button>
-      </div>
-
-      {/* Tasks */}
-      <div className="divide-y divide-border/30">
-        {tasks.length === 0 ? (
-          <div className="px-4 py-8 text-center">
-            <p className="text-sm text-muted-foreground">No tasks scheduled</p>
-          </div>
-        ) : (
-          tasks.map((task) => {
-            const status = getStatusConfig(task.status)
-            const priority = getPriorityConfig(task.priority)
-
-            return (
-              <div
-                key={task.id}
-                onClick={() => onTaskClick(task.id)}
-                className="flex items-center gap-4 px-4 py-3 cursor-pointer hover:bg-card-hover transition-colors"
-              >
-                {/* Status Color */}
-                <div
-                  className="color-dot"
-                  style={{ backgroundColor: getStatusCSSColor(task.status) }}
-                />
-
-                {/* Title + Status */}
-                <div className="flex-1 min-w-0">
-                  <p className={cn(
-                    'task-title truncate',
-                    task.status === 'done' && 'task-title-done'
-                  )}>
-                    {task.title}
-                  </p>
-                  <p className={cn('text-xs mt-0.5', status.textClass)}>{status.label}</p>
-                </div>
-
-                {/* Properties */}
-                {priority && (
-                  <div className="flex items-center gap-3 flex-shrink-0">
-                    <div className="flex items-center gap-1 text-muted-foreground">
-                      <FlagIcon size={12} className={cn('opacity-60', priority.className)} />
-                      <span className={cn('text-xs', priority.className)}>{priority.label}</span>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )
-          })
-        )}
       </div>
     </div>
   )
@@ -287,11 +267,15 @@ function SelectedDatePanel({ date, tasks, onTaskClick, onClose }: DatePanelProps
 // CALENDAR VIEW (Main Export)
 // =============================================================================
 
-export function CalendarView({ tasks, onTaskClick }: LayoutProps) {
+export function CalendarView({ tasks, onTaskClick, onTaskUpdate }: LayoutProps) {
   const [currentDate, setCurrentDate] = useState(() => new Date())
-  const [selectedDate, setSelectedDate] = useState<Date | null>(null)
   const [localTasks, setLocalTasks] = useState(tasks)
   const [activeId, setActiveId] = useState<string | null>(null)
+  const [artifactModalTask, setArtifactModalTask] = useState<{ id: string; title: string } | null>(null)
+
+  const handleArtifactClick = (taskId: string, taskTitle: string) => {
+    setArtifactModalTask({ id: taskId, title: taskTitle })
+  }
 
   // Sync with parent when tasks change
   useEffect(() => {
@@ -391,7 +375,6 @@ export function CalendarView({ tasks, onTaskClick }: LayoutProps) {
   const goToNextMonth = () => setCurrentDate(new Date(year, month + 1, 1))
   const goToToday = () => {
     setCurrentDate(new Date())
-    setSelectedDate(new Date())
   }
 
   // ─────────────────────────────────────────────────────────────────────────────
@@ -445,12 +428,16 @@ export function CalendarView({ tasks, onTaskClick }: LayoutProps) {
     // Parse target date and update task
     const [yearStr, monthStr, dayStr] = targetDateKey.split('-')
     const targetDate = new Date(parseInt(yearStr), parseInt(monthStr), parseInt(dayStr))
+    const newDueDate = toISODateString(targetDate)
 
     setLocalTasks((prev) =>
       prev.map((task) =>
-        task.id === taskId ? { ...task, due_date: toISODateString(targetDate) } : task
+        task.id === taskId ? { ...task, due_date: newDueDate } : task
       )
     )
+
+    // Persist to API
+    onTaskUpdate?.(taskId, { due_date: newDueDate })
   }
 
   const activeTask = activeId ? localTasks.find((c) => c.id === activeId) : null
@@ -531,41 +518,25 @@ export function CalendarView({ tasks, onTaskClick }: LayoutProps) {
               <div className="grid grid-cols-7">
                 {calendarData.map((item, idx) => {
                   const tasks = item.isCurrentMonth ? getTasksForDate(item.date) : []
-                  const isSelected =
-                    selectedDate &&
-                    selectedDate.getDate() === item.day &&
-                    selectedDate.getMonth() === item.date.getMonth() &&
-                    selectedDate.getFullYear() === item.date.getFullYear()
 
                   return (
                     <DroppableDayCell
-                      key={idx}
+                      key={formatDateKey(item.date)}
                       date={item.date}
                       day={item.day}
                       isCurrentMonth={item.isCurrentMonth}
                       isToday={item.isToday}
                       isWeekend={item.isWeekend}
-                      isSelected={!!isSelected}
                       isLastColumn={idx % 7 === 6}
                       isLastRow={Math.floor(idx / 7) === Math.floor((calendarData.length - 1) / 7)}
                       tasks={tasks}
-                      onDateClick={() => item.isCurrentMonth && setSelectedDate(item.date)}
                       onTaskClick={onTaskClick}
+                      onArtifactClick={handleArtifactClick}
                     />
                   )
                 })}
               </div>
             </div>
-
-            {/* Selected Date Panel */}
-            {selectedDate && (
-              <SelectedDatePanel
-                date={selectedDate}
-                tasks={getTasksForDate(selectedDate)}
-                onTaskClick={onTaskClick}
-                onClose={() => setSelectedDate(null)}
-              />
-            )}
 
             {/* Status Legend */}
             <div className="mt-4 flex items-center gap-4 text-xs text-muted-foreground">
@@ -591,6 +562,14 @@ export function CalendarView({ tasks, onTaskClick }: LayoutProps) {
           <TaskPillOverlay task={activeTask} statusColor={getStatusCSSColor(activeTask.status)} />
         )}
       </DragOverlay>
+
+      {/* Artifact Preview Modal */}
+      <ArtifactPreviewModal
+        open={!!artifactModalTask}
+        onOpenChange={(open) => { if (!open) setArtifactModalTask(null) }}
+        taskId={artifactModalTask?.id ?? ''}
+        taskTitle={artifactModalTask?.title ?? ''}
+      />
     </DndContext>
   )
 }

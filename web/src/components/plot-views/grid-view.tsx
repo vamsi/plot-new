@@ -18,7 +18,7 @@ import { Paperclip, Expand, ChevronRight } from 'lucide-react'
 import { ChevronDownIcon, ChevronUpIcon } from '@/components/icons'
 import { ArtifactPreviewModal } from './shared'
 import { cn } from '@/lib/utils'
-import { PRIORITY_ORDER, STATUS_ORDER } from '@/constants'
+import { PRIORITY_ORDER, STATUS_ORDER, GRID_VIEW } from '@/constants'
 import { usePlotConfigStore } from '@/stores/plot-config-store'
 import type { Task, PlotCollaborator, PropertyDefinition } from '@/types'
 
@@ -60,21 +60,21 @@ const COL_TITLE = 2
 
 // Pixel widths for system columns
 const SYS_WIDTH: Record<string, number> = {
-  status: 120,
-  priority: 96,
-  due_date: 112,
-  assigned_to: 112,
+  status: 132,
+  priority: 112,
+  due_date: 120,
+  assigned_to: 96,
 }
 
 const TYPE_WIDTH: Record<string, number> = {
-  text: 160,
-  number: 96,
-  select: 144,
-  multi_select: 144,
-  date: 112,
+  text: 176,
+  number: 100,
+  select: 164,
+  multi_select: 200,
+  date: 120,
   checkbox: 64,
-  url: 160,
-  person: 112,
+  url: 176,
+  person: 96,
 }
 
 const MIN_COL_W = 60
@@ -82,8 +82,8 @@ const SELECT_W = 36
 const DONE_W = 32
 const TITLE_DEFAULT_W = 260
 const TITLE_MIN_W = 180
-const ROW_H = 40
-const HEADER_H = 36
+const ROW_H = GRID_VIEW.ROW_HEIGHT
+const HEADER_H = GRID_VIEW.HEADER_HEIGHT
 
 // =============================================================================
 // SORT ICON
@@ -201,7 +201,8 @@ function GridRow({
 
   const cellCn = (col: number, extra?: string) =>
     cn(
-      'h-full flex items-center flex-shrink-0 overflow-hidden border-r border-border',
+      'h-full flex items-center flex-shrink-0 overflow-hidden',
+      col !== COL_SELECT && 'border-r border-border',
       focusedCol === col && 'ring-2 ring-primary/60 ring-inset bg-primary/5',
       extra,
     )
@@ -307,7 +308,7 @@ function GridRow({
           <div
             key={col.id}
             data-row={rowIdx} data-col={colIdx}
-            className={cellCn(colIdx, cn('px-3', col.align === 'center' && 'justify-center'))}
+            className={cellCn(colIdx, cn('px-2', col.align === 'center' && 'justify-center'))}
             style={{ width: w }}
             onClick={() => onCellClick(colIdx)}
           >
@@ -387,7 +388,38 @@ export function GridView({
   const showCheckbox = properties?.checkbox !== false
   const colCount = (showCheckbox ? 3 : 2) + propertyColumns.length
 
-  const getColWidth = useCallback((id: string, def: number) => columnWidths[id] ?? def, [columnWidths])
+  // ---------------------------------------------------------------------------
+  // Auto-fit title column to fill available width on first load
+  // ---------------------------------------------------------------------------
+  const [autoTitleWidth, setAutoTitleWidth] = useState(TITLE_DEFAULT_W)
+
+  useEffect(() => {
+    const el = gridRef.current
+    if (!el) return
+
+    const measure = () => {
+      const available = el.clientWidth
+      if (available <= 0) return
+      const fixedWidth = SELECT_W
+        + (showCheckbox ? DONE_W : 0)
+        + propertyColumns.reduce((sum, col) => sum + (columnWidths[col.id] ?? col.defaultWidth), 0)
+        + (plotId ? 40 : 0) // add-property button
+      setAutoTitleWidth(Math.max(TITLE_MIN_W, available - fixedWidth))
+    }
+
+    // Measure after layout
+    requestAnimationFrame(measure)
+
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [propertyColumns, showCheckbox, plotId, columnWidths])
+
+  const getColWidth = useCallback((id: string, def: number) => {
+    // Title: use user-resized width if set, otherwise auto-fit
+    if (id === '__title__') return columnWidths[id] ?? autoTitleWidth
+    return columnWidths[id] ?? def
+  }, [columnWidths, autoTitleWidth])
 
   // ---------------------------------------------------------------------------
   // Sorting
@@ -791,7 +823,7 @@ export function GridView({
           <div className="flex items-center bg-card/90 backdrop-blur-sm border-b border-border/60 sticky top-0 z-10" style={{ height: HEADER_H }}>
             {/* Select All */}
             <div
-              className="flex-shrink-0 h-full flex items-center justify-center cursor-pointer border-r border-border"
+              className="flex-shrink-0 h-full flex items-center justify-center cursor-pointer"
               style={{ width: SELECT_W }}
               onClick={handleSelectAll}
             >
@@ -842,7 +874,7 @@ export function GridView({
                     <button
                       onClick={() => handleSort(col.id)}
                       className={cn(
-                        'group w-full px-3 flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider',
+                        'group w-full px-2 flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider',
                         'text-muted-foreground hover:text-foreground transition-colors',
                         col.align === 'center' && 'justify-center',
                         col.align === 'right' && 'justify-end',
@@ -1014,7 +1046,7 @@ export function GridView({
 
           {/* Footer */}
           <div className="flex items-center bg-card/90 backdrop-blur-sm border-t border-border/60 sticky bottom-0" style={{ height: HEADER_H }}>
-            <div className="flex-shrink-0 border-r border-border" style={{ width: SELECT_W }} />
+            <div className="flex-shrink-0" style={{ width: SELECT_W }} />
             {showCheckbox && <div className="flex-shrink-0 border-r border-border" style={{ width: DONE_W }} />}
             <div
               className="px-3 text-xs font-medium text-foreground flex-shrink-0 border-r border-border"
@@ -1027,12 +1059,12 @@ export function GridView({
               const sysKey = col.propertyDef?.system_key
               if (sysKey === 'status') {
                 return (
-                  <div key={col.id} className="px-3 flex justify-center text-xs text-muted-foreground flex-shrink-0 border-r border-border" style={{ width: w }}>
+                  <div key={col.id} className="px-2 flex justify-center text-xs text-muted-foreground flex-shrink-0 border-r border-border" style={{ width: w }}>
                     {stats.done}/{tasks.length}
                   </div>
                 )
               }
-              return <div key={col.id} className="px-3 flex-shrink-0 border-r border-border" style={{ width: w }} />
+              return <div key={col.id} className="px-2 flex-shrink-0 border-r border-border" style={{ width: w }} />
             })}
             {plotId && <div className="w-10 flex-shrink-0" />}
           </div>

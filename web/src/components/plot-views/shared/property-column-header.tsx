@@ -113,7 +113,7 @@ export function PropertyColumnHeader({
       <DropdownMenuTrigger asChild>
         <button
           className={cn(
-            'group flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider w-full h-full px-3',
+            'group flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider w-full h-full px-2',
             'text-muted-foreground hover:text-foreground transition-colors',
             isActive && 'text-foreground'
           )}
