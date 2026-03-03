@@ -112,11 +112,18 @@ export function useOutlineNotes({ plotId, tasks, enabled }: UseOutlineNotesOptio
     }
   }, [flushContent])
 
+  const refetchArtifacts = useCallback(() => {
+    api.getPlotArtifacts(plotId)
+      .then(setArtifacts)
+      .catch((err) => console.warn('Failed to refetch artifacts:', err))
+  }, [plotId])
+
   return {
     artifacts,
     artifactsByTask,
     isLoadingArtifacts,
     saveContent,
     flushContent,
+    refetchArtifacts,
   }
 }

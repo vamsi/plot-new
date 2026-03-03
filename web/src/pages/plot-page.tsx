@@ -190,6 +190,7 @@ export function PlotPage() {
   // Outline artifacts
   const {
     artifacts: outlineArtifacts,
+    refetchArtifacts: refetchOutlineArtifacts,
   } = useOutlineNotes({
     plotId: plotId || '',
     tasks: plot?.tasks ?? [],
@@ -630,6 +631,7 @@ export function PlotPage() {
               taskId={agentContext.taskId!}
               refreshKey={taskRefreshKey}
               onBack={handleInlineTaskBack}
+              onTaskClick={handleTaskClick}
               onTaskUpdated={() => {
                 // Refresh plot tasks
                 if (plotId) {
@@ -695,6 +697,7 @@ export function PlotPage() {
                     tasks={plot.tasks}
                     artifacts={outlineArtifacts}
                     onTaskClick={handleTaskClick}
+                    onArtifactsChanged={refetchOutlineArtifacts}
                   />
                 </div>
               ) : (

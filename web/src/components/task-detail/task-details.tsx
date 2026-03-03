@@ -1,7 +1,7 @@
 // =============================================================================
 // TASK DETAILS COMPONENT
-// Artifact-centric layout: Title → Primary Props → Extended Props → Description
-// (collapsible) → Artifact Canvas → Acceptance Criteria → Checklist
+// AI-native layout: Title → AI Insight → Artifacts → Suggested Artifacts →
+// Sub-tasks → Details divider → Properties → Description → Dependencies
 // =============================================================================
 
 import { useState, useRef, useEffect } from 'react'
@@ -10,7 +10,6 @@ import { Button } from '@/components/ui/button'
 // Its viewport uses `display: table; min-width: 100%` which lets content
 // expand wider than the visible area, causing horizontal overflow that is
 // clipped with no way to scroll. A plain overflow-y-auto div avoids this.
-import { Progress } from '@/components/ui/progress'
 import {
   Tooltip,
   TooltipTrigger,
@@ -30,11 +29,13 @@ import { api } from '@/lib/api'
 import { MarkdownMessage } from '@/components/task-detail/markdown-message'
 import { PrimaryPropertiesBar } from './primary-properties-bar'
 import { ExtendedProperties } from './extended-properties'
-import { ArtifactCanvas } from './artifact-canvas'
+import { ArtifactGrid } from './artifact-grid'
 import { ResearchPanel } from './research-panel'
 import { DependencySection } from './dependency-section'
+import { useArtifactGeneration } from '@/hooks/use-artifact-generation'
 import type { TaskDetail, ChecklistItem as ChecklistItemType, Artifact, PropertyDefinition, PlotCollaborator, Task, ResearchResult } from '@/types'
 import { Loader2 } from 'lucide-react'
+import { toast } from 'sonner'
 
 // =============================================================================
 // PROPS
@@ -47,6 +48,7 @@ interface TaskDetailsProps {
   artifacts?: Artifact[]
   onArtifactGenerated?: () => void
   onDependencyChanged?: () => void
+  onTaskClick?: (taskId: string) => void
   propertyDefinitions?: PropertyDefinition[]
   onPropertyValueChange?: (taskId: string, propertyId: string, data: Record<string, unknown> | null) => void
   plotId?: string
@@ -239,7 +241,8 @@ function ChecklistSection({
   const [newItemText, setNewItemText] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editText, setEditText] = useState('')
-  const [expanded, setExpanded] = useState(false)
+  const [showAddInput, setShowAddInput] = useState(false)
+  const [expanded, setExpanded] = useState(true)
   const addInputRef = useRef<HTMLInputElement>(null)
 
   const updateItems = (newItems: ChecklistItemType[]) => {
@@ -256,7 +259,7 @@ function ChecklistSection({
     updateItems([...items, { id: `${Date.now()}`, text: newItemText, checked: false }])
     setNewItemText('')
     requestAnimationFrame(() => {
-      addInputRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+      addInputRef.current?.focus()
     })
   }
 
@@ -278,51 +281,61 @@ function ChecklistSection({
   }
 
   const checked = items.filter((i) => i.checked).length
-  const progress = items.length > 0 ? Math.round((checked / items.length) * 100) : 0
 
   return (
     <TooltipProvider delayDuration={0}>
       <div>
-        {/* Compact header with toggle */}
+        {/* Header — label + dot progress, clickable to toggle */}
         <button
           onClick={() => setExpanded(v => !v)}
-          className="flex items-center gap-3 w-full group"
+          className="flex items-center gap-3 mb-3 w-full"
         >
           <div className="flex items-center gap-2 text-sm font-medium text-foreground">
             <ChecklistIcon size={16} className="text-muted-foreground" />
             Sub-tasks
           </div>
-          <div className="flex items-center gap-2 flex-1 min-w-0">
-            <Progress value={progress} className="flex-1 h-1.5" />
-            <span className="text-xs text-muted-foreground flex-shrink-0">{checked}/{items.length}</span>
+          <div className="flex items-center gap-2.5 flex-1 min-w-0">
+            {items.length <= 12 && (
+              <div className="flex items-center gap-1.5">
+                {items.map((item) => (
+                  <span
+                    key={item.id}
+                    className={cn(
+                      'w-2 h-2 rounded-full transition-colors',
+                      item.checked ? 'bg-primary' : 'bg-border/80'
+                    )}
+                  />
+                ))}
+              </div>
+            )}
+            <span className="text-xs tabular-nums text-muted-foreground/60">{checked}/{items.length}</span>
           </div>
           <ChevronDownIcon
             size={14}
             className={cn(
-              'text-muted-foreground transition-transform flex-shrink-0',
+              'text-muted-foreground/40 transition-transform flex-shrink-0',
               !expanded && '-rotate-90'
             )}
           />
         </button>
 
-        {/* Expanded content */}
+        {/* Items + add input */}
         {expanded && (
-          <div className="mt-3">
-            {/* Checklist Items */}
-            <div className="space-y-1 mb-3">
+          <>
+            <div className="space-y-0.5">
               {items.map((item) => (
                 <div
                   key={item.id}
-                  className="flex items-center gap-3 py-1.5 px-2 -mx-2 rounded-lg hover:bg-muted/30 group"
+                  className="flex items-center gap-3 py-2 px-3 -mx-3 rounded-xl hover:bg-muted/40 group transition-colors"
                 >
                   <button
                     onClick={() => toggleItem(item.id)}
                     className={cn(
-                      'w-4.5 h-4.5 rounded border-2 flex items-center justify-center transition-colors flex-shrink-0',
-                      item.checked ? 'bg-primary border-primary' : 'border-muted-foreground/40 hover:border-primary'
+                      'w-5 h-5 rounded-md border-[1.5px] flex items-center justify-center transition-colors flex-shrink-0',
+                      item.checked ? 'bg-primary border-primary' : 'border-border hover:border-primary/60'
                     )}
                   >
-                    {item.checked && <CheckIcon size={10} className="text-white" />}
+                    {item.checked && <CheckIcon size={11} className="text-white" />}
                   </button>
                   {editingId === item.id ? (
                     <input
@@ -334,14 +347,14 @@ function ChecklistSection({
                         if (e.key === 'Enter') saveEdit()
                         if (e.key === 'Escape') { setEditingId(null); setEditText('') }
                       }}
-                      className="flex-1 px-2 py-1 text-sm rounded border border-primary bg-background focus:outline-hidden"
+                      className="flex-1 px-2 py-1 text-sm rounded-lg border border-primary bg-background focus:outline-hidden"
                     />
                   ) : (
                     <span
                       onClick={() => startEdit(item)}
                       className={cn(
-                        'text-sm flex-1 cursor-text hover:bg-muted/50 rounded px-1 -mx-1 transition-colors',
-                        item.checked ? 'text-muted-foreground line-through' : 'text-foreground'
+                        'text-[13px] flex-1 cursor-text rounded px-1 -mx-1 transition-colors leading-snug',
+                        item.checked ? 'text-muted-foreground/40' : 'text-foreground'
                       )}
                     >
                       {item.text}
@@ -362,24 +375,38 @@ function ChecklistSection({
               ))}
             </div>
 
-            {/* Add Item */}
-            <div className="flex items-center gap-2">
-              <input
-                ref={addInputRef}
-                value={newItemText}
-                onChange={(e) => setNewItemText(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && addItem()}
-                placeholder="Add an item"
-                className="flex-1 h-8 px-3 rounded-lg border border-border bg-transparent text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-hidden focus:ring-2 focus:ring-primary/50 focus:border-primary transition-colors"
-              />
-            </div>
-            {newItemText && (
-              <div className="flex items-center gap-2 mt-2">
-                <Button size="sm" onClick={addItem}>Add</Button>
-                <Button variant="ghost" size="sm" onClick={() => setNewItemText('')}>Cancel</Button>
+            {/* Add item — appears on click */}
+            {showAddInput ? (
+              <div className="mt-2">
+                <input
+                  ref={addInputRef}
+                  autoFocus
+                  value={newItemText}
+                  onChange={(e) => setNewItemText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') addItem()
+                    if (e.key === 'Escape') { setNewItemText(''); setShowAddInput(false) }
+                  }}
+                  onBlur={() => { if (!newItemText.trim()) setShowAddInput(false) }}
+                  placeholder="Add a sub-task..."
+                  className="w-full h-8 px-3 rounded-lg border border-border bg-transparent text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-hidden focus:ring-2 focus:ring-primary/50 focus:border-primary transition-colors"
+                />
+                {newItemText && (
+                  <div className="flex items-center gap-2 mt-2">
+                    <Button size="sm" onClick={addItem}>Add</Button>
+                    <Button variant="ghost" size="sm" onClick={() => { setNewItemText(''); setShowAddInput(false) }}>Cancel</Button>
+                  </div>
+                )}
               </div>
+            ) : (
+              <button
+                onClick={() => setShowAddInput(true)}
+                className="mt-2 text-xs text-muted-foreground/50 hover:text-muted-foreground transition-colors px-2 py-1 -mx-2 rounded"
+              >
+                + Add item
+              </button>
             )}
-          </div>
+          </>
         )}
       </div>
     </TooltipProvider>
@@ -397,6 +424,7 @@ export function TaskDetails({
   artifacts,
   onArtifactGenerated,
   onDependencyChanged,
+  onTaskClick,
   propertyDefinitions = [],
   onPropertyValueChange,
   plotId,
@@ -436,6 +464,13 @@ export function TaskDetails({
     setResearchResult(null)
   }
 
+  const { filteredHints, generatingHint, generateHint } = useArtifactGeneration({
+    taskId: taskId || '',
+    artifacts: artifacts || [],
+    hints: localTask.artifactHints || [],
+    onGenerated: onArtifactGenerated,
+  })
+
   const hasArtifacts = (artifacts?.length ?? 0) > 0
 
   return (
@@ -460,14 +495,56 @@ export function TaskDetails({
           </div>
         </div>
 
-        {/* 2. PRIMARY PROPERTIES — compact chip row */}
+        {/* 2. ARTIFACTS — block grid with modal, plus suggested hint tiles */}
+        {((artifacts && artifacts.length > 0) || filteredHints.length > 0) && (
+          <ArtifactGrid
+            artifacts={artifacts || []}
+            taskId={taskId || ''}
+            hints={filteredHints}
+            generatingHint={generatingHint}
+            onGenerateHint={generateHint}
+          />
+        )}
+
+        {/* 3. SUB-TASKS — promoted above details */}
+        {localTask.checklist.length > 0 && (
+          <ChecklistSection
+            items={localTask.checklist}
+            onUpdate={(checklist) => handleUpdate({ checklist })}
+          />
+        )}
+
+        {/* ── Details divider ── */}
+        <div className="flex items-center gap-3">
+          <div className="flex-1 h-px bg-border/40" />
+          <span className="text-[10px] uppercase tracking-widest text-muted-foreground/40 select-none">
+            Details
+          </span>
+          <div className="flex-1 h-px bg-border/40" />
+        </div>
+
+        {/* 4. PRIMARY PROPERTIES — labeled rows */}
         <PrimaryPropertiesBar
           task={localTask}
           collaborators={collaborators}
           onUpdate={handleUpdate}
+          assignedToId={rawTask?.assigned_to_id}
+          onAssigneeChange={(userId) => {
+            if (taskId) {
+              api.updateTask(taskId, { assigned_to_id: userId })
+                .catch(() => toast.error('Failed to update assignee'))
+            }
+          }}
+          startDate={rawTask?.start_date || ''}
+          onStartDateChange={(date) => {
+            if (taskId) {
+              api.updateTask(taskId, { start_date: date || undefined })
+                .catch(() => toast.error('Failed to update start date'))
+            }
+          }}
         />
 
-        {/* 3. EXTENDED PROPERTIES — collapsible */}
+        {/* 5. EXTENDED PROPERTIES — collapsible */}
         <ExtendedProperties
           task={localTask}
           propertyDefinitions={propertyDefinitions}
@@ -478,24 +555,22 @@ export function TaskDetails({
           rawTask={rawTask}
         />
 
-        {/* 4. DESCRIPTION — brief, collapsible */}
+        {/* 6. DESCRIPTION + RESEARCH */}
         <div>
-          <div className="flex items-center justify-between mb-2">
+          <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-              <TextIcon size={14} className="text-muted-foreground" />
+              <TextIcon size={16} className="text-muted-foreground" />
               Description
             </div>
             {taskId && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="gap-1.5 text-xs h-7"
+              <button
                 onClick={handleResearch}
                 disabled={researchLoading}
+                className="flex items-center gap-1.5 text-[11px] text-muted-foreground/50 hover:text-muted-foreground transition-colors disabled:opacity-50"
               >
                 {researchLoading ? <Loader2 className="size-3 animate-spin" /> : <SparkIcon size={12} />}
                 Research
-              </Button>
+              </button>
             )}
           </div>
           <CollapsibleDescription
@@ -505,7 +580,7 @@ export function TaskDetails({
           />
         </div>
 
-        {/* 4b. RESEARCH PANEL — AI research results */}
+        {/* RESEARCH PANEL — AI research results */}
         {researchResult && (
           <ResearchPanel
             result={researchResult}
@@ -514,32 +589,14 @@ export function TaskDetails({
           />
         )}
 
-        {/* 5. ARTIFACT CANVAS — the star of the show */}
-        <div className="min-w-0">
-          <ArtifactCanvas
-            artifacts={artifacts || []}
-            taskId={taskId || ''}
-            taskTitle={localTask.title}
-            artifactHints={localTask.artifactHints}
-            onArtifactGenerated={onArtifactGenerated}
-          />
-        </div>
-
-        {/* 6. DEPENDENCIES — blocked-by / blocking */}
+        {/* 7. DEPENDENCIES — blocked-by / blocking */}
         {taskId && (
           <DependencySection
             taskId={taskId}
             dependsOn={localTask.dependsOn}
             blocking={localTask.blocking}
+            onTaskClick={onTaskClick}
             onDependencyChange={onDependencyChanged}
-          />
-        )}
-
-        {/* 7. SUB-TASKS — compact, collapsible */}
-        {localTask.checklist.length > 0 && (
-          <ChecklistSection
-            items={localTask.checklist}
-            onUpdate={(checklist) => handleUpdate({ checklist })}
           />
         )}
       </div>

@@ -12,6 +12,8 @@ import { ArtifactEditorModal } from './artifact-editor-modal'
 import { ReviewPopover } from './review-popover'
 import { SparkIcon } from '@/components/icons'
 import { api } from '@/lib/api'
+import { ARTIFACT_TYPE_CONFIG } from '@/components/outline/outline-shared'
+import { Loader2 } from 'lucide-react'
 import type { Artifact, ReviewResult } from '@/types'
 
 // =============================================================================
@@ -253,15 +255,71 @@ function ArtifactTile({ artifact, onClick, onReview }: { artifact: Artifact; onC
 }
 
 // =============================================================================
+// HINT TILE — dashed ghost card for suggested artifacts
+// =============================================================================
+
+function HintTile({
+  hint,
+  isGenerating,
+  disabled,
+  onClick,
+}: {
+  hint: { type: string; title: string }
+  isGenerating: boolean
+  disabled: boolean
+  onClick: () => void
+}) {
+  const config = ARTIFACT_TYPE_CONFIG[hint.type] || ARTIFACT_TYPE_CONFIG.custom
+
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      className={cn(
+        'text-left w-full rounded-xl border border-dashed p-3.5 flex flex-col gap-2 h-[150px] transition-all',
+        isGenerating
+          ? 'border-primary/40 bg-primary/5 opacity-80'
+          : 'border-border/60 bg-muted/20 opacity-60 hover:opacity-90 hover:border-primary/40 hover:bg-primary/5',
+        disabled && !isGenerating && 'cursor-not-allowed',
+      )}
+    >
+      <div className="flex items-center gap-1.5">
+        <span className={cn('w-6 h-6 rounded-md flex items-center justify-center text-sm flex-shrink-0', isGenerating ? config.bg : ['opacity-60', config.bg])}>
+          {isGenerating ? <Loader2 size={13} className="animate-spin text-primary" /> : config.icon}
+        </span>
+        <span className="text-[10px] font-semibold text-muted-foreground/60 uppercase tracking-wider truncate">
+          {hint.type}
+        </span>
+      </div>
+      <div className="text-xs font-semibold text-muted-foreground line-clamp-2">
+        {hint.title}
+      </div>
+      <div className="flex-1" />
+      <p className="text-[10px] text-muted-foreground/50">
+        {isGenerating ? 'Generating...' : 'Click to generate'}
+      </p>
+    </button>
+  )
+}
+
+// =============================================================================
 // COMPONENT
 // =============================================================================
 
 interface ArtifactGridProps {
   artifacts: Artifact[]
   taskId: string
+  hints?: Array<{ type: string; title: string }>
+  generatingHint?: string | null
+  onGenerateHint?: (hint: { type: string; title: string }) => void
 }
 
-export function ArtifactGrid({ artifacts }: ArtifactGridProps) {
+export function ArtifactGrid({
+  artifacts,
+  hints,
+  generatingHint,
+  onGenerateHint,
+}: ArtifactGridProps) {
   const [openArtifact, setOpenArtifact] = useState<Artifact | null>(null)
   const [reviewArtifactId, setReviewArtifactId] = useState<string | null>(null)
   const [reviewResult, setReviewResult] = useState<ReviewResult | null>(null)
@@ -300,6 +358,15 @@ export function ArtifactGrid({ artifacts }: ArtifactGridProps) {
                 />
               </div>
             }
+          />
+        ))}
+        {hints?.map((hint) => (
+          <HintTile
+            key={`hint-${hint.type}-${hint.title}`}
+            hint={hint}
+            isGenerating={generatingHint === hint.title}
+            disabled={!!generatingHint}
+            onClick={() => onGenerateHint?.(hint)}
           />
         ))}
       </div>

@@ -1,11 +1,11 @@
 // =============================================================================
 // PRIMARY PROPERTIES BAR
-// Compact inline badges/chips for core task properties (Status, Priority,
-// Due Date, Assignee). Always visible in a single row.
+// Grid of property blocks for core task properties: Status, Priority,
+// Due Date, Start Date (optional), Assignee.
+// Each block: label on top (muted), value below (interactive).
 // =============================================================================
 
 import { useState } from 'react'
-import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import {
   DropdownMenu,
@@ -13,10 +13,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
   DropdownMenuSeparator,
-  DropdownMenuLabel,
 } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
-import { CheckIcon, CalendarIcon, UserIcon } from '@/components/icons'
+import { CheckIcon, CalendarIcon, UserIcon, PlusIcon } from '@/components/icons'
+import { StatusIcon } from '@/components/outline/outline-shared'
+import { cn } from '@/lib/utils'
 import type { TaskDetail, PlotCollaborator } from '@/types'
 
 // =============================================================================
@@ -24,95 +25,129 @@ import type { TaskDetail, PlotCollaborator } from '@/types'
 // =============================================================================
 
 const STATUS_OPTIONS = [
-  { value: 'todo', label: 'To Do', variant: 'secondary' as const },
-  { value: 'in_progress', label: 'Doing', variant: 'default' as const },
-  { value: 'review', label: 'Review', variant: 'secondary' as const },
-  { value: 'done', label: 'Done', variant: 'success' as const },
+  { value: 'todo', label: 'To Do' },
+  { value: 'in_progress', label: 'Doing' },
+  { value: 'review', label: 'Review' },
+  { value: 'done', label: 'Done' },
 ] as const
 
 const PRIORITY_OPTIONS = [
-  { value: 'urgent', label: 'Urgent', variant: 'destructive' as const },
-  { value: 'high', label: 'High', variant: 'warning' as const },
-  { value: 'medium', label: 'Medium', variant: 'default' as const },
-  { value: 'low', label: 'Low', variant: 'secondary' as const },
+  { value: 'urgent', label: 'Urgent', color: 'text-red-500', dot: 'bg-red-500' },
+  { value: 'high', label: 'High', color: 'text-orange-500', dot: 'bg-orange-500' },
+  { value: 'medium', label: 'Medium', color: 'text-blue-500', dot: 'bg-blue-500' },
+  { value: 'low', label: 'Low', color: 'text-muted-foreground', dot: 'bg-muted-foreground/60' },
 ] as const
 
 // =============================================================================
-// INLINE CHIPS
+// PROPERTY BLOCK — shared card wrapper
 // =============================================================================
 
-function StatusChip({ status, onSelect }: { status: string; onSelect: (v: string) => void }) {
+export function PropertyBlock({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
+  return (
+    <div className={cn('rounded-lg bg-muted/30 px-3 py-2.5 min-w-0', className)}>
+      <div className="text-[10px] font-medium text-muted-foreground/50 uppercase tracking-wider mb-1.5">{label}</div>
+      {children}
+    </div>
+  )
+}
+
+// =============================================================================
+// STATUS
+// =============================================================================
+
+function StatusBlock({ status, onSelect }: { status: string; onSelect: (v: string) => void }) {
   const opt = STATUS_OPTIONS.find(o => o.value === status) || STATUS_OPTIONS[0]
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button className="focus:outline-hidden">
-          <Badge variant={opt.variant} className="capitalize cursor-pointer hover:opacity-80 text-[11px] h-6">
-            {opt.label}
-          </Badge>
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-40">
-        <DropdownMenuLabel className="text-xs">Set status</DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        {STATUS_OPTIONS.map(o => (
-          <DropdownMenuItem key={o.value} onClick={() => onSelect(o.value)} className="flex items-center gap-2">
-            <Badge variant={o.variant} className="capitalize">{o.label}</Badge>
-            {status === o.value && <CheckIcon size={12} className="ml-auto text-primary" />}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <PropertyBlock label="Status">
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button className="flex items-center gap-2 text-[13px] text-foreground hover:opacity-80 transition-opacity focus:outline-hidden w-full">
+            <StatusIcon status={status} />
+            <span className="truncate">{opt.label}</span>
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-44">
+          {STATUS_OPTIONS.map(o => (
+            <DropdownMenuItem key={o.value} onClick={() => onSelect(o.value)} className="flex items-center gap-2.5">
+              <StatusIcon status={o.value} />
+              <span className="flex-1">{o.label}</span>
+              {status === o.value && <CheckIcon size={12} className="text-primary" />}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </PropertyBlock>
   )
 }
 
-function PriorityChip({ priority, onSelect }: { priority: string | null; onSelect: (v: string) => void }) {
+// =============================================================================
+// PRIORITY
+// =============================================================================
+
+function PriorityBlock({ priority, onSelect }: { priority: string | null; onSelect: (v: string) => void }) {
   const opt = priority ? PRIORITY_OPTIONS.find(o => o.value === priority) : null
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button className="focus:outline-hidden">
-          {opt ? (
-            <Badge variant={opt.variant} className="capitalize cursor-pointer hover:opacity-80 text-[11px] h-6">
-              {opt.label}
-            </Badge>
-          ) : (
-            <Badge variant="outline" className="cursor-pointer hover:opacity-80 text-[11px] h-6 text-muted-foreground">
-              Set priority
-            </Badge>
-          )}
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-40">
-        <DropdownMenuLabel className="text-xs">Set priority</DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        {PRIORITY_OPTIONS.map(o => (
-          <DropdownMenuItem key={o.value} onClick={() => onSelect(o.value)} className="flex items-center gap-2">
-            <Badge variant={o.variant} className="capitalize">{o.label}</Badge>
-            {priority === o.value && <CheckIcon size={12} className="ml-auto text-primary" />}
-          </DropdownMenuItem>
-        ))}
-        {priority && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => onSelect('')} className="text-muted-foreground">
-              No priority
+    <PropertyBlock label="Priority">
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button className="flex items-center gap-2 text-[13px] hover:opacity-80 transition-opacity focus:outline-hidden w-full">
+            {opt ? (
+              <>
+                <span className={cn('w-2 h-2 rounded-full flex-shrink-0', opt.dot)} />
+                <span className={cn('truncate', opt.color)}>{opt.label}</span>
+              </>
+            ) : (
+              <span className="text-muted-foreground/40">None</span>
+            )}
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-44">
+          {PRIORITY_OPTIONS.map(o => (
+            <DropdownMenuItem key={o.value} onClick={() => onSelect(o.value)} className="flex items-center gap-2.5">
+              <span className={cn('w-2 h-2 rounded-full flex-shrink-0', o.dot)} />
+              <span className={cn('flex-1', o.color)}>{o.label}</span>
+              {priority === o.value && <CheckIcon size={12} className="text-primary" />}
             </DropdownMenuItem>
-          </>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+          ))}
+          {priority && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => onSelect('')} className="text-muted-foreground">
+                No priority
+              </DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </PropertyBlock>
   )
 }
 
-function DueDateChip({ date, onSelect }: { date: string; onSelect: (v: string) => void }) {
+// =============================================================================
+// DATE BLOCK — reused for due date and start date
+// =============================================================================
+
+function DateBlock({
+  label,
+  date,
+  placeholder,
+  onSelect,
+  onClear,
+}: {
+  label: string
+  date: string
+  placeholder: string
+  onSelect: (v: string) => void
+  onClear?: () => void
+}) {
   const [open, setOpen] = useState(false)
 
-  const formattedDate = date
-    ? new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-    : 'No date'
+  const dateObj = date ? new Date(date) : null
+  const formattedDate = dateObj
+    ? dateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+    : null
 
-  const isOverdue = date && new Date(date) < new Date() && new Date(date).toDateString() !== new Date().toDateString()
+  const isOverdue = dateObj && dateObj < new Date() && dateObj.toDateString() !== new Date().toDateString()
 
   const today = new Date()
   const tomorrow = new Date(today)
@@ -128,51 +163,69 @@ function DueDateChip({ date, onSelect }: { date: string; onSelect: (v: string) =
   }
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button className={`flex items-center gap-1.5 text-xs transition-colors focus:outline-hidden h-6 px-2 rounded-md hover:bg-muted/50 ${isOverdue ? 'text-destructive' : 'text-muted-foreground hover:text-foreground'}`}>
-          <CalendarIcon size={12} />
-          <span>{formattedDate}</span>
-        </button>
-      </PopoverTrigger>
-      <PopoverContent className="w-52 p-0">
-        <div className="px-3 py-2">
-          <span className="text-xs font-medium text-muted-foreground">Set due date</span>
-        </div>
-        <Separator />
-        <div className="p-1">
-          {[
-            { label: 'Today', date: today },
-            { label: 'Tomorrow', date: tomorrow },
-            { label: 'Next week', date: nextWeek },
-          ].map(s => (
-            <button
-              key={s.label}
-              onClick={() => selectAndClose(toDateString(s.date))}
-              className="flex items-center w-full px-2 py-1.5 text-sm rounded-md hover:bg-accent transition-colors"
-            >
-              <span className="flex-1 text-left">{s.label}</span>
-              <span className="text-xs text-muted-foreground">
-                {s.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-              </span>
-            </button>
-          ))}
-        </div>
-        <Separator />
-        <div className="p-2">
-          <input
-            type="date"
-            value={date || ''}
-            onChange={e => { if (e.target.value) selectAndClose(e.target.value) }}
-            className="w-full h-8 px-2 rounded-md border border-border bg-transparent text-sm text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/50 focus:border-primary cursor-pointer"
-          />
-        </div>
-      </PopoverContent>
-    </Popover>
+    <PropertyBlock label={label}>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button className={cn(
+            'flex items-center gap-2 text-[13px] hover:opacity-80 transition-opacity focus:outline-hidden w-full',
+            isOverdue ? 'text-destructive' : formattedDate ? 'text-foreground' : 'text-muted-foreground/40'
+          )}>
+            <CalendarIcon size={14} className={isOverdue ? 'text-destructive' : 'text-muted-foreground/50'} />
+            <span className="truncate">{formattedDate || placeholder}</span>
+          </button>
+        </PopoverTrigger>
+        <PopoverContent className="w-52 p-0">
+          <div className="p-1">
+            {[
+              { label: 'Today', date: today },
+              { label: 'Tomorrow', date: tomorrow },
+              { label: 'Next week', date: nextWeek },
+            ].map(s => (
+              <button
+                key={s.label}
+                onClick={() => selectAndClose(toDateString(s.date))}
+                className="flex items-center w-full px-2 py-1.5 text-sm rounded-md hover:bg-accent transition-colors"
+              >
+                <span className="flex-1 text-left">{s.label}</span>
+                <span className="text-xs text-muted-foreground">
+                  {s.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                </span>
+              </button>
+            ))}
+          </div>
+          <Separator />
+          <div className="p-2">
+            <input
+              type="date"
+              value={date || ''}
+              onChange={e => { if (e.target.value) selectAndClose(e.target.value) }}
+              className="w-full h-8 px-2 rounded-md border border-border bg-transparent text-sm text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/50 focus:border-primary cursor-pointer"
+            />
+          </div>
+          {onClear && date && (
+            <>
+              <Separator />
+              <div className="p-1">
+                <button
+                  onClick={() => { onClear(); setOpen(false) }}
+                  className="flex items-center w-full px-2 py-1.5 text-sm rounded-md hover:bg-accent transition-colors text-muted-foreground"
+                >
+                  Remove date
+                </button>
+              </div>
+            </>
+          )}
+        </PopoverContent>
+      </Popover>
+    </PropertyBlock>
   )
 }
 
-function AssigneeChip({
+// =============================================================================
+// ASSIGNEE
+// =============================================================================
+
+function AssigneeBlock({
   collaborators,
   taskAssignee,
   onSelect,
@@ -190,36 +243,61 @@ function AssigneeChip({
   const getInitial = (c: PlotCollaborator) => (c.user?.full_name || c.email)?.[0]?.toUpperCase() || '?'
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors focus:outline-hidden h-6 px-2 rounded-md hover:bg-muted/50">
-          {assigned ? (
-            <div className="w-5 h-5 rounded-full bg-primary/10 text-primary flex items-center justify-center text-[10px] font-medium flex-shrink-0">
-              {getInitial(assigned)}
-            </div>
-          ) : (
-            <UserIcon size={12} />
-          )}
-          <span className="truncate max-w-[80px]">{assigned ? getDisplayName(assigned) : 'Unassigned'}</span>
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-48">
-        <DropdownMenuLabel className="text-xs">Assign to</DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => onSelect(null)} className="text-muted-foreground">
-          Unassigned
-        </DropdownMenuItem>
-        {resolved.map(c => (
-          <DropdownMenuItem key={c.user_id} onClick={() => onSelect(c.user_id)} className="flex items-center gap-2">
-            <div className="w-5 h-5 rounded-full bg-primary/10 text-primary flex items-center justify-center text-[10px] font-medium flex-shrink-0">
-              {getInitial(c)}
-            </div>
-            <span className="flex-1 truncate">{getDisplayName(c)}</span>
-            {taskAssignee === c.user_id && <CheckIcon size={12} className="ml-auto text-primary" />}
+    <PropertyBlock label="Assignee">
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button className="flex items-center gap-2 text-[13px] hover:opacity-80 transition-opacity focus:outline-hidden w-full">
+            {assigned ? (
+              <>
+                <div className="w-5 h-5 rounded-full bg-primary/10 text-primary flex items-center justify-center text-[10px] font-medium flex-shrink-0">
+                  {getInitial(assigned)}
+                </div>
+                <span className="text-foreground truncate">{getDisplayName(assigned)}</span>
+              </>
+            ) : (
+              <>
+                <UserIcon size={14} className="text-muted-foreground/50" />
+                <span className="text-muted-foreground/40">Unassigned</span>
+              </>
+            )}
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-48">
+          <DropdownMenuItem onClick={() => onSelect(null)} className="text-muted-foreground">
+            Unassigned
           </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+          <DropdownMenuSeparator />
+          {resolved.map(c => (
+            <DropdownMenuItem key={c.user_id} onClick={() => onSelect(c.user_id)} className="flex items-center gap-2">
+              <div className="w-5 h-5 rounded-full bg-primary/10 text-primary flex items-center justify-center text-[10px] font-medium flex-shrink-0">
+                {getInitial(c)}
+              </div>
+              <span className="flex-1 truncate">{getDisplayName(c)}</span>
+              {taskAssignee === c.user_id && <CheckIcon size={12} className="ml-auto text-primary" />}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </PropertyBlock>
+  )
+}
+
+// =============================================================================
+// ADD START DATE — ghost block
+// =============================================================================
+
+function AddStartDateBlock({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      onClick={onClick}
+      className="rounded-lg border border-dashed border-border/50 px-3 py-2.5 min-w-0 hover:border-border hover:bg-muted/20 transition-colors text-left"
+    >
+      <div className="text-[10px] font-medium text-muted-foreground/50 uppercase tracking-wider mb-1.5">Start date</div>
+      <div className="flex items-center gap-2 text-[13px] text-muted-foreground/40">
+        <PlusIcon size={14} />
+        <span>Add</span>
+      </div>
+    </button>
   )
 }
 
@@ -231,22 +309,49 @@ interface PrimaryPropertiesBarProps {
   task: TaskDetail
   collaborators?: PlotCollaborator[]
   onUpdate: (updates: Partial<TaskDetail>) => void
+  assignedToId?: string
+  onAssigneeChange?: (userId: string | null) => void
+  startDate?: string
+  onStartDateChange?: (date: string) => void
 }
 
-export function PrimaryPropertiesBar({ task, collaborators, onUpdate }: PrimaryPropertiesBarProps) {
+export function PrimaryPropertiesBar({ task, collaborators, onUpdate, assignedToId, onAssigneeChange, startDate, onStartDateChange }: PrimaryPropertiesBarProps) {
+  const [showStartDate, setShowStartDate] = useState(!!startDate)
+
+  const hasCollaborators = (collaborators?.filter(c => !c.is_pending) || []).length > 0
+
   return (
-    <div className="flex items-center gap-1.5 flex-wrap py-1.5">
-      <StatusChip status={task.status} onSelect={status => onUpdate({ status })} />
+    <div className="grid grid-cols-2 lg:grid-cols-3 gap-2">
+      <StatusBlock status={task.status} onSelect={status => onUpdate({ status })} />
 
-      <PriorityChip priority={task.priority} onSelect={priority => onUpdate({ priority })} />
+      <PriorityBlock priority={task.priority} onSelect={priority => onUpdate({ priority })} />
 
-      <Separator orientation="vertical" className="h-4 mx-0.5" />
-      <DueDateChip date={task.dueDate} onSelect={dueDate => onUpdate({ dueDate })} />
-
-      <AssigneeChip
-        collaborators={collaborators}
-        onSelect={userId => onUpdate({ assignee: userId } as Partial<TaskDetail>)}
+      <DateBlock
+        label="Due date"
+        date={task.dueDate}
+        placeholder="None"
+        onSelect={dueDate => onUpdate({ dueDate })}
       />
+
+      {(showStartDate || startDate) ? (
+        <DateBlock
+          label="Start date"
+          date={startDate || ''}
+          placeholder="None"
+          onSelect={date => onStartDateChange?.(date)}
+          onClear={() => { onStartDateChange?.(''); setShowStartDate(false) }}
+        />
+      ) : (
+        <AddStartDateBlock onClick={() => setShowStartDate(true)} />
+      )}
+
+      {hasCollaborators && (
+        <AssigneeBlock
+          collaborators={collaborators}
+          taskAssignee={assignedToId}
+          onSelect={userId => onAssigneeChange?.(userId)}
+        />
+      )}
     </div>
   )
 }

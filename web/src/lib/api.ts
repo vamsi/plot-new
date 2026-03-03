@@ -187,6 +187,7 @@ interface CreateTaskData {
 interface UpdateTaskData extends Partial<CreateTaskData> {
   order?: number
   dependency_ids?: string[]
+  assigned_to_id?: string | null
 }
 
 interface CreateThreadData {

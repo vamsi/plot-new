@@ -19,6 +19,7 @@ import {
   relativeTime,
   ArtifactPreview,
 } from './outline-shared'
+import { TaskBrief } from './task-brief'
 import type { Plot, Task, Artifact } from '@/types'
 
 // =============================================================================
@@ -106,6 +107,7 @@ interface OutlineViewProps {
   tasks: Task[]
   artifacts?: Artifact[]
   onTaskClick?: (taskId: string) => void
+  onArtifactsChanged?: () => void
 }
 
 // =============================================================================
@@ -118,8 +120,11 @@ export function OutlineView({
   tasks,
   artifacts,
   onTaskClick,
+  onArtifactsChanged,
 }: OutlineViewProps) {
   const [artifactModal, setArtifactModal] = useState<{ taskTitle: string; artifacts: Artifact[] } | null>(null)
+  const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null)
+  const [briefArtifact, setBriefArtifact] = useState<Artifact | null>(null)
   const { setCurrentPlot } = useActivePlotStore()
 
   // Quiet save — optimistic update, no isLoading toggle (avoids full-page spinner flash)
@@ -288,70 +293,89 @@ export function OutlineView({
                 {/* Tasks in this group */}
                 {group.tasks.map((task) => {
                   const taskArtifacts = artifactsByTask.get(task.id) ?? []
+                  const isExpanded = expandedTaskId === task.id
 
                   return (
-                    <tr
-                      key={task.id}
-                      className="border-b border-border/40 hover:bg-muted/30 transition-colors group"
-                    >
-                      {/* Status icon */}
-                      <td className="py-3 pr-2 pl-6 sm:pl-8">
-                        <StatusIcon status={task.status} />
-                      </td>
-
-                      {/* Task title + AI message subtitle */}
-                      <td className="py-3 pr-3">
-                        <button
-                          onClick={() => onTaskClick?.(task.id)}
-                          className="text-left"
-                        >
-                          <span className="font-medium text-foreground group-hover:text-primary transition-colors">
-                            {task.title}
-                          </span>
-                          {task.last_ai_message && (
-                            <p className="text-xs text-muted-foreground truncate max-w-md mt-0.5">
-                              {task.last_ai_message}
-                            </p>
-                          )}
-                        </button>
-                      </td>
-
-                      {/* Artifacts — emoji icon tiles, clickable */}
-                      <td className="py-3 pr-3">
-                        {taskArtifacts.length > 0 && (
-                          <button
-                            onClick={() => setArtifactModal({ taskTitle: task.title, artifacts: taskArtifacts })}
-                            className="flex items-center gap-1.5 hover:opacity-80 transition-opacity"
-                            title={taskArtifacts.map(a => a.title).join(', ')}
-                          >
-                            {taskArtifacts.slice(0, 3).map((a) => {
-                              const config = getArtifactTypeConfig(a)
-                              return (
-                                <span
-                                  key={a.id}
-                                  className={cn(
-                                    'w-8 h-8 rounded-md flex items-center justify-center text-base flex-shrink-0',
-                                    config.bg,
-                                  )}
-                                >
-                                  {config.icon}
-                                </span>
-                              )
-                            })}
-                            {taskArtifacts.length > 3 && (
-                              <span className="text-xs text-muted-foreground ml-0.5">
-                                +{taskArtifacts.length - 3}
-                              </span>
-                            )}
-                          </button>
+                    <Fragment key={task.id}>
+                      <tr
+                        onClick={() => setExpandedTaskId(isExpanded ? null : task.id)}
+                        className={cn(
+                          'hover:bg-muted/30 transition-colors group cursor-pointer',
+                          isExpanded
+                            ? 'bg-muted/40 border-b border-border/20'
+                            : 'border-b border-border/40',
                         )}
-                      </td>
+                      >
+                        {/* Status icon */}
+                        <td className="py-3 pr-2 pl-6 sm:pl-8">
+                          <StatusIcon status={task.status} />
+                        </td>
 
-                      {/* Updated */}
-                      <td className="py-3 pr-6 sm:pr-8 text-right text-xs text-muted-foreground whitespace-nowrap">
-                        {relativeTime(task.updated_at)}
-                      </td>
-                    </tr>
+                        {/* Task title + AI message subtitle */}
+                        <td className="py-3 pr-3">
+                          <div className="text-left">
+                            <span className="font-medium text-foreground group-hover:text-primary transition-colors">
+                              {task.title}
+                            </span>
+                          </div>
+                        </td>
+
+                        {/* Artifacts — emoji icon tiles, clickable */}
+                        <td className="py-3 pr-3">
+                          {taskArtifacts.length > 0 && (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                setArtifactModal({ taskTitle: task.title, artifacts: taskArtifacts })
+                              }}
+                              className="flex items-center gap-1.5 hover:opacity-80 transition-opacity"
+                              title={taskArtifacts.map(a => a.title).join(', ')}
+                            >
+                              {taskArtifacts.slice(0, 3).map((a) => {
+                                const config = getArtifactTypeConfig(a)
+                                return (
+                                  <span
+                                    key={a.id}
+                                    className={cn(
+                                      'w-8 h-8 rounded-md flex items-center justify-center text-base flex-shrink-0',
+                                      config.bg,
+                                    )}
+                                  >
+                                    {config.icon}
+                                  </span>
+                                )
+                              })}
+                              {taskArtifacts.length > 3 && (
+                                <span className="text-xs text-muted-foreground ml-0.5">
+                                  +{taskArtifacts.length - 3}
+                                </span>
+                              )}
+                            </button>
+                          )}
+                        </td>
+
+                        {/* Updated */}
+                        <td className="py-3 pr-6 sm:pr-8 text-right text-xs text-muted-foreground whitespace-nowrap">
+                          {relativeTime(task.updated_at)}
+                        </td>
+                      </tr>
+
+                      {/* Expanded task brief */}
+                      {isExpanded && (
+                        <tr>
+                          <td colSpan={4} className="p-0 border-b border-border/40">
+                            <TaskBrief
+                              task={task}
+                              artifacts={taskArtifacts}
+                              propertyDefinitions={plot.property_definitions}
+                              onOpenFullDetail={(id) => onTaskClick?.(id)}
+                              onOpenArtifact={(a) => setBriefArtifact(a)}
+                              onArtifactsChanged={onArtifactsChanged}
+                            />
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
                   )
                 })}
               </Fragment>
@@ -367,6 +391,15 @@ export function OutlineView({
           onOpenChange={(open) => { if (!open) setArtifactModal(null) }}
           taskTitle={artifactModal.taskTitle}
           artifacts={artifactModal.artifacts}
+        />
+      )}
+
+      {/* Artifact editor opened from task brief */}
+      {briefArtifact && (
+        <ArtifactEditorModal
+          artifact={briefArtifact}
+          open={!!briefArtifact}
+          onClose={() => setBriefArtifact(null)}
         />
       )}
     </div>

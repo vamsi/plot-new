@@ -1,27 +1,15 @@
 // =============================================================================
 // EXTENDED PROPERTIES
-// Collapsible section for labels and custom properties.
-// "Show N more properties" toggle. Uses existing PropertyRow layout.
+// Grid blocks for labels and custom properties — same PropertyBlock style
+// as PrimaryPropertiesBar. Flows into the same grid.
 // =============================================================================
 
 import { useState } from 'react'
-import { PlusIcon, ChevronRightIcon } from '@/components/icons'
+import { PlusIcon, ChevronDownIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { CustomPropertyEditor, AddPropertyPopover } from '@/components/plot-views/shared'
+import { PropertyBlock } from './primary-properties-bar'
 import type { TaskDetail, PropertyDefinition, PlotCollaborator, Task } from '@/types'
-
-// =============================================================================
-// PROPERTY ROW (reused from old task-details)
-// =============================================================================
-
-function PropertyRow({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex items-center min-h-[36px] px-3 mx-1 rounded-lg hover:bg-muted/50 transition-colors">
-      <span className="text-[13px] text-muted-foreground w-24 flex-shrink-0">{label}</span>
-      <div className="flex-1 min-w-0">{children}</div>
-    </div>
-  )
-}
 
 // =============================================================================
 // MAIN COMPONENT
@@ -51,10 +39,7 @@ export function ExtendedProperties({
   const hasLabels = task.labels.length > 0
   const customProps = propertyDefinitions.filter(pd => !pd.is_system).sort((a, b) => a.order - b.order)
 
-  // Count how many extended properties exist
-  const extendedCount =
-    (hasLabels ? 1 : 0) +
-    customProps.length
+  const extendedCount = (hasLabels ? 1 : 0) + customProps.length
 
   // Nothing to show
   if (extendedCount === 0 && !plotId) return null
@@ -62,59 +47,56 @@ export function ExtendedProperties({
   // Just the "Add property" button when no properties exist
   if (extendedCount === 0 && plotId) {
     return (
-      <div className="px-1">
-        <AddPropertyPopover
-          plotId={plotId}
-          existingProperties={propertyDefinitions}
-          trigger={
-            <button className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors px-2 py-1.5 rounded-md hover:bg-muted/50">
-              <PlusIcon size={12} /> Add a property
-            </button>
-          }
-        />
-      </div>
+      <AddPropertyPopover
+        plotId={plotId}
+        existingProperties={propertyDefinitions}
+        trigger={
+          <button className="flex items-center gap-1.5 text-xs text-muted-foreground/40 hover:text-muted-foreground transition-colors py-1">
+            <PlusIcon size={12} /> Add a property
+          </button>
+        }
+      />
     )
   }
 
   return (
     <div>
-      {/* Toggle button */}
+      {/* Toggle */}
       <button
         onClick={() => setExpanded(v => !v)}
-        className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors px-2 py-1.5 rounded-md hover:bg-muted/50"
+        className="flex items-center gap-1.5 text-xs text-muted-foreground/50 hover:text-muted-foreground transition-colors py-1 mb-2"
       >
-        <ChevronRightIcon
+        <ChevronDownIcon
           size={12}
-          className={cn('transition-transform', expanded && 'rotate-90')}
+          className={cn('transition-transform', !expanded && '-rotate-90')}
         />
-        {expanded ? 'Hide properties' : `Show ${extendedCount} more ${extendedCount === 1 ? 'property' : 'properties'}`}
+        {expanded ? 'Hide' : `${extendedCount}`} {extendedCount === 1 ? 'property' : 'properties'}
       </button>
 
-      {/* Collapsible content */}
+      {/* Expanded grid — same block style as native properties */}
       {expanded && (
-        <div className="mt-1 border border-border rounded-xl py-1">
+        <div className="grid grid-cols-2 lg:grid-cols-3 gap-2">
           {hasLabels && (
-            <PropertyRow label="Labels">
-              <div className="flex items-center gap-2 flex-wrap">
+            <PropertyBlock label="Labels">
+              <div className="flex items-center gap-1.5 flex-wrap">
                 {task.labels.map(label => (
                   <div
                     key={label.id}
-                    className="h-6 px-3 rounded-md text-xs font-medium text-white flex items-center cursor-pointer hover:opacity-80 transition-opacity"
+                    className="h-5 px-2 rounded text-[11px] font-medium text-white flex items-center"
                     style={{ backgroundColor: label.color }}
                   >
                     {label.name}
                   </div>
                 ))}
-                <button className="w-6 h-6 rounded-md border border-dashed border-border hover:border-muted-foreground flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors">
-                  <PlusIcon size={12} />
+                <button className="w-5 h-5 rounded border border-dashed border-border/60 hover:border-muted-foreground flex items-center justify-center text-muted-foreground/40 hover:text-muted-foreground transition-colors">
+                  <PlusIcon size={10} />
                 </button>
               </div>
-            </PropertyRow>
+            </PropertyBlock>
           )}
 
-          {/* Custom Properties */}
           {customProps.map(pd => (
-            <PropertyRow key={pd.id} label={pd.name}>
+            <PropertyBlock key={pd.id} label={pd.name}>
               <CustomPropertyEditor
                 definition={pd}
                 value={rawTask?.properties?.[pd.id]}
@@ -126,22 +108,21 @@ export function ExtendedProperties({
                 variant="full"
                 collaborators={collaborators}
               />
-            </PropertyRow>
+            </PropertyBlock>
           ))}
 
-          {/* Add a property */}
           {plotId && (
-            <div className="px-3 py-2">
-              <AddPropertyPopover
-                plotId={plotId}
-                existingProperties={propertyDefinitions}
-                trigger={
-                  <button className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors">
-                    <PlusIcon size={12} /> Add a property
-                  </button>
-                }
-              />
-            </div>
+            <AddPropertyPopover
+              plotId={plotId}
+              existingProperties={propertyDefinitions}
+              trigger={
+                <button className="rounded-lg border border-dashed border-border/50 px-3 py-2.5 min-w-0 hover:border-border hover:bg-muted/20 transition-colors text-left flex flex-col justify-center">
+                  <div className="flex items-center gap-1.5 text-xs text-muted-foreground/40 hover:text-muted-foreground transition-colors">
+                    <PlusIcon size={12} /> Add property
+                  </div>
+                </button>
+              }
+            />
           )}
         </div>
       )}

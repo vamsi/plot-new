@@ -53,6 +53,7 @@ interface InlineTaskDetailProps {
   onBack: () => void
   onTaskUpdated?: () => void
   onArtifactCreated?: () => void
+  onTaskClick?: (taskId: string) => void
   propertyDefinitions?: import('@/types').PropertyDefinition[]
   onPropertyValueChange?: (taskId: string, propertyId: string, data: Record<string, unknown> | null) => void
   plotId?: string
@@ -67,6 +68,7 @@ export function InlineTaskDetail({
   taskId,
   refreshKey,
   onBack,
+  onTaskClick,
   propertyDefinitions,
   onPropertyValueChange,
   plotId,
@@ -210,6 +212,7 @@ export function InlineTaskDetail({
               toast.error('Failed to refresh task dependencies')
             }
           }}
+          onTaskClick={onTaskClick}
           propertyDefinitions={propertyDefinitions}
           onPropertyValueChange={onPropertyValueChange}
           plotId={plotId}

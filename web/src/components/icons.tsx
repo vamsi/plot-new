@@ -75,9 +75,9 @@ export function BoardIcon({ size = 16, className, ...props }: IconProps) {
       className={className}
       {...props}
     >
-      <rect x="1" y="1" width="4" height="10" rx="1.5" stroke="currentColor" strokeWidth="1.3" />
-      <rect x="6" y="1" width="4" height="7" rx="1.5" stroke="currentColor" strokeWidth="1.3" />
-      <rect x="11" y="1" width="4" height="12" rx="1.5" stroke="currentColor" strokeWidth="1.3" />
+      <rect x="2" y="2.5" width="3" height="5.5" rx="1" stroke="currentColor" strokeWidth="1.5" />
+      <rect x="6.5" y="2.5" width="3" height="11" rx="1" stroke="currentColor" strokeWidth="1.5" />
+      <rect x="11" y="2.5" width="3" height="8" rx="1" stroke="currentColor" strokeWidth="1.5" />
     </svg>
   )
 }
@@ -92,12 +92,12 @@ export function ListIcon({ size = 16, className, ...props }: IconProps) {
       className={className}
       {...props}
     >
-      <path
-        d="M5 3h9M5 8h9M5 13h7M2 3h.5M2 8h.5M2 13h.5"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinecap="round"
-      />
+      <circle cx="2.5" cy="3.5" r="1" fill="currentColor" />
+      <line x1="5.5" y1="3.5" x2="14" y2="3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <circle cx="2.5" cy="8" r="1" fill="currentColor" />
+      <line x1="5.5" y1="8" x2="11.5" y2="8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <circle cx="2.5" cy="12.5" r="1" fill="currentColor" />
+      <line x1="5.5" y1="12.5" x2="13" y2="12.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
     </svg>
   )
 }
@@ -112,8 +112,11 @@ export function CalendarIcon({ size = 16, className, ...props }: IconProps) {
       className={className}
       {...props}
     >
-      <rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" strokeWidth="1.3" />
-      <path d="M1.5 6.5h13M5 1v3M11 1v3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+      <rect x="2" y="3.5" width="12" height="10" rx="2" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M5.5 1.5v3M10.5 1.5v3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <line x1="2" y1="7" x2="14" y2="7" stroke="currentColor" strokeWidth="1.5" />
+      <circle cx="5.5" cy="10" r="1" fill="currentColor" />
+      <circle cx="10.5" cy="10" r="1" fill="currentColor" />
     </svg>
   )
 }
@@ -144,12 +147,9 @@ export function TimelineIcon({ size = 16, className, ...props }: IconProps) {
       className={className}
       {...props}
     >
-      <path
-        d="M3 3h6M5 7h8M2 11h5"
-        stroke="currentColor"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-      />
+      <line x1="2" y1="3.5" x2="9" y2="3.5" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+      <line x1="5" y1="8" x2="14" y2="8" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+      <line x1="3" y1="12.5" x2="10" y2="12.5" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
     </svg>
   )
 }
@@ -164,8 +164,10 @@ export function GridIcon({ size = 16, className, ...props }: IconProps) {
       className={className}
       {...props}
     >
-      <rect x="1.5" y="1.5" width="13" height="13" rx="2" stroke="currentColor" strokeWidth="1.3" />
-      <path d="M1.5 6h13M1.5 10.5h13M6 1.5v13M10.5 1.5v13" stroke="currentColor" strokeWidth="1.1" />
+      <rect x="2" y="2" width="5" height="5" rx="1.5" stroke="currentColor" strokeWidth="1.5" />
+      <rect x="9" y="2" width="5" height="5" rx="1.5" stroke="currentColor" strokeWidth="1.5" />
+      <rect x="2" y="9" width="5" height="5" rx="1.5" stroke="currentColor" strokeWidth="1.5" />
+      <rect x="9" y="9" width="5" height="5" rx="1.5" stroke="currentColor" strokeWidth="1.5" />
     </svg>
   )
 }
