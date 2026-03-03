@@ -96,6 +96,7 @@ export interface Plot {
   id: string
   name: string
   slug: string
+  key: string
   description?: string
   goal?: string
   intent?: PlotIntent
@@ -139,6 +140,8 @@ export interface Task {
   status: string
   priority: string | null
   order: number
+  sequence_number: number
+  key: string
   start_date?: string
   due_date?: string
   ai_generated: boolean

@@ -12,6 +12,7 @@ class Task(BaseModel):
     __tablename__ = "tasks"
     __table_args__ = (
         Index("ix_tasks_plot_order", "plot_id", "order"),
+        UniqueConstraint('plot_id', 'sequence_number', name='uq_task_plot_sequence'),
     )
 
     # Basic info
@@ -23,6 +24,7 @@ class Task(BaseModel):
 
     # Ordering
     order = Column(Integer, default=0)
+    sequence_number = Column(Integer, nullable=False)
 
     # Timeline
     start_date = Column(Date, nullable=True)

@@ -96,8 +96,8 @@ export function SharedPlotsPage() {
     fetchSharedPlots()
   }, [fetchSharedPlots])
 
-  const handleNavigate = useCallback((plotId: string) => {
-    navigate(`/plots/${plotId}`)
+  const handleNavigate = useCallback((plotKey: string) => {
+    navigate(`/plots/${plotKey}`)
   }, [navigate])
 
   return (
@@ -134,7 +134,7 @@ export function SharedPlotsPage() {
               <SharedPlotCard
                 key={plot.id}
                 plot={plot}
-                onClick={() => handleNavigate(plot.id)}
+                onClick={() => handleNavigate(plot.key)}
               />
             ))}
           </div>

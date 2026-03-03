@@ -123,7 +123,7 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
                 {searchResults.map((plot) => (
                   <CommandItem
                     key={plot.id}
-                    onSelect={() => runCommand(() => navigate(`/plots/${plot.id}`))}
+                    onSelect={() => runCommand(() => navigate(`/plots/${plot.key}`))}
                   >
                     <FileText className="w-4 h-4" />
                     <span className="truncate">{plot.name}</span>

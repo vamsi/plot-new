@@ -21,6 +21,7 @@ export interface SortState {
 
 export interface PropertiesVisibility {
   checkbox: boolean
+  task_key: boolean
   status: boolean
   priority: boolean
   due_date: boolean
@@ -84,6 +85,7 @@ export const SORT_OPTIONS = [
 ] as const
 
 export const PROPERTY_LABELS: Record<string, string> = {
+  task_key: 'Key',
   status: 'Status',
   priority: 'Priority',
   due_date: 'Due date',
@@ -93,6 +95,7 @@ export const PROPERTY_LABELS: Record<string, string> = {
 
 export const DEFAULT_PROPERTIES: PropertiesVisibility = {
   checkbox: false,
+  task_key: false,
   status: true,
   priority: true,
   due_date: true,

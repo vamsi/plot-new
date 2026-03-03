@@ -247,7 +247,7 @@ export function AppSidebar() {
                     emoji={plot.icon || undefined}
                     label={plot.name}
                     collapsed={collapsed}
-                    onClick={() => goTo(`/plots/${plot.id}`)}
+                    onClick={() => goTo(`/plots/${plot.key}`)}
                   />
                 ))}
               </Section>
@@ -267,7 +267,7 @@ export function AppSidebar() {
                       emoji={plot.icon || undefined}
                       label={plot.name}
                       collapsed={collapsed}
-                      onClick={() => goTo(`/plots/${plot.id}`)}
+                      onClick={() => goTo(`/plots/${plot.key}`)}
                     />
                   ))}
                 </Section>

@@ -172,9 +172,12 @@ async def _stream_generation(
 
     try:
         # Create stub plot
+        from app.services.key_generator import generate_plot_key
+        key = await generate_plot_key(auth.db, prompt[:100])
         stub_plot = Plot(
             name=prompt[:100],
             slug=str(uuid.uuid4()),
+            key=key,
             description=None,
             goal=prompt,
             status="generating",
@@ -189,7 +192,7 @@ async def _stream_generation(
         await auth.db.commit()
         plot_id = str(stub_plot.id)
 
-        yield _sse({"type": "plot_created", "data": {"plot_id": plot_id}})
+        yield _sse({"type": "plot_created", "data": {"plot_id": plot_id, "key": key}})
 
         start_generation(
             plot_id=plot_id,

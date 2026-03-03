@@ -22,7 +22,6 @@ const SharedPlotsPage = lazy(() => import('@/pages/shared-plots-page').then(m =>
 const TemplatesPage = lazy(() => import('@/pages/templates-page').then(m => ({ default: m.TemplatesPage })))
 const GeneratingPage = lazy(() => import('@/pages/generating-page').then(m => ({ default: m.GeneratingPage })))
 const PlotPage = lazy(() => import('@/pages/plot-page').then(m => ({ default: m.PlotPage })))
-const TaskDetailRedirect = lazy(() => import('@/pages/task-detail-page').then(m => ({ default: m.TaskDetailRedirect })))
 const TasksPage = lazy(() => import('@/pages/tasks-page').then(m => ({ default: m.TasksPage })))
 const TaskFullPage = lazy(() => import('@/pages/task-detail-page').then(m => ({ default: m.TaskFullPage })))
 const UsagePage = lazy(() => import('@/pages/usage-page').then(m => ({ default: m.UsagePage })))
@@ -117,7 +116,7 @@ function App() {
             <Route path="/artifacts/:artifactId" element={<ArtifactPage />} />
             <Route path="/usage" element={<UsagePage />} />
             <Route path="/plots/:plotId" element={<PlotPage />} />
-            <Route path="/plots/:plotId/tasks/:taskId" element={<TaskDetailRedirect />} />
+            <Route path="/plots/:plotId/tasks/:taskId" element={<PlotPage />} />
 
           </Route>
 

@@ -608,9 +608,12 @@ async def fork_shared_plot(
     all_options = opt_result.scalars().all() if opt_result else []
 
     # Create forked plot
+    from app.services.key_generator import generate_plot_key, next_task_sequence
+    key = await generate_plot_key(auth.db, plot.name)
     forked = Plot(
         name=plot.name,
         slug=str(uuid.uuid4()),
+        key=key,
         description=plot.description,
         goal=plot.goal,
         intent=plot.intent,
@@ -674,12 +677,14 @@ async def fork_shared_plot(
         task_pv_map[pv.task_id].append(pv)
 
     # Duplicate tasks with statuses reset + their property values
-    for task in tasks:
+    fork_seqs = await next_task_sequence(auth.db, forked.id, len(tasks)) if tasks else []
+    for task_idx, task in enumerate(tasks):
         new_task = Task(
             title=task.title,
             description=task.description,
             status="todo",
             order=task.order,
+            sequence_number=fork_seqs[task_idx],
             due_date=task.due_date,
             ai_suggestions=task.ai_suggestions,
             plot_id=forked.id,

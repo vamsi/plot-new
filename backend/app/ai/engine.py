@@ -24,6 +24,7 @@ from app.models.property_value import PropertyValue
 from app.models.enum import ArtifactType, MessageRole, PropertyType
 
 from app.services.events import emit_events_batch
+from app.services.key_generator import generate_plot_key, next_task_sequence
 from app.blocks import block_registry
 from app.ai.client import LLMClient, llm, track_usage, record_llm_usage, UsageTracker, _current_tracker
 from app.ai.mcp import mcp_manager
@@ -780,7 +781,11 @@ class DecompositionEngine:
 
         # Add new tasks
         added_count = 0
-        for nc in surgeon_result.new_tasks:
+        if surgeon_result.new_tasks:
+            new_seqs = await next_task_sequence(db, plot_id, len(surgeon_result.new_tasks))
+        else:
+            new_seqs = []
+        for nc_idx, nc in enumerate(surgeon_result.new_tasks):
             max_order += 1
             mapped_priority = _PRIORITY_MAP.get(nc.priority) if nc.priority else None
             new_task = Task(
@@ -788,6 +793,7 @@ class DecompositionEngine:
                 description=nc.description,
                 status=_STATUS_MAP.get(nc.status, "todo"),
                 order=max_order,
+                sequence_number=new_seqs[nc_idx],
                 ai_generated=True,
                 ai_suggestions={
                     "checklist": [item.model_dump() for item in nc.checklist],
@@ -2523,6 +2529,10 @@ class DecompositionEngine:
         added_tasks = []
         max_order = max((t.order or 0 for t in tasks), default=0)
         offset = len(removed_titles) + len(modified_tasks_data)
+        # Count accepted new tasks first for sequence allocation
+        accepted_new_count = sum(1 for i in range(len(new_tasks_data)) if (offset + i) in accepted_set)
+        proposal_seqs = await next_task_sequence(db, plot_id, accepted_new_count) if accepted_new_count else []
+        seq_idx = 0
         for i, nc in enumerate(new_tasks_data):
             if (offset + i) not in accepted_set:
                 continue
@@ -2533,6 +2543,7 @@ class DecompositionEngine:
                 description=nc["description"],
                 status=_STATUS_MAP.get(nc.get("status", "todo"), "todo"),
                 order=max_order,
+                sequence_number=proposal_seqs[seq_idx],
                 ai_generated=True,
                 ai_suggestions={
                     "checklist": nc.get("checklist", []),
@@ -2547,6 +2558,7 @@ class DecompositionEngine:
             db.add(new_task)
             added_tasks.append({"task": new_task, "title": nc["title"], "grouping_value": nc.get("grouping_value"), "priority": nc_priority})
             added_count += 1
+            seq_idx += 1
 
         # Update plot task count
         plot.total_tasks = (plot.total_tasks or 0) - removed_count + added_count
@@ -2872,9 +2884,11 @@ Keep it under 250 words.""",
             await db.flush()
         else:
             # Create new plot (non-streaming path)
+            key = await generate_plot_key(db, classification.title)
             plot = Plot(
                 name=classification.title,
                 slug=str(uuid.uuid4()),
+                key=key,
                 description=classification.summary,
                 goal=prompt,
                 intent=classification.intent,
@@ -2980,13 +2994,15 @@ Keep it under 250 words.""",
             first_option_id = first_option_id.id
 
         temp_to_task: list[tuple[str, Task, str | None, str | None]] = []  # (temp_id, task, grouping_value, priority)
-        for td in task_data_list:
+        batch_seqs = await next_task_sequence(db, plot.id, len(task_data_list)) if task_data_list else []
+        for td_idx, td in enumerate(task_data_list):
             mapped_priority = _PRIORITY_MAP.get(td.get("priority", ""), None) if td.get("priority") else None
             task = Task(
                 title=td["title"],
                 description=td["description"],
                 status=_STATUS_MAP.get(td.get("status", "todo"), "todo"),
                 order=td.get("order", 0),
+                sequence_number=batch_seqs[td_idx],
                 due_date=td.get("due_date"),
                 ai_generated=True,
                 ai_suggestions={

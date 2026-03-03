@@ -122,9 +122,12 @@ async def _stream_preview_generation(
             expires_at = datetime.utcnow() + timedelta(hours=PREVIEW_EXPIRY_HOURS)
 
             # Create stub plot (no owner)
+            from app.services.key_generator import generate_plot_key
+            key = await generate_plot_key(db, prompt[:100])
             stub_plot = Plot(
                 name=prompt[:100],
                 slug=str(uuid.uuid4()),
+                key=key,
                 description=None,
                 goal=prompt,
                 status="generating",
@@ -149,6 +152,7 @@ async def _stream_preview_generation(
             "type": "plot_created",
             "data": {
                 "plot_id": plot_id,
+                "key": key,
                 "preview_token": preview_token,
             },
         })

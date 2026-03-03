@@ -273,7 +273,7 @@ export function NewPlotPage() {
                       setIsSubmitting(true)
                       try {
                         const newPlot = await api.createFromTemplate(tmpl.id)
-                        navigate(`/plots/${newPlot.id}`)
+                        navigate(`/plots/${newPlot.key}`)
                       } catch {
                         setIsSubmitting(false)
                       }

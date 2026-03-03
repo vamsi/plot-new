@@ -72,6 +72,8 @@ class TaskResponse(BaseResponseSchema):
     status: str
     priority: Optional[str] = None
     order: int
+    sequence_number: int
+    key: str  # e.g. "MC-1"
     start_date: Optional[date]
     due_date: Optional[date]
     ai_generated: bool
@@ -93,6 +95,8 @@ class TaskListResponse(BaseResponseSchema):
     status: str
     priority: Optional[str] = None
     order: int
+    sequence_number: int
+    key: str  # e.g. "MC-1"
     start_date: Optional[date]
     due_date: Optional[date]
     trashed_at: Optional[datetime] = None
@@ -113,6 +117,8 @@ class TaskListWithContext(BaseResponseSchema):
     status: str
     priority: Optional[str] = None
     order: int
+    sequence_number: int
+    key: str  # e.g. "MC-1"
     start_date: Optional[date]
     due_date: Optional[date]
     ai_suggestions: dict = {}

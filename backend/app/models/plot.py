@@ -13,6 +13,8 @@ class Plot(BaseModel):
     # Basic info
     name = Column(String(255), nullable=False)
     slug = Column(String(100), nullable=False, index=True)
+    key = Column(String(10), unique=True, index=True, nullable=False)
+    task_counter = Column(Integer, default=0, nullable=False)
     description = Column(Text, nullable=True)
     goal = Column(Text, nullable=True)  # Original user prompt for AI-generated plots
     intent = Column(String(20), nullable=True, index=True)

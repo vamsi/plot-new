@@ -22,7 +22,8 @@ from uuid import UUID
 
 from fastapi import Depends, HTTPException, Path
 from sqlalchemy import select, or_
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import selectinload, joinedload
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth_context import AuthContext, require_auth
 from app.models.plot import Plot
@@ -40,6 +41,7 @@ from app.models.enum import CollaboratorRole
 
 # Reusable eager-load options for Task queries
 TASK_EAGER_OPTIONS = (
+    joinedload(Task.plot),
     selectinload(Task.dependencies),
     selectinload(Task.property_values).selectinload(PropertyValue.option),
     selectinload(Task.property_values).selectinload(PropertyValue.property_definition),
@@ -47,6 +49,59 @@ TASK_EAGER_OPTIONS = (
     selectinload(Task.blocked_by_links).selectinload(TaskDependency.depends_on_ref),
     selectinload(Task.blocking_links).selectinload(TaskDependency.task_ref),
 )
+
+
+# =============================================================================
+# RESOLVERS: UUID or key/slug
+# =============================================================================
+
+def _try_uuid(value: str) -> UUID | None:
+    """Try to parse a string as UUID, return None on failure."""
+    try:
+        return UUID(value)
+    except (ValueError, AttributeError):
+        return None
+
+
+async def _resolve_plot_id(plot_ref: str, db: AsyncSession) -> UUID:
+    """Resolve a plot reference (UUID or key) to a plot UUID."""
+    uid = _try_uuid(plot_ref)
+    if uid is not None:
+        return uid
+    # Try as plot key (case-insensitive)
+    result = await db.execute(
+        select(Plot.id).where(Plot.key == plot_ref.upper())
+    )
+    pid = result.scalar_one_or_none()
+    if pid is None:
+        raise HTTPException(status_code=404, detail="Plot not found")
+    return pid
+
+
+async def _resolve_task_id(task_ref: str, db: AsyncSession) -> UUID:
+    """Resolve a task reference (UUID or 'KEY-N' format) to a task UUID."""
+    uid = _try_uuid(task_ref)
+    if uid is not None:
+        return uid
+    # Try 'KEY-N' format (e.g., 'MC-1')
+    if "-" in task_ref:
+        parts = task_ref.rsplit("-", 1)
+        if len(parts) == 2:
+            plot_key = parts[0].upper()
+            try:
+                seq_num = int(parts[1])
+            except ValueError:
+                raise HTTPException(status_code=404, detail="Task not found")
+            result = await db.execute(
+                select(Task.id)
+                .join(Plot, Task.plot_id == Plot.id)
+                .where(Plot.key == plot_key, Task.sequence_number == seq_num)
+            )
+            tid = result.scalar_one_or_none()
+            if tid is None:
+                raise HTTPException(status_code=404, detail="Task not found")
+            return tid
+    raise HTTPException(status_code=404, detail="Task not found")
 
 
 # =============================================================================
@@ -83,13 +138,14 @@ def _plot_write_filter(user_id: UUID) -> list:
 # =============================================================================
 
 async def _get_plot(
-    plot_id: UUID = Path(...),
+    plot_id: str = Path(...),
     auth: AuthContext = Depends(require_auth),
 ) -> Plot:
-    """Validate user has access to plot."""
+    """Validate user has access to plot. Accepts UUID or plot key."""
+    resolved_id = await _resolve_plot_id(plot_id, auth.db)
     result = await auth.db.execute(
         select(Plot).where(
-            Plot.id == plot_id,
+            Plot.id == resolved_id,
             *_plot_access_filter(auth.user_id),
         ).options(
             selectinload(Plot.property_definitions).selectinload(PropertyDefinition.options),
@@ -102,13 +158,14 @@ async def _get_plot(
 
 
 async def _get_plot_write(
-    plot_id: UUID = Path(...),
+    plot_id: str = Path(...),
     auth: AuthContext = Depends(require_auth),
 ) -> Plot:
-    """Validate user has write access to plot."""
+    """Validate user has write access to plot. Accepts UUID or plot key."""
+    resolved_id = await _resolve_plot_id(plot_id, auth.db)
     result = await auth.db.execute(
         select(Plot).where(
-            Plot.id == plot_id,
+            Plot.id == resolved_id,
             *_plot_write_filter(auth.user_id),
         ).options(
             selectinload(Plot.property_definitions).selectinload(PropertyDefinition.options),
@@ -129,16 +186,17 @@ PlotWriteDep = Annotated[Plot, Depends(_get_plot_write)]
 # =============================================================================
 
 async def _get_task(
-    task_id: UUID = Path(...),
+    task_id: str = Path(...),
     auth: AuthContext = Depends(require_auth),
 ) -> Task:
-    """Validate task belongs to an accessible plot."""
+    """Validate task belongs to an accessible plot. Accepts UUID or 'KEY-N' format."""
+    resolved_id = await _resolve_task_id(task_id, auth.db)
     result = await auth.db.execute(
         select(Task)
         .join(Plot, Task.plot_id == Plot.id)
         .options(*TASK_EAGER_OPTIONS)
         .where(
-            Task.id == task_id,
+            Task.id == resolved_id,
             *_plot_access_filter(auth.user_id),
         )
     )
@@ -149,16 +207,17 @@ async def _get_task(
 
 
 async def _get_task_write(
-    task_id: UUID = Path(...),
+    task_id: str = Path(...),
     auth: AuthContext = Depends(require_auth),
 ) -> Task:
-    """Validate task belongs to writable plot."""
+    """Validate task belongs to writable plot. Accepts UUID or 'KEY-N' format."""
+    resolved_id = await _resolve_task_id(task_id, auth.db)
     result = await auth.db.execute(
         select(Task)
         .join(Plot, Task.plot_id == Plot.id)
         .options(*TASK_EAGER_OPTIONS)
         .where(
-            Task.id == task_id,
+            Task.id == resolved_id,
             *_plot_write_filter(auth.user_id),
         )
     )

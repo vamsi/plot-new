@@ -363,7 +363,7 @@ export function HomePage() {
 
   const handleDuplicate = useCallback(async (plotId: string) => {
     const plot = await duplicatePlot(plotId)
-    if (plot) navigate(`/plots/${plot.id}`)
+    if (plot) navigate(`/plots/${plot.key}`)
   }, [duplicatePlot, navigate])
 
   return (
@@ -536,7 +536,7 @@ export function HomePage() {
                   return (
                     <div
                       key={plot.id}
-                      onClick={() => navigate(`/plots/${plot.id}`)}
+                      onClick={() => navigate(`/plots/${plot.key}`)}
                       className="group p-4 rounded-lg border border-border bg-card hover:bg-card-hover hover:border-border-hover cursor-pointer transition-all"
                     >
                       <div className="flex items-start justify-between mb-2">

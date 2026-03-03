@@ -1250,6 +1250,7 @@ async def _run_generation(
                 "type": "complete",
                 "data": {
                     "plot_id": str(plot.id),
+                    "key": plot.key,
                     "title": plot.name,
                     "description": plot.description,
                     "total_tasks": len(task_data_list),

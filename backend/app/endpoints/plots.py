@@ -27,6 +27,7 @@ from app.models.property_value import PropertyValue
 from app.endpoints.dependencies import PlotDep, PlotWriteDep, _plot_access_filter
 from app.services.sample_tasks import generate_sample_tasks
 from app.services.title_generator import generate_plot_title, generate_plot_description
+from app.services.key_generator import generate_plot_key, next_task_sequence
 from app.schemas import (
     PlotCreate,
     PlotUpdate,
@@ -214,9 +215,11 @@ async def create_plot(
     auth: AuthContext = Depends(require_auth),
 ):
     """Create a new plot."""
+    key = await generate_plot_key(auth.db, data.name)
     plot = Plot(
         name=data.name,
         slug=str(uuid.uuid4()),
+        key=key,
         description=data.description,
         goal=data.goal,
         intent=data.intent,
@@ -250,9 +253,11 @@ async def generate_plot(
     name = generate_plot_title(data.goal)
     description = generate_plot_description(data.goal)
 
+    key = await generate_plot_key(auth.db, name)
     plot = Plot(
         name=name,
         slug=str(uuid.uuid4()),
+        key=key,
         description=description,
         goal=data.goal,
         is_public=False,
@@ -302,11 +307,13 @@ async def generate_plot(
 
     # Generate sample tasks based on the goal
     sample_tasks = generate_sample_tasks(data.goal, plot.id, auth.user_id, slug_to_option_id)
+    seqs = await next_task_sequence(auth.db, plot.id, len(sample_tasks))
     task_grouping_pairs = []  # (Task, grouping_slug)
     task_priority_pairs = []  # (Task, priority_value)
-    for task_data in sample_tasks:
+    for task_data, seq in zip(sample_tasks, seqs):
         grouping_slug = task_data.pop("grouping_slug", None)
         priority_value = task_data.pop("priority", None)
+        task_data["sequence_number"] = seq
         task_obj = Task(**task_data)
         auth.db.add(task_obj)
         if grouping_slug:
@@ -448,13 +455,17 @@ async def _duplicate_tasks_with_deps(db, original_plot_id, new_plot_id, user_id,
     )
     orig_tasks = result.scalars().all()
 
+    # Allocate sequence numbers for all duplicated tasks
+    seqs = await next_task_sequence(db, new_plot_id, len(orig_tasks)) if orig_tasks else []
+
     task_id_map: dict = {}  # old_id -> new_id
-    for task in orig_tasks:
+    for idx, task in enumerate(orig_tasks):
         new_task = Task(
             title=task.title,
             description=task.description,
             status="todo" if reset_status else task.status,
             order=task.order,
+            sequence_number=seqs[idx],
             due_date=None if strip_dates else task.due_date,
             ai_suggestions=task.ai_suggestions,
             ai_generated=task.ai_generated,
@@ -508,9 +519,11 @@ async def duplicate_plot(
     """Duplicate a plot including tasks, properties, and dependencies."""
     name = new_name or f"{original.name} (Copy)"
 
+    key = await generate_plot_key(auth.db, name)
     duplicate = Plot(
         name=name,
         slug=str(uuid.uuid4()),
+        key=key,
         description=original.description,
         goal=original.goal,
         intent=original.intent,
@@ -561,9 +574,11 @@ async def save_as_template(
     """Save a plot as a reusable template. Copies structure, strips dates/assignees, resets status."""
     name = template_name or f"{original.name} Template"
 
+    key = await generate_plot_key(auth.db, name)
     template = Plot(
         name=name,
         slug=str(uuid.uuid4()),
+        key=key,
         description=original.description,
         goal=original.goal,
         intent=original.intent,
@@ -664,9 +679,11 @@ async def create_from_template(
 
     name = new_name or template.name.replace(" Template", "")
 
+    key = await generate_plot_key(auth.db, name)
     new_plot = Plot(
         name=name,
         slug=str(uuid.uuid4()),
+        key=key,
         description=template.description,
         goal=template.goal,
         intent=template.intent,
@@ -899,6 +916,7 @@ def plot_to_list_response(plot: Plot) -> PlotListResponse:
         id=plot.id,
         name=plot.name,
         slug=plot.slug,
+        key=plot.key,
         description=plot.description,
         intent=plot.intent,
         status=plot.status or "active",
@@ -934,6 +952,7 @@ def plot_to_response(plot: Plot) -> PlotResponse:
         id=plot.id,
         name=plot.name,
         slug=plot.slug,
+        key=plot.key,
         description=plot.description,
         goal=plot.goal,
         intent=plot.intent,

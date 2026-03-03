@@ -37,6 +37,7 @@ import type { PlotLifecycle } from '@/types'
 interface PlotCardProps {
   plot: {
     id: string
+    key: string
     name: string
     icon?: string
     description?: string
@@ -46,7 +47,7 @@ interface PlotCardProps {
     completed_tasks: number
   }
   activeTab: PlotLifecycle
-  onNavigate: (plotId: string) => void
+  onNavigate: (plotKey: string) => void
   onDuplicate: (plotId: string) => void
   onDelete: (plotId: string) => void
   onComplete: (plotId: string) => void
@@ -70,7 +71,7 @@ const PlotCard = memo(function PlotCard({
 
   return (
     <div
-      onClick={() => onNavigate(plot.id)}
+      onClick={() => onNavigate(plot.key)}
       className="group p-4 rounded-lg border border-border bg-card hover:bg-card-hover hover:border-border-hover cursor-pointer transition-all"
     >
       <div className="flex items-start justify-between mb-3">
@@ -206,8 +207,8 @@ export function PlotsPage() {
     fetchPlots({ lifecycle: activeTab })
   }, [fetchPlots, activeTab])
 
-  const handleNavigate = useCallback((plotId: string) => {
-    navigate(`/plots/${plotId}`)
+  const handleNavigate = useCallback((plotKey: string) => {
+    navigate(`/plots/${plotKey}`)
   }, [navigate])
 
   const handleDelete = useCallback(async (plotId: string) => {
@@ -218,7 +219,7 @@ export function PlotsPage() {
 
   const handleDuplicate = useCallback(async (plotId: string) => {
     const plot = await duplicatePlot(plotId)
-    if (plot) navigate(`/plots/${plot.id}`)
+    if (plot) navigate(`/plots/${plot.key}`)
   }, [duplicatePlot, navigate])
 
   const handleComplete = useCallback(async (plotId: string) => {

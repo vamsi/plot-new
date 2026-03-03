@@ -70,7 +70,7 @@ function getLayoutComponent(key: string): React.ComponentType<any> | undefined {
 // =============================================================================
 
 export function PlotPage() {
-  const { plotId } = useParams<{ plotId: string }>()
+  const { plotId, taskId: routeTaskId } = useParams<{ plotId: string; taskId?: string }>()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const containerRef = useRef<HTMLDivElement>(null)
@@ -184,14 +184,12 @@ export function PlotPage() {
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleOutlineSelect = useCallback(() => {
-    setSearchParams(prev => {
-      prev.set('view', 'outline')
-      prev.delete('task')
-      return prev
-    })
+    // Navigate to plot page with outline view (clears any task route)
+    const plotRef = currentPlot?.key || plotId
+    navigate(`/plots/${plotRef}?view=outline`)
     // Clear task context when switching to outline
     setAgentContext(prev => ({ ...prev, taskId: null, taskTitle: null }))
-  }, [setSearchParams])
+  }, [currentPlot?.key, plotId, navigate])
 
   // Outline artifacts
   const {
@@ -270,16 +268,20 @@ export function PlotPage() {
     }
   }, [plot?.id, plot?.name])
 
-  // Read ?task= query param on mount to open task inline
+  // Open task from route param (/plots/:plotId/tasks/:taskId) or legacy ?task= query param
   useEffect(() => {
-    const taskParam = searchParams.get('task')
-    if (taskParam && plot?.tasks) {
-      const task = plot.tasks.find(c => c.id === taskParam)
+    const taskRef = routeTaskId || searchParams.get('task')
+    if (taskRef && plot?.tasks) {
+      // Try matching by task key (e.g. "MC-1") or by UUID
+      const task = plot.tasks.find(c => c.key === taskRef || c.id === taskRef)
       if (task) {
         setAgentContext(prev => ({ ...prev, taskId: task.id, taskTitle: task.title }))
       }
+    } else if (!taskRef) {
+      // Clear task context when no task ref in URL
+      setAgentContext(prev => prev.taskId ? ({ ...prev, taskId: null, taskTitle: null }) : prev)
     }
-  }, [plot?.tasks]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [routeTaskId, plot?.tasks]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Load artifacts when task context changes
   useEffect(() => {
@@ -324,37 +326,31 @@ export function PlotPage() {
   // Handlers
   const handleTaskClick = useCallback(
     (taskId: string) => {
-      // Find the task to get its title
+      // Find the task to get its title and key
       const task = plot?.tasks.find(c => c.id === taskId)
       if (task) {
         setAgentContext(prev => ({ ...prev, taskId: task.id, taskTitle: task.title }))
-        // Update query param
-        setSearchParams(prev => {
-          prev.set('task', taskId)
-          return prev
-        })
+        // Navigate to task route using plot key and task key
+        const plotRef = currentPlot?.key || plotId
+        navigate(`/plots/${plotRef}/tasks/${task.key}`)
       }
     },
-    [plot?.tasks, setSearchParams]
+    [plot?.tasks, currentPlot?.key, plotId, navigate]
   )
 
   const handleInlineTaskBack = useCallback(() => {
     setAgentContext(prev => ({ ...prev, taskId: null, taskTitle: null }))
-    setSearchParams(prev => {
-      prev.delete('task')
-      return prev
-    })
-  }, [setSearchParams])
+    const plotRef = currentPlot?.key || plotId
+    navigate(`/plots/${plotRef}`, { replace: true })
+  }, [currentPlot?.key, plotId, navigate])
 
   const handleContextChange = useCallback((context: AgentContext) => {
     setAgentContext(context)
     if (!context.taskId) {
-      setSearchParams(prev => {
-        prev.delete('task')
-        return prev
-      })
+      const plotRef = currentPlot?.key || plotId
+      navigate(`/plots/${plotRef}`, { replace: true })
     }
-  }, [setSearchParams])
+  }, [currentPlot?.key, plotId, navigate])
 
   const handleLogoClick = useCallback(() => {
     navigate('/')

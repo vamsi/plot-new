@@ -184,6 +184,8 @@ export function InlineTaskDetail({
           <span className="text-sm">Back</span>
         </button>
         <div className="w-px h-5 bg-border" />
+        {task.key && <span className="text-muted-foreground text-xs font-mono">{task.key}</span>}
+
         <span className="text-sm text-foreground font-medium truncate flex-1">{task.title}</span>
         <div className="flex items-center gap-2">
           <Button

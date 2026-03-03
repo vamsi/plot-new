@@ -125,6 +125,7 @@ function TaskCard({ task, onClick, onUpdate, onDelete, isDragging, isHighlighted
             isDone && 'task-title-done'
           )}
         >
+          {properties?.task_key && task.key && <span className="text-muted-foreground text-xs font-mono mr-1.5">{task.key}</span>}
           {task.title}
         </h4>
         {onDelete && (

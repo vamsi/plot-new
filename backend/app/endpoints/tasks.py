@@ -136,7 +136,23 @@ def _build_dep_list(links, ref_attr: str) -> list[DependencyInfo]:
     return result
 
 
-def task_to_response(task: Task) -> TaskResponse:
+def _task_key(task: Task, plot_key: str | None = None) -> str:
+    """Compute display key like 'MC-1' for a task.
+
+    Uses explicit plot_key when provided, otherwise falls back to the
+    eagerly-loaded task.plot relationship.
+    """
+    if plot_key:
+        return f"{plot_key}-{task.sequence_number}"
+    if hasattr(task, 'plot') and task.plot:
+        return f"{task.plot.key}-{task.sequence_number}"
+    raise ValueError(
+        f"Cannot compute task key for task {task.id}: "
+        "no plot_key provided and task.plot relationship not loaded"
+    )
+
+
+def task_to_response(task: Task, plot_key: str | None = None) -> TaskResponse:
     return TaskResponse(
         id=task.id,
         title=task.title,
@@ -144,6 +160,8 @@ def task_to_response(task: Task) -> TaskResponse:
         status=task.status,
         priority=_extract_priority(task),
         order=task.order,
+        sequence_number=task.sequence_number,
+        key=_task_key(task, plot_key),
         start_date=task.start_date,
         due_date=task.due_date,
         ai_generated=task.ai_generated or False,
@@ -161,13 +179,15 @@ def task_to_response(task: Task) -> TaskResponse:
     )
 
 
-def task_to_list_response(task: Task, artifact_count: int = 0, last_ai_message: str | None = None) -> TaskListResponse:
+def task_to_list_response(task: Task, artifact_count: int = 0, last_ai_message: str | None = None, plot_key: str | None = None) -> TaskListResponse:
     return TaskListResponse(
         id=task.id,
         title=task.title,
         status=task.status,
         priority=_extract_priority(task),
         order=task.order,
+        sequence_number=task.sequence_number,
+        key=_task_key(task, plot_key),
         start_date=task.start_date,
         due_date=task.due_date,
         trashed_at=task.trashed_at,
@@ -219,7 +239,7 @@ async def list_tasks(
     result = await auth.db.execute(query)
     rows = result.all()
 
-    return [task_to_list_response(row[0], artifact_count=row[1], last_ai_message=row[2]) for row in rows]
+    return [task_to_list_response(row[0], artifact_count=row[1], last_ai_message=row[2], plot_key=plot.key) for row in rows]
 
 
 @router.post("/plots/{plot_id}/tasks", response_model=TaskResponse, status_code=201)
@@ -229,11 +249,15 @@ async def create_task(
     auth: AuthContext = Depends(require_auth),
 ):
     """Create a new task in the plot."""
+    from app.services.key_generator import next_task_sequence
+    [seq] = await next_task_sequence(auth.db, plot.id)
+
     task = Task(
         title=data.title,
         description=data.description,
         status=data.status or "todo",
         order=data.order or 0,
+        sequence_number=seq,
         start_date=data.start_date,
         due_date=data.due_date,
         plot_id=plot.id,
@@ -279,7 +303,7 @@ async def create_task(
                  "plot": {"id": str(plot.id), "name": plot.name}},
     )
 
-    return task_to_response(task)
+    return task_to_response(task, plot_key=plot.key)
 
 
 # =============================================================================
@@ -303,7 +327,7 @@ async def list_all_user_tasks(
     )
 
     query = (
-        select(Task, artifact_count_subq, Plot.name.label("plot_name"))
+        select(Task, artifact_count_subq, Plot.name.label("plot_name"), Plot.key.label("plot_key"))
         .join(Plot, Task.plot_id == Plot.id)
         .options(
             selectinload(Task.dependencies),
@@ -327,6 +351,8 @@ async def list_all_user_tasks(
             status=task.status,
             priority=_extract_priority(task),
             order=task.order,
+            sequence_number=task.sequence_number,
+            key=_task_key(task, plot_key=plot_key),
             start_date=task.start_date,
             due_date=task.due_date,
             ai_suggestions=task.ai_suggestions or {},
@@ -339,7 +365,7 @@ async def list_all_user_tasks(
             created_at=task.created_at,
             updated_at=task.updated_at,
         )
-        for task, artifact_count, plot_name in rows
+        for task, artifact_count, plot_name, plot_key in rows
     ]
 
 
@@ -497,7 +523,7 @@ async def list_trashed_tasks(
     result = await auth.db.execute(query)
     rows = result.all()
 
-    return [task_to_list_response(row[0], artifact_count=row[1]) for row in rows]
+    return [task_to_list_response(row[0], artifact_count=row[1], plot_key=plot.key) for row in rows]
 
 
 @router.post("/tasks/{task_id}/trash", response_model=TaskResponse)

@@ -63,6 +63,7 @@ class PlotResponse(BaseResponseSchema):
 
     name: str
     slug: str
+    key: str
     description: Optional[str]
     goal: Optional[str]
     intent: Optional[str]
@@ -98,6 +99,7 @@ class PlotListResponse(BaseResponseSchema):
 
     name: str
     slug: str
+    key: str
     description: Optional[str]
     intent: Optional[str]
     status: str

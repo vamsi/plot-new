@@ -54,6 +54,7 @@ interface GenerationState {
   plotTitle: string
   statusMessage: string
   plotId: string | null
+  plotKey: string | null
   error: string | null
 }
 
@@ -505,6 +506,7 @@ export function GeneratingPage() {
     plotTitle: '',
     statusMessage: '',
     plotId: urlPlotId || null,
+    plotKey: null,
     error: null,
   })
 
@@ -708,6 +710,7 @@ export function GeneratingPage() {
         switch (type) {
           case 'plot_created': {
             const newPlotId = data?.plot_id as string | undefined
+            const newPlotKey = data?.key as string | undefined
             // Capture preview_token for anonymous generation
             const token = data?.preview_token as string | undefined
             if (token) {
@@ -717,7 +720,7 @@ export function GeneratingPage() {
               }
             }
             if (newPlotId) {
-              setState(prev => ({ ...prev, plotId: newPlotId }))
+              setState(prev => ({ ...prev, plotId: newPlotId, plotKey: newPlotKey || prev.plotKey }))
               if (!isPreview) {
                 updateUrlWithPlotId(newPlotId)
               }
@@ -838,6 +841,8 @@ export function GeneratingPage() {
                   priority: (data?.priority as string) || null,
                   status: ((data?.status as string) || 'todo'),
                   order: prev.tasks.length,
+                  sequence_number: (data?.sequence_number as number) || count,
+                  key: (data?.key as string) || `${prev.plotKey || '?'}-${count}`,
                   tags: (data?.tags as string[]) || [],
                   plot_id: prev.plotId || '',
                   ai_generated: true,
@@ -915,11 +920,13 @@ export function GeneratingPage() {
           }
           case 'complete': {
             const completePlotId = data?.plot_id as string | undefined
+            const completePlotKey = data?.key as string | undefined
             if (completePlotId) {
               setState(prev => ({
                 ...prev,
                 status: 'complete',
                 plotId: completePlotId,
+                plotKey: completePlotKey || prev.plotKey,
                 plotTitle: (data?.title as string) || prev.plotTitle,
                 statusMessage: 'Plot ready!',
               }))
@@ -1296,14 +1303,14 @@ export function GeneratingPage() {
               artifacts={kitArtifacts}
               onShare={() => {
                 // Copy share link
-                const url = `${window.location.origin}/plots/${state.plotId}`
+                const url = `${window.location.origin}/plots/${state.plotKey || state.plotId}`
                 navigator.clipboard.writeText(url)
               }}
               onOpenPlan={() => {
-                navigate(`/plots/${state.plotId}?view=outline`, { replace: true })
+                navigate(`/plots/${state.plotKey || state.plotId}?view=outline`, { replace: true })
               }}
               onArtifactClick={(_artifactId) => {
-                navigate(`/plots/${state.plotId}?view=outline`, { replace: true })
+                navigate(`/plots/${state.plotKey || state.plotId}?view=outline`, { replace: true })
               }}
             />
           ) : awaitingConfirmation && proposedOrganization ? (

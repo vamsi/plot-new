@@ -93,6 +93,7 @@ async def owned_plot(db: AsyncSession, owner: User) -> Plot:
         id=uuid.uuid4(),
         name="Owner's Plot",
         slug=str(uuid.uuid4()),
+        key=f"OP{uuid.uuid4().hex[:3].upper()}",
         created_by_id=owner.id,
         is_public=False,
         is_template=False,

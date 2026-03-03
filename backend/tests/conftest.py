@@ -133,6 +133,7 @@ async def test_plot(db: AsyncSession, test_user: User) -> Plot:
         id=uuid.uuid4(),
         name="Test Plot",
         slug=str(uuid.uuid4()),
+        key=f"TP{uuid.uuid4().hex[:3].upper()}",
         description="A plot for testing",
         created_by_id=test_user.id,
         is_public=False,
@@ -217,6 +218,7 @@ async def test_task(db: AsyncSession, test_plot: Plot) -> Task:
         description="A test task",
         status=TaskStatus.TODO,
         order=0,
+        sequence_number=1,
         plot_id=test_plot.id,
     )
     db.add(task)
