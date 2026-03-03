@@ -3,7 +3,7 @@
 // Month calendar with draggable task pills and date-based organization.
 // =============================================================================
 
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect, useCallback } from 'react'
 import {
   DndContext,
   DragOverlay,
@@ -365,7 +365,9 @@ export function CalendarView({ tasks, onTaskClick, onTaskUpdate }: LayoutProps) 
     return map
   }, [localTasks])
 
-  const getTasksForDate = (date: Date) => tasksByDate.get(formatDateKey(date)) || []
+  const localTaskMap = useMemo(() => new Map(localTasks.map(t => [t.id, t])), [localTasks])
+
+  const getTasksForDate = useCallback((date: Date) => tasksByDate.get(formatDateKey(date)) || [], [tasksByDate])
 
   // ─────────────────────────────────────────────────────────────────────────────
   // Navigation
@@ -389,7 +391,7 @@ export function CalendarView({ tasks, onTaskClick, onTaskUpdate }: LayoutProps) 
   }
 
   const getTaskDateKey = (taskId: string): string | null => {
-    const task = localTasks.find((c) => c.id === taskId)
+    const task = localTaskMap.get(taskId)
     if (!task?.due_date) return null
     return formatDateKey(new Date(task.due_date))
   }
@@ -419,7 +421,7 @@ export function CalendarView({ tasks, onTaskClick, onTaskUpdate }: LayoutProps) 
     if (!targetDateKey) return
 
     // Check if same date
-    const sourceTask = localTasks.find((c) => c.id === taskId)
+    const sourceTask = localTaskMap.get(taskId)
     if (sourceTask?.due_date) {
       const sourceKey = formatDateKey(new Date(sourceTask.due_date))
       if (sourceKey === targetDateKey) return
@@ -440,7 +442,7 @@ export function CalendarView({ tasks, onTaskClick, onTaskUpdate }: LayoutProps) 
     onTaskUpdate?.(taskId, { due_date: newDueDate })
   }
 
-  const activeTask = activeId ? localTasks.find((c) => c.id === activeId) : null
+  const activeTask = activeId ? localTaskMap.get(activeId) ?? null : null
 
   // ─────────────────────────────────────────────────────────────────────────────
   // Stats

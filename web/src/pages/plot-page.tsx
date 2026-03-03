@@ -3,27 +3,33 @@
 // Main page for viewing and managing plot tasks
 // =============================================================================
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { usePlotData } from '@/hooks/use-plot-data'
 import { useViewManager } from '@/hooks/use-view-manager'
 import { AgentSidecar } from '@/components/agent-sidecar'
 import type { AgentContext } from '@/components/agent-sidecar'
-import { BoardView, ListView, CalendarView, TimelineView, GridView } from '@/components/plot-views'
+import { BoardView } from '@/components/plot-views'
+
+const ListView = lazy(() => import('@/components/plot-views/list-view').then(m => ({ default: m.ListView })))
+const CalendarView = lazy(() => import('@/components/plot-views/calendar-view').then(m => ({ default: m.CalendarView })))
+const TimelineView = lazy(() => import('@/components/plot-views/timeline/timeline-view').then(m => ({ default: m.TimelineView })))
+const GridView = lazy(() => import('@/components/plot-views/grid-view').then(m => ({ default: m.GridView })))
 import { OutlineView } from '@/components/outline'
 import { InlineTaskDetail } from '@/components/task-detail'
 import {
   PlotHeader,
-  PlotSettingsDialog,
-  ShareDialog,
-  TrashDrawer,
   ViewTabs,
   ViewToolbar,
   InsightsPanel,
-  GenerateArtifactsDialog,
-  CommunicationModal,
 } from '@/components/plot'
-import { ArtifactsGalleryDialog } from '@/components/artifacts-gallery-dialog'
+
+const ShareDialog = lazy(() => import('@/components/plot/share-dialog').then(m => ({ default: m.ShareDialog })))
+const PlotSettingsDialog = lazy(() => import('@/components/plot-settings/plot-settings-dialog').then(m => ({ default: m.PlotSettingsDialog })))
+const TrashDrawer = lazy(() => import('@/components/plot/trash-drawer').then(m => ({ default: m.TrashDrawer })))
+const GenerateArtifactsDialog = lazy(() => import('@/components/plot/generate-artifacts-dialog').then(m => ({ default: m.GenerateArtifactsDialog })))
+const CommunicationModal = lazy(() => import('@/components/plot/communication-modal').then(m => ({ default: m.CommunicationModal })))
+const ArtifactsGalleryDialog = lazy(() => import('@/components/artifacts-gallery-dialog').then(m => ({ default: m.ArtifactsGalleryDialog })))
 import { Logo } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { blockRegistry } from '@/lib/block-registry'
@@ -508,58 +514,70 @@ export function PlotPage() {
       />
 
       {/* Share Dialog */}
-      {plotId && (
-        <ShareDialog
-          open={showShareDialog}
-          onOpenChange={setShowShareDialog}
-          plotId={plotId}
-          plotName={plot.name}
-        />
-      )}
+      <Suspense fallback={null}>
+        {plotId && (
+          <ShareDialog
+            open={showShareDialog}
+            onOpenChange={setShowShareDialog}
+            plotId={plotId}
+            plotName={plot.name}
+          />
+        )}
+      </Suspense>
 
       {/* Communication Modal */}
-      <CommunicationModal
-        open={showCommModal}
-        onClose={() => setShowCommModal(false)}
-        result={commResult}
-        loading={commLoading}
-        error={commError}
-      />
+      <Suspense fallback={null}>
+        <CommunicationModal
+          open={showCommModal}
+          onClose={() => setShowCommModal(false)}
+          result={commResult}
+          loading={commLoading}
+          error={commError}
+        />
+      </Suspense>
 
       {/* Plot Settings Dialog */}
-      {plotId && (
-        <PlotSettingsDialog
-          open={showPlotSettings}
-          onOpenChange={setShowPlotSettings}
-          plotId={plotId}
-        />
-      )}
+      <Suspense fallback={null}>
+        {plotId && (
+          <PlotSettingsDialog
+            open={showPlotSettings}
+            onOpenChange={setShowPlotSettings}
+            plotId={plotId}
+          />
+        )}
+      </Suspense>
 
       {/* Trash Drawer */}
-      {plotId && (
-        <TrashDrawer
-          open={showTrash}
-          onOpenChange={setShowTrash}
-          plotId={plotId}
-        />
-      )}
+      <Suspense fallback={null}>
+        {plotId && (
+          <TrashDrawer
+            open={showTrash}
+            onOpenChange={setShowTrash}
+            plotId={plotId}
+          />
+        )}
+      </Suspense>
 
       {/* Generate Artifacts Dialog */}
-      <GenerateArtifactsDialog
-        open={showGenerateDialog}
-        onOpenChange={setShowGenerateDialog}
-        onGenerate={handleGenerateArtifacts}
-      />
+      <Suspense fallback={null}>
+        <GenerateArtifactsDialog
+          open={showGenerateDialog}
+          onOpenChange={setShowGenerateDialog}
+          onGenerate={handleGenerateArtifacts}
+        />
+      </Suspense>
 
       {/* Artifacts Gallery Dialog */}
-      {plotId && (
-        <ArtifactsGalleryDialog
-          open={showArtifactsGallery}
-          onOpenChange={setShowArtifactsGallery}
-          plotId={plotId}
-          tasks={plot.tasks}
-        />
-      )}
+      <Suspense fallback={null}>
+        {plotId && (
+          <ArtifactsGalleryDialog
+            open={showArtifactsGallery}
+            onOpenChange={setShowArtifactsGallery}
+            plotId={plotId}
+            tasks={plot.tasks}
+          />
+        )}
+      </Suspense>
 
       {/* Main Content */}
       <div className="flex-1 overflow-hidden flex">
@@ -702,7 +720,9 @@ export function PlotPage() {
                 </div>
               ) : (
                 <div className="flex-1 overflow-hidden bg-background-secondary">
-                  <LayoutComponent {...layoutProps} />
+                  <Suspense fallback={null}>
+                    <LayoutComponent {...layoutProps} />
+                  </Suspense>
                 </div>
               )}
             </>

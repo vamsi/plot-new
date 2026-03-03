@@ -483,6 +483,10 @@ export function BoardView({ tasks, onTaskClick, highlightedCardId, onTaskUpdate:
     return 'none'
   }, [currentGroupBy])
 
+  const localTaskMap = useMemo(() => new Map(localTasks.map(t => [t.id, t])), [localTasks])
+  const propDefMap = useMemo(() => new Map(propertyDefinitions?.map(pd => [pd.id, pd]) ?? []), [propertyDefinitions])
+  const groupMap = useMemo(() => new Map(groups.map(g => [g.id, g])), [groups])
+
   const handleOpenCreateDialog = (group: TaskGroup) => {
     setDialogDefaults(groupToDefaults(group))
     setDialogOpen(true)
@@ -508,7 +512,7 @@ export function BoardView({ tasks, onTaskClick, highlightedCardId, onTaskUpdate:
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   )
 
-  const activeTask = activeId ? localTasks.find(c => c.id === activeId) : null
+  const activeTask = activeId ? localTaskMap.get(activeId) ?? null : null
 
   // ─────────────────────────────────────────────────────────────────────────────
   // Handlers
@@ -540,7 +544,7 @@ export function BoardView({ tasks, onTaskClick, highlightedCardId, onTaskUpdate:
 
       if (fieldKey.startsWith('prop:')) {
         const propId = fieldKey.slice(5)
-        const propDef = propertyDefinitions?.find(pd => pd.id === propId)
+        const propDef = propDefMap.get(propId)
         const option = propDef?.options.find(o => o.id === targetFieldValue)
         if (!option) return prev
         return prev.map(c => {
@@ -560,7 +564,7 @@ export function BoardView({ tasks, onTaskClick, highlightedCardId, onTaskUpdate:
 
       return prev
     })
-  }, [fieldKey, propertyDefinitions])
+  }, [fieldKey, propDefMap])
 
   /**
    * Persist a group change to the API — called ONCE on drag-end.
@@ -579,7 +583,7 @@ export function BoardView({ tasks, onTaskClick, highlightedCardId, onTaskUpdate:
     const taskId = event.active.id as string
     setActiveId(taskId)
     // Snapshot the task's current group value so we can diff on drag-end
-    const task = localTasks.find(c => c.id === taskId)
+    const task = localTaskMap.get(taskId)
     dragStartValueRef.current = task ? getTaskFieldValue(task, fieldKey) : undefined
   }
 
@@ -593,12 +597,12 @@ export function BoardView({ tasks, onTaskClick, highlightedCardId, onTaskUpdate:
     let targetValue: string | undefined
     if (overId.startsWith('group:')) {
       const gid = overId.slice(6)
-      const targetGroup = groups.find(g => g.id === gid)
+      const targetGroup = groupMap.get(gid)
       // Use empty string for groups with no fieldValue (e.g. "No Priority")
       targetValue = targetGroup ? (targetGroup.fieldValue ?? '') : undefined
     } else {
       // Over a task — infer from the task's current field value
-      const overTask = localTasks.find(c => c.id === overId)
+      const overTask = localTaskMap.get(overId)
       if (overTask) targetValue = getTaskFieldValue(overTask, fieldKey) ?? ''
     }
 
@@ -615,7 +619,7 @@ export function BoardView({ tasks, onTaskClick, highlightedCardId, onTaskUpdate:
 
     if (!over) return
 
-    const task = localTasks.find(c => c.id === active.id)
+    const task = localTaskMap.get(active.id as string)
     if (!task) return
 
     // Persist group change to API if the value actually changed

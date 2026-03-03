@@ -57,17 +57,19 @@ function applyTheme(theme: Theme) {
   }
 }
 
-// Initialize theme on load
-if (typeof window !== 'undefined') {
-  const stored = localStorage.getItem(CONFIG.STORAGE_KEYS.THEME)
-  if (stored) {
-    try {
+// Initialize theme on load (guarded against HMR double-init)
+let didInitTheme = false
+if (typeof window !== 'undefined' && !didInitTheme) {
+  didInitTheme = true
+  try {
+    const stored = localStorage.getItem(CONFIG.STORAGE_KEYS.THEME)
+    if (stored) {
       const { state } = JSON.parse(stored)
       applyTheme(state?.theme || 'dark')
-    } catch {
+    } else {
       applyTheme('dark')
     }
-  } else {
+  } catch {
     applyTheme('dark')
   }
 }

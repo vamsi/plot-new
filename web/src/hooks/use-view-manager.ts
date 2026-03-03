@@ -15,6 +15,7 @@ import {
   type ViewConfig,
 } from '@/components/plot'
 import { usePreferencesStore } from '@/stores/preferences-store'
+import { useBeforeUnload } from '@/hooks/use-before-unload'
 import { api } from '@/lib/api'
 import type { Task, LayoutType, PropertyDefinition } from '@/types'
 
@@ -89,21 +90,20 @@ export function useViewManager({ plotId, tasks, serverViews, plotLoaded, propert
   }, [plotId])
 
   // Flush pending saves on page unload (refresh/close) or unmount (SPA navigation)
-  useEffect(() => {
-    const flush = () => {
-      const pending = pendingViewsRef.current
-      if (!pending || !plotId) return
-      pendingViewsRef.current = null
-      api.flushPlotViews(plotId, stripEphemeral(pending))
-    }
+  // Uses shared beforeunload handler to avoid stacking listeners
+  useBeforeUnload(() => {
+    const pending = pendingViewsRef.current
+    if (!pending || !plotId) return
+    pendingViewsRef.current = null
+    api.flushPlotViews(plotId, stripEphemeral(pending))
+  })
 
-    window.addEventListener('beforeunload', flush)
+  // Clean up debounce timer on unmount
+  useEffect(() => {
     return () => {
-      window.removeEventListener('beforeunload', flush)
-      flush()
       if (debounceRef.current) clearTimeout(debounceRef.current)
     }
-  }, [plotId])
+  }, [])
 
   // Active view ID from URL, default to first view
   const viewIdParam = searchParams.get('view')

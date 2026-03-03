@@ -132,9 +132,8 @@ export const useActivePlotStore = create<ActivePlotState & ActivePlotActions>()(
       try {
         const task = await api.createTask(plotId, data)
         set((state) => ({ tasks: [...state.tasks, task] }))
-        // Refresh plot to update total_tasks counter
-        const plot = await api.getPlot(plotId)
-        set({ currentPlot: plot })
+        // Refresh plot to update total_tasks counter (parallel with UI update)
+        api.getPlot(plotId).then(plot => set({ currentPlot: plot })).catch(() => {})
         return task
       } catch (err) {
         const message = err instanceof ApiError ? err.message : 'Failed to create task'
@@ -152,10 +151,9 @@ export const useActivePlotStore = create<ActivePlotState & ActivePlotActions>()(
 
       try {
         await api.deleteTask(taskId)
-        // Refresh plot to update total_tasks counter
+        // Refresh plot to update total_tasks counter (non-blocking)
         if (currentPlot) {
-          const plot = await api.getPlot(currentPlot.id)
-          set({ currentPlot: plot })
+          api.getPlot(currentPlot.id).then(plot => set({ currentPlot: plot })).catch(() => {})
         }
         return true
       } catch {
@@ -211,10 +209,9 @@ export const useActivePlotStore = create<ActivePlotState & ActivePlotActions>()(
 
       try {
         await api.trashTask(taskId)
-        // Refresh plot to update counters
+        // Refresh plot to update counters (non-blocking)
         if (currentPlot) {
-          const plot = await api.getPlot(currentPlot.id)
-          set({ currentPlot: plot })
+          api.getPlot(currentPlot.id).then(plot => set({ currentPlot: plot })).catch(() => {})
         }
         return true
       } catch {
@@ -236,11 +233,10 @@ export const useActivePlotStore = create<ActivePlotState & ActivePlotActions>()(
           tasks: [...state.tasks, restored],
           trashedTasks: state.trashedTasks.filter((t) => t.id !== taskId),
         }))
-        // Refresh plot to update counters
+        // Refresh plot to update counters (non-blocking)
         const { currentPlot } = get()
         if (currentPlot) {
-          const plot = await api.getPlot(currentPlot.id)
-          set({ currentPlot: plot })
+          api.getPlot(currentPlot.id).then(plot => set({ currentPlot: plot })).catch(() => {})
         }
         return true
       } catch {

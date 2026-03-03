@@ -246,10 +246,12 @@ export const usePlotConfigStore = create<PlotConfigState & PlotConfigActions>()(
 
       // Optimistic update: build options array from property definitions
       const propDef = getActivePlot().currentPlot?.property_definitions?.find(pd => pd.id === propertyId)
-      const selectedOptions = optionIds
-        .map(id => propDef?.options?.find(o => o.id === id))
-        .filter(Boolean)
-        .map(o => ({ id: o!.id, value: o!.value, label: o!.label, color: o!.color }))
+      const optionMap = new Map(propDef?.options?.map(o => [o.id, o]) ?? [])
+      const selectedOptions = optionIds.reduce<{ id: string; value: string; label: string; color?: string }[]>((acc, id) => {
+        const o = optionMap.get(id)
+        if (o) acc.push({ id: o.id, value: o.value, label: o.label, color: o.color })
+        return acc
+      }, [])
 
       const optimisticValue = optionIds.length > 0
         ? { value: 'multi' as const, options: selectedOptions }

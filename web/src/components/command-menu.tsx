@@ -52,40 +52,28 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
     }
   }, [open])
 
-  // Debounced plot search
-  const searchPlots = useCallback(async (query: string) => {
-    if (query.length < 2) {
-      setSearchResults([])
-      setIsSearching(false)
-      return
-    }
+  // Debounced search handler — called from onValueChange, not from an effect
+  const handleSearchChange = useCallback((value: string) => {
+    setSearch(value)
 
-    setIsSearching(true)
-    try {
-      const result = await api.getPlots({ search: query, limit: 8 })
-      setSearchResults(result.items)
-    } catch {
-      setSearchResults([])
-    } finally {
-      setIsSearching(false)
-    }
-  }, [])
-
-  useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current)
 
-    if (search.length >= 2) {
-      debounceRef.current = setTimeout(() => {
-        searchPlots(search)
+    if (value.length >= 2) {
+      debounceRef.current = setTimeout(async () => {
+        setIsSearching(true)
+        try {
+          const result = await api.getPlots({ search: value, limit: 8 })
+          setSearchResults(result.items)
+        } catch {
+          setSearchResults([])
+        } finally {
+          setIsSearching(false)
+        }
       }, 300)
     } else {
       setSearchResults([])
     }
-
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current)
-    }
-  }, [search, searchPlots])
+  }, [])
 
   const runCommand = (command: () => void) => {
     onOpenChange(false)
@@ -114,7 +102,7 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
             <Search className="w-4 h-4 text-muted-foreground shrink-0" />
             <Command.Input
               value={search}
-              onValueChange={setSearch}
+              onValueChange={handleSearchChange}
               placeholder="Search plots, actions..."
               className="flex-1 h-12 bg-transparent text-sm outline-hidden placeholder:text-muted-foreground"
             />
@@ -129,8 +117,8 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
               {isSearching ? 'Searching...' : 'No results found.'}
             </Command.Empty>
 
-            {/* Plan Search Results */}
-            {searchResults.length > 0 && (
+            {/* Plot Search Results */}
+            {searchResults.length > 0 ? (
               <Command.Group heading="Plots" className="mb-2">
                 {searchResults.map((plot) => (
                   <CommandItem
@@ -142,7 +130,7 @@ export function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
                   </CommandItem>
                 ))}
               </Command.Group>
-            )}
+            ) : null}
 
             {/* Quick Actions */}
             <Command.Group heading="Quick Actions" className="mb-2">

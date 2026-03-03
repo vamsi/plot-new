@@ -5,6 +5,7 @@
 
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { api } from '@/lib/api'
+import { useBeforeUnload } from '@/hooks/use-before-unload'
 import type { Artifact, Task } from '@/types'
 
 export interface OverviewData {
@@ -101,16 +102,8 @@ export function useOutlineNotes({ plotId, tasks, enabled }: UseOutlineNotesOptio
     }, 1000)
   }, [plotId])
 
-  // Flush on unmount and beforeunload
-  useEffect(() => {
-    const handleBeforeUnload = () => flushContent()
-    window.addEventListener('beforeunload', handleBeforeUnload)
-
-    return () => {
-      window.removeEventListener('beforeunload', handleBeforeUnload)
-      flushContent()
-    }
-  }, [flushContent])
+  // Flush on unmount and beforeunload (shared listener avoids stacking)
+  useBeforeUnload(flushContent)
 
   const refetchArtifacts = useCallback(() => {
     api.getPlotArtifacts(plotId)

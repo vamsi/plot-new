@@ -14,8 +14,11 @@ import type { View } from '@/components/plot'
 // The plane_preferences localStorage key itself is NOT renamed.
 // =============================================================================
 
+let didMigrate = false
+
 function migratePreferences(): void {
-  if (typeof window === 'undefined') return
+  if (didMigrate || typeof window === 'undefined') return
+  didMigrate = true
 
   try {
     const raw = localStorage.getItem(CONFIG.STORAGE_KEYS.PREFERENCES)

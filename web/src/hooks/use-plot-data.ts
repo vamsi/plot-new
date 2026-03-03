@@ -5,6 +5,7 @@
 
 import { useEffect, useMemo, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useShallow } from 'zustand/react/shallow'
 import { useActivePlotStore } from '@/stores/active-plot-store'
 import { usePlotLibraryStore } from '@/stores/plot-library-store'
 import type { Task } from '@/types'
@@ -16,10 +17,14 @@ interface UsePlotDataOptions {
 export function usePlotData({ plotId }: UsePlotDataOptions) {
   const navigate = useNavigate()
 
-  const currentPlot = useActivePlotStore((state) => state.currentPlot)
-  const tasks = useActivePlotStore((state) => state.tasks)
-  const isLoading = useActivePlotStore((state) => state.isLoading)
-  const error = useActivePlotStore((state) => state.error)
+  const { currentPlot, tasks, isLoading, error } = useActivePlotStore(
+    useShallow((state) => ({
+      currentPlot: state.currentPlot,
+      tasks: state.tasks,
+      isLoading: state.isLoading,
+      error: state.error,
+    }))
+  )
   const fetchPlot = useActivePlotStore((state) => state.fetchPlot)
   const clearCurrentPlot = useActivePlotStore((state) => state.clearCurrentPlot)
   const toggleFavorite = usePlotLibraryStore((state) => state.toggleFavorite)
@@ -57,11 +62,8 @@ export function usePlotData({ plotId }: UsePlotDataOptions) {
     }
   }, [currentPlot, tasks])
 
-  // Computed stats
-  const tasksComplete = useMemo(
-    () => plot?.tasks.filter((c: Task) => c.status === 'done').length ?? 0,
-    [plot]
-  )
+  // Computed stats (simple derivations, no memo needed)
+  const tasksComplete = plot?.tasks.filter((c: Task) => c.status === 'done').length ?? 0
   const totalTasks = plot?.tasks.length ?? 0
 
   return {

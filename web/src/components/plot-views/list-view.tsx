@@ -569,6 +569,10 @@ export function ListView({
     return 'none'
   }, [currentGroupBy])
 
+  const localTaskMap = useMemo(() => new Map(localTasks.map(t => [t.id, t])), [localTasks])
+  const propDefMap = useMemo(() => new Map(propertyDefinitions?.map(pd => [pd.id, pd]) ?? []), [propertyDefinitions])
+  const groupMap = useMemo(() => new Map(groups.map(g => [g.id, g])), [groups])
+
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set(groups.map(g => g.id)))
   useEffect(() => {
     setExpandedGroups(new Set(groups.map(g => g.id)))
@@ -598,7 +602,7 @@ export function ListView({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   )
 
-  const activeTask = activeId ? localTasks.find(c => c.id === activeId) : null
+  const activeTask = activeId ? localTaskMap.get(activeId) ?? null : null
 
   // ─────────────────────────────────────────────────────────────────────────────
   // Handlers
@@ -630,7 +634,7 @@ export function ListView({
 
       if (fieldKey.startsWith('prop:')) {
         const propId = fieldKey.slice(5)
-        const propDef = propertyDefinitions?.find(pd => pd.id === propId)
+        const propDef = propDefMap.get(propId)
         const option = propDef?.options.find(o => o.id === targetFieldValue)
         if (!option) return prev
         return prev.map(c => {
@@ -650,7 +654,7 @@ export function ListView({
 
       return prev
     })
-  }, [fieldKey, propertyDefinitions])
+  }, [fieldKey, propDefMap])
 
   const persistGroupChange = useCallback((taskId: string, newValue: string) => {
     if (fieldKey === 'status' || fieldKey === 'priority') {
@@ -664,7 +668,7 @@ export function ListView({
   const handleDragStart = (event: DragStartEvent) => {
     const taskId = event.active.id as string
     setActiveId(taskId)
-    const task = localTasks.find(c => c.id === taskId)
+    const task = localTaskMap.get(taskId)
     dragStartValueRef.current = task ? getTaskFieldValue(task, fieldKey) : undefined
   }
 
@@ -681,9 +685,9 @@ export function ListView({
     let targetGid: string | undefined
     if (overId.startsWith('group:')) {
       targetGid = overId.slice(6)
-      targetValue = groups.find(g => g.id === targetGid)?.fieldValue
+      targetValue = groupMap.get(targetGid)?.fieldValue
     } else {
-      const overTask = localTasks.find(c => c.id === overId)
+      const overTask = localTaskMap.get(overId)
       if (overTask) {
         targetValue = getTaskFieldValue(overTask, fieldKey)
         targetGid = groups.find(g => g.fieldValue === targetValue)?.id
@@ -705,7 +709,7 @@ export function ListView({
 
     if (!over || active.id === over.id) return
 
-    const task = localTasks.find(c => c.id === active.id)
+    const task = localTaskMap.get(active.id as string)
     if (!task) return
 
     const currentValue = getTaskFieldValue(task, fieldKey)

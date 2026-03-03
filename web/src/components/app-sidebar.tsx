@@ -16,6 +16,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover'
+import { useShallow } from 'zustand/react/shallow'
 import { useAuthStore } from '@/stores/auth-store'
 import { useThemeStore } from '@/stores/theme-store'
 import { usePlotLibraryStore } from '@/stores/plot-library-store'
@@ -47,15 +48,25 @@ const DEFAULT_WIDTH = 240
 export function AppSidebar() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { sidebarCollapsed, toggleSidebar } = useAuthStore()
-  const { favorites, fetchFavorites, recentPlots, fetchRecentPlots } = usePlotLibraryStore()
+  const { sidebarCollapsed, toggleSidebar } = useAuthStore(
+    useShallow((s) => ({ sidebarCollapsed: s.sidebarCollapsed, toggleSidebar: s.toggleSidebar }))
+  )
+  const { favorites, recentPlots } = usePlotLibraryStore(
+    useShallow((s) => ({ favorites: s.favorites, recentPlots: s.recentPlots }))
+  )
+  const fetchFavorites = usePlotLibraryStore((s) => s.fetchFavorites)
+  const fetchRecentPlots = usePlotLibraryStore((s) => s.fetchRecentPlots)
   const { setOpen: openCommandMenu } = useCommandMenu()
   const sidebarRef = useRef<HTMLElement>(null)
 
   const [width, setWidth] = useState(() => {
     if (typeof window === 'undefined') return DEFAULT_WIDTH
-    const saved = localStorage.getItem('sidebar_width')
-    return saved ? parseInt(saved, 10) : DEFAULT_WIDTH
+    try {
+      const saved = localStorage.getItem('sidebar_width:v1')
+      return saved ? Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, parseInt(saved, 10))) : DEFAULT_WIDTH
+    } catch {
+      return DEFAULT_WIDTH
+    }
   })
   const [isResizing, setIsResizing] = useState(false)
 
@@ -73,7 +84,11 @@ export function AppSidebar() {
 
   useEffect(() => {
     if (!collapsed) {
-      localStorage.setItem('sidebar_width', String(width))
+      try {
+        localStorage.setItem('sidebar_width:v1', String(width))
+      } catch {
+        // Silently fail in incognito/quota exceeded
+      }
     }
   }, [width, collapsed])
 
@@ -223,7 +238,7 @@ export function AppSidebar() {
             />
 
             {/* Favourites */}
-            {favorites.length > 0 && (
+            {favorites.length > 0 ? (
               <Section title="Favourites" collapsed={collapsed}>
                 {favorites.map((plot) => (
                   <NavItem
@@ -236,7 +251,7 @@ export function AppSidebar() {
                   />
                 ))}
               </Section>
-            )}
+            ) : null}
 
             {/* Recents (exclude favourites) */}
             {(() => {
