@@ -9,6 +9,7 @@ import {
   CalendarIcon,
   TimelineIcon,
   GridIcon,
+  GraphIcon,
 } from '@/components/icons'
 import type { LayoutType } from '@/types'
 
@@ -24,6 +25,7 @@ export const LAYOUTS: LayoutDefinition[] = [
   { id: 'calendar', icon: CalendarIcon, label: 'Calendar' },
   { id: 'timeline', icon: TimelineIcon, label: 'Timeline' },
   { id: 'grid', icon: GridIcon, label: 'Grid' },
+  { id: 'graph', icon: GraphIcon, label: 'Graph' },
 ]
 
 // For GeneratingPage with animation delays

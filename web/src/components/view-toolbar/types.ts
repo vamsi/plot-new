@@ -135,5 +135,15 @@ export function createDefaultViews(): View[] {
     { id: 'view-calendar', name: 'Calendar', layout: 'calendar', config: { ...DEFAULT_VIEW_CONFIG }, isDefault: true },
     { id: 'view-timeline', name: 'Timeline', layout: 'timeline', config: { ...DEFAULT_VIEW_CONFIG }, isDefault: true },
     { id: 'view-grid', name: 'Grid', layout: 'grid', config: { ...DEFAULT_VIEW_CONFIG }, isDefault: true },
+    {
+      id: 'view-graph',
+      name: 'Graph',
+      layout: 'graph',
+      config: {
+        ...DEFAULT_VIEW_CONFIG,
+        settings: { ...DEFAULT_VIEW_CONFIG.settings, groupBy: 'none' },
+      },
+      isDefault: true,
+    },
   ]
 }

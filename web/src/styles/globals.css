@@ -1050,6 +1050,29 @@
 }
 
 /* =============================================================================
+   REACT FLOW — Dark mode controls override
+   ============================================================================= */
+
+.react-flow__controls {
+  box-shadow: var(--shadow-md) !important;
+}
+
+.react-flow__controls-button {
+  background: var(--background) !important;
+  border-color: var(--border) !important;
+  color: var(--foreground) !important;
+  fill: var(--foreground) !important;
+}
+
+.react-flow__controls-button:hover {
+  background: var(--muted) !important;
+}
+
+.react-flow__controls-button svg {
+  fill: currentColor !important;
+}
+
+/* =============================================================================
    PLAN BRIEF — Magazine-style shareable plan page
    ============================================================================= */
 

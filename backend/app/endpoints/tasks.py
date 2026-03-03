@@ -121,7 +121,7 @@ def build_properties_dict(task: Task) -> dict:
     return props
 
 
-def _build_dep_list(links, ref_attr: str) -> list[DependencyInfo]:
+def build_dep_list(links, ref_attr: str) -> list[DependencyInfo]:
     """Build a dependency info list from relationship links."""
     result = []
     for link in (links or []):
@@ -171,8 +171,8 @@ def task_to_response(task: Task, plot_key: str | None = None) -> TaskResponse:
         assigned_to_id=task.assigned_to_id,
         parent_task_id=task.parent_task_id,
         dependency_ids=[dep.id for dep in task.dependencies] if task.dependencies else [],
-        blocked_by=_build_dep_list(task.blocked_by_links, "depends_on_ref"),
-        blocking=_build_dep_list(task.blocking_links, "task_ref"),
+        blocked_by=build_dep_list(task.blocked_by_links, "depends_on_ref"),
+        blocking=build_dep_list(task.blocking_links, "task_ref"),
         properties=build_properties_dict(task),
         created_at=task.created_at,
         updated_at=task.updated_at,
@@ -196,8 +196,8 @@ def task_to_list_response(task: Task, artifact_count: int = 0, last_ai_message: 
         dependency_count=len(task.dependencies) if task.dependencies else 0,
         artifact_count=artifact_count,
         last_ai_message=last_ai_message,
-        blocked_by=_build_dep_list(task.blocked_by_links, "depends_on_ref"),
-        blocking=_build_dep_list(task.blocking_links, "task_ref"),
+        blocked_by=build_dep_list(task.blocked_by_links, "depends_on_ref"),
+        blocking=build_dep_list(task.blocking_links, "task_ref"),
         properties=build_properties_dict(task),
         created_at=task.created_at,
         updated_at=task.updated_at,

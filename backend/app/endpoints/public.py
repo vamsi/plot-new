@@ -25,9 +25,9 @@ from app.models.property_definition import PropertyDefinition
 from app.models.property_value import PropertyValue
 from app.models.multi_select_value import MultiSelectValue
 from app.models.plot_share import PlotShare
-from app.models.task import Task
+from app.models.task import Task, TaskDependency
 from app.models.artifact import Artifact
-from app.endpoints.tasks import LAST_AI_MSG_SUBQUERY
+from app.endpoints.tasks import LAST_AI_MSG_SUBQUERY, build_dep_list
 from app.schemas.public import (
     SharedPlotResponse,
     SharedTaskResponse,
@@ -104,11 +104,13 @@ from app.services.system_properties import extract_priority as _extract_priority
 from app.endpoints.tasks import build_properties_dict
 
 
-# Eager-load options for public task queries (property_values + multi_select_values)
+# Eager-load options for public task queries (property_values + multi_select_values + deps)
 _PUBLIC_TASK_OPTIONS = (
     selectinload(Task.property_values).selectinload(PropertyValue.option),
     selectinload(Task.property_values).selectinload(PropertyValue.property_definition),
     selectinload(Task.multi_select_values).selectinload(MultiSelectValue.option),
+    selectinload(Task.blocked_by_links).selectinload(TaskDependency.depends_on_ref),
+    selectinload(Task.blocking_links).selectinload(TaskDependency.task_ref),
 )
 
 
@@ -127,6 +129,8 @@ def _shared_task_response(task: Task, last_ai_message: str | None = None) -> Sha
         parent_task_id=task.parent_task_id,
         last_ai_message=last_ai_message,
         properties=build_properties_dict(task),
+        blocked_by=build_dep_list(task.blocked_by_links, "depends_on_ref"),
+        blocking=build_dep_list(task.blocking_links, "task_ref"),
         created_at=task.created_at,
         updated_at=task.updated_at,
     )

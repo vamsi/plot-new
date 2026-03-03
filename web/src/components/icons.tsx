@@ -878,6 +878,24 @@ export function XIcon({ size = 16, className, ...props }: IconProps) {
   )
 }
 
+export function GraphIcon({ size = 16, className, ...props }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      className={className}
+      {...props}
+    >
+      <circle cx="3" cy="8" r="2" stroke="currentColor" strokeWidth="1.3" />
+      <circle cx="13" cy="4" r="2" stroke="currentColor" strokeWidth="1.3" />
+      <circle cx="13" cy="12" r="2" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M5 7l6-2.5M5 9l6 2.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  )
+}
+
 export function PlugIcon({ size = 16, className, ...props }: IconProps) {
   return (
     <svg

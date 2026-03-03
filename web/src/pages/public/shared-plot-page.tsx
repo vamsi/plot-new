@@ -30,6 +30,7 @@ import {
   ReadOnlyGridView,
   ViewInfoBar,
 } from './read-only-views'
+import { ReadOnlyGraphView } from './read-only-graph-view'
 import {
   OutlineReadOnly,
   OutlineModeToggle,
@@ -669,6 +670,8 @@ export function SharedPlotPage() {
         return <ReadOnlyTimelineView {...commonViewProps} />
       case 'grid':
         return <ReadOnlyGridView {...commonViewProps} />
+      case 'graph':
+        return <ReadOnlyGraphView {...commonViewProps} />
       case 'board':
       default:
         return <ReadOnlyBoardView {...commonViewProps} />
@@ -678,8 +681,11 @@ export function SharedPlotPage() {
   return (
     <div
       className={cn(
-        'min-h-screen flex flex-col bg-background transition-opacity duration-300',
+        'flex flex-col bg-background transition-opacity duration-300',
         isVisible ? 'opacity-100' : 'opacity-0',
+        // Views with their own scroll/pan (graph, timeline, etc.) need fixed viewport height;
+        // outline mode needs min-h-screen so content can push the page taller.
+        mode === 'views' ? 'h-screen' : 'min-h-screen',
       )}
     >
       {/* Header */}
@@ -760,7 +766,7 @@ export function SharedPlotPage() {
             />
           </div>
         ) : (
-          <div className="max-w-[1440px] mx-auto h-full">
+          <div className={cn('mx-auto h-full', activeView?.layout !== 'graph' && 'max-w-[1440px]')}>
             {renderView()}
           </div>
         )}

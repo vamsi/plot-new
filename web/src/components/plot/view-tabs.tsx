@@ -17,6 +17,7 @@ import {
   CalendarIcon,
   TimelineIcon,
   GridIcon,
+  GraphIcon,
 } from '@/components/icons'
 import {
   DropdownMenu,
@@ -43,6 +44,7 @@ const LAYOUT_ICONS: Record<LayoutType, typeof BoardIcon> = {
   calendar: CalendarIcon,
   timeline: TimelineIcon,
   grid: GridIcon,
+  graph: GraphIcon,
 }
 
 // =============================================================================

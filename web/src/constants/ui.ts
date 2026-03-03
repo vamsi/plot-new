@@ -63,6 +63,13 @@ export const GRID_COL_WIDTHS = {
   },
 } as const
 
+export const GRAPH_VIEW = {
+  NODE_WIDTH: 240,
+  NODE_HEIGHT: 72,
+  COLUMN_GAP: 160,
+  ROW_GAP: 24,
+} as const
+
 export const TIMELINE_VIEW = {
   CELL_WIDTH: 48,
   ROW_HEIGHT: TASK_ROW_HEIGHT,

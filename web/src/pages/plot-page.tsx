@@ -15,6 +15,7 @@ const ListView = lazy(() => import('@/components/plot-views/list-view').then(m =
 const CalendarView = lazy(() => import('@/components/plot-views/calendar-view').then(m => ({ default: m.CalendarView })))
 const TimelineView = lazy(() => import('@/components/plot-views/timeline/timeline-view').then(m => ({ default: m.TimelineView })))
 const GridView = lazy(() => import('@/components/plot-views/grid-view').then(m => ({ default: m.GridView })))
+const GraphView = lazy(() => import('@/components/plot-views/graph/graph-view').then(m => ({ default: m.GraphView })))
 import { OutlineView } from '@/components/outline'
 import { InlineTaskDetail } from '@/components/task-detail'
 import {
@@ -54,6 +55,7 @@ const LAYOUT_COMPONENTS: Record<string, React.ComponentType<any>> = {
   calendar: CalendarView,
   timeline: TimelineView,
   grid: GridView,
+  graph: GraphView,
 }
 
 /**

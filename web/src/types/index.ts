@@ -280,7 +280,7 @@ export interface TaskDetail {
 }
 
 // Layout types for plot views (how data is displayed)
-export type LayoutType = 'board' | 'list' | 'calendar' | 'timeline' | 'grid'
+export type LayoutType = 'board' | 'list' | 'calendar' | 'timeline' | 'grid' | 'graph'
 
 // Alias for backward compatibility
 export type PlotView = LayoutType
@@ -630,6 +630,8 @@ export interface SharedTask {
   parent_task_id?: string
   last_ai_message?: string
   properties: Record<string, PropertyValueData>
+  blocked_by?: DependencyInfo[]
+  blocking?: DependencyInfo[]
   created_at: string
   updated_at: string
 }

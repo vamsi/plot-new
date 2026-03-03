@@ -3,7 +3,7 @@
 // Sticky bar toggling between Outline and View modes
 // =============================================================================
 
-import { SparkIcon, BoardIcon, ListIcon, CalendarIcon, TimelineIcon, GridIcon } from '@/components/icons'
+import { SparkIcon, BoardIcon, ListIcon, CalendarIcon, TimelineIcon, GridIcon, GraphIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import type { SharedView, LayoutType } from '@/types'
 
@@ -17,6 +17,7 @@ const LAYOUT_ICONS: Record<LayoutType, typeof BoardIcon> = {
   calendar: CalendarIcon,
   timeline: TimelineIcon,
   grid: GridIcon,
+  graph: GraphIcon,
 }
 
 // =============================================================================

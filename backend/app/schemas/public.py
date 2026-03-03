@@ -5,6 +5,7 @@ from datetime import date, datetime
 from pydantic import Field
 from app.schemas.base import BaseSchema
 from app.schemas.property import PropertyDefinitionResponse
+from app.schemas.task import DependencyInfo
 from app.models.enum import ArtifactType
 
 
@@ -56,6 +57,8 @@ class SharedTaskResponse(BaseSchema):
     parent_task_id: Optional[UUID]
     last_ai_message: Optional[str] = None
     properties: dict[str, Any] = Field(default_factory=dict)
+    blocked_by: List[DependencyInfo] = Field(default_factory=list)
+    blocking: List[DependencyInfo] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 
