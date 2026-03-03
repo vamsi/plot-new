@@ -8,52 +8,32 @@ import { AppLayout } from '@/components/app-layout'
 import { Button } from '@/components/ui/button'
 import { SparkIcon, ChevronDownIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
-import { EXAMPLES } from '@/data'
+import { EXAMPLES, COMPLEXITY_OPTIONS, SHAPE_OPTIONS } from '@/data'
+import type { Complexity, Shape } from '@/data'
 import { api } from '@/lib/api'
 import type { Plot } from '@/types'
 
 // =============================================================================
-// CONFIGURATION OPTIONS
+// INTENT OPTIONS (power-user pill bar for new-plot)
 // =============================================================================
 
-const COMPLEXITY_OPTIONS = [
-  { value: 'auto', label: 'Auto', tasks: null },
-  { value: 'simple', label: 'Simple', tasks: 8 },
-  { value: 'medium', label: 'Medium', tasks: 20 },
-  { value: 'complex', label: 'Complex', tasks: 45 },
-] as const
-
-const SHAPE_OPTIONS = [
-  { value: 'auto', label: 'Auto' },
-  { value: 'project', label: 'Action plan' },
-  { value: 'checklist', label: 'List of items' },
-  { value: 'calendar', label: 'Content calendar' },
-  { value: 'schedule', label: 'Schedule' },
-  { value: 'curriculum', label: 'Curriculum' },
-  { value: 'comparison', label: 'Comparison' },
-  { value: 'tracker', label: 'Tracker' },
-  { value: 'document', label: 'Document' },
-] as const
-
 const INTENT_OPTIONS = [
-  { value: 'auto', label: 'Auto', tagline: null },
-  { value: 'build', label: 'Build', tagline: 'Make something new' },
-  { value: 'launch', label: 'Launch', tagline: 'Get it into the world' },
-  { value: 'campaign', label: 'Campaign', tagline: 'Spread a message' },
-  { value: 'pipeline', label: 'Pipeline', tagline: 'Move things through stages' },
-  { value: 'roadmap', label: 'Roadmap', tagline: 'Chart direction' },
-  { value: 'ops', label: 'Ops', tagline: 'Repeatable processes' },
-  { value: 'event', label: 'Event', tagline: 'Coordinate a moment' },
-  { value: 'create', label: 'Create', tagline: 'Produce a body of work' },
-  { value: 'learn', label: 'Learn', tagline: 'Acquire skills' },
-  { value: 'research', label: 'Research', tagline: 'Evaluate & compare' },
-  { value: 'travel', label: 'Travel', tagline: 'Plan a trip' },
-  { value: 'personal', label: 'Personal', tagline: 'Life goals' },
+  { value: 'auto', label: 'Auto' },
+  { value: 'build', label: 'Build' },
+  { value: 'launch', label: 'Launch' },
+  { value: 'campaign', label: 'Campaign' },
+  { value: 'pipeline', label: 'Pipeline' },
+  { value: 'roadmap', label: 'Roadmap' },
+  { value: 'ops', label: 'Ops' },
+  { value: 'event', label: 'Event' },
+  { value: 'create', label: 'Create' },
+  { value: 'learn', label: 'Learn' },
+  { value: 'research', label: 'Research' },
+  { value: 'travel', label: 'Travel' },
+  { value: 'personal', label: 'Personal' },
 ] as const
 
-type Complexity = typeof COMPLEXITY_OPTIONS[number]['value']
 type Intent = typeof INTENT_OPTIONS[number]['value']
-type Shape = typeof SHAPE_OPTIONS[number]['value']
 
 // =============================================================================
 // DROPDOWN COMPONENT
@@ -204,7 +184,7 @@ export function NewPlotPage() {
               onFocus={() => setIsFocused(true)}
               onBlur={() => setIsFocused(false)}
               onKeyDown={handleKeyDown}
-              placeholder="Describe what you want to plot..."
+              placeholder="Launch a product, plan a trip, write a book, prep for a certification..."
               rows={2}
               className="w-full bg-transparent border-none outline-hidden text-foreground text-sm leading-relaxed px-4 py-3 resize-none placeholder:text-muted-foreground"
             />
@@ -281,7 +261,7 @@ export function NewPlotPage() {
                     disabled={isSubmitting}
                     className="bg-transparent border border-border rounded-lg px-3 py-2.5 text-left flex items-start gap-2 transition-colors hover:border-border-hover hover:bg-accent group"
                   >
-                    <span className="text-sm flex-shrink-0">{tmpl.icon || '📋'}</span>
+                    <span className="text-sm flex-shrink-0">{tmpl.icon || '\u{1F4CB}'}</span>
                     <div className="min-w-0">
                       <p className="text-xs font-medium text-foreground truncate">{tmpl.name}</p>
                       <p className="text-[10px] text-muted-foreground mt-0.5">

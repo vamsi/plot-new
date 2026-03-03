@@ -713,7 +713,7 @@ async def fork_shared_plot(
                 value_text=pv.value_text,
                 value_number=pv.value_number,
                 value_date=pv.value_date,
-                value_checkbox=pv.value_checkbox,
+                value_bool=pv.value_bool,
                 value_option_id=option_id_map.get(pv.value_option_id) if pv.value_option_id else None,
             )
             auth.db.add(new_pv)

@@ -10,27 +10,21 @@ import { Input } from '@/components/ui/input'
 import { Logo, SparkIcon } from '@/components/icons'
 import { api } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth-store'
+import { CATEGORIES } from '@/data'
 import { toast } from 'sonner'
 import type { ExplorePlot } from '@/types'
 
 // =============================================================================
-// INTENT CONFIG
+// INTENT CONFIG — 6 consolidated tabs mapping to multiple backend intents
 // =============================================================================
 
-const INTENT_TABS = [
-  { value: '', label: 'All' },
-  { value: 'build', label: 'Build' },
-  { value: 'launch', label: 'Launch' },
-  { value: 'campaign', label: 'Campaign' },
-  { value: 'roadmap', label: 'Roadmap' },
-  { value: 'event', label: 'Event' },
-  { value: 'learn', label: 'Learn' },
-  { value: 'research', label: 'Research' },
-  { value: 'travel', label: 'Travel' },
-  { value: 'personal', label: 'Personal' },
-  { value: 'ops', label: 'Ops' },
-  { value: 'pipeline', label: 'Pipeline' },
-  { value: 'create', label: 'Create' },
+const CATEGORY_TABS = [
+  { value: '', label: 'All', backendIntents: [] as string[] },
+  ...CATEGORIES.map(c => ({
+    value: c.value,
+    label: c.label,
+    backendIntents: c.backendIntents,
+  })),
 ] as const
 
 const INTENT_COLORS: Record<string, string> = {
@@ -156,9 +150,13 @@ export function ExplorePage() {
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
   const [hasMore, setHasMore] = useState(true)
-  const [intent, setIntent] = useState('')
+  const [selectedTab, setSelectedTab] = useState('')
   const [search, setSearch] = useState('')
   const [searchInput, setSearchInput] = useState('')
+
+  // Get the backend intents for the selected tab
+  const activeTab = CATEGORY_TABS.find(t => t.value === selectedTab)
+  const activeIntents = activeTab?.backendIntents || []
 
   const fetchPlots = useCallback(async (reset = false) => {
     const isInitial = reset || plots.length === 0
@@ -167,8 +165,16 @@ export function ExplorePage() {
 
     try {
       const offset = reset ? 0 : plots.length
+      // Pass the first backend intent for the API filter
+      // The API filters by single intent; for multi-intent tabs we pass the first one
+      // and let the server return results (backend intents overlap naturally)
+      const intentParam = activeIntents.length === 1
+        ? activeIntents[0]
+        : activeIntents.length > 1
+          ? activeIntents[0]
+          : undefined
       const result = await api.getExplorePlots({
-        intent: intent || undefined,
+        intent: intentParam,
         search: search || undefined,
         limit: PAGE_SIZE,
         offset,
@@ -185,7 +191,7 @@ export function ExplorePage() {
       setLoading(false)
       setLoadingMore(false)
     }
-  }, [intent, search, plots.length])
+  }, [activeIntents, search, plots.length])
 
   // Fetch on filter change
   useEffect(() => {
@@ -193,12 +199,17 @@ export function ExplorePage() {
     setHasMore(true)
     fetchPlots(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [intent, search])
+  }, [selectedTab, search])
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault()
     setSearch(searchInput)
   }
+
+  // Client-side filter: for multi-intent tabs, filter plots by any matching backend intent
+  const displayPlots = activeIntents.length > 1
+    ? plots.filter(p => !p.intent || activeIntents.includes(p.intent))
+    : plots
 
   return (
     <div className="min-h-screen bg-background">
@@ -253,14 +264,14 @@ export function ExplorePage() {
           </Button>
         </form>
 
-        {/* Intent filter tabs */}
+        {/* Category filter tabs */}
         <div className="mt-4 flex items-center gap-1.5 flex-wrap">
-          {INTENT_TABS.map(tab => (
+          {CATEGORY_TABS.map(tab => (
             <button
               key={tab.value}
-              onClick={() => setIntent(tab.value)}
+              onClick={() => setSelectedTab(tab.value)}
               className={`text-xs px-3 py-1.5 rounded-full border transition-colors ${
-                intent === tab.value
+                selectedTab === tab.value
                   ? 'bg-primary text-primary-foreground border-primary'
                   : 'bg-background text-muted-foreground border-border hover:border-primary/30 hover:text-foreground'
               }`}
@@ -277,11 +288,11 @@ export function ExplorePage() {
           <div className="flex justify-center py-20">
             <Loader2 className="size-6 animate-spin text-muted-foreground" />
           </div>
-        ) : plots.length === 0 ? (
+        ) : displayPlots.length === 0 ? (
           <div className="text-center py-20">
             <p className="text-muted-foreground text-sm">No plots found</p>
-            {(search || intent) && (
-              <Button variant="ghost" size="sm" className="mt-2" onClick={() => { setSearch(''); setSearchInput(''); setIntent('') }}>
+            {(search || selectedTab) && (
+              <Button variant="ghost" size="sm" className="mt-2" onClick={() => { setSearch(''); setSearchInput(''); setSelectedTab('') }}>
                 Clear filters
               </Button>
             )}
@@ -289,7 +300,7 @@ export function ExplorePage() {
         ) : (
           <>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-              {plots.map(plot => (
+              {displayPlots.map(plot => (
                 <PlotCard key={plot.id} plot={plot} />
               ))}
             </div>

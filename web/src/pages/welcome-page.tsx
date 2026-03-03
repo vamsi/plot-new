@@ -10,181 +10,8 @@ import { Logo, SparkIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { VIEWS } from '@/constants'
 import { Header } from '@/components/header'
-import {
-  Hammer,
-  Rocket,
-  Megaphone,
-  ArrowRightLeft,
-  Map,
-  Settings,
-  PartyPopper,
-  Palette,
-  GraduationCap,
-  Search,
-  Plane,
-  Heart,
-  X,
-} from 'lucide-react'
-
-const TAGLINES = [
-  "Describe any goal. Get a complete execution plan with everything you need.",
-  "From idea to execution in 60 seconds \u2014 tasks, timelines, and ready-to-use artifacts.",
-  "Tell us what you're building. Get a plan, a timeline, and all the artifacts to execute it.",
-  "One goal in. A full execution kit out \u2014 tasks, docs, spreadsheets, and emails.",
-  "Skip the blank page. Describe your goal and get everything you need to make it happen.",
-  "Not a to-do list. An AI execution engine that generates everything you need.",
-  "Your AI project partner. Describe any goal \u2014 get a complete plan with real deliverables.",
-  "From \u201CI want to...\u201D to a structured plan with artifacts in seconds.",
-  "Describe it. We'll plan it, build the artifacts, and help you execute it.",
-  "The fastest way from idea to execution \u2014 plans, timelines, and ready-to-use content.",
-] as const
-
-const INTENT_CATEGORIES = [
-  {
-    value: 'build',
-    label: 'Build',
-    icon: Hammer,
-    examples: [
-      "Build an MVP for a fitness app — wireframes, dev sprints, testing, and App Store submission",
-      "Build a customer portal with SSO, billing dashboards, and onboarding flow in 10 weeks",
-      "Build an e-commerce store from scratch — product catalog, checkout, payments, and launch",
-      "Build a SaaS analytics dashboard with auth, Stripe billing, and user onboarding",
-      "Build an internal HR tool for leave requests, approvals, and reporting across 3 departments",
-    ],
-  },
-  {
-    value: 'launch',
-    label: 'Launch',
-    icon: Rocket,
-    examples: [
-      "Launch a SaaS product on Product Hunt — teaser campaign, press kit, and launch day schedule",
-      "Launch a new coffee brand — packaging, online store, social presence, and first 100 orders",
-      "Launch a mobile app from beta to the App Store with screenshots, ASO, and influencer outreach",
-      "Launch a company rebrand across website, social media, email templates, and sales decks",
-      "Launch an open-source library with docs, starter examples, and community Discord setup",
-    ],
-  },
-  {
-    value: 'campaign',
-    label: 'Campaign',
-    icon: Megaphone,
-    examples: [
-      "Run a 90-day content marketing campaign — blog posts, social calendar, email sequences, and ads",
-      "Run a Black Friday campaign with email sequences, ad creatives, landing pages, and discount tiers",
-      "Run a crowdfunding campaign — pre-launch waitlist, backer tiers, stretch goals, and PR outreach",
-      "Run a developer advocacy campaign to grow a Discord community from 500 to 5,000 members",
-      "Run a nonprofit fundraising campaign across 3 cities with events, email, and social media",
-    ],
-  },
-  {
-    value: 'pipeline',
-    label: 'Pipeline',
-    icon: ArrowRightLeft,
-    examples: [
-      "Design a sales pipeline from cold outreach to closed-won for a 4-person B2B team",
-      "Design a hiring pipeline to fill 10 engineering roles — sourcing, screening, and offer stages",
-      "Design a content pipeline from ideation to publish with 3 writers and a weekly review cadence",
-      "Design a customer onboarding pipeline from signup to first value milestone to renewal",
-      "Design a deal flow pipeline for a seed-stage VC reviewing 50+ startups per month",
-    ],
-  },
-  {
-    value: 'roadmap',
-    label: 'Roadmap',
-    icon: Map,
-    examples: [
-      "Map out a Q3 product roadmap for 3 engineers and 1 designer with sprint-level milestones",
-      "Map out a 12-month migration from monolith to microservices with team allocation and dependencies",
-      "Map out a go-to-market strategy for expanding into Europe — localization, partners, and compliance",
-      "Map out a startup's first year — MVP, fundraising, first 5 hires, and revenue milestones",
-      "Map out a data platform roadmap from warehouse setup to self-serve analytics dashboards",
-    ],
-  },
-  {
-    value: 'ops',
-    label: 'Ops',
-    icon: Settings,
-    examples: [
-      "Set up sprint rituals for a team of 8 — planning, dailies, retros, and demo day process",
-      "Create an incident response process with runbooks, on-call schedules, and post-mortem templates",
-      "Design an employee onboarding program covering the first 90 days across 4 departments",
-      "Build a vendor evaluation process for selecting a new CRM — criteria, demos, and scoring",
-      "Create a monthly financial close process with reconciliation, reporting, and sign-off steps",
-    ],
-  },
-  {
-    value: 'event',
-    label: 'Event',
-    icon: PartyPopper,
-    examples: [
-      "Organize a 500-person developer conference — venue, speakers, sponsors, and run-of-show",
-      "Organize a destination wedding for 120 guests — venue, travel, vendors, and day-of timeline",
-      "Organize a 3-day company offsite with travel logistics, workshops, and evening activities",
-      "Organize a charity gala for 200 guests — sponsorships, auction, entertainment, and volunteers",
-      "Organize a hackathon for 100 participants with sponsors, judges, mentors, and 48-hour schedule",
-    ],
-  },
-  {
-    value: 'create',
-    label: 'Create',
-    icon: Palette,
-    examples: [
-      "Produce a 10-episode podcast — concept, guest outreach, recording schedule, and distribution plan",
-      "Create an online course with 8 modules, video lessons, quizzes, and a launch strategy",
-      "Write and self-publish a nonfiction book — outline, writing sprints, editing, cover design, and launch",
-      "Launch a YouTube channel with 12 videos, scripts, thumbnails, SEO, and an upload calendar",
-      "Produce a short film — script, casting, location scouting, 3-day shoot, and post-production",
-    ],
-  },
-  {
-    value: 'learn',
-    label: 'Learn',
-    icon: GraduationCap,
-    examples: [
-      "Learn Rust in 12 weeks with hands-on projects, exercises, and weekly milestones",
-      "Prepare for the AWS Solutions Architect exam — study plan, hands-on labs, and practice tests",
-      "Learn product management in 30 days — readings, frameworks, case studies, and a capstone project",
-      "Build a data science portfolio with 5 end-to-end projects over 3 months",
-      "Learn guitar from scratch — 6 months from open chords to playing full songs",
-    ],
-  },
-  {
-    value: 'research',
-    label: 'Research',
-    icon: Search,
-    examples: [
-      "Compare 5 CRM tools for a 20-person startup — features, pricing, integrations, and recommendation",
-      "Evaluate React vs Vue vs Svelte for our next frontend project with scoring matrix",
-      "Research the best project management tools for a remote engineering team of 15",
-      "Pros and cons of buying vs renting in Austin — costs, lifestyle, and 5-year financial comparison",
-      "Evaluate 3 cloud providers for our SaaS migration — AWS vs GCP vs Azure with TCO analysis",
-    ],
-  },
-  {
-    value: 'travel',
-    label: 'Travel',
-    icon: Plane,
-    examples: [
-      "Plan a 2-week trip to Japan — flights, JR Pass, daily itineraries, and budget tracker",
-      "Plan a 10-day road trip from LA to NYC with stops, hotels, and driving schedule",
-      "Plan a week in Barcelona — flights, Airbnb, restaurants, day trips, and packing list",
-      "Plan a family vacation to Costa Rica — kid-friendly activities, resorts, and travel logistics",
-      "Plan a 3-week backpacking trip through Southeast Asia — visas, hostels, routes, and budget",
-    ],
-  },
-  {
-    value: 'personal',
-    label: 'Personal',
-    icon: Heart,
-    examples: [
-      "Train for a half marathon in 16 weeks — running schedule, cross-training, and nutrition plan",
-      "Renovate a bathroom — design, permits, contractor schedule, materials list, and budget breakdown",
-      "Plan a cross-country move — job search, apartment hunting, moving logistics, and first-month setup",
-      "Plan a wedding for 150 guests — venue, caterers, flowers, music, budget, and 8-month timeline",
-      "Create a weekly meal prep plan with recipes, grocery list, and nutrition tracker",
-    ],
-  },
-] as const
+import { CATEGORIES, TAGLINES } from '@/data'
+import { X } from 'lucide-react'
 
 export function WelcomePage() {
   const navigate = useNavigate()
@@ -261,7 +88,7 @@ export function WelcomePage() {
               onFocus={() => setIsFocused(true)}
               onBlur={() => setIsFocused(false)}
               onKeyDown={handleKeyDown}
-              placeholder="Launch a product, plan a wedding, build an app, study for a certification..."
+              placeholder="Launch a product, plan a trip, write a book, prep for a certification..."
               rows={2}
               className="w-full bg-transparent border-none outline-hidden text-foreground text-sm leading-relaxed px-4 py-3 resize-none placeholder:text-muted-foreground"
             />
@@ -295,7 +122,7 @@ export function WelcomePage() {
           {/* Intent category pills */}
           <div className="mt-5">
             <div className="flex flex-wrap justify-center gap-1.5">
-              {INTENT_CATEGORIES.map((cat) => {
+              {CATEGORIES.map((cat) => {
                 const Icon = cat.icon
                 const isExpanded = expandedIntent === cat.value
                 return (
@@ -322,7 +149,7 @@ export function WelcomePage() {
 
           {/* Expanded examples panel */}
           {expandedIntent && (() => {
-            const cat = INTENT_CATEGORIES.find(c => c.value === expandedIntent)
+            const cat = CATEGORIES.find(c => c.value === expandedIntent)
             if (!cat) return null
             const Icon = cat.icon
             return (

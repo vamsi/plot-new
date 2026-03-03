@@ -1,5 +1,5 @@
 // =============================================================================
-// WELCOME PAGE - EXAMPLE PROMPTS
+// QUICK-START EXAMPLES — 6 cards showing maximum breadth
 // =============================================================================
 
 export interface Example {
@@ -8,10 +8,10 @@ export interface Example {
 }
 
 export const EXAMPLES: Example[] = [
-  { emoji: '🚀', text: 'Launch a product in 6 weeks — landing page, press kit, email sequences, and go-to-market plan' },
-  { emoji: '📚', text: 'Learn a new programming language in 12 weeks with projects, exercises, and milestones' },
-  { emoji: '📣', text: 'Run a 90-day content campaign — blog posts, social media calendar, and email sequences' },
-  { emoji: '🎯', text: 'Organize a company offsite for 50 people — travel, workshops, and activities' },
-  { emoji: '🗺️', text: 'Map out a Q3 product roadmap for 3 engineers and 1 designer with sprint milestones' },
-  { emoji: '🎬', text: 'Produce a 10-episode podcast — guest outreach, recording schedule, and distribution plan' },
+  { emoji: '\u{1F680}', text: 'Take my side project from prototype to Product Hunt launch' },
+  { emoji: '\u{1F4DA}', text: 'Learn Python well enough to automate my job in 8 weeks' },
+  { emoji: '\u{1F5FE}', text: '2-week Japan trip with daily itineraries, budget, and restaurant picks' },
+  { emoji: '\u{1F399}\u{FE0F}', text: '12-episode podcast season: concept, guests, recording schedule, and distribution' },
+  { emoji: '\u{1F4CA}', text: 'Q3 product roadmap for a team of 5 with sprint milestones' },
+  { emoji: '\u{1F50D}', text: 'Compare Notion vs Linear vs Asana for our 15-person remote team' },
 ]
