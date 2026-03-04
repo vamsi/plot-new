@@ -14,6 +14,7 @@ from app.endpoints import (
     usage,
     integrations,
     notifications,
+    billing,
 )
 from app.ai import endpoints as ai
 from app.ai import preview as ai_preview
@@ -41,6 +42,7 @@ router.include_router(collaborators.router, tags=["collaborators"])
 router.include_router(usage.router, tags=["usage"])
 router.include_router(integrations.router, tags=["integrations"])
 router.include_router(notifications.router, tags=["notifications"])
+router.include_router(billing.router, tags=["billing"])
 router.include_router(ai.router, tags=["ai"])
 router.include_router(ai_preview.router, tags=["ai-preview"])
 router.include_router(blocks_api.router, tags=["blocks"])

@@ -526,3 +526,31 @@ async def _get_integration_instance(
 
 
 IntegrationInstanceDep = Annotated[IntegrationInstance, Depends(_get_integration_instance)]
+
+
+# =============================================================================
+# CREDIT CHECK DEPENDENCY
+# =============================================================================
+
+
+def require_credits(operation: str):
+    """FastAPI dependency factory. Returns 402 if user can't afford the operation.
+
+    Import is deferred to avoid circular dependency (credits → pricing → models).
+    """
+    from app.services.credits import check_credits, InsufficientCreditsError
+
+    async def _check(auth: AuthContext = Depends(require_auth)) -> None:
+        try:
+            await check_credits(auth.db, auth.user_id, operation)
+        except InsufficientCreditsError as e:
+            raise HTTPException(
+                status_code=402,
+                detail={
+                    "error": "insufficient_credits",
+                    "required": e.required,
+                    "available": e.available,
+                },
+            )
+
+    return Depends(_check)

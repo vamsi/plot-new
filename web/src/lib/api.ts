@@ -45,6 +45,11 @@ import type {
   ResearchResult,
   ReviewResult,
   CommunicationOutput,
+  PlotUsageDetail,
+  CreditBalance,
+  CreditTransactionsResponse,
+  CreditEstimate,
+  CreditPack,
 } from '@/types'
 
 // =============================================================================
@@ -100,6 +105,21 @@ export class ValidationError extends ApiError {
   }
 }
 
+/**
+ * Insufficient credits error - thrown when user doesn't have enough credits.
+ * Contains the estimated required and available credit amounts.
+ */
+export class InsufficientCreditsError extends ApiError {
+  constructor(
+    message: string,
+    public available: number,
+    public required: number = 0,
+  ) {
+    super(message, 402, 'INSUFFICIENT_CREDITS')
+    this.name = 'InsufficientCreditsError'
+  }
+}
+
 // =============================================================================
 // TYPES
 // =============================================================================
@@ -117,6 +137,8 @@ export interface UserResponse {
   company: string | null
   created_at: string
   updated_at: string
+  credit_balance?: number
+  plan_tier?: string
 }
 
 export interface OnboardingData {
@@ -376,6 +398,21 @@ class ApiClient {
     if (response.status === 400) {
       const detail = await this.parseErrorDetail(response, 'Invalid request')
       throw new ValidationError(detail)
+    }
+
+    // Handle insufficient credits
+    if (response.status === 402) {
+      const body = await response.json().catch(() => ({}))
+      const detail = body?.detail || {}
+      const available = detail.available ?? 0
+      const required = detail.required ?? 0
+      throw new InsufficientCreditsError(
+        available <= 0
+          ? 'You have no credits remaining. Please purchase more to continue.'
+          : `Insufficient credits (${available} remaining).`,
+        available,
+        required,
+      )
     }
 
     // Handle other errors
@@ -1492,8 +1529,43 @@ class ApiClient {
     return this.request<UsageSummary>('/usage')
   }
 
-  async getDetailedUsage(page = 1): Promise<DetailedUsageData> {
-    return this.request<DetailedUsageData>(`/usage/detailed?page=${page}`)
+  async getDetailedUsage(page = 1, perPage = 100): Promise<DetailedUsageData> {
+    return this.request<DetailedUsageData>(`/usage/detailed?page=${page}&per_page=${perPage}`)
+  }
+
+  async getPlotUsage(plotId: string): Promise<PlotUsageDetail> {
+    return this.request<PlotUsageDetail>(`/usage/plot/${plotId}`)
+  }
+
+  // ===========================================================================
+  // CREDITS
+  // ===========================================================================
+
+  async getCredits(): Promise<CreditBalance> {
+    return this.request<CreditBalance>('/credits')
+  }
+
+  async getCreditTransactions(page = 1): Promise<CreditTransactionsResponse> {
+    return this.request<CreditTransactionsResponse>(`/credits/transactions?page=${page}`)
+  }
+
+  async estimateCredits(operation: string): Promise<CreditEstimate> {
+    return this.request<CreditEstimate>(`/credits/estimate?operation=${operation}`)
+  }
+
+  // ===========================================================================
+  // BILLING
+  // ===========================================================================
+
+  async getBillingPlans(): Promise<{ plans: CreditPack[] }> {
+    return this.request<{ plans: CreditPack[] }>('/billing/plans')
+  }
+
+  async createCheckoutSession(opts: { packId: string; successUrl: string; cancelUrl: string }): Promise<{ url: string }> {
+    return this.request<{ url: string }>('/billing/checkout', {
+      method: 'POST',
+      body: JSON.stringify({ pack_id: opts.packId, success_url: opts.successUrl, cancel_url: opts.cancelUrl }),
+    })
   }
 
   // ===========================================================================

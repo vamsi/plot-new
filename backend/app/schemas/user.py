@@ -35,6 +35,13 @@ class UserResponse(BaseResponseSchema):
     company: Optional[str] = None
 
 
+class UserProfileResponse(UserResponse):
+    """Extended user response including credit balance for /me endpoint."""
+
+    credit_balance: int = 0
+    plan_tier: str = "free"
+
+
 class UserLogin(BaseSchema):
     """Schema for user login (legacy password-based)."""
 

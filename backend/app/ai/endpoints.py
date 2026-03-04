@@ -24,7 +24,7 @@ from app.models.thread import Thread, Message
 from app.models.artifact import Artifact
 from app.models.enum import MessageRole
 from app.ai import engine
-from app.endpoints.dependencies import PlotDep, PlotWriteDep, TaskWriteDep, TaskDep, ThreadWriteDep, ArtifactDep
+from app.endpoints.dependencies import PlotDep, PlotWriteDep, TaskWriteDep, TaskDep, ThreadWriteDep, ArtifactDep, require_credits
 
 logger = logging.getLogger("app.ai.endpoints")
 
@@ -118,6 +118,7 @@ class UpdateResult(BaseModel):
 async def generate_plot(
     data: GeneratePlotRequest,
     auth: AuthContext = Depends(require_auth),
+    _credits: None = require_credits("plot_generation"),
 ):
     """Generate a plot from a natural language prompt."""
     if data.stream:
@@ -231,6 +232,7 @@ async def confirm_generation_organization(
     plot_id: str,
     data: ConfirmOrganizationRequest,
     auth: AuthContext = Depends(require_auth),
+    _credits: None = require_credits("plot_generation"),
 ):
     """Confirm or correct proposed organization during plot generation."""
     from app.bgtasks.generation import confirm_organization, get_task
@@ -269,6 +271,7 @@ async def update_plot(
     plot: PlotWriteDep,
     data: UpdatePlotRequest,
     auth: AuthContext = Depends(require_auth),
+    _credits: None = require_credits("plot_update"),
 ):
     """Surgically update an existing plot based on a natural language instruction."""
     diff = await _run_ai_operation(
@@ -287,6 +290,7 @@ async def plot_chat(
     plot: PlotWriteDep,
     data: PlotChatRequest,
     auth: AuthContext = Depends(require_auth),
+    _credits: None = require_credits("plot_chat"),
 ):
     """Send a message in a plot thread. Routes to read/modify/clarify (SSE stream)."""
     # Verify thread belongs to this plot
@@ -483,6 +487,7 @@ async def reject_changes(
 async def start_batch_artifacts(
     plot: PlotWriteDep,
     auth: AuthContext = Depends(require_auth),
+    _credits: None = require_credits("artifact"),
 ):
     """Start background generation of all suggested artifacts for a plot."""
     from app.bgtasks.artifacts import start_batch, get_task, count_pending_artifacts
@@ -543,6 +548,7 @@ async def generate_artifact(
     task: TaskWriteDep,
     data: GenerateArtifactRequest,
     auth: AuthContext = Depends(require_auth),
+    _credits: None = require_credits("artifact"),
 ):
     """Generate an AI artifact for a task."""
     artifact = await engine.generate_artifact(
@@ -572,6 +578,7 @@ async def chat(
     thread: ThreadWriteDep,
     data: ChatRequest,
     auth: AuthContext = Depends(require_auth),
+    _credits: None = require_credits("chat"),
 ):
     """Send a message and get AI response in a task thread (SSE stream)."""
 
@@ -611,6 +618,7 @@ async def chat(
 async def get_progress_insights(
     plot: PlotDep,
     auth: AuthContext = Depends(require_auth),
+    _credits: None = require_credits("progress_insights"),
 ):
     """Generate AI-powered progress insights for a plot."""
     result = await _run_ai_operation(
@@ -628,6 +636,7 @@ async def get_progress_insights(
 async def research_task(
     task: TaskDep,
     auth: AuthContext = Depends(require_auth),
+    _credits: None = require_credits("research_task"),
 ):
     """Research and enrich a vague task with detailed subtasks and recommendations."""
     result = await _run_ai_operation(
@@ -645,6 +654,7 @@ async def research_task(
 async def review_artifact(
     artifact: ArtifactDep,
     auth: AuthContext = Depends(require_auth),
+    _credits: None = require_credits("review_artifact"),
 ):
     """Review an artifact for quality, completeness, and accuracy."""
     # The engine will load task and plot from artifact_id
@@ -664,6 +674,7 @@ async def generate_communication(
     plot: PlotDep,
     data: CommunicateRequest,
     auth: AuthContext = Depends(require_auth),
+    _credits: None = require_credits("communication"),
 ):
     """Draft a professional communication based on plot state."""
     valid_types = {"status_update", "stakeholder_report", "handoff", "meeting_agenda", "summary"}

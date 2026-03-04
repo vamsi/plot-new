@@ -744,10 +744,83 @@ export interface UsageRecentActivity {
 
 export interface DetailedUsageData extends UsageSummary {
   daily: UsageDaily[]
+  by_plot: PlotUsageRow[]
   recent: UsageRecentActivity[]
   recent_total: number
   recent_page: number
   recent_per_page: number
+}
+
+export interface PlotUsageRow {
+  plot_id: string
+  plot_name: string
+  input_tokens: number
+  output_tokens: number
+  total_tokens: number
+  cost_cents: number
+  request_count: number
+  last_used: string | null
+}
+
+export interface PlotUsageDetail {
+  plot_id: string
+  total_tokens: number
+  input_tokens: number
+  output_tokens: number
+  cost_cents: number
+  request_count: number
+  by_type: Record<string, {
+    total_tokens: number
+    input_tokens: number
+    output_tokens: number
+    cost_cents: number
+    request_count: number
+  }>
+}
+
+// =============================================================================
+// CREDIT TYPES
+// =============================================================================
+
+export interface CreditBalance {
+  credit_balance: number
+  total_credits_granted: number
+  total_credits_consumed: number
+  plan_tier: 'free' | 'pro' | 'team'
+  monthly_allowance: number
+  cycle_credits_used: number
+  cycle_reset_at: string | null
+}
+
+export interface CreditTransaction {
+  id: string
+  amount: number
+  balance_after: number
+  transaction_type: string
+  description: string
+  vendor?: string
+  plot_id?: string
+  created_at: string
+}
+
+export interface CreditTransactionsResponse {
+  transactions: CreditTransaction[]
+  total: number
+  page: number
+  per_page: number
+}
+
+export interface CreditEstimate {
+  estimated_credits: number
+  current_balance: number
+  can_proceed: boolean
+}
+
+export interface CreditPack {
+  id: string
+  credits: number
+  price_cents: number
+  label: string
 }
 
 // =============================================================================

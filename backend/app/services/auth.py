@@ -243,6 +243,8 @@ class AuthService:
     async def create_user(self, user_data: UserCreate) -> User:
         """Create a new user with password."""
         from app.models.user.token_account import UserTokenAccount
+        from app.models.user.credit_account import UserCreditAccount
+        from app.ai.pricing import FREE_TIER_CREDITS
 
         user = User(
             email=user_data.email.lower(),
@@ -259,6 +261,14 @@ class AuthService:
         account = UserTokenAccount(user_id=user.id)
         self.db.add(account)
 
+        # Create credit account with free tier
+        credit_account = UserCreditAccount(
+            user_id=user.id,
+            credit_balance=FREE_TIER_CREDITS,
+            total_credits_granted=FREE_TIER_CREDITS,
+        )
+        self.db.add(credit_account)
+
         await self.db.commit()
         await self.db.refresh(user)
         return user
@@ -266,6 +276,8 @@ class AuthService:
     async def create_user_passwordless(self, email: str) -> User:
         """Create a new user without password (passwordless auth)."""
         from app.models.user.token_account import UserTokenAccount
+        from app.models.user.credit_account import UserCreditAccount
+        from app.ai.pricing import FREE_TIER_CREDITS
 
         # Generate a username from email
         email_local = email.split('@')[0].lower()
@@ -292,6 +304,14 @@ class AuthService:
         # Create token account for usage tracking
         account = UserTokenAccount(user_id=user.id)
         self.db.add(account)
+
+        # Create credit account with free tier
+        credit_account = UserCreditAccount(
+            user_id=user.id,
+            credit_balance=FREE_TIER_CREDITS,
+            total_credits_granted=FREE_TIER_CREDITS,
+        )
+        self.db.add(credit_account)
 
         await self.db.commit()
         await self.db.refresh(user)

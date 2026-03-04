@@ -9,6 +9,7 @@ from app.schemas.user import (
     UserCreate,
     UserUpdate,
     UserResponse,
+    UserProfileResponse,
     UserLogin,
     TokenResponse,
     TokenRefresh,

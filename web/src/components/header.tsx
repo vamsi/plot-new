@@ -1,6 +1,6 @@
-import { memo, useState, useEffect } from 'react'
+import { memo } from 'react'
 import { Link } from 'react-router-dom'
-import { Zap } from 'lucide-react'
+import { Coins } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Logo } from '@/components/icons'
@@ -8,8 +8,7 @@ import { useAuthStore } from '@/stores/auth-store'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { ProfileDropdown } from '@/components/profile-dropdown'
 import { NotificationCenter } from '@/components/notification-center'
-import { api } from '@/lib/api'
-import { formatTokens } from '@/lib/utils'
+import { formatCredits } from '@/lib/utils'
 
 // =============================================================================
 // ICONS
@@ -72,11 +71,7 @@ function LoggedOutHeader() {
 // =============================================================================
 
 function LoggedInHeader() {
-  const [totalTokens, setTotalTokens] = useState<number>(0)
-
-  useEffect(() => {
-    api.getUsage().then(data => setTotalTokens(data.total_tokens)).catch(err => console.error('Failed to fetch usage:', err))
-  }, [])
+  const credits = useAuthStore((s) => s.credits)
 
   const handleFeedback = () => {
     window.open('mailto:feedback@plane.so?subject=Plot Feedback', '_blank')
@@ -102,8 +97,8 @@ function LoggedInHeader() {
         </Button>
         <Button variant="ghost" size="sm" className="h-8 gap-1.5 text-xs text-muted-foreground" asChild>
           <Link to="/usage">
-            <Zap size={14} />
-            {formatTokens(totalTokens)} tokens
+            <Coins size={14} />
+            {formatCredits(credits)} credits
           </Link>
         </Button>
         <NotificationCenter />

@@ -9,7 +9,7 @@ from app.models.enum import (
     CollaboratorRole,
     PropertyType,
 )
-from app.models.user import User, UserTokenAccount
+from app.models.user import User, UserTokenAccount, UserCreditAccount, CreditTransaction
 from app.models.plot import Plot
 from app.models.plot_share import PlotShare
 from app.models.plot_fork import PlotFork
@@ -46,6 +46,8 @@ __all__ = [
     # User
     "User",
     "UserTokenAccount",
+    "UserCreditAccount",
+    "CreditTransaction",
     # Core models
     "Plot",
     "PlotShare",

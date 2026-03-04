@@ -4,18 +4,26 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import get_current_active_user
+from app.core.auth_context import AuthContext, require_auth
 from app.models.user import User
-from app.schemas import UserResponse, UserUpdate, OnboardingRequest, OnboardingResponse
+from app.schemas import UserResponse, UserProfileResponse, UserUpdate, OnboardingRequest, OnboardingResponse
 
 router = APIRouter()
 
 
-@router.get("/me", response_model=UserResponse)
+@router.get("/me", response_model=UserProfileResponse)
 async def get_current_user_profile(
-    current_user: User = Depends(get_current_active_user),
+    auth: AuthContext = Depends(require_auth),
 ):
-    """Get the current authenticated user's profile."""
-    return current_user
+    """Get the current authenticated user's profile, including credit balance."""
+    from app.services.credits import get_or_create_account
+
+    account = await get_or_create_account(auth.db, auth.user_id)
+    return UserProfileResponse(
+        **UserResponse.model_validate(auth.user).model_dump(),
+        credit_balance=account.credit_balance,
+        plan_tier=account.plan_tier,
+    )
 
 
 @router.patch("/me", response_model=UserResponse)

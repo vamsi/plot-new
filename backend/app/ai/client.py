@@ -24,6 +24,10 @@ from pydantic import BaseModel
 
 from app.core.config import settings
 
+# NOTE: cost_cents_to_credits and debit_credits are imported inline inside
+# record_llm_usage() to avoid a circular import:
+#   client.py -> credits.py -> pricing.py -> ai/__init__.py -> engine.py -> client.py
+
 logger = logging.getLogger("app.ai.client")
 
 T = TypeVar("T", bound=BaseModel)
@@ -1523,6 +1527,22 @@ async def record_llm_usage(
             total_requests=1,
         )
         db.add(account)
+
+    # ── Credit debit (after token accounting) ──────────────
+    from app.ai.pricing import cost_cents_to_credits  # deferred to avoid circular import
+    from app.services.credits import debit_credits
+
+    credits = cost_cents_to_credits(cost)
+    if credits > 0:
+        await debit_credits(
+            db,
+            user_id=user_id,
+            amount=credits,
+            description=f"{request_type} ({model})",
+            llm_usage_id=usage.id,
+            plot_id=plot_id,
+            vendor=provider,
+        )
 
     return usage
 

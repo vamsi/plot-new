@@ -2,9 +2,10 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
-import { api } from '@/lib/api'
+import { api, InsufficientCreditsError } from '@/lib/api'
 // useAIGenerationStore is available for non-streaming fallback if needed
 import { useActivePlotStore } from '@/stores/active-plot-store'
+import { useAuthStore } from '@/stores/auth-store'
 import {
   Logo,
   SendIcon,
@@ -450,25 +451,32 @@ export function AgentSidecar({
       }
     } catch (err) {
       console.error('Chat error:', err)
+      // Determine error message
+      const errorMsg = err instanceof InsufficientCreditsError
+        ? `You're out of credits. Please purchase more to continue using AI features.`
+        : 'Sorry, I encountered an error. Please try again.'
+
       // Replace streaming placeholder with error, or add new error message
       setMessages(prev => {
         const hasStreaming = prev.some(m => m.id === streamingId)
         if (hasStreaming) {
           return prev.map(m =>
             m.id === streamingId
-              ? { ...m, content: 'Sorry, I encountered an error. Please try again.', isStreaming: false }
+              ? { ...m, content: errorMsg, isStreaming: false }
               : m
           )
         }
         return [...prev, {
           id: `error-${Date.now()}`,
           role: 'assistant' as const,
-          content: 'Sorry, I encountered an error. Please try again.',
+          content: errorMsg,
           created_at: new Date().toISOString(),
         }]
       })
     } finally {
       setIsTyping(false)
+      // Refresh credit balance in header after AI operation
+      useAuthStore.getState().refreshCredits()
     }
   }, [input, isTyping, isTaskContext, activeThread, agentContext.plotId, agentContext.taskId, groupScope?.slug, onTaskUpdated, onArtifactCreated])
 

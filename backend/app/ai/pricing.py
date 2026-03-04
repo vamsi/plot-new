@@ -2,11 +2,47 @@
 
 from __future__ import annotations
 
+from typing import TypedDict
+
 # Pricing in cents per 1 million tokens
 MODEL_PRICING: dict[str, dict[str, int]] = {
     "claude-sonnet-4-5-20250929": {"input": 300, "output": 1500},
     "claude-3-5-haiku-20241022": {"input": 100, "output": 500},
 }
+
+# ── Credit conversion ──────────────────────────────────
+CREDITS_PER_CENT: int = 10          # 1 cent of compute = 10 credits
+FREE_TIER_CREDITS: int = 5_000      # granted on signup
+
+# ── Estimated credits per operation (for pre-auth checks) ──
+OPERATION_COST_ESTIMATES: dict[str, int] = {
+    "plot_generation":    150,
+    "chat":                20,
+    "artifact":            30,
+    "plot_update":         50,
+    "plot_chat":           30,
+    "research_task":       30,
+    "review_artifact":     20,
+    "communication":       20,
+    "progress_insights":   20,
+    "executive_summary":   20,
+    "thread_title":         5,
+}
+
+
+# ── Credit packs (Stripe) ──────────────────────────────
+class CreditPack(TypedDict):
+    id: str
+    credits: int
+    price_cents: int
+    label: str
+
+
+CREDIT_PACKS: list[CreditPack] = [
+    {"id": "starter",  "credits": 5_000,   "price_cents": 500,   "label": "5,000 credits"},
+    {"id": "pro",      "credits": 25_000,  "price_cents": 2_000, "label": "25,000 credits"},
+    {"id": "team",     "credits": 100_000, "price_cents": 5_000, "label": "100,000 credits"},
+]
 
 
 def compute_cost_cents(model: str, input_tokens: int, output_tokens: int) -> int:
@@ -20,6 +56,11 @@ def compute_cost_cents(model: str, input_tokens: int, output_tokens: int) -> int
     input_cost = input_tokens * pricing["input"] / 1_000_000
     output_cost = output_tokens * pricing["output"] / 1_000_000
     return round(input_cost + output_cost)
+
+
+def cost_cents_to_credits(cost_cents: int) -> int:
+    """Convert internal cost (cents) to user-facing credits."""
+    return cost_cents * CREDITS_PER_CENT
 
 
 def compute_cost_from_records(records: list) -> int:

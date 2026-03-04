@@ -12,6 +12,10 @@ from app.models.artifact import Artifact
 from app.models.plot import Plot
 from app.models.task import Task
 from app.models.user.token_account import UserTokenAccount
+from app.models.user.credit_account import UserCreditAccount
+from app.models.user.credit_transaction import CreditTransaction
+from app.services.credits import get_or_create_account
+from app.ai.pricing import OPERATION_COST_ESTIMATES
 
 router = APIRouter()
 
@@ -153,6 +157,8 @@ async def get_detailed_usage(
         select(
             LLMUsage.plot_id,
             Plot.name,
+            func.coalesce(func.sum(LLMUsage.input_tokens), 0).label("input_tokens"),
+            func.coalesce(func.sum(LLMUsage.output_tokens), 0).label("output_tokens"),
             func.coalesce(func.sum(LLMUsage.total_tokens), 0).label("total_tokens"),
             func.coalesce(func.sum(LLMUsage.cost_cents), 0).label("cost_cents"),
             func.count(LLMUsage.id).label("request_count"),
@@ -164,13 +170,15 @@ async def get_detailed_usage(
             LLMUsage.plot_id.isnot(None),
         )
         .group_by(LLMUsage.plot_id, Plot.name)
-        .order_by(func.sum(LLMUsage.total_tokens).desc())
-        .limit(50)
+        .order_by(func.max(LLMUsage.created_at).desc())
+        .limit(200)
     )
     by_plot = [
         {
             "plot_id": str(r.plot_id),
             "plot_name": r.name or "Untitled",
+            "input_tokens": int(r.input_tokens or 0),
+            "output_tokens": int(r.output_tokens or 0),
             "total_tokens": int(r.total_tokens or 0),
             "cost_cents": int(r.cost_cents or 0),
             "request_count": r.request_count,
@@ -362,4 +370,89 @@ async def get_token_account(
         "total_tokens": account.total_tokens,
         "total_cost_cents": account.total_cost_cents,
         "total_requests": account.total_requests,
+    }
+
+
+# =============================================================================
+# CREDIT ENDPOINTS
+# =============================================================================
+
+
+@router.get("/credits")
+async def get_credits(
+    auth: AuthContext = Depends(require_auth),
+):
+    """Get credit balance and plan info for the current user."""
+    account = await get_or_create_account(auth.db, auth.user_id)
+    return {
+        "credit_balance": account.credit_balance,
+        "total_credits_granted": account.total_credits_granted,
+        "total_credits_consumed": account.total_credits_consumed,
+        "plan_tier": account.plan_tier,
+        "monthly_allowance": account.monthly_allowance,
+        "cycle_credits_used": account.cycle_credits_used,
+        "cycle_reset_at": account.cycle_reset_at.isoformat() if account.cycle_reset_at else None,
+    }
+
+
+@router.get("/credits/transactions")
+async def get_credit_transactions(
+    page: int = Query(1, ge=1),
+    per_page: int = Query(50, ge=1, le=200),
+    auth: AuthContext = Depends(require_auth),
+):
+    """Get paginated credit transaction history."""
+    total_result = await auth.db.execute(
+        select(func.count(CreditTransaction.id)).where(
+            CreditTransaction.user_id == auth.user_id,
+        )
+    )
+    total = total_result.scalar() or 0
+
+    offset = (page - 1) * per_page
+    result = await auth.db.execute(
+        select(CreditTransaction)
+        .where(CreditTransaction.user_id == auth.user_id)
+        .order_by(CreditTransaction.created_at.desc())
+        .offset(offset)
+        .limit(per_page)
+    )
+    transactions = [
+        {
+            "id": str(t.id),
+            "amount": t.amount,
+            "balance_after": t.balance_after,
+            "transaction_type": t.transaction_type,
+            "description": t.description,
+            "vendor": t.vendor,
+            "plot_id": str(t.plot_id) if t.plot_id else None,
+            "created_at": t.created_at.isoformat() if t.created_at else None,
+        }
+        for t in result.scalars().all()
+    ]
+
+    return {
+        "transactions": transactions,
+        "total": total,
+        "page": page,
+        "per_page": per_page,
+    }
+
+
+@router.get("/credits/estimate")
+async def estimate_credits(
+    operation: str = Query(...),
+    auth: AuthContext = Depends(require_auth),
+):
+    """Pre-flight: estimated cost for an operation + can_proceed flag.
+
+    ``can_proceed`` is true when the user has a positive balance (we allow
+    operations even if balance < estimate since actual cost may be lower).
+    """
+    account = await get_or_create_account(auth.db, auth.user_id)
+    estimated = OPERATION_COST_ESTIMATES.get(operation, 20)
+    return {
+        "estimated_credits": estimated,
+        "current_balance": account.credit_balance,
+        "can_proceed": account.credit_balance > 0,
     }

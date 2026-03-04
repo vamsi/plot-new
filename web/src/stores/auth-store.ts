@@ -9,6 +9,14 @@ import { toast } from 'sonner'
 import { api, ApiError, RateLimitError, ValidationError } from '@/lib/api'
 import type { UserResponse, ResolvedInvite } from '@/lib/api'
 
+type PlanTier = 'free' | 'pro' | 'team'
+const VALID_TIERS = new Set<PlanTier>(['free', 'pro', 'team'])
+
+function parsePlanTier(value: string | undefined | null): PlanTier {
+  if (value && VALID_TIERS.has(value as PlanTier)) return value as PlanTier
+  return 'free'
+}
+
 // =============================================================================
 // TYPES
 // =============================================================================
@@ -34,6 +42,7 @@ interface AuthState {
   authChecked: boolean  // True once initial auth check completes
   user: User | null
   credits: number
+  planTier: PlanTier
   sidebarCollapsed: boolean
   error: string | null
   rateLimitRetryAfter: number | null
@@ -52,6 +61,7 @@ interface AuthState {
   updateProfile: (data: { full_name?: string }) => Promise<boolean>
   logout: () => Promise<void>
   checkAuth: () => Promise<void>
+  refreshCredits: () => Promise<void>
   resetAuthFlow: () => void
   clearError: () => void
   setCredits: (credits: number) => void
@@ -99,6 +109,7 @@ export const useAuthStore = create<AuthState>()(
       authChecked: false,
       user: null,
       credits: 0,
+      planTier: 'free',
       sidebarCollapsed: false,
       error: null,
       rateLimitRetryAfter: null,
@@ -172,7 +183,8 @@ export const useAuthStore = create<AuthState>()(
             user: mapUserResponse(user),
             isNewUser,
             resolvedInvites,
-            credits: 0,
+            credits: user.credit_balance ?? 0,
+            planTier: parsePlanTier(user.plan_tier),
             error: null,
             pendingEmail: null,
             codeExpiresIn: null,
@@ -279,6 +291,7 @@ export const useAuthStore = create<AuthState>()(
             authChecked: true,
             user: null,
             credits: 0,
+            planTier: 'free',
             error: null,
             rateLimitRetryAfter: null,
             authStep: 'email',
@@ -307,6 +320,8 @@ export const useAuthStore = create<AuthState>()(
             isLoading: false,
             authStep: 'authenticated',
             user: mapUserResponse(user),
+            credits: user.credit_balance ?? 0,
+            planTier: parsePlanTier(user.plan_tier),
           })
 
           // Mark auth check as complete
@@ -319,6 +334,19 @@ export const useAuthStore = create<AuthState>()(
             authStep: 'email',
             authChecked: true,
           })
+        }
+      },
+
+      // Refresh credit balance (call after AI operations)
+      refreshCredits: async (): Promise<void> => {
+        try {
+          const data = await api.getCredits()
+          set({
+            credits: data.credit_balance,
+            planTier: parsePlanTier(data.plan_tier),
+          })
+        } catch {
+          // Silently fail — credits will be stale but not broken
         }
       },
 
@@ -364,6 +392,7 @@ api.onAuthError(() => {
       authChecked: true,
       user: null,
       credits: 0,
+      planTier: 'free',
       error: null,
       rateLimitRetryAfter: null,
       authStep: 'email' as AuthStep,

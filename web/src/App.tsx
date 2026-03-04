@@ -25,6 +25,7 @@ const PlotPage = lazy(() => import('@/pages/plot-page').then(m => ({ default: m.
 const TasksPage = lazy(() => import('@/pages/tasks-page').then(m => ({ default: m.TasksPage })))
 const TaskFullPage = lazy(() => import('@/pages/task-detail-page').then(m => ({ default: m.TaskFullPage })))
 const UsagePage = lazy(() => import('@/pages/usage-page').then(m => ({ default: m.UsagePage })))
+const BillingPage = lazy(() => import('@/pages/billing-page').then(m => ({ default: m.BillingPage })))
 const ArtifactListPage = lazy(() => import('@/pages/artifact-list-page').then(m => ({ default: m.ArtifactListPage })))
 const ArtifactPage = lazy(() => import('@/pages/artifact-page').then(m => ({ default: m.ArtifactPage })))
 
@@ -113,6 +114,7 @@ function App() {
             <Route path="/artifacts" element={<ArtifactListPage />} />
             <Route path="/artifacts/:artifactId" element={<ArtifactPage />} />
             <Route path="/usage" element={<UsagePage />} />
+            <Route path="/billing" element={<BillingPage />} />
             <Route path="/plots/:plotId" element={<PlotPage />} />
             <Route path="/plots/:plotId/tasks/:taskId" element={<PlotPage />} />
 
