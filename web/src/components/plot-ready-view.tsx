@@ -1,5 +1,5 @@
 // =============================================================================
-// KIT READY VIEW — Execution kit landing after plan generation completes
+// PLOT READY VIEW — Landing screen after plan generation completes
 // =============================================================================
 //
 // Replaces the LiveBoard area when generation completes. Shows:
@@ -7,7 +7,7 @@
 //   2. Plan summary stats with visual flair
 //   3. Group overview with color-coded timeline
 //   4. Artifact gallery with shimmer placeholders that fill in as artifacts generate
-//   5. Share + Execute CTAs (visible immediately, not blocked by artifacts)
+//   5. Share + CTA buttons (visible immediately, not blocked by artifacts)
 //
 
 import { cn } from '@/lib/utils'
@@ -19,7 +19,7 @@ import { CheckIcon } from '@/components/icons'
 // TYPES
 // =============================================================================
 
-export interface KitArtifact {
+export interface PlotReadyArtifact {
   artifact_id: string
   artifact_title: string
   artifact_type: string
@@ -29,14 +29,15 @@ export interface KitArtifact {
   preview_content?: Record<string, unknown>
 }
 
-export interface KitReadyViewProps {
+export interface PlotReadyViewProps {
   plotId: string
   plotTitle: string
   totalTasks: number
   groupNames: string[]
   durationDays: number
-  kitTotal: number
-  artifacts: KitArtifact[]
+  artifactTotal: number
+  artifacts: PlotReadyArtifact[]
+  durationSeconds?: number
   onShare: () => void
   onOpenPlan: () => void
   onArtifactClick?: (artifactId: string) => void
@@ -83,7 +84,7 @@ function ShimmerTile({ index }: { index: number }) {
 // ARTIFACT TILE — real artifact that fades in
 // =============================================================================
 
-function ArtifactTile({ artifact, onClick }: { artifact: KitArtifact; onClick?: () => void }) {
+function ArtifactTile({ artifact, onClick }: { artifact: PlotReadyArtifact; onClick?: () => void }) {
   const config = TYPE_CONFIG[artifact.artifact_type] || TYPE_CONFIG.custom
 
   return (
@@ -215,22 +216,23 @@ function ArtifactMiniPreview({ type, content }: { type: string; content?: Record
 }
 
 // =============================================================================
-// KIT READY VIEW (main export)
+// PLOT READY VIEW (main export)
 // =============================================================================
 
-export function KitReadyView({
+export function PlotReadyView({
   plotTitle,
   totalTasks,
   groupNames,
   durationDays,
-  kitTotal,
+  artifactTotal,
   artifacts,
+  durationSeconds,
   onShare,
   onOpenPlan,
   onArtifactClick,
-}: KitReadyViewProps) {
-  const hasArtifacts = kitTotal > 0
-  const allDone = artifacts.length >= kitTotal && kitTotal > 0
+}: PlotReadyViewProps) {
+  const hasArtifacts = artifactTotal > 0
+  const allDone = artifacts.length >= artifactTotal && artifactTotal > 0
   const artifactsGenerating = hasArtifacts && !allDone
 
   return (
@@ -251,10 +253,13 @@ export function KitReadyView({
             </div>
 
             <h1 className="text-3xl sm:text-4xl font-bold text-foreground mb-3 tracking-tight">
-              {hasArtifacts ? 'Your execution kit is ready' : 'Your plot is ready'}
+              {plotTitle.length <= 50 ? `${plotTitle} is ready` : 'Your plan is ready'}
             </h1>
             <p className="text-lg text-muted-foreground max-w-xl mx-auto leading-relaxed">
-              {plotTitle}
+              {totalTasks} task{totalTasks !== 1 ? 's' : ''}
+              {artifactTotal > 0 ? ` and ${artifactTotal} artifact${artifactTotal !== 1 ? 's' : ''}` : ''}
+              {' '}generated
+              {durationSeconds != null ? ` in ${durationSeconds}s` : ''}
             </p>
           </div>
 
@@ -273,7 +278,7 @@ export function KitReadyView({
                 icon={<Sparkles size={18} />}
                 label="Artifacts"
                 value={artifacts.length}
-                suffix={artifactsGenerating ? `/${kitTotal}` : undefined}
+                suffix={artifactsGenerating ? `/${artifactTotal}` : undefined}
                 animate={artifactsGenerating}
                 color="emerald"
               />
@@ -324,7 +329,7 @@ export function KitReadyView({
               onClick={onOpenPlan}
               className="gap-2 rounded-xl h-12 px-8 shadow-md shadow-primary/20 hover:shadow-lg hover:shadow-primary/30 transition-shadow"
             >
-              Start executing
+              Let's get started
               <ArrowRight size={16} />
             </Button>
           </div>
@@ -339,7 +344,7 @@ export function KitReadyView({
                 <div className="flex items-center gap-2.5">
                   <Sparkles size={14} className="text-muted-foreground" />
                   <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-widest">
-                    Execution Kit
+                    Artifacts
                   </h2>
                 </div>
                 {artifactsGenerating && (
@@ -368,7 +373,7 @@ export function KitReadyView({
                 ))}
 
                 {/* Shimmer placeholders for remaining */}
-                {Array.from({ length: Math.max(0, kitTotal - artifacts.length) }).map((_, i) => (
+                {Array.from({ length: Math.max(0, artifactTotal - artifacts.length) }).map((_, i) => (
                   <ShimmerTile key={`shimmer-${i}`} index={i} />
                 ))}
               </div>

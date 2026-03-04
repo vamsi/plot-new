@@ -15,7 +15,7 @@
 //
 // =============================================================================
 
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
+import { useState, useEffect, useCallback, useRef, useMemo, lazy, Suspense } from 'react'
 import { useNavigate, useLocation, useParams, Link } from 'react-router-dom'
 import { api, ApiError } from '@/lib/api'
 import { savePreview } from '@/lib/preview-storage'
@@ -23,12 +23,14 @@ import { Button } from '@/components/ui/button'
 import { Logo, CheckIcon } from '@/components/icons'
 import { GenerationSidecar } from '@/components/generation-sidecar'
 import type { GenSidecarMessage, CompletionData, GenStage } from '@/components/generation-sidecar'
-import { KitReadyView } from '@/components/kit-ready-view'
-import type { KitArtifact } from '@/components/kit-ready-view'
+import { PlotReadyView } from '@/components/plot-ready-view'
+import type { PlotReadyArtifact } from '@/components/plot-ready-view'
 import { cn } from '@/lib/utils'
 import { TASK, AGENT_PANEL } from '@/constants'
 import { getStatusConfig, getPriorityConfig } from '@/components/plot-views/shared/constants'
 import type { AIGeneratePlotRequest, AIOrganizationOption, AIOrganizationProposed, Task } from '@/types'
+
+const ShareDialog = lazy(() => import('@/components/plot/share-dialog').then(m => ({ default: m.ShareDialog })))
 
 // =============================================================================
 // TYPES
@@ -525,10 +527,11 @@ export function GeneratingPage() {
   const [activityCount, setActivityCount] = useState<string | null>(null)
   const [completionData, setCompletionData] = useState<CompletionData | null>(null)
 
-  // Kit (artifact generation) tracking
-  const [kitArtifacts, setKitArtifacts] = useState<KitArtifact[]>([])
-  const [kitTotal, setKitTotal] = useState(0)
-  const [showKit, setShowKit] = useState(false)
+  // Artifact generation tracking
+  const [readyArtifacts, setReadyArtifacts] = useState<PlotReadyArtifact[]>([])
+  const [artifactTotal, setArtifactTotal] = useState(0)
+  const [showReadyView, setShowReadyView] = useState(false)
+  const [showShareDialog, setShowShareDialog] = useState(false)
 
   const generationStartTimeRef = useRef<number>(Date.now())
   const orgProposedAtRef = useRef<number>(Date.now())
@@ -952,12 +955,12 @@ export function GeneratingPage() {
           }
           case 'kit_started': {
             const total = (data?.total as number) || 0
-            setKitTotal(total)
-            setShowKit(true)
+            setArtifactTotal(total)
+            setShowReadyView(true)
             break
           }
           case 'kit_artifact_complete': {
-            const artifact: KitArtifact = {
+            const artifact: PlotReadyArtifact = {
               artifact_id: String(data?.artifact_id || ''),
               artifact_title: String(data?.artifact_title || 'Artifact'),
               artifact_type: String(data?.artifact_type || 'document'),
@@ -966,15 +969,15 @@ export function GeneratingPage() {
               task_title: String(data?.task_title || ''),
               preview_content: data?.preview_content as Record<string, unknown> | undefined,
             }
-            setKitArtifacts(prev => [...prev, artifact])
+            setReadyArtifacts(prev => [...prev, artifact])
             break
           }
           case 'kit_artifact_failed':
             // Decrement expected total so progress stays accurate
-            setKitTotal(prev => Math.max(0, prev - 1))
+            setArtifactTotal(prev => Math.max(0, prev - 1))
             break
           case 'kit_complete':
-            // All artifacts generated — kit total is finalized
+            // All artifacts generated — total is finalized
             break
           case 'error':
             setState(prev => ({ ...prev, status: 'error', error: message || 'Generation failed' }))
@@ -1050,12 +1053,12 @@ export function GeneratingPage() {
     navigate('/', { replace: true })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Show KitReadyView on completion (no auto-redirect — user clicks "Start executing")
+  // Show PlotReadyView on completion (no auto-redirect — user clicks CTA)
   useEffect(() => {
     if (state.status === 'complete' && state.plotId && !isPreview) {
-      // If no kit events arrived after 3s, show kit view anyway (no artifacts to display)
+      // If no artifact events arrived after 3s, show ready view anyway (no artifacts to display)
       const timer = setTimeout(() => {
-        setShowKit(true)
+        setShowReadyView(true)
       }, 3000)
       return () => clearTimeout(timer)
     }
@@ -1290,22 +1293,19 @@ export function GeneratingPage() {
           />
         </aside>
 
-        {/* Board area / Kit Ready view */}
+        {/* Board area / Plot Ready view */}
         <div className="flex-1 overflow-y-auto">
-          {isComplete && showKit && state.plotId ? (
-            <KitReadyView
+          {isComplete && showReadyView && state.plotId ? (
+            <PlotReadyView
               plotId={state.plotId}
               plotTitle={state.plotTitle}
               totalTasks={totalTasks}
               groupNames={state.groupingOptions.map(o => o.name)}
               durationDays={completionData?.duration ? Math.round(completionData.duration / 1000 / 60) : 0}
-              kitTotal={kitTotal}
-              artifacts={kitArtifacts}
-              onShare={() => {
-                // Copy share link
-                const url = `${window.location.origin}/plots/${state.plotKey || state.plotId}`
-                navigator.clipboard.writeText(url)
-              }}
+              artifactTotal={artifactTotal}
+              artifacts={readyArtifacts}
+              durationSeconds={completionData?.duration ? Math.round(completionData.duration / 1000) : undefined}
+              onShare={() => setShowShareDialog(true)}
               onOpenPlan={() => {
                 navigate(`/plots/${state.plotKey || state.plotId}?view=outline`, { replace: true })
               }}
@@ -1349,6 +1349,18 @@ export function GeneratingPage() {
             </p>
           </div>
         </div>
+      )}
+
+      {/* Share dialog */}
+      {showShareDialog && state.plotId && (
+        <Suspense fallback={null}>
+          <ShareDialog
+            open={showShareDialog}
+            onOpenChange={setShowShareDialog}
+            plotId={state.plotId}
+            plotName={state.plotTitle}
+          />
+        </Suspense>
       )}
     </div>
   )

@@ -472,6 +472,36 @@ class ApiClient {
     return response.blob()
   }
 
+  /**
+   * Authenticated fetch with automatic 401 token refresh + retry.
+   * Used by SSE streaming methods that can't go through `this.request()`.
+   */
+  private async authenticatedFetch(
+    url: string,
+    options: RequestInit,
+    retry = true,
+  ): Promise<Response> {
+    const token = tokenManager.getAccessToken()
+    const headers: Record<string, string> = {
+      ...(options.headers as Record<string, string>),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    }
+
+    const response = await fetch(url, { ...options, headers })
+
+    if (response.status === 401 && retry && tokenManager.getRefreshToken()) {
+      try {
+        await tokenManager.refreshTokens()
+        return this.authenticatedFetch(url, options, false)
+      } catch {
+        tokenManager.clearTokens()
+        throw new AuthError('Session expired. Please log in again.')
+      }
+    }
+
+    return response
+  }
+
   // ---------------------------------------------------------------------------
   // Auth (Passwordless)
   // ---------------------------------------------------------------------------
@@ -1022,14 +1052,9 @@ class ApiClient {
     if (data.stream !== false && onEvent) {
       // SSE streaming mode
       const url = `${this.baseUrl}/ai/generate`
-      const token = this.getTokenManager().getAccessToken()
-
-      const response = await fetch(url, {
+      const response = await this.authenticatedFetch(url, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...data, stream: true }),
       })
 
@@ -1231,14 +1256,9 @@ class ApiClient {
     onActions?: (actions: Array<{ action: string; [key: string]: unknown }>) => void,
   ): Promise<AIChatResponse> {
     const url = `${this.baseUrl}/ai/threads/${threadId}/chat`
-    const token = this.getTokenManager().getAccessToken()
-
-    const response = await fetch(url, {
+    const response = await this.authenticatedFetch(url, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
     })
 
@@ -1305,16 +1325,12 @@ class ApiClient {
     groupScope?: string,
   ): Promise<AIPlotChatResponse> {
     const url = `${this.baseUrl}/ai/plots/${plotId}/chat`
-    const token = this.getTokenManager().getAccessToken()
     const body: Record<string, unknown> = { thread_id: threadId, message }
     if (groupScope) body.group_scope = groupScope
 
-    const response = await fetch(url, {
+    const response = await this.authenticatedFetch(url, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     })
 
@@ -1555,14 +1571,7 @@ class ApiClient {
     onEvent: (event: BatchArtifactEvent) => void,
   ): Promise<void> {
     const url = `${this.baseUrl}/ai/plots/${plotId}/generate-artifacts/stream`
-    const token = this.getTokenManager().getAccessToken()
-
-    const response = await fetch(url, {
-      method: 'GET',
-      headers: {
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-    })
+    const response = await this.authenticatedFetch(url, { method: 'GET' })
 
     if (!response.ok) {
       const error = await response.json().catch(() => ({ detail: 'Batch generation stream failed' }))

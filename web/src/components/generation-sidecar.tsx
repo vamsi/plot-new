@@ -40,7 +40,7 @@ export interface GenSidecarMessage {
 export interface CompletionData {
   totalTasks: number
   duration: number
-  kitArtifactsGenerated?: number
+  artifactsGenerated?: number
 }
 
 interface GenerationSidecarProps {
@@ -338,12 +338,12 @@ function CompletionSummary({ data }: { data: CompletionData }) {
               <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-0.5">Duration</div>
               <div className="text-base font-semibold text-foreground tabular-nums">{formatDuration(data.duration)}</div>
             </div>
-            {data.kitArtifactsGenerated != null && data.kitArtifactsGenerated > 0 && (
+            {data.artifactsGenerated != null && data.artifactsGenerated > 0 && (
               <>
                 <div className="w-px h-8 bg-emerald-500/15" />
                 <div>
                   <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-0.5">Artifacts</div>
-                  <div className="text-base font-semibold text-foreground tabular-nums">{data.kitArtifactsGenerated}</div>
+                  <div className="text-base font-semibold text-foreground tabular-nums">{data.artifactsGenerated}</div>
                 </div>
               </>
             )}
