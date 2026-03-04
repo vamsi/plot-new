@@ -5,6 +5,7 @@ Public endpoints for viewing shared plots. No authentication required.
 Also includes fork (requires auth) and explore gallery (no auth).
 """
 
+import logging
 import uuid
 from collections import defaultdict
 from html import escape as html_escape
@@ -28,6 +29,10 @@ from app.models.plot_share import PlotShare
 from app.models.task import Task, TaskDependency
 from app.models.artifact import Artifact
 from app.endpoints.tasks import LAST_AI_MSG_SUBQUERY, build_dep_list
+from app.models.plot_fork import PlotFork
+from app.services.key_generator import generate_plot_key
+from app.services.events import emit_event
+from app.services.plot_duplication import duplicate_properties, duplicate_tasks_with_deps, remap_views
 from app.schemas.public import (
     SharedPlotResponse,
     SharedTaskResponse,
@@ -572,7 +577,7 @@ async def fork_shared_plot(
 ):
     """
     Fork a shared plot into the authenticated user's account.
-    Creates a full copy with phases and tasks (statuses reset to todo).
+    Creates a full copy with tasks (statuses reset to todo).
     """
     # Validate share
     result = await auth.db.execute(
@@ -583,41 +588,19 @@ async def fork_shared_plot(
     if not share:
         raise HTTPException(status_code=404, detail="Share not found")
 
-    # Load plot with property definitions
+    # Load plot with property definitions + options (needed by duplicate_properties)
     result = await auth.db.execute(
         select(Plot)
-        .options(selectinload(Plot.property_definitions))
+        .options(
+            selectinload(Plot.property_definitions).selectinload(PropertyDefinition.options),
+        )
         .where(Plot.id == share.plot_id)
     )
     plot = result.scalar_one_or_none()
     if not plot or plot.status in ("generating", "failed"):
         raise HTTPException(status_code=404, detail="Share not found")
 
-    # Load tasks (exclude trashed)
-    result = await auth.db.execute(
-        select(Task)
-        .where(Task.plot_id == plot.id, Task.trashed_at.is_(None))
-        .order_by(Task.order)
-    )
-    tasks = result.scalars().all()
-
-    # Load property values for all tasks
-    task_ids = [t.id for t in tasks]
-    pv_result = await auth.db.execute(
-        select(PropertyValue).where(PropertyValue.task_id.in_(task_ids))
-    ) if task_ids else None
-    all_pvs = pv_result.scalars().all() if pv_result else []
-
-    # Load select options for property definitions
-    from app.models.select_option import SelectOption
-    pd_ids = [pd.id for pd in (plot.property_definitions or [])]
-    opt_result = await auth.db.execute(
-        select(SelectOption).where(SelectOption.property_id.in_(pd_ids))
-    ) if pd_ids else None
-    all_options = opt_result.scalars().all() if opt_result else []
-
-    # Create forked plot
-    from app.services.key_generator import generate_plot_key, next_task_sequence
+    # Create forked plot with all fields
     key = await generate_plot_key(auth.db, plot.name)
     forked = Plot(
         name=plot.name,
@@ -626,6 +609,8 @@ async def fork_shared_plot(
         description=plot.description,
         goal=plot.goal,
         intent=plot.intent,
+        cover_image_url=plot.cover_image_url,
+        icon=plot.icon,
         start_date=plot.start_date,
         end_date=plot.end_date,
         duration_days=plot.duration_days,
@@ -637,89 +622,65 @@ async def fork_shared_plot(
         tags=plot.tags,
         risks=plot.risks,
         ai_insights=plot.ai_insights,
-        views=plot.views,
         settings=plot.settings,
+        overview_blob=plot.overview_blob,
+        overview_text=plot.overview_text,
+        overview_html=plot.overview_html,
+        executive_summary=plot.executive_summary,
         total_tasks=plot.total_tasks or 0,
         completed_tasks=0,
     )
     auth.db.add(forked)
     await auth.db.flush()
 
-    # Duplicate property definitions + options, mapping old_id → new_id
-    prop_id_map: dict[uuid.UUID, uuid.UUID] = {}
-    option_id_map: dict[uuid.UUID, uuid.UUID] = {}
-    for orig_pd in (plot.property_definitions or []):
-        new_pd = PropertyDefinition(
-            plot_id=forked.id,
-            name=orig_pd.name,
-            slug=orig_pd.slug,
-            property_type=orig_pd.property_type,
-            is_system=orig_pd.is_system,
-            system_key=orig_pd.system_key,
-            order=orig_pd.order,
-        )
-        auth.db.add(new_pd)
-        await auth.db.flush()
-        prop_id_map[orig_pd.id] = new_pd.id
+    # Reuse shared helpers for properties + tasks
+    propdef_id_map, option_id_map = await duplicate_properties(auth.db, plot, forked.id)
 
-        # Duplicate select options for this property
-        for orig_opt in [o for o in all_options if o.property_id == orig_pd.id]:
-            new_opt = SelectOption(
-                property_id=new_pd.id,
-                value=orig_opt.value,
-                label=orig_opt.label,
-                color=orig_opt.color,
-                description=orig_opt.description,
-                order=orig_opt.order,
-            )
-            auth.db.add(new_opt)
-            await auth.db.flush()
-            option_id_map[orig_opt.id] = new_opt.id
+    if plot.primary_property_id and plot.primary_property_id in propdef_id_map:
+        forked.primary_property_id = propdef_id_map[plot.primary_property_id]
 
-    # Set primary_property_id on forked plot
-    if plot.primary_property_id and plot.primary_property_id in prop_id_map:
-        forked.primary_property_id = prop_id_map[plot.primary_property_id]
+    # Remap view configs so groupBy/properties reference new property IDs
+    forked.views = remap_views(plot.views, propdef_id_map, option_id_map)
 
-    # Build task PV lookup: task_id → list of PropertyValues
-    task_pv_map: dict[uuid.UUID, list] = defaultdict(list)
-    for pv in all_pvs:
-        task_pv_map[pv.task_id].append(pv)
+    await duplicate_tasks_with_deps(
+        auth.db, plot.id, forked.id, auth.user_id,
+        propdef_id_map, option_id_map,
+        reset_status=True,
+        strip_ai=True,  # Don't leak private AI suggestions to forking user
+    )
 
-    # Duplicate tasks with statuses reset + their property values
-    fork_seqs = await next_task_sequence(auth.db, forked.id, len(tasks)) if tasks else []
-    for task_idx, task in enumerate(tasks):
-        new_task = Task(
-            title=task.title,
-            description=task.description,
-            status="todo",
-            order=task.order,
-            sequence_number=fork_seqs[task_idx],
-            due_date=task.due_date,
-            ai_suggestions=task.ai_suggestions,
-            plot_id=forked.id,
-            created_by_id=auth.user_id,
-        )
-        auth.db.add(new_task)
-        await auth.db.flush()
-
-        # Duplicate property values
-        for pv in task_pv_map.get(task.id, []):
-            new_prop_id = prop_id_map.get(pv.property_id)
-            if not new_prop_id:
-                continue
-            new_pv = PropertyValue(
-                task_id=new_task.id,
-                property_id=new_prop_id,
-                value_text=pv.value_text,
-                value_number=pv.value_number,
-                value_date=pv.value_date,
-                value_bool=pv.value_bool,
-                value_option_id=option_id_map.get(pv.value_option_id) if pv.value_option_id else None,
-            )
-            auth.db.add(new_pv)
+    # Analytics: increment counter + write audit record
+    await auth.db.execute(
+        update(PlotShare)
+        .where(PlotShare.id == share.id)
+        .values(fork_count=PlotShare.fork_count + 1)
+    )
+    auth.db.add(PlotFork(
+        original_plot_id=plot.id,
+        forked_plot_id=forked.id,
+        share_id=share.id,
+        share_token=token,
+        forked_by_id=auth.user_id,
+    ))
 
     await auth.db.commit()
     await auth.db.refresh(forked)
+
+    # Emit domain event (after commit so data is visible to dispatchers).
+    # Wrapped in try/except so event failures don't return 500 after a successful fork.
+    try:
+        await emit_event(
+            db=auth.db, event_type="plot.forked", plot_id=plot.id,
+            user_id=auth.user_id,
+            payload={
+                "original_plot_id": str(plot.id),
+                "forked_plot_id": str(forked.id),
+                "share_token": token,
+            },
+        )
+    except Exception:
+        logging.getLogger(__name__).exception("Failed to emit plot.forked event")
+
     return {"plot_id": str(forked.id)}
 
 
@@ -748,6 +709,7 @@ def _explore_plot_response(plot: Plot, share: PlotShare) -> dict:
         created_by_name=created_by_name,
         share_token=share.token,
         view_count=share.view_count,
+        fork_count=share.fork_count or 0,
         created_at=plot.created_at,
     )
 

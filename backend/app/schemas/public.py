@@ -107,6 +107,7 @@ class PlotShareResponse(BaseSchema):
     is_listed: bool = False
     allowed_views: List[str] = []  # View IDs; empty = all views
     view_count: int
+    fork_count: int = 0
     created_at: datetime
     updated_at: datetime
 
@@ -140,4 +141,5 @@ class ExplorePlotResponse(BaseSchema):
     created_by_name: Optional[str]
     share_token: str
     view_count: int
+    fork_count: int = 0
     created_at: datetime

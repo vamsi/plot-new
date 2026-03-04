@@ -28,6 +28,7 @@ class PlotShare(BaseModel):
 
     # Analytics
     view_count = Column(Integer, default=0, nullable=False)
+    fork_count = Column(Integer, default=0, nullable=False, server_default='0')
 
     # Who created the share
     created_by_id = Column(uuid_fk_type, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)

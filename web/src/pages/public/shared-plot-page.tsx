@@ -9,7 +9,6 @@ import { useEffect, useState, useMemo, useCallback } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
-import { useAuthStore } from '@/stores/auth-store'
 import { Logo, SparkIcon } from '@/components/icons'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { Button } from '@/components/ui/button'
@@ -386,7 +385,6 @@ function ReadOnlyBoardView({
 export function SharedPlotPage() {
   const { shareToken } = useParams<{ shareToken: string }>()
   const navigate = useNavigate()
-  const { isAuthenticated } = useAuthStore()
   const [data, setData] = useState<SharedPlotWithTasks | null>(null)
   const [artifacts, setArtifacts] = useState<SharedArtifact[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -479,7 +477,7 @@ export function SharedPlotPage() {
   // Fork: duplicate the shared plot into the user's account
   const handleFork = useCallback(async () => {
     if (!shareToken) return
-    if (!isAuthenticated) {
+    if (!api.isAuthenticated()) {
       // Redirect to signup with return URL + fork action
       navigate(`/signup?redirect=${encodeURIComponent(`/share/${shareToken}`)}&action=fork`)
       return
@@ -492,7 +490,7 @@ export function SharedPlotPage() {
       console.error('Failed to fork plot:', err)
       setIsForking(false)
     }
-  }, [shareToken, isAuthenticated, navigate])
+  }, [shareToken, navigate])
 
   // Export helpers using shared plot data
   const handleExportCSV = useCallback(() => {

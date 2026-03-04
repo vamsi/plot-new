@@ -114,10 +114,10 @@ export function AuthPage() {
       const action = searchParams.get('action')
       if (action === 'fork' && redirectTo) {
         // Extract share token from redirect path like /share/{token}
-        const match = redirectTo.match(/\/share\/([^/]+)/)
+        const match = redirectTo.match(/\/(share|brief)\/([^/]+)/)
         if (match) {
           try {
-            const result = await api.forkSharedPlot(match[1])
+            const result = await api.forkSharedPlot(match[2])
             toast.success('Plot forked to your library')
             navigate(`/plots/${result.plot_id}`)
             return

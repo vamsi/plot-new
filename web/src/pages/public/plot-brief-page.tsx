@@ -8,7 +8,6 @@ import { useEffect, useState, useMemo, useCallback } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
-import { useAuthStore } from '@/stores/auth-store'
 import { Logo } from '@/components/icons'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { useOutlineData } from '@/components/outline'
@@ -31,8 +30,6 @@ import type { SharedPlot, SharedTask, SharedArtifact, SharedPlotWithTasks } from
 export function PlotBriefPage() {
   const { shareToken } = useParams<{ shareToken: string }>()
   const navigate = useNavigate()
-  const { isAuthenticated } = useAuthStore()
-
   const [plot, setPlot] = useState<SharedPlot | null>(null)
   const [tasks, setTasks] = useState<SharedTask[]>([])
   const [artifacts, setArtifacts] = useState<SharedArtifact[]>([])
@@ -89,7 +86,7 @@ export function PlotBriefPage() {
   // Fork handler
   const handleFork = useCallback(async () => {
     if (!shareToken) return
-    if (!isAuthenticated) {
+    if (!api.isAuthenticated()) {
       navigate(`/signup?redirect=${encodeURIComponent(`/brief/${shareToken}`)}&action=fork`)
       return
     }
@@ -101,7 +98,7 @@ export function PlotBriefPage() {
       console.error('Failed to fork plot:', err)
       setIsForking(false)
     }
-  }, [shareToken, isAuthenticated, navigate])
+  }, [shareToken, navigate])
 
   const briefUrl = typeof window !== 'undefined' ? window.location.href : ''
 

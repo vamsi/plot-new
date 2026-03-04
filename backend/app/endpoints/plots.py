@@ -20,7 +20,7 @@ from app.core.auth_context import AuthContext, require_auth
 from app.models.plot import Plot
 from app.models.plot_share import PlotShare
 from app.models.plot_collaborator import PlotCollaborator
-from app.models.task import Task, TaskDependency
+from app.models.task import Task
 from app.models.property_definition import PropertyDefinition
 from app.models.select_option import SelectOption
 from app.models.property_value import PropertyValue
@@ -39,6 +39,7 @@ from app.schemas.public import PlotShareCreate, PlotShareResponse, PlotShareUpda
 from app.endpoints.properties import propdef_to_response
 from app.services.events import emit_event
 from app.services.cache import cache
+from app.services.plot_duplication import duplicate_properties, duplicate_tasks_with_deps, remap_views
 
 router = APIRouter()
 
@@ -398,118 +399,6 @@ async def delete_plot(
     await auth.db.commit()
 
 
-async def _duplicate_properties(db, original_plot, new_plot_id):
-    """Duplicate PropertyDefinitions + SelectOptions from one plot to another.
-
-    Returns (propdef_id_map, option_id_map) for mapping old IDs to new IDs.
-    """
-    propdef_id_map: dict = {}
-    option_id_map: dict = {}
-    for orig_pd in (original_plot.property_definitions or []):
-        new_pd = PropertyDefinition(
-            plot_id=new_plot_id,
-            name=orig_pd.name,
-            slug=orig_pd.slug,
-            property_type=orig_pd.property_type,
-            icon=orig_pd.icon,
-            color=orig_pd.color,
-            is_required=orig_pd.is_required,
-            is_system=orig_pd.is_system,
-            system_key=orig_pd.system_key,
-            order=orig_pd.order,
-            config=orig_pd.config,
-        )
-        db.add(new_pd)
-        await db.flush()
-        propdef_id_map[orig_pd.id] = new_pd.id
-
-        for orig_opt in (orig_pd.options or []):
-            new_opt = SelectOption(
-                property_id=new_pd.id,
-                value=orig_opt.value,
-                label=orig_opt.label,
-                color=orig_opt.color,
-                icon=orig_opt.icon,
-                description=orig_opt.description,
-                order=orig_opt.order,
-                is_default=orig_opt.is_default,
-                meta=orig_opt.meta,
-            )
-            db.add(new_opt)
-            await db.flush()
-            option_id_map[orig_opt.id] = new_opt.id
-
-    return propdef_id_map, option_id_map
-
-
-async def _duplicate_tasks_with_deps(db, original_plot_id, new_plot_id, user_id, propdef_id_map, option_id_map, *, reset_status=False, strip_dates=False):
-    """Duplicate tasks, property values, and task dependencies from one plot to another.
-
-    Returns the old_task_id → new_task_id map.
-    """
-    result = await db.execute(
-        select(Task)
-        .options(selectinload(Task.property_values))
-        .where(Task.plot_id == original_plot_id, Task.trashed_at.is_(None))
-        .order_by(Task.order)
-    )
-    orig_tasks = result.scalars().all()
-
-    # Allocate sequence numbers for all duplicated tasks
-    seqs = await next_task_sequence(db, new_plot_id, len(orig_tasks)) if orig_tasks else []
-
-    task_id_map: dict = {}  # old_id -> new_id
-    for idx, task in enumerate(orig_tasks):
-        new_task = Task(
-            title=task.title,
-            description=task.description,
-            status="todo" if reset_status else task.status,
-            order=task.order,
-            sequence_number=seqs[idx],
-            due_date=None if strip_dates else task.due_date,
-            ai_suggestions=task.ai_suggestions,
-            ai_generated=task.ai_generated,
-            plot_id=new_plot_id,
-            created_by_id=user_id,
-        )
-        db.add(new_task)
-        await db.flush()
-        task_id_map[task.id] = new_task.id
-
-        # Duplicate property values
-        for pv in (task.property_values or []):
-            new_prop_id = propdef_id_map.get(pv.property_id)
-            if not new_prop_id:
-                continue
-            new_option_id = option_id_map.get(pv.value_option_id) if pv.value_option_id else None
-            new_pv = PropertyValue(
-                task_id=new_task.id,
-                property_id=new_prop_id,
-                value_text=pv.value_text,
-                value_number=pv.value_number,
-                value_date=None if strip_dates and pv.value_date else pv.value_date,
-                value_bool=pv.value_bool,
-                value_option_id=new_option_id,
-                value_user_id=None if strip_dates else pv.value_user_id,
-            )
-            db.add(new_pv)
-
-    # Duplicate task dependencies
-    if task_id_map:
-        dep_result = await db.execute(
-            select(TaskDependency).where(
-                TaskDependency.task_id.in_(task_id_map.keys())
-            )
-        )
-        for dep in dep_result.scalars().all():
-            new_task_id = task_id_map.get(dep.task_id)
-            new_dep_id = task_id_map.get(dep.depends_on_id)
-            if new_task_id and new_dep_id:
-                db.add(TaskDependency(task_id=new_task_id, depends_on_id=new_dep_id))
-
-    return task_id_map
-
-
 @router.post("/plots/{plot_id}/duplicate", response_model=PlotResponse, status_code=201)
 async def duplicate_plot(
     original: PlotWriteDep,
@@ -546,12 +435,14 @@ async def duplicate_plot(
     auth.db.add(duplicate)
     await auth.db.flush()
 
-    propdef_id_map, option_id_map = await _duplicate_properties(auth.db, original, duplicate.id)
+    propdef_id_map, option_id_map = await duplicate_properties(auth.db, original, duplicate.id)
 
     if original.primary_property_id and original.primary_property_id in propdef_id_map:
         duplicate.primary_property_id = propdef_id_map[original.primary_property_id]
 
-    await _duplicate_tasks_with_deps(
+    duplicate.views = remap_views(original.views, propdef_id_map, option_id_map)
+
+    await duplicate_tasks_with_deps(
         auth.db, original.id, duplicate.id, auth.user_id,
         propdef_id_map, option_id_map,
     )
@@ -599,12 +490,14 @@ async def save_as_template(
     auth.db.add(template)
     await auth.db.flush()
 
-    propdef_id_map, option_id_map = await _duplicate_properties(auth.db, original, template.id)
+    propdef_id_map, option_id_map = await duplicate_properties(auth.db, original, template.id)
 
     if original.primary_property_id and original.primary_property_id in propdef_id_map:
         template.primary_property_id = propdef_id_map[original.primary_property_id]
 
-    await _duplicate_tasks_with_deps(
+    template.views = remap_views(original.views, propdef_id_map, option_id_map)
+
+    await duplicate_tasks_with_deps(
         auth.db, original.id, template.id, auth.user_id,
         propdef_id_map, option_id_map,
         reset_status=True, strip_dates=True,
@@ -704,12 +597,14 @@ async def create_from_template(
     auth.db.add(new_plot)
     await auth.db.flush()
 
-    propdef_id_map, option_id_map = await _duplicate_properties(auth.db, template, new_plot.id)
+    propdef_id_map, option_id_map = await duplicate_properties(auth.db, template, new_plot.id)
 
     if template.primary_property_id and template.primary_property_id in propdef_id_map:
         new_plot.primary_property_id = propdef_id_map[template.primary_property_id]
 
-    await _duplicate_tasks_with_deps(
+    new_plot.views = remap_views(template.views, propdef_id_map, option_id_map)
+
+    await duplicate_tasks_with_deps(
         auth.db, template.id, new_plot.id, auth.user_id,
         propdef_id_map, option_id_map,
         reset_status=True,
@@ -997,6 +892,7 @@ def _share_response(share: PlotShare) -> PlotShareResponse:
         is_listed=share.is_listed,
         allowed_views=share.allowed_views or [],
         view_count=share.view_count,
+        fork_count=share.fork_count or 0,
         created_at=share.created_at,
         updated_at=share.updated_at,
     )

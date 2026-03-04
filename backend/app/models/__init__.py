@@ -12,6 +12,7 @@ from app.models.enum import (
 from app.models.user import User, UserTokenAccount
 from app.models.plot import Plot
 from app.models.plot_share import PlotShare
+from app.models.plot_fork import PlotFork
 from app.models.plot_collaborator import PlotCollaborator
 from app.models.property_definition import PropertyDefinition
 from app.models.select_option import SelectOption
@@ -48,6 +49,7 @@ __all__ = [
     # Core models
     "Plot",
     "PlotShare",
+    "PlotFork",
     "PlotCollaborator",
     "PropertyDefinition",
     "SelectOption",
