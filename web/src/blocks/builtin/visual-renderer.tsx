@@ -22,7 +22,7 @@ export function VisualRenderer({ content }: { content: Record<string, unknown> }
   const elements = content.elements as VisualElement[] | undefined
 
   if (!description && !elements?.length) {
-    const text = extractText(content, { jsonFence: true })
+    const text = extractText(content)
     return text ? <MarkdownMessage content={text} /> : null
   }
 

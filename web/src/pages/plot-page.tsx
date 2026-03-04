@@ -30,7 +30,7 @@ const PlotSettingsDialog = lazy(() => import('@/components/plot-settings/plot-se
 const TrashDrawer = lazy(() => import('@/components/plot/trash-drawer').then(m => ({ default: m.TrashDrawer })))
 const GenerateArtifactsDialog = lazy(() => import('@/components/plot/generate-artifacts-dialog').then(m => ({ default: m.GenerateArtifactsDialog })))
 const CommunicationModal = lazy(() => import('@/components/plot/communication-modal').then(m => ({ default: m.CommunicationModal })))
-const ArtifactsGalleryDialog = lazy(() => import('@/components/artifacts-gallery-dialog').then(m => ({ default: m.ArtifactsGalleryDialog })))
+const ArtifactsGalleryDialog = lazy(() => import('@/components/artifacts/artifacts-gallery-dialog').then(m => ({ default: m.ArtifactsGalleryDialog })))
 import { Logo } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { blockRegistry } from '@/lib/block-registry'

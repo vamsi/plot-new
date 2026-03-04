@@ -1,107 +1,53 @@
 // =============================================================================
 // ARTIFACT PAGE
-// Full-page artifact viewer/editor with breadcrumb, Write/Preview tabs
+// Full-page artifact viewer/editor with breadcrumb, Preview/Write tabs
 // =============================================================================
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { ChevronRight, Loader2 } from 'lucide-react'
 import { CopyIcon } from '@/components/icons'
 import { AppLayout } from '@/components/app-layout'
-import { ArtifactRenderer } from '@/components/task-detail'
-import { extractText } from '@/components/task-detail/artifact-editor-modal'
+import { ArtifactRenderer, ArtifactTypeEditor } from '@/components/artifacts'
+import { useArtifactEditor } from '@/hooks/use-artifact-editor'
 import { cn } from '@/lib/utils'
 import { api } from '@/lib/api'
-import { toast } from 'sonner'
 import type { Artifact } from '@/types'
 
 export function ArtifactPage() {
   const { artifactId } = useParams<{ artifactId: string }>()
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   const [artifact, setArtifact] = useState<Artifact | null>(null)
-  const [rawContent, setRawContent] = useState<Record<string, unknown> | null>(null)
-  const [editContent, setEditContent] = useState('')
-  const [hasEdited, setHasEdited] = useState(false)
-  const [loading, setLoading] = useState(true)
+  const [pageLoading, setPageLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [editing, setEditing] = useState(false)
-  const [copied, setCopied] = useState(false)
 
   // Breadcrumb context
   const [plotName, setPlotName] = useState<string | null>(null)
   const [taskTitle, setTaskTitle] = useState<string | null>(null)
   const [plotId, setPlotId] = useState<string | null>(null)
 
-  // Fetch artifact
+  // Fetch artifact metadata
   useEffect(() => {
     if (!artifactId) return
-    setLoading(true)
+    setPageLoading(true)
     setError(null)
 
     api.getArtifact(artifactId)
       .then((full) => {
         setArtifact(full)
-        setRawContent(full.content)
-        setEditContent(extractText(full.content))
-
-        // Fetch task for breadcrumb context
         return api.getTask(full.task_id).then((task) => {
           setTaskTitle(task.title)
           setPlotId(task.plot_id)
           return api.getPlot(task.plot_id)
         }).then((plot) => {
           setPlotName(plot.name)
-        }).catch(() => {
-          // Breadcrumb fetch failed — non-critical
-        })
+        }).catch(() => {})
       })
       .catch((e) => setError(e.message || 'Artifact not found'))
-      .finally(() => setLoading(false))
+      .finally(() => setPageLoading(false))
   }, [artifactId])
 
-  // Cleanup save timer
-  useEffect(() => {
-    return () => { if (saveTimer.current) clearTimeout(saveTimer.current) }
-  }, [])
-
-  // Auto-resize textarea
-  useEffect(() => {
-    if (editing && textareaRef.current) {
-      textareaRef.current.focus()
-      const el = textareaRef.current
-      el.style.height = 'auto'
-      el.style.height = el.scrollHeight + 'px'
-    }
-  }, [editing])
-
-  const handleContentChange = (value: string) => {
-    setEditContent(value)
-    setHasEdited(true)
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto'
-      textareaRef.current.style.height = textareaRef.current.scrollHeight + 'px'
-    }
-    if (saveTimer.current) clearTimeout(saveTimer.current)
-    saveTimer.current = setTimeout(() => {
-      if (!artifactId) return
-      const newContent = { body: value }
-      api.updateArtifact(artifactId, { content: newContent })
-        .catch(() => toast.error('Failed to save artifact'))
-      setRawContent(newContent)
-    }, 800)
-  }
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(editContent)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1500)
-    } catch { /* noop */ }
-  }
-
-  if (loading) {
+  if (pageLoading) {
     return (
       <AppLayout>
         <div className="flex items-center justify-center h-64 text-muted-foreground">
@@ -164,71 +110,97 @@ export function ArtifactPage() {
           )}
         </div>
 
-        {/* Tab bar */}
-        <div className="flex items-center justify-between border-b border-border mb-0">
-          <div className="flex gap-1">
-            <button
-              onClick={() => setEditing(true)}
-              className={cn(
-                'px-4 py-2 text-sm font-medium transition-colors relative',
-                editing
-                  ? 'text-foreground'
-                  : 'text-muted-foreground hover:text-foreground'
-              )}
-            >
-              Write
-              {editing && (
-                <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary rounded-t" />
-              )}
-            </button>
-            <button
-              onClick={() => setEditing(false)}
-              className={cn(
-                'px-4 py-2 text-sm font-medium transition-colors relative',
-                !editing
-                  ? 'text-foreground'
-                  : 'text-muted-foreground hover:text-foreground'
-              )}
-            >
-              Preview
-              {!editing && (
-                <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary rounded-t" />
-              )}
-            </button>
-          </div>
-          <button
-            onClick={handleCopy}
-            className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1.5 transition-colors px-2 py-1 rounded-md hover:bg-muted mb-1"
-          >
-            <CopyIcon size={12} />
-            {copied ? 'Copied!' : 'Copy'}
-          </button>
-        </div>
-
-        {/* Content */}
-        <div className="py-6 min-h-[400px]">
-          {editing ? (
-            <textarea
-              ref={textareaRef}
-              value={editContent}
-              onChange={(e) => handleContentChange(e.target.value)}
-              placeholder="Write your content here using Markdown..."
-              className="w-full text-sm text-foreground bg-transparent resize-none outline-hidden leading-relaxed font-mono min-h-[400px]"
-            />
-          ) : (
-            <div className="text-sm leading-relaxed min-h-[400px]">
-              {rawContent ? (
-                <ArtifactRenderer
-                  type={artifact.artifact_type}
-                  content={hasEdited ? { body: editContent } : rawContent}
-                />
-              ) : (
-                <span className="text-muted-foreground italic">Nothing to preview</span>
-              )}
-            </div>
-          )}
-        </div>
+        <ArtifactPageEditor artifact={artifact} />
       </div>
     </AppLayout>
+  )
+}
+
+// =============================================================================
+// INNER EDITOR (uses the shared hook)
+// =============================================================================
+
+function ArtifactPageEditor({ artifact }: { artifact: Artifact }) {
+  const {
+    rawContent,
+    loading,
+    editing,
+    copied,
+    setEditing,
+    handleStructuredChange,
+    handleCopy,
+  } = useArtifactEditor({ artifactId: artifact.id, initialContent: artifact.content })
+
+  return (
+    <>
+      {/* Tab bar — Preview first, Write second */}
+      <div className="flex items-center justify-between border-b border-border mb-0">
+        <div className="flex gap-1">
+          <button
+            onClick={() => setEditing(false)}
+            className={cn(
+              'px-4 py-2 text-sm font-medium transition-colors relative',
+              !editing
+                ? 'text-foreground'
+                : 'text-muted-foreground hover:text-foreground'
+            )}
+          >
+            Preview
+            {!editing && (
+              <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary rounded-t" />
+            )}
+          </button>
+          <button
+            onClick={() => setEditing(true)}
+            className={cn(
+              'px-4 py-2 text-sm font-medium transition-colors relative',
+              editing
+                ? 'text-foreground'
+                : 'text-muted-foreground hover:text-foreground'
+            )}
+          >
+            Write
+            {editing && (
+              <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary rounded-t" />
+            )}
+          </button>
+        </div>
+        <button
+          onClick={handleCopy}
+          className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1.5 transition-colors px-2 py-1 rounded-md hover:bg-muted mb-1"
+        >
+          <CopyIcon size={12} />
+          {copied ? 'Copied!' : 'Copy'}
+        </button>
+      </div>
+
+      {/* Content */}
+      <div className="py-6 min-h-[400px]">
+        {loading ? (
+          <div className="flex items-center justify-center h-32 text-sm text-muted-foreground">Loading...</div>
+        ) : editing ? (
+          rawContent ? (
+            <ArtifactTypeEditor
+              artifactType={artifact.artifact_type}
+              rawContent={rawContent}
+              onStructuredChange={handleStructuredChange}
+            />
+          ) : (
+            <span className="text-muted-foreground italic">Nothing to edit</span>
+          )
+        ) : (
+          <div className="text-sm leading-relaxed min-h-[400px]">
+            {rawContent ? (
+              <ArtifactRenderer
+                type={artifact.artifact_type}
+                content={rawContent}
+              />
+            ) : (
+              <span className="text-muted-foreground italic">Nothing to preview</span>
+            )}
+          </div>
+        )}
+      </div>
+    </>
   )
 }

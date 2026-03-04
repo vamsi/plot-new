@@ -3,12 +3,7 @@
 // Shared content-to-text helpers used by editor + renderers.
 // =============================================================================
 
-export interface ExtractTextOptions {
-  /**
-   * Wrap unknown JSON fallback in a fenced code block for markdown renderers.
-   */
-  jsonFence?: boolean
-}
+import { prettifyMarkdown, formatAlignedTable } from '@/lib/mdfmt'
 
 /** Strip HTML tags back to plain text so markdown can re-parse it */
 export function stripHtml(html: string): string {
@@ -35,25 +30,25 @@ export function stripHtml(html: string): string {
 /** Convert structured artifact content to a markdown-friendly string. */
 export function extractText(
   content: Record<string, unknown> | undefined | null,
-  options: ExtractTextOptions = {}
 ): string {
   if (!content) return ''
 
   if (typeof content.body === 'string') {
     const body = content.body
-    if (body.trimStart().startsWith('<')) return stripHtml(body)
-    return body
+    if (body.trimStart().startsWith('<')) return prettifyMarkdown(stripHtml(body))
+    return prettifyMarkdown(body)
   }
   if (typeof content.content === 'string') {
     const c = content.content
-    if (c.trimStart().startsWith('<')) return stripHtml(c)
-    return c
+    if (c.trimStart().startsWith('<')) return prettifyMarkdown(stripHtml(c))
+    return prettifyMarkdown(c)
   }
 
   if (Array.isArray(content.sections)) {
-    return (content.sections as { heading?: string; content?: string }[])
+    const md = (content.sections as { heading?: string; content?: string }[])
       .map(s => (s.heading ? `## ${s.heading}\n\n${s.content || ''}` : s.content || ''))
       .join('\n\n')
+    return prettifyMarkdown(md)
   }
 
   if (Array.isArray(content.items)) {
@@ -80,12 +75,10 @@ export function extractText(
   }
 
   if (Array.isArray(content.headers) && Array.isArray(content.rows)) {
-    const headers = content.headers as string[]
-    const rows = content.rows as string[][]
-    const headerLine = `| ${headers.join(' | ')} |`
-    const separatorLine = `| ${headers.map(() => '---').join(' | ')} |`
-    const dataLines = rows.map(r => `| ${r.join(' | ')} |`)
-    return [headerLine, separatorLine, ...dataLines].join('\n')
+    return formatAlignedTable(
+      content.headers as string[],
+      content.rows as string[][],
+    )
   }
 
   if (typeof content.subject === 'string') {
@@ -111,14 +104,79 @@ export function extractText(
     return parts.join('\n')
   }
 
-  try {
-    const pretty = JSON.stringify(content, null, 2)
-    if (!pretty) return ''
-    if (options.jsonFence) {
-      return `\`\`\`json\n${pretty}\n\`\`\``
+  // Smart recursive extraction: render key-value pairs as readable markdown
+  return formatObjectAsMarkdown(content)
+}
+
+// =============================================================================
+// SMART RECURSIVE OBJECT → MARKDOWN
+// =============================================================================
+
+const MAX_DEPTH = 5
+
+function formatObjectAsMarkdown(
+  obj: Record<string, unknown>,
+  depth: number = 0,
+): string {
+  if (depth >= MAX_DEPTH) {
+    try {
+      return JSON.stringify(obj, null, 2)
+    } catch {
+      return '[object]'
     }
-    return pretty
-  } catch {
-    return ''
   }
+
+  const parts: string[] = []
+  const indent = '  '.repeat(depth)
+
+  for (const [key, value] of Object.entries(obj)) {
+    if (value === null || value === undefined) continue
+
+    const label = formatKey(key)
+
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+      parts.push(`${indent}**${label}:** ${String(value)}`)
+    } else if (Array.isArray(value)) {
+      parts.push(`${indent}**${label}:**`)
+      for (const item of value) {
+        if (item === null || item === undefined) continue
+        if (typeof item === 'object' && !Array.isArray(item)) {
+          const summary = Object.entries(item as Record<string, unknown>)
+            .filter(([, v]) => v !== null && v !== undefined && typeof v !== 'object')
+            .map(([k, v]) => `${formatKey(k)}: ${String(v)}`)
+            .join(' · ')
+          parts.push(`${indent}- ${summary}`)
+          for (const [subKey, subVal] of Object.entries(item as Record<string, unknown>)) {
+            if (Array.isArray(subVal) && subVal.length > 0) {
+              parts.push(`${indent}  **${formatKey(subKey)}:**`)
+              for (const subItem of subVal) {
+                parts.push(`${indent}    - ${typeof subItem === 'object' ? summarizeObject(subItem as Record<string, unknown>) : String(subItem)}`)
+              }
+            }
+          }
+        } else {
+          parts.push(`${indent}- ${String(item)}`)
+        }
+      }
+    } else if (typeof value === 'object') {
+      parts.push(`${indent}**${label}:**`)
+      parts.push(formatObjectAsMarkdown(value as Record<string, unknown>, depth + 1))
+    }
+  }
+
+  return parts.join('\n')
+}
+
+function formatKey(key: string): string {
+  return key
+    .replace(/_/g, ' ')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/\b\w/g, c => c.toUpperCase())
+}
+
+function summarizeObject(obj: Record<string, unknown>): string {
+  return Object.entries(obj)
+    .filter(([, v]) => v !== null && v !== undefined && typeof v !== 'object')
+    .map(([k, v]) => `${formatKey(k)}: ${String(v)}`)
+    .join(' · ')
 }

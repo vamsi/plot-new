@@ -7,7 +7,7 @@ export function DocumentRenderer({ content }: { content: Record<string, unknown>
   const sections = content.sections as { heading?: string; content?: string }[] | undefined
 
   if (!sections?.length) {
-    const text = extractText(content, { jsonFence: true })
+    const text = extractText(content)
     return text ? <MarkdownMessage content={text} /> : null
   }
 

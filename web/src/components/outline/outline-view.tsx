@@ -5,7 +5,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { ArtifactEditorModal } from '@/components/task-detail/artifact-editor-modal'
+import { ArtifactEditorModal } from '@/components/artifacts'
 import { EmojiPickerPopover } from '@/components/emoji-picker-popover'
 import { cn } from '@/lib/utils'
 import { api } from '@/lib/api'

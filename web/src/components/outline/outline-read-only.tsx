@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/utils'
 import { OutlineFooter } from './outline-footer'
-import { ArtifactRenderer } from '@/components/task-detail'
+import { ArtifactRenderer } from '@/components/artifacts'
 import {
   STATUS_LABELS,
   STATUS_ORDER,

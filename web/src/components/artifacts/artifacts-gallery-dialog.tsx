@@ -6,7 +6,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { ArtifactEditorModal } from '@/components/task-detail/artifact-editor-modal'
+import { ArtifactEditorModal } from './artifact-editor-modal'
 import { cn } from '@/lib/utils'
 import { api } from '@/lib/api'
 import { Search } from 'lucide-react'

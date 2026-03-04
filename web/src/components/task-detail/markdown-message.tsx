@@ -42,18 +42,18 @@ const components: Components = {
   ),
   hr: () => <hr className="border-border/30 my-2" />,
   table: ({ children }) => (
-    <div className="overflow-x-auto my-2 rounded-lg border border-border">
-      <table className="w-full text-xs">{children}</table>
+    <div className="overflow-x-auto my-2.5 rounded-lg border border-border">
+      <table className="w-full text-sm">{children}</table>
     </div>
   ),
-  thead: ({ children }) => <thead className="bg-muted/50">{children}</thead>,
-  tbody: ({ children }) => <tbody className="divide-y divide-border">{children}</tbody>,
-  tr: ({ children }) => <tr className="divide-x divide-border">{children}</tr>,
+  thead: ({ children }) => <thead className="bg-muted/40 border-b border-border">{children}</thead>,
+  tbody: ({ children }) => <tbody className="divide-y divide-border/60">{children}</tbody>,
+  tr: ({ children }) => <tr>{children}</tr>,
   th: ({ children }) => (
-    <th className="px-2.5 py-1.5 text-left font-semibold text-muted-foreground whitespace-nowrap">{children}</th>
+    <th className="px-3 py-2 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">{children}</th>
   ),
   td: ({ children }) => (
-    <td className="px-2.5 py-1.5 whitespace-nowrap">{children}</td>
+    <td className="px-3 py-2 text-sm">{children}</td>
   ),
 }
 

@@ -15,7 +15,7 @@ interface GenericRendererProps {
 
 export function GenericRenderer({ content, renderConfig }: GenericRendererProps) {
   if (!renderConfig?.length) {
-    const text = extractText(content, { jsonFence: true })
+    const text = extractText(content)
     return text ? <MarkdownMessage content={text} /> : null
   }
 

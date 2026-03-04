@@ -15,7 +15,7 @@ export function ChecklistRenderer({ content }: { content: Record<string, unknown
   const items = content.items as ChecklistItem[] | undefined
 
   if (!items?.length) {
-    const text = extractText(content, { jsonFence: true })
+    const text = extractText(content)
     return text ? <MarkdownMessage content={text} /> : null
   }
 

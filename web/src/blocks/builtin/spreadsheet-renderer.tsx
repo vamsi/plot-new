@@ -8,7 +8,7 @@ export function SpreadsheetRenderer({ content }: { content: Record<string, unkno
   const rows = (content.rows as string[][]) || []
 
   if (!headers.length) {
-    const text = extractText(content, { jsonFence: true })
+    const text = extractText(content)
     return text ? <MarkdownMessage content={text} /> : null
   }
 

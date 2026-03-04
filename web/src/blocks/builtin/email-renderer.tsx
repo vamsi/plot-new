@@ -9,7 +9,7 @@ export function EmailRenderer({ content }: { content: Record<string, unknown> })
   const body = content.body as string | undefined
 
   if (!subject && !body) {
-    const text = extractText(content, { jsonFence: true })
+    const text = extractText(content)
     return text ? <MarkdownMessage content={text} /> : null
   }
 

@@ -12,7 +12,7 @@ export function CodeRenderer({ content }: { content: Record<string, unknown> }) 
   const [copied, setCopied] = useState(false)
 
   if (!code) {
-    const text = extractText(content, { jsonFence: true })
+    const text = extractText(content)
     return text ? <MarkdownMessage content={text} /> : null
   }
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import TypedDict
 
 # Pricing in cents per 1 million tokens
@@ -9,6 +10,11 @@ MODEL_PRICING: dict[str, dict[str, int]] = {
     "claude-sonnet-4-5-20250929": {"input": 300, "output": 1500},
     "claude-3-5-haiku-20241022": {"input": 100, "output": 500},
 }
+
+# Fallback pricing for any model not in MODEL_PRICING.
+# Ensures unknown/third-party models (e.g. Kimi, Llama, Mistral via OpenAI-compat)
+# still get costed and debit credits instead of silently billing 0.
+FALLBACK_PRICING: dict[str, int] = {"input": 200, "output": 800}
 
 # ── Credit conversion ──────────────────────────────────
 CREDITS_PER_CENT: int = 10          # 1 cent of compute = 10 credits
@@ -48,14 +54,17 @@ CREDIT_PACKS: list[CreditPack] = [
 def compute_cost_cents(model: str, input_tokens: int, output_tokens: int) -> int:
     """Compute cost in cents for a single model call.
 
-    Returns 0 if model is not in the pricing table.
+    Uses FALLBACK_PRICING for models not in MODEL_PRICING so unknown/third-party
+    models still get billed. Uses math.ceil so even tiny calls are billed at
+    minimum 1 cent, preventing round-to-zero that silently skips credit debits.
     """
-    pricing = MODEL_PRICING.get(model)
-    if not pricing:
-        return 0
+    pricing = MODEL_PRICING.get(model, FALLBACK_PRICING)
     input_cost = input_tokens * pricing["input"] / 1_000_000
     output_cost = output_tokens * pricing["output"] / 1_000_000
-    return round(input_cost + output_cost)
+    total = input_cost + output_cost
+    if total <= 0:
+        return 0
+    return max(1, math.ceil(total))
 
 
 def cost_cents_to_credits(cost_cents: int) -> int:
@@ -70,8 +79,9 @@ def compute_cost_from_records(records: list) -> int:
     """
     total = 0.0
     for r in records:
-        pricing = MODEL_PRICING.get(r.model)
-        if pricing:
-            total += r.input_tokens * pricing["input"] / 1_000_000
-            total += r.output_tokens * pricing["output"] / 1_000_000
-    return round(total)
+        pricing = MODEL_PRICING.get(r.model, FALLBACK_PRICING)
+        total += r.input_tokens * pricing["input"] / 1_000_000
+        total += r.output_tokens * pricing["output"] / 1_000_000
+    if total <= 0:
+        return 0
+    return max(1, math.ceil(total))

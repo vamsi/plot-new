@@ -10,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { ArtifactGrid } from '@/components/task-detail/artifact-grid'
+import { ArtifactGrid } from '@/components/artifacts'
 import { api } from '@/lib/api'
 import { Paperclip } from 'lucide-react'
 import type { Artifact } from '@/types'

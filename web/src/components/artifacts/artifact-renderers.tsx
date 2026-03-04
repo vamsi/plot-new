@@ -4,7 +4,7 @@
 // for type-specific renderers, with fallback for unknown/edited content.
 // =============================================================================
 
-import { MarkdownMessage } from './markdown-message'
+import { MarkdownMessage } from '@/components/task-detail/markdown-message'
 import { useEffect, useState } from 'react'
 import { hydrateRemoteBlocks } from '@/blocks/hydrate-remote-blocks'
 import { blockRegistry } from '@/lib/block-registry'
@@ -18,7 +18,7 @@ import { GenericRenderer } from '@/blocks/generic-renderer'
 // =============================================================================
 
 function FallbackRenderer({ content }: { content: Record<string, unknown> }) {
-  const text = extractText(content, { jsonFence: true })
+  const text = extractText(content)
   if (text) {
     return <MarkdownMessage content={text} />
   }
