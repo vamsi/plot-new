@@ -350,6 +350,32 @@ export const useAuthStore = create<AuthState>()(
 )
 
 // =============================================================================
+// GLOBAL 401 → LOGOUT
+// =============================================================================
+
+// When any API call gets a 401 that can't be refreshed, reset auth state.
+// Uses setState() directly (not logout()) to avoid re-calling the API.
+// AuthGuard already redirects to /login when isAuthenticated becomes false.
+api.onAuthError(() => {
+  const state = useAuthStore.getState()
+  if (state.isAuthenticated) {
+    useAuthStore.setState({
+      isAuthenticated: false,
+      authChecked: true,
+      user: null,
+      credits: 0,
+      error: null,
+      rateLimitRetryAfter: null,
+      authStep: 'email' as AuthStep,
+      pendingEmail: null,
+      codeExpiresIn: null,
+      isNewUser: false,
+      resolvedInvites: [],
+    })
+  }
+})
+
+// =============================================================================
 // EXPORTS
 // =============================================================================
 

@@ -1,7 +1,7 @@
 """Application configuration."""
 import secrets
 from functools import lru_cache
-from typing import List, Optional
+from typing import List, Literal, Optional
 from pydantic_settings import BaseSettings
 from pydantic import model_validator
 
@@ -40,6 +40,15 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
     ALGORITHM: str = "HS256"
 
+    # Cookie settings for httpOnly JWT storage
+    COOKIE_DOMAIN: Optional[str] = None          # None = current domain (works for localhost)
+    COOKIE_SECURE: bool = False                   # True in production (HTTPS only)
+    COOKIE_SAMESITE: Literal["strict", "lax", "none"] = "lax"
+    COOKIE_PATH: str = "/"
+    ACCESS_COOKIE_NAME: str = "plot_access"
+    REFRESH_COOKIE_NAME: str = "plot_refresh"
+    AUTH_INDICATOR_COOKIE: str = "plot_authed"    # Non-httpOnly, lets JS know user is logged in
+
     @model_validator(mode='after')
     def validate_secret_key_in_production(self) -> 'Settings':
         """Ensure SECRET_KEY is set properly in production."""
@@ -50,6 +59,15 @@ class Settings(BaseSettings):
             raise ValueError(
                 "SECRET_KEY must be set via environment variable in production. "
                 "Generate a secure key with: python -c \"import secrets; print(secrets.token_urlsafe(32))\""
+            )
+
+        if is_production:
+            self.COOKIE_SECURE = True
+
+        if self.COOKIE_SAMESITE == "none" and not self.COOKIE_SECURE:
+            raise ValueError(
+                "COOKIE_SAMESITE='none' requires COOKIE_SECURE=True. "
+                "Browsers reject SameSite=None cookies without the Secure flag."
             )
 
         if is_default_key and not self.DEBUG:

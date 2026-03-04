@@ -88,11 +88,11 @@ class ResolvedInvite(BaseSchema):
 
 
 class VerifyCodeResponse(BaseSchema):
-    """Response after successful code verification."""
+    """Response after successful code verification.
 
-    access_token: str
-    refresh_token: str
-    token_type: str = "bearer"
+    Tokens are delivered via httpOnly cookies — NOT in the response body.
+    """
+
     is_new_user: bool
     resolved_invites: list[ResolvedInvite] = []
 

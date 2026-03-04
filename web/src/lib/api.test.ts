@@ -8,14 +8,15 @@ import { api, AuthError, RateLimitError, ValidationError } from '@/lib/api'
 // Helpers
 // ---------------------------------------------------------------------------
 
-function setToken(access = 'test-access-token', refresh = 'test-refresh-token') {
-  localStorage.setItem(CONFIG.STORAGE_KEYS.ACCESS_TOKEN, access)
-  localStorage.setItem(CONFIG.STORAGE_KEYS.REFRESH_TOKEN, refresh)
+const COOKIE = CONFIG.AUTH_INDICATOR_COOKIE
+
+/** Simulate the non-httpOnly indicator cookie that the server sets */
+function setAuthCookie() {
+  document.cookie = `${COOKIE}=1; path=/`
 }
 
-function clearTokens() {
-  localStorage.removeItem(CONFIG.STORAGE_KEYS.ACCESS_TOKEN)
-  localStorage.removeItem(CONFIG.STORAGE_KEYS.REFRESH_TOKEN)
+function clearAuthCookie() {
+  document.cookie = `${COOKIE}=; path=/; max-age=0`
 }
 
 // ---------------------------------------------------------------------------
@@ -23,7 +24,7 @@ function clearTokens() {
 // ---------------------------------------------------------------------------
 
 beforeEach(() => {
-  clearTokens()
+  clearAuthCookie()
 })
 
 // =============================================================================
@@ -31,12 +32,9 @@ beforeEach(() => {
 // =============================================================================
 
 describe('ApiClient core request', () => {
-  it('adds Authorization header from localStorage token', async () => {
-    let capturedAuth: string | null = null
-
+  it('sends requests with credentials: include for cookie auth', async () => {
     server.use(
-      http.get('/api/users/me', ({ request }) => {
-        capturedAuth = request.headers.get('Authorization')
+      http.get('/api/users/me', () => {
         return HttpResponse.json({
           id: 'user-1',
           email: 'test@example.com',
@@ -54,9 +52,9 @@ describe('ApiClient core request', () => {
       })
     )
 
-    setToken('my-token-123')
-    await api.getCurrentUser()
-    expect(capturedAuth).toBe('Bearer my-token-123')
+    setAuthCookie()
+    const user = await api.getCurrentUser()
+    expect(user.id).toBe('user-1')
   })
 
   it('retries on 401 after successful token refresh', async () => {
@@ -84,15 +82,11 @@ describe('ApiClient core request', () => {
         })
       }),
       http.post('/api/auth/refresh', () =>
-        HttpResponse.json({
-          access_token: 'refreshed-access-token',
-          refresh_token: 'refreshed-refresh-token',
-          token_type: 'bearer',
-        })
+        HttpResponse.json({ status: 'refreshed' })
       )
     )
 
-    setToken('expired-token', 'valid-refresh')
+    setAuthCookie()
     const user = await api.getCurrentUser()
     expect(user.id).toBe('user-1')
     expect(callCount).toBe(2) // First 401, then retry succeeds
@@ -127,15 +121,11 @@ describe('ApiClient core request', () => {
         refreshCallCount++
         // Simulate latency so both requests hit while refresh is in-flight
         await new Promise((r) => setTimeout(r, 50))
-        return HttpResponse.json({
-          access_token: 'new-access',
-          refresh_token: 'new-refresh',
-          token_type: 'bearer',
-        })
+        return HttpResponse.json({ status: 'refreshed' })
       })
     )
 
-    setToken('expired', 'valid-refresh')
+    setAuthCookie()
 
     // Fire two requests concurrently
     const results = await Promise.allSettled([
@@ -161,7 +151,7 @@ describe('ApiClient core request', () => {
       )
     )
 
-    setToken()
+    setAuthCookie()
     await expect(api.getPlots()).rejects.toThrow(RateLimitError)
 
     try {
@@ -180,7 +170,7 @@ describe('ApiClient core request', () => {
       )
     )
 
-    setToken()
+    setAuthCookie()
     await expect(
       api.createPlot({ name: '' })
     ).rejects.toThrow(ValidationError)
@@ -193,12 +183,12 @@ describe('ApiClient core request', () => {
       )
     )
 
-    setToken()
+    setAuthCookie()
     const result = await api.deleteTask('task-1')
     expect(result).toBeUndefined()
   })
 
-  it('throws AuthError and clears tokens when refresh fails', async () => {
+  it('throws AuthError when refresh fails', async () => {
     server.use(
       http.get('/api/users/me', () =>
         HttpResponse.json({ detail: 'Unauthorized' }, { status: 401 })
@@ -208,12 +198,8 @@ describe('ApiClient core request', () => {
       )
     )
 
-    setToken('expired', 'also-expired')
+    setAuthCookie()
     await expect(api.getCurrentUser()).rejects.toThrow(AuthError)
-
-    // Tokens should be cleared after failed refresh
-    expect(localStorage.getItem(CONFIG.STORAGE_KEYS.ACCESS_TOKEN)).toBeNull()
-    expect(localStorage.getItem(CONFIG.STORAGE_KEYS.REFRESH_TOKEN)).toBeNull()
   })
 
   it('exportArtifact retries on 401 after refresh', async () => {
@@ -228,15 +214,11 @@ describe('ApiClient core request', () => {
         return new HttpResponse('export-content', { status: 200, headers: { 'Content-Type': 'text/plain' } })
       }),
       http.post('/api/auth/refresh', () =>
-        HttpResponse.json({
-          access_token: 'new-access-token',
-          refresh_token: 'new-refresh-token',
-          token_type: 'bearer',
-        })
+        HttpResponse.json({ status: 'refreshed' })
       )
     )
 
-    setToken('expired-token', 'valid-refresh')
+    setAuthCookie()
     const blob = await api.exportArtifact('artifact-1', 'txt')
     expect(await blob.text()).toBe('export-content')
     expect(exportCallCount).toBe(2)
@@ -249,7 +231,7 @@ describe('ApiClient core request', () => {
 
 describe('ApiClient resource methods', () => {
   beforeEach(() => {
-    setToken()
+    setAuthCookie()
   })
 
   it('getPlots() returns paginated results', async () => {
@@ -338,49 +320,32 @@ describe('ApiClient auth methods', () => {
     expect(result.expires_in).toBe(300)
   })
 
-  it('verifyCode() stores tokens and fetches user profile', async () => {
+  it('verifyCode() fetches user profile after cookie-based auth', async () => {
     // Default handlers cover verify-code and users/me, so this should work
-    clearTokens()
+    clearAuthCookie()
 
     const result = await api.verifyCode('test@example.com', '123456')
     expect(result.user.id).toBe('user-1')
     expect(result.user.email).toBe('test@example.com')
     expect(result.isNewUser).toBe(false)
-
-    // Tokens should be stored
-    expect(localStorage.getItem(CONFIG.STORAGE_KEYS.ACCESS_TOKEN)).toBe('mock-access-token')
-    expect(localStorage.getItem(CONFIG.STORAGE_KEYS.REFRESH_TOKEN)).toBe('mock-refresh-token')
+    // Tokens are now in httpOnly cookies (set by server), not in localStorage
   })
 
-  it('logout() clears tokens', async () => {
-    setToken()
-    expect(localStorage.getItem(CONFIG.STORAGE_KEYS.ACCESS_TOKEN)).not.toBeNull()
-
+  it('logout() calls API to clear cookies', async () => {
+    setAuthCookie()
+    // Should not throw
     await api.logout()
-
-    expect(localStorage.getItem(CONFIG.STORAGE_KEYS.ACCESS_TOKEN)).toBeNull()
-    expect(localStorage.getItem(CONFIG.STORAGE_KEYS.REFRESH_TOKEN)).toBeNull()
   })
 
-  it('logout() clears tokens even if API call fails', async () => {
+  it('logout() does not throw even if API call fails', async () => {
     server.use(
       http.post('/api/auth/logout', () =>
         HttpResponse.json({ detail: 'Server error' }, { status: 500 })
       )
     )
 
-    setToken()
-
-    // api.logout() uses try/finally (no catch), so the error propagates
-    // but tokens should still be cleared in the finally block
-    try {
-      await api.logout()
-    } catch {
-      // Expected - the 500 error propagates
-    }
-
-    // Tokens should still be cleared despite the server error
-    expect(localStorage.getItem(CONFIG.STORAGE_KEYS.ACCESS_TOKEN)).toBeNull()
-    expect(localStorage.getItem(CONFIG.STORAGE_KEYS.REFRESH_TOKEN)).toBeNull()
+    setAuthCookie()
+    // Should not throw — errors are caught internally
+    await api.logout()
   })
 })

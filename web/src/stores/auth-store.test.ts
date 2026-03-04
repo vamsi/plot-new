@@ -4,6 +4,20 @@ import { CONFIG } from '@/config'
 import { useAuthStore } from '@/stores/auth-store'
 
 // ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+const COOKIE = CONFIG.AUTH_INDICATOR_COOKIE
+
+function setAuthCookie() {
+  document.cookie = `${COOKIE}=1; path=/`
+}
+
+function clearAuthCookie() {
+  document.cookie = `${COOKIE}=; path=/; max-age=0`
+}
+
+// ---------------------------------------------------------------------------
 // Setup
 // ---------------------------------------------------------------------------
 
@@ -22,6 +36,7 @@ beforeEach(() => {
     isNewUser: false,
     resolvedInvites: [],
   })
+  clearAuthCookie()
   localStorage.clear()
 })
 
@@ -97,7 +112,7 @@ describe('sendCode', () => {
 // =============================================================================
 
 describe('verifyCode', () => {
-  it('stores tokens and sets user on success', async () => {
+  it('sets user on success (tokens in httpOnly cookies)', async () => {
     // First set up the pendingEmail (simulate completing sendCode step)
     useAuthStore.setState({ authStep: 'code', pendingEmail: 'test@example.com' })
 
@@ -114,10 +129,7 @@ describe('verifyCode', () => {
     expect(state.user?.name).toBe('Test User')
     expect(state.error).toBeNull()
     expect(state.isLoading).toBe(false)
-
-    // Tokens should be stored
-    expect(localStorage.getItem(CONFIG.STORAGE_KEYS.ACCESS_TOKEN)).toBe('mock-access-token')
-    expect(localStorage.getItem(CONFIG.STORAGE_KEYS.REFRESH_TOKEN)).toBe('mock-refresh-token')
+    // Tokens are now in httpOnly cookies (set by server), not in localStorage
   })
 
   it('returns false when no pending email', async () => {
@@ -155,10 +167,9 @@ describe('verifyCode', () => {
 // =============================================================================
 
 describe('logout', () => {
-  it('clears user and tokens', async () => {
+  it('clears user state on logout', async () => {
     // Set up as authenticated
-    localStorage.setItem(CONFIG.STORAGE_KEYS.ACCESS_TOKEN, 'token')
-    localStorage.setItem(CONFIG.STORAGE_KEYS.REFRESH_TOKEN, 'refresh')
+    setAuthCookie()
     useAuthStore.setState({
       isAuthenticated: true,
       user: {
@@ -179,10 +190,6 @@ describe('logout', () => {
     expect(state.user).toBeNull()
     expect(state.authStep).toBe('email')
     expect(state.credits).toBe(0)
-
-    // Tokens should be cleared
-    expect(localStorage.getItem(CONFIG.STORAGE_KEYS.ACCESS_TOKEN)).toBeNull()
-    expect(localStorage.getItem(CONFIG.STORAGE_KEYS.REFRESH_TOKEN)).toBeNull()
   })
 
   it('clears state even if API logout fails', async () => {
@@ -192,7 +199,7 @@ describe('logout', () => {
       )
     )
 
-    localStorage.setItem(CONFIG.STORAGE_KEYS.ACCESS_TOKEN, 'token')
+    setAuthCookie()
     useAuthStore.setState({
       isAuthenticated: true,
       user: {
@@ -218,9 +225,8 @@ describe('logout', () => {
 // =============================================================================
 
 describe('checkAuth', () => {
-  it('restores session from stored token', async () => {
-    localStorage.setItem(CONFIG.STORAGE_KEYS.ACCESS_TOKEN, 'valid-token')
-    localStorage.setItem(CONFIG.STORAGE_KEYS.REFRESH_TOKEN, 'valid-refresh')
+  it('restores session from indicator cookie', async () => {
+    setAuthCookie()
 
     await useAuthStore.getState().checkAuth()
 
@@ -233,8 +239,8 @@ describe('checkAuth', () => {
     expect(state.isLoading).toBe(false)
   })
 
-  it('sets unauthenticated when no token exists', async () => {
-    // localStorage is clear (no tokens)
+  it('sets unauthenticated when no session cookie exists', async () => {
+    // No indicator cookie set
     await useAuthStore.getState().checkAuth()
 
     const state = useAuthStore.getState()
@@ -244,8 +250,8 @@ describe('checkAuth', () => {
     expect(state.authStep).toBe('email')
   })
 
-  it('sets unauthenticated when token is invalid', async () => {
-    localStorage.setItem(CONFIG.STORAGE_KEYS.ACCESS_TOKEN, 'invalid-token')
+  it('sets unauthenticated when session cookie exists but token is invalid', async () => {
+    setAuthCookie()
 
     server.use(
       http.get('/api/users/me', () =>
@@ -306,7 +312,7 @@ describe('completeOnboarding', () => {
       })
     )
 
-    localStorage.setItem(CONFIG.STORAGE_KEYS.ACCESS_TOKEN, 'token')
+    setAuthCookie()
     const result = await useAuthStore.getState().completeOnboarding({
       fullName: 'Jane Doe',
       role: 'marketer',

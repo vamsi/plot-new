@@ -3,10 +3,11 @@ import logging
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
-from typing import Optional, Any
+from typing import Optional, Any, TypedDict
 import bcrypt
 import jwt
 from jwt.exceptions import PyJWTError as JWTError
+from fastapi.responses import Response
 
 from app.core.config import settings
 
@@ -251,3 +252,67 @@ def get_token_jti(token: str) -> Optional[str]:
         return payload.get("jti")
     except JWTError:
         return None
+
+
+# =============================================================================
+# AUTH COOKIE HELPERS
+# =============================================================================
+
+# Refresh cookie is scoped to auth endpoints only
+REFRESH_COOKIE_PATH = "/api/auth"
+
+
+class AuthTokens(TypedDict):
+    access_token: str
+    refresh_token: str
+    token_type: str
+
+
+def set_auth_cookies(response: Response, tokens: AuthTokens) -> None:
+    """Set httpOnly JWT cookies + a non-httpOnly indicator cookie."""
+    response.set_cookie(
+        key=settings.ACCESS_COOKIE_NAME,
+        value=tokens["access_token"],
+        max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        httponly=True,
+        secure=settings.COOKIE_SECURE,
+        samesite=settings.COOKIE_SAMESITE,
+        path=settings.COOKIE_PATH,
+        domain=settings.COOKIE_DOMAIN,
+    )
+    response.set_cookie(
+        key=settings.REFRESH_COOKIE_NAME,
+        value=tokens["refresh_token"],
+        max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 86400,
+        httponly=True,
+        secure=settings.COOKIE_SECURE,
+        samesite=settings.COOKIE_SAMESITE,
+        path=REFRESH_COOKIE_PATH,
+        domain=settings.COOKIE_DOMAIN,
+    )
+    response.set_cookie(
+        key=settings.AUTH_INDICATOR_COOKIE,
+        value="1",
+        max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 86400,
+        httponly=False,              # JS-readable — just a "probably logged in" hint
+        secure=settings.COOKIE_SECURE,
+        samesite=settings.COOKIE_SAMESITE,
+        path=settings.COOKIE_PATH,
+        domain=settings.COOKIE_DOMAIN,
+    )
+
+
+# Map cookie names to their paths (must match set_auth_cookies)
+_COOKIE_PATHS: dict[str, str] = {
+    settings.REFRESH_COOKIE_NAME: REFRESH_COOKIE_PATH,
+}
+
+
+def clear_auth_cookies(response: Response) -> None:
+    """Clear all auth cookies."""
+    for name in [settings.ACCESS_COOKIE_NAME, settings.REFRESH_COOKIE_NAME, settings.AUTH_INDICATOR_COOKIE]:
+        response.delete_cookie(
+            key=name,
+            path=_COOKIE_PATHS.get(name, settings.COOKIE_PATH),
+            domain=settings.COOKIE_DOMAIN,
+        )

@@ -9,6 +9,8 @@ import { useActivePlotStore } from '@/stores/active-plot-store'
 // Setup
 // ---------------------------------------------------------------------------
 
+const COOKIE = CONFIG.AUTH_INDICATOR_COOKIE
+
 beforeEach(() => {
   usePlotLibraryStore.setState({
     plots: [],
@@ -32,11 +34,11 @@ beforeEach(() => {
     currentView: 'board',
     showInsights: false,
   })
-  localStorage.setItem(CONFIG.STORAGE_KEYS.ACCESS_TOKEN, 'test-token')
-  localStorage.setItem(CONFIG.STORAGE_KEYS.REFRESH_TOKEN, 'test-refresh')
+  document.cookie = `${COOKIE}=1; path=/`
 })
 
 afterEach(() => {
+  document.cookie = `${COOKIE}=; path=/; max-age=0`
   localStorage.clear()
 })
 

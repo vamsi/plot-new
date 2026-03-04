@@ -104,12 +104,6 @@ export class ValidationError extends ApiError {
 // TYPES
 // =============================================================================
 
-export interface AuthTokens {
-  access_token: string
-  refresh_token: string
-  token_type: string
-}
-
 export interface UserResponse {
   id: string
   email: string
@@ -149,9 +143,6 @@ export interface ResolvedInvite {
 }
 
 export interface VerifyCodeResponse {
-  access_token: string
-  refresh_token: string
-  token_type: string
   is_new_user: boolean
   resolved_invites: ResolvedInvite[]
 }
@@ -231,67 +222,42 @@ interface ChatResponse {
 // =============================================================================
 
 /**
- * Manages JWT token storage and refresh operations.
- * Uses localStorage for persistence and implements automatic token deduplication.
+ * Manages JWT auth via httpOnly cookies.
+ * Tokens are stored in httpOnly cookies by the server — JavaScript never touches them.
+ * A non-httpOnly indicator cookie lets us check "probably logged in".
  */
 class TokenManager {
   /** Cached promise to prevent concurrent refresh requests */
-  private refreshPromise: Promise<AuthTokens> | null = null
+  private refreshPromise: Promise<void> | null = null
 
-  /** Retrieves the current access token from localStorage */
-  getAccessToken(): string | null {
-    return localStorage.getItem(CONFIG.STORAGE_KEYS.ACCESS_TOKEN)
-  }
-
-  /** Retrieves the current refresh token from localStorage */
-  getRefreshToken(): string | null {
-    return localStorage.getItem(CONFIG.STORAGE_KEYS.REFRESH_TOKEN)
-  }
-
-  /** Stores both access and refresh tokens in localStorage */
-  setTokens(tokens: AuthTokens): void {
-    localStorage.setItem(CONFIG.STORAGE_KEYS.ACCESS_TOKEN, tokens.access_token)
-    localStorage.setItem(CONFIG.STORAGE_KEYS.REFRESH_TOKEN, tokens.refresh_token)
-  }
-
-  /** Removes all tokens from localStorage (used during logout) */
-  clearTokens(): void {
-    localStorage.removeItem(CONFIG.STORAGE_KEYS.ACCESS_TOKEN)
-    localStorage.removeItem(CONFIG.STORAGE_KEYS.REFRESH_TOKEN)
+  /** Check the non-httpOnly indicator cookie to see if user is probably logged in */
+  hasSession(): boolean {
+    return document.cookie.split('; ').some(c => c === `${CONFIG.AUTH_INDICATOR_COOKIE}=1`)
   }
 
   /**
-   * Refreshes the access token using the refresh token.
+   * Refreshes tokens by calling /auth/refresh.
+   * Cookies are sent automatically — no need to pass refresh_token in body.
    * Implements request deduplication - multiple concurrent calls will share one request.
-   * @throws {AuthError} If refresh token is missing or refresh fails
+   * @throws {AuthError} If refresh fails
    */
-  async refreshTokens(): Promise<AuthTokens> {
+  async refreshTokens(): Promise<void> {
     // Prevent multiple simultaneous refresh requests
     if (this.refreshPromise) {
       return this.refreshPromise
-    }
-
-    const refreshToken = this.getRefreshToken()
-    if (!refreshToken) {
-      throw new AuthError('No refresh token available')
     }
 
     this.refreshPromise = (async () => {
       try {
         const response = await fetch(`${CONFIG.API_BASE_URL}/auth/refresh`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ refresh_token: refreshToken }),
+          credentials: 'include',
+          headers: { 'X-Requested-With': 'XMLHttpRequest' },
         })
 
         if (!response.ok) {
-          this.clearTokens()
           throw new AuthError('Session expired. Please log in again.')
         }
-
-        const tokens: AuthTokens = await response.json()
-        this.setTokens(tokens)
-        return tokens
       } finally {
         this.refreshPromise = null
       }
@@ -319,9 +285,22 @@ const tokenManager = new TokenManager()
  */
 class ApiClient {
   private baseUrl: string
+  private _onAuthError: (() => void) | null = null
 
   constructor(baseUrl: string = CONFIG.API_BASE_URL) {
     this.baseUrl = baseUrl
+  }
+
+  /**
+   * Register a callback that fires on any unrecoverable 401 auth failure.
+   * Only one listener is supported — subsequent calls overwrite the previous.
+   */
+  onAuthError(callback: () => void): void {
+    this._onAuthError = callback
+  }
+
+  private notifyAuthError(): void {
+    this._onAuthError?.()
   }
 
   /**
@@ -356,15 +335,11 @@ class ApiClient {
     const url = `${this.baseUrl}${endpoint}`
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
       ...(options.headers as Record<string, string>),
     }
 
-    const token = tokenManager.getAccessToken()
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`
-    }
-
-    const response = await fetch(url, { ...options, headers })
+    const response = await fetch(url, { ...options, headers, credentials: 'include' })
 
     // Handle rate limiting
     if (response.status === 429) {
@@ -376,16 +351,17 @@ class ApiClient {
     // Handle authentication errors
     if (response.status === 401) {
       // Try to refresh token once
-      if (retry && tokenManager.getRefreshToken()) {
+      if (retry) {
         try {
           await tokenManager.refreshTokens()
           return this.request<T>(endpoint, options, false)
         } catch {
-          // Refresh failed, clear auth state
-          tokenManager.clearTokens()
+          this.notifyAuthError()
           throw new AuthError('Session expired. Please log in again.')
         }
       }
+      // Retry exhausted — permanent auth failure
+      this.notifyAuthError()
       const detail = await this.parseErrorDetail(response, 'Authentication required')
       throw new AuthError(detail)
     }
@@ -423,15 +399,11 @@ class ApiClient {
   ): Promise<Blob> {
     const url = `${this.baseUrl}${endpoint}`
     const headers: Record<string, string> = {
+      'X-Requested-With': 'XMLHttpRequest',
       ...(options.headers as Record<string, string>),
     }
 
-    const token = tokenManager.getAccessToken()
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`
-    }
-
-    const response = await fetch(url, { ...options, headers })
+    const response = await fetch(url, { ...options, headers, credentials: 'include' })
 
     if (response.status === 429) {
       const retryAfter = parseInt(response.headers.get('Retry-After') || '60', 10)
@@ -440,15 +412,16 @@ class ApiClient {
     }
 
     if (response.status === 401) {
-      if (retry && tokenManager.getRefreshToken()) {
+      if (retry) {
         try {
           await tokenManager.refreshTokens()
           return this.requestBlob(endpoint, options, false)
         } catch {
-          tokenManager.clearTokens()
+          this.notifyAuthError()
           throw new AuthError('Session expired. Please log in again.')
         }
       }
+      this.notifyAuthError()
       const detail = await this.parseErrorDetail(response, 'Authentication required')
       throw new AuthError(detail)
     }
@@ -480,22 +453,25 @@ class ApiClient {
     options: RequestInit,
     retry = true,
   ): Promise<Response> {
-    const token = tokenManager.getAccessToken()
     const headers: Record<string, string> = {
+      'X-Requested-With': 'XMLHttpRequest',
       ...(options.headers as Record<string, string>),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     }
 
-    const response = await fetch(url, { ...options, headers })
+    const response = await fetch(url, { ...options, headers, credentials: 'include' })
 
-    if (response.status === 401 && retry && tokenManager.getRefreshToken()) {
-      try {
-        await tokenManager.refreshTokens()
-        return this.authenticatedFetch(url, options, false)
-      } catch {
-        tokenManager.clearTokens()
-        throw new AuthError('Session expired. Please log in again.')
+    if (response.status === 401) {
+      if (retry) {
+        try {
+          await tokenManager.refreshTokens()
+          return this.authenticatedFetch(url, options, false)
+        } catch {
+          this.notifyAuthError()
+          throw new AuthError('Session expired. Please log in again.')
+        }
       }
+      this.notifyAuthError()
+      throw new AuthError('Authentication required')
     }
 
     return response
@@ -521,26 +497,20 @@ class ApiClient {
 
   /**
    * Verifies the code sent to the user's email and completes authentication.
-   * Automatically stores tokens and fetches user profile on success.
+   * Server sets httpOnly auth cookies — JS never touches the tokens.
    * @param email - User's email address
    * @param code - 6-digit verification code
    * @returns User profile and whether this is a new registration
    * @throws {ValidationError} If code is invalid or expired
    */
   async verifyCode(email: string, code: string): Promise<{ user: UserResponse; isNewUser: boolean; resolvedInvites: ResolvedInvite[] }> {
+    // Backend sets httpOnly cookies in the response — browser stores them automatically
     const response = await this.request<VerifyCodeResponse>('/auth/verify-code', {
       method: 'POST',
       body: JSON.stringify({ email, code }),
     })
 
-    // Store tokens
-    tokenManager.setTokens({
-      access_token: response.access_token,
-      refresh_token: response.refresh_token,
-      token_type: response.token_type,
-    })
-
-    // Fetch user profile
+    // Fetch user profile (cookies are now set)
     const user = await this.getCurrentUser()
 
     return { user, isNewUser: response.is_new_user, resolvedInvites: response.resolved_invites || [] }
@@ -549,8 +519,8 @@ class ApiClient {
   async logout(): Promise<void> {
     try {
       await this.request('/auth/logout', { method: 'POST' })
-    } finally {
-      tokenManager.clearTokens()
+    } catch {
+      // Ignore — server clears cookies in the response
     }
   }
 
@@ -573,15 +543,11 @@ class ApiClient {
   }
 
   // ---------------------------------------------------------------------------
-  // Token utilities (exposed for store integration)
+  // Auth utilities
   // ---------------------------------------------------------------------------
 
-  getTokenManager() {
-    return tokenManager
-  }
-
   isAuthenticated(): boolean {
-    return !!tokenManager.getAccessToken()
+    return tokenManager.hasSession()
   }
 
   // ---------------------------------------------------------------------------
@@ -683,42 +649,33 @@ class ApiClient {
 
   /** Fire-and-forget save that survives page unload (refresh/close). */
   flushPlotViews(plotId: string, views: unknown[]): void {
-    const token = tokenManager.getAccessToken()
     fetch(`${this.baseUrl}/plots/${plotId}/views`, {
       method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify(views),
+      credentials: 'include',
       keepalive: true,
     }).catch(() => {})
   }
 
   /** Fire-and-forget overview content save that survives page unload. */
   flushOverviewContent(plotId: string, data: { overview_blob?: Record<string, unknown>; overview_text?: string; overview_html?: string }): void {
-    const token = tokenManager.getAccessToken()
     fetch(`${this.baseUrl}/plots/${plotId}`, {
       method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify(data),
+      credentials: 'include',
       keepalive: true,
     }).catch(() => {})
   }
 
   /** Fire-and-forget plot field save that survives page unload. */
   flushPlotUpdate(plotId: string, data: Record<string, unknown>): void {
-    const token = tokenManager.getAccessToken()
     fetch(`${this.baseUrl}/plots/${plotId}`, {
       method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify(data),
+      credentials: 'include',
       keepalive: true,
     }).catch(() => {})
   }
@@ -1126,7 +1083,7 @@ class ApiClient {
 
     const response = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       credentials: 'include', // send device cookie
       body: JSON.stringify(data),
     })

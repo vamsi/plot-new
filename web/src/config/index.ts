@@ -19,10 +19,11 @@ export const CONFIG = {
   //   Production: https://api.plane.app
   API_BASE_URL: getEnvVar('VITE_API_BASE_URL', '/api'),
 
-  // Storage Keys
+  // Auth indicator cookie name (non-httpOnly hint set by the server)
+  AUTH_INDICATOR_COOKIE: 'plot_authed',
+
+  // Storage Keys (tokens now in httpOnly cookies — only non-auth keys here)
   STORAGE_KEYS: {
-    ACCESS_TOKEN: 'plane_access_token',
-    REFRESH_TOKEN: 'plane_refresh_token',
     THEME: 'plane_theme',
     PREFERENCES: 'plane_preferences',
   },

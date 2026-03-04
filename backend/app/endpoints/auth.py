@@ -1,12 +1,14 @@
 """Authentication routes - passwordless and traditional."""
 from fastapi import APIRouter, Depends, HTTPException, status, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.database import get_db
-from app.core.security import get_token_jti, blacklist_token
+from app.core.security import get_token_jti, blacklist_token, set_auth_cookies, clear_auth_cookies
 from app.schemas import (
     UserResponse,
-    TokenResponse,
     TokenRefresh,
     SendCodeRequest,
     SendCodeResponse,
@@ -73,7 +75,7 @@ async def verify_code(
     Verify the code and authenticate the user.
 
     If the user doesn't exist, a new account is created automatically.
-    Returns access and refresh tokens on success.
+    Tokens are set as httpOnly cookies — they are NOT in the response body.
     """
     client_ip = request.client.host if request.client else "unknown"
     identifier = f"{client_ip}:verify:{data.email}"
@@ -122,37 +124,66 @@ async def verify_code(
     # Create tokens
     tokens = auth_service.create_tokens(user)
 
-    return VerifyCodeResponse(
-        access_token=tokens["access_token"],
-        refresh_token=tokens["refresh_token"],
-        token_type=tokens["token_type"],
+    response_data = VerifyCodeResponse(
         is_new_user=is_new_user,
         resolved_invites=resolved_invites,
     )
+    response = JSONResponse(content=jsonable_encoder(response_data))
+    set_auth_cookies(response, tokens)
+    return response
 
 
 # =============================================================================
 # TOKEN MANAGEMENT
 # =============================================================================
 
-@router.post("/refresh", response_model=TokenResponse)
-async def refresh_token(token_data: TokenRefresh, db: AsyncSession = Depends(get_db)):
+@router.post("/refresh")
+async def refresh_token(
+    request: Request,
+    token_data: TokenRefresh = None,
+    db: AsyncSession = Depends(get_db),
+):
     """
     Refresh access token using refresh token.
 
-    Returns new access and refresh tokens.
+    Reads refresh token from httpOnly cookie first, then request body.
+    Tokens are set as httpOnly cookies — NOT returned in the response body.
     """
-    auth_service = AuthService(db)
+    # Try cookie first, then request body
+    refresh_tok = request.cookies.get(settings.REFRESH_COOKIE_NAME)
+    from_cookie = bool(refresh_tok)
 
-    tokens = await auth_service.refresh_tokens(token_data.refresh_token)
-    if not tokens:
+    if not refresh_tok and token_data:
+        refresh_tok = token_data.refresh_token
+
+    if not refresh_tok:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired refresh token",
+            detail="No refresh token",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    return tokens
+    # CSRF defense-in-depth: require X-Requested-With when using cookie auth
+    if from_cookie and not request.headers.get("x-requested-with"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="CSRF validation failed",
+        )
+
+    auth_service = AuthService(db)
+
+    tokens = await auth_service.refresh_tokens(refresh_tok)
+    if not tokens:
+        response = JSONResponse(
+            status_code=401,
+            content={"detail": "Invalid or expired refresh token"},
+        )
+        clear_auth_cookies(response)
+        return response
+
+    response = JSONResponse(content={"status": "refreshed"})
+    set_auth_cookies(response, tokens)
+    return response
 
 
 @router.post("/logout")
@@ -160,30 +191,49 @@ async def logout(request: Request):
     """
     Logout user.
 
-    Invalidates the token by adding it to the blacklist.
-    The token will be rejected on future requests until it expires.
+    Invalidates both access and refresh tokens by adding them to the blacklist.
+    Clears httpOnly auth cookies.
     """
-    auth_header = request.headers.get("Authorization")
+    # Try cookie first, then Bearer header
+    token = request.cookies.get(settings.ACCESS_COOKIE_NAME)
+    from_cookie = bool(token)
+    if not token:
+        auth_header = request.headers.get("Authorization")
+        if auth_header and auth_header.startswith("Bearer "):
+            token = auth_header[7:]
+
+    # CSRF defense-in-depth: require X-Requested-With when using cookie auth
+    if from_cookie and not request.headers.get("x-requested-with"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="CSRF validation failed",
+        )
+
     blacklisted = False
     jti = None
-
-    if auth_header and auth_header.startswith("Bearer "):
-        token = auth_header[7:]
+    if token:
         jti = get_token_jti(token)
         blacklisted = blacklist_token(token)
 
-    return {
+    # Also blacklist the refresh token so it can't mint new access tokens
+    refresh_tok = request.cookies.get(settings.REFRESH_COOKIE_NAME)
+    if refresh_tok:
+        blacklist_token(refresh_tok)
+
+    response = JSONResponse(content={
         "message": "Logged out successfully",
         "blacklisted": blacklisted,
         "jti": jti,
-    }
+    })
+    clear_auth_cookies(response)
+    return response
 
 
 # =============================================================================
 # LEGACY PASSWORD AUTH (Keep for backwards compatibility or admin users)
 # =============================================================================
 
-@router.post("/login", response_model=TokenResponse, include_in_schema=False)
+@router.post("/login", include_in_schema=False)
 async def login_with_password(
     request: Request,
     email: str,
@@ -234,4 +284,6 @@ async def login_with_password(
 
     login_rate_limiter.record_attempt(identifier, success=True)
     tokens = auth_service.create_tokens(user)
-    return tokens
+    response = JSONResponse(content={"status": "ok"})
+    set_auth_cookies(response, tokens)
+    return response

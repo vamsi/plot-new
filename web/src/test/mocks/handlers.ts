@@ -13,20 +13,13 @@ export const handlers = [
 
   http.post('/api/auth/verify-code', () =>
     HttpResponse.json({
-      access_token: 'mock-access-token',
-      refresh_token: 'mock-refresh-token',
-      token_type: 'bearer',
       is_new_user: false,
       resolved_invites: [],
     })
   ),
 
   http.post('/api/auth/refresh', () =>
-    HttpResponse.json({
-      access_token: 'mock-refreshed-access-token',
-      refresh_token: 'mock-refreshed-refresh-token',
-      token_type: 'bearer',
-    })
+    HttpResponse.json({ status: 'refreshed' })
   ),
 
   http.post('/api/auth/logout', () => new HttpResponse(null, { status: 204 })),
