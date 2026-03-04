@@ -139,6 +139,13 @@ export class HighlightStore {
     this._recompute()
   }
 
+  /** Non-toggling setter for external sync (e.g. PlotPage panel switching tasks) */
+  forceSelect = (id: string | null) => {
+    if (id === this._selectedId) return
+    this._selectedId = id
+    this._recompute()
+  }
+
   setHighlightMode = (mode: HighlightMode) => {
     if (mode === this._highlightMode) return
     this._highlightMode = mode

@@ -6,7 +6,7 @@
 // useSyncExternalStore — only components whose state actually changed re-render.
 //
 // Hover: store.setHovered(id) → ~5-10 nodes re-render (not all N)
-// Click: store.setSelected(id) → same, plus GraphView re-renders for the drawer
+// Click: store.forceSelect(id) → same, plus PlotPage opens the detail panel
 // =============================================================================
 
 import { createContext, useContext, useRef, useCallback, useSyncExternalStore, type ReactNode } from 'react'
@@ -91,5 +91,5 @@ export function useHasActiveHighlight(): boolean {
 
 export function useHighlightActions() {
   const store = useStore()
-  return { onHover: store.setHovered, onSelect: store.setSelected }
+  return { onHover: store.setHovered, onSelect: store.setSelected, forceSelect: store.forceSelect }
 }

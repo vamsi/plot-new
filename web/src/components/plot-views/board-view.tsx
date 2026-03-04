@@ -272,7 +272,7 @@ interface GroupColumnProps {
   onInlineCreate?: (group: TaskGroup, title: string) => Promise<void>
   onOpenCreateDialog?: (group: TaskGroup) => void
   onTaskDelete?: (taskId: string) => void
-  highlightedCardId?: string | null
+  highlightedTaskId?: string | null
   collaborators?: PlotCollaborator[]
   properties?: PropertiesVisibility
   compactMode?: boolean
@@ -283,7 +283,7 @@ interface GroupColumnProps {
   onRefineGroup?: (group: TaskGroup) => void
 }
 
-function GroupColumn({ group, onTaskClick, onTaskUpdate, onInlineCreate, onOpenCreateDialog, onTaskDelete, highlightedCardId, collaborators, properties, compactMode, propertyDefinitions, onPropertyValueChange, isNoneGroup, onArtifactClick, onRefineGroup }: GroupColumnProps) {
+function GroupColumn({ group, onTaskClick, onTaskUpdate, onInlineCreate, onOpenCreateDialog, onTaskDelete, highlightedTaskId, collaborators, properties, compactMode, propertyDefinitions, onPropertyValueChange, isNoneGroup, onArtifactClick, onRefineGroup }: GroupColumnProps) {
   const { setNodeRef, isOver } = useDroppable({
     id: `group:${group.id}`,
     data: { type: 'group', groupId: group.id },
@@ -366,7 +366,7 @@ function GroupColumn({ group, onTaskClick, onTaskUpdate, onInlineCreate, onOpenC
                       onClick={() => onTaskClick(task.id)}
                       onUpdate={updates => onTaskUpdate(task.id, updates)}
                       onDelete={onTaskDelete}
-                      isHighlighted={highlightedCardId === task.id}
+                      isHighlighted={highlightedTaskId === task.id}
                       collaborators={collaborators}
                       properties={properties}
                       compactMode={compactMode}
@@ -457,7 +457,7 @@ function getTaskFieldValue(task: Task, fieldKey: string): string | undefined {
 // BOARD VIEW (Main Export)
 // =============================================================================
 
-export function BoardView({ tasks, onTaskClick, highlightedCardId, onTaskUpdate: onTaskUpdateProp, onTaskCreate: _onTaskCreate, onTaskCreateFull, onTaskDelete, collaborators, properties, compactMode, propertyDefinitions, viewSettings, onPropertyValueChange, onRefineGroup }: LayoutProps) {
+export function BoardView({ tasks, onTaskClick, highlightedTaskId, onTaskUpdate: onTaskUpdateProp, onTaskCreate: _onTaskCreate, onTaskCreateFull, onTaskDelete, collaborators, properties, compactMode, propertyDefinitions, viewSettings, onPropertyValueChange, onRefineGroup }: LayoutProps) {
   const [localTasks, setLocalTasks] = useState(tasks)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -671,7 +671,7 @@ export function BoardView({ tasks, onTaskClick, highlightedCardId, onTaskUpdate:
                 onInlineCreate={onTaskCreateFull ? handleInlineCreate : undefined}
                 onOpenCreateDialog={onTaskCreateFull ? handleOpenCreateDialog : undefined}
                 onTaskDelete={onTaskDelete ? (taskId) => onTaskDelete(taskId) : undefined}
-                highlightedCardId={highlightedCardId}
+                highlightedTaskId={highlightedTaskId}
                 collaborators={collaborators}
                 properties={properties}
                 compactMode={compactMode}

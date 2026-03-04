@@ -41,7 +41,7 @@ export interface LayoutProps {
   /** Optional: Display tasks in compact mode */
   compactMode?: boolean
   /** Optional: Task ID to highlight with glow effect */
-  highlightedCardId?: string | null
+  highlightedTaskId?: string | null
   /** Optional: Callback to persist task updates to the API */
   onTaskUpdate?: (taskId: string, updates: Partial<Task>) => void
   /** Optional: Quick-add a task (title only) in a group */

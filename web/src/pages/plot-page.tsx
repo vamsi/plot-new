@@ -18,6 +18,7 @@ const GridView = lazy(() => import('@/components/plot-views/grid-view').then(m =
 const GraphView = lazy(() => import('@/components/plot-views/graph/graph-view').then(m => ({ default: m.GraphView })))
 import { OutlineView } from '@/components/outline'
 import { InlineTaskDetail } from '@/components/task-detail'
+const TaskDetailPanel = lazy(() => import('@/components/task-detail/task-detail-panel').then(m => ({ default: m.TaskDetailPanel })))
 import {
   PlotHeader,
   ViewTabs,
@@ -34,7 +35,7 @@ const ArtifactsGalleryDialog = lazy(() => import('@/components/artifacts/artifac
 import { Logo } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { blockRegistry } from '@/lib/block-registry'
-import { AGENT_PANEL } from '@/constants'
+import { AGENT_PANEL, TASK_PANEL } from '@/constants'
 import { useActivePlotStore } from '@/stores/active-plot-store'
 import { usePlotCollaborationStore } from '@/stores/plot-collaboration-store'
 import { usePlotConfigStore } from '@/stores/plot-config-store'
@@ -119,6 +120,13 @@ export function PlotPage() {
   const [agentWidth, setAgentWidth] = useState<number>(AGENT_PANEL.DEFAULT_WIDTH)
   const [isResizing, setIsResizing] = useState(false)
   const [highlightedTaskId, setHighlightedTaskId] = useState<string | null>(null)
+
+  // Task detail panel state
+  const [panelTaskId, setPanelTaskId] = useState<string | null>(null)
+  const [panelWidth, setPanelWidth] = useState<number>(TASK_PANEL.DEFAULT_WIDTH)
+  const [isPanelResizing, setIsPanelResizing] = useState(false)
+  const agentPanelRef = useRef<HTMLElement>(null)
+  const panelRef = useRef<HTMLElement>(null)
 
   // Agent context state
   const [agentContext, setAgentContext] = useState<AgentContext>({
@@ -279,6 +287,7 @@ export function PlotPage() {
       // Try matching by task key (e.g. "MC-1") or by UUID
       const task = plot.tasks.find(c => c.key === taskRef || c.id === taskRef)
       if (task) {
+        setPanelTaskId(null) // Close panel when navigating to full detail
         setAgentContext(prev => ({ ...prev, taskId: task.id, taskTitle: task.title }))
       }
     } else if (!taskRef) {
@@ -305,42 +314,102 @@ export function PlotPage() {
   }, [])
 
   // Resize handler for agent panel (always left side)
+  // Uses direct DOM mutation during drag to avoid re-rendering the entire tree.
+  // Only commits the final width to React state on mouseUp.
   useEffect(() => {
     if (!isResizing) return
 
     const doc = containerRef.current?.ownerDocument ?? document
     doc.body.style.userSelect = 'none'
+    doc.body.style.cursor = 'col-resize'
 
     const handleMouseMove = (e: MouseEvent) => {
-      const newWidth = e.clientX
-      setAgentWidth(Math.min(AGENT_PANEL.MAX_WIDTH, Math.max(AGENT_PANEL.MIN_WIDTH, newWidth)))
+      const panel = agentPanelRef.current
+      if (!panel) return
+      const clamped = Math.min(AGENT_PANEL.MAX_WIDTH, Math.max(AGENT_PANEL.MIN_WIDTH, e.clientX))
+      panel.style.width = `${clamped}px`
     }
 
-    const handleMouseUp = () => setIsResizing(false)
+    const handleMouseUp = () => {
+      const panel = agentPanelRef.current
+      if (panel) setAgentWidth(panel.getBoundingClientRect().width)
+      setIsResizing(false)
+    }
 
     doc.addEventListener('mousemove', handleMouseMove)
     doc.addEventListener('mouseup', handleMouseUp)
     return () => {
       doc.body.style.userSelect = ''
+      doc.body.style.cursor = ''
       doc.removeEventListener('mousemove', handleMouseMove)
       doc.removeEventListener('mouseup', handleMouseUp)
     }
   }, [isResizing])
 
+  // Resize handler for task detail panel (right side)
+  // Uses direct DOM mutation during drag to avoid re-rendering the entire tree.
+  // Only commits the final width to React state on mouseUp.
+  useEffect(() => {
+    if (!isPanelResizing) return
+
+    const doc = containerRef.current?.ownerDocument ?? document
+    doc.body.style.userSelect = 'none'
+    doc.body.style.cursor = 'col-resize'
+
+    const handleMouseMove = (e: MouseEvent) => {
+      const container = containerRef.current
+      const panel = panelRef.current
+      if (!container || !panel) return
+      const containerRight = container.getBoundingClientRect().right
+      const clamped = Math.min(TASK_PANEL.MAX_WIDTH, Math.max(TASK_PANEL.MIN_WIDTH, containerRight - e.clientX))
+      panel.style.width = `${clamped}px`
+    }
+
+    const handleMouseUp = () => {
+      // Read final width from DOM and commit to state
+      const panel = panelRef.current
+      if (panel) setPanelWidth(panel.getBoundingClientRect().width)
+      setIsPanelResizing(false)
+    }
+
+    doc.addEventListener('mousemove', handleMouseMove)
+    doc.addEventListener('mouseup', handleMouseUp)
+    return () => {
+      doc.body.style.userSelect = ''
+      doc.body.style.cursor = ''
+      doc.removeEventListener('mousemove', handleMouseMove)
+      doc.removeEventListener('mouseup', handleMouseUp)
+    }
+  }, [isPanelResizing])
+
   // Handlers
   const handleTaskClick = useCallback(
     (taskId: string) => {
-      // Find the task to get its title and key
       const task = plot?.tasks.find(c => c.id === taskId)
       if (task) {
-        setAgentContext(prev => ({ ...prev, taskId: task.id, taskTitle: task.title }))
-        // Navigate to task route using plot key and task key
-        const plotRef = currentPlot?.key || plotId
-        navigate(`/plots/${plotRef}/tasks/${task.key}`, { state: { withinPlot: true } })
+        setPanelTaskId(task.id)
+        // Don't set agentContext.taskId — panel is a lightweight preview.
+        // Sidecar stays in its current mode (plot-level threads).
       }
     },
-    [plot?.tasks, currentPlot?.key, plotId, navigate]
+    [plot?.tasks]
   )
+
+  const handlePanelClose = useCallback(() => {
+    setPanelTaskId(null)
+  }, [])
+
+  const handlePanelExpand = useCallback((taskId: string) => {
+    const task = plot?.tasks.find(c => c.id === taskId)
+    if (task) {
+      setPanelTaskId(null)
+      // Only set agent context when expanding to full detail — this is
+      // what triggers the sidecar to switch to task-level threads.
+      setAgentContext(prev => ({ ...prev, taskId: task.id, taskTitle: task.title }))
+      const plotRef = currentPlot?.key || plotId
+      navigate(`/plots/${plotRef}/tasks/${task.key}`, { state: { withinPlot: true } })
+    }
+  }, [plot?.tasks, currentPlot?.key, plotId, navigate])
 
   useEffect(() => {
     withinPlotRef.current = !!location.state?.withinPlot
@@ -359,6 +428,7 @@ export function PlotPage() {
   const handleContextChange = useCallback((context: AgentContext) => {
     setAgentContext(context)
     if (!context.taskId) {
+      setPanelTaskId(null)
       const plotRef = currentPlot?.key || plotId
       navigate(`/plots/${plotRef}`, { replace: true })
     }
@@ -458,7 +528,7 @@ export function PlotPage() {
     )
   }
 
-  const isInlineTaskOpen = !!agentContext.taskId
+  const isInlineTaskOpen = !!routeTaskId && !!agentContext.taskId
 
   // Layout component based on active view's layout
   const LayoutComponent = activeView ? getLayoutComponent(activeView.layout) ?? LAYOUT_COMPONENTS.board : LAYOUT_COMPONENTS.board
@@ -480,6 +550,12 @@ export function PlotPage() {
     plotStartDate: currentPlot?.start_date,
     onRefineGroup: handleRefineGroup,
   }
+
+  // Graph-specific props — only passed when the active layout is 'graph'
+  const graphProps = activeView?.layout === 'graph' ? {
+    selectedTaskId: panelTaskId,
+    onTaskDeselect: handlePanelClose,
+  } : {}
 
   return (
     <div
@@ -591,7 +667,7 @@ export function PlotPage() {
       <div className="flex-1 overflow-hidden flex">
         {/* Agent Panel (Left) */}
         {showAgent ? (
-          <aside style={{ width: agentWidth }} className="flex-shrink-0 relative">
+          <aside ref={agentPanelRef} style={{ width: agentWidth }} className="flex-shrink-0 relative">
             {/* Resize Handle */}
             <div
               onMouseDown={() => setIsResizing(true)}
@@ -650,90 +726,117 @@ export function PlotPage() {
         )}
 
         {/* Main View Area */}
-        <div className={cn('flex-1 flex flex-col overflow-hidden min-w-0', showInsights && 'mr-0')}>
-          {isInlineTaskOpen ? (
-            /* Inline Task Detail */
-            <InlineTaskDetail
-              taskId={agentContext.taskId!}
-              refreshKey={taskRefreshKey}
-              onBack={handleInlineTaskBack}
-              onTaskClick={handleTaskClick}
-              onTaskUpdated={() => {
-                // Refresh plot tasks
-                if (plotId) {
-                  api.getTasks(plotId)
-                    .then(tasks => useActivePlotStore.getState().setTasks(tasks))
-                    .catch(() => {})
-                }
-              }}
-              onArtifactCreated={() => {
-                if (agentContext.taskId) {
-                  api.getArtifacts(agentContext.taskId)
-                    .then(setTaskArtifacts)
-                    .catch(() => {})
-                }
-              }}
-              propertyDefinitions={currentPlot?.property_definitions}
-              onPropertyValueChange={handlePropertyValueChange}
-              plotId={plotId}
-              collaborators={collaborators}
-            />
-          ) : (
-            <>
-              {/* View bar — tabs + tools in one row */}
-              <div className="flex items-center gap-2 border-b border-border px-5 bg-background h-12 flex-shrink-0">
-                <ViewTabs
-                  views={views}
-                  activeViewId={activeViewId}
-                  onViewSelect={(viewId) => {
-                    // Clear outline param when selecting a regular view
-                    if (isOutlineActive) {
-                      setSearchParams(prev => {
-                        prev.delete('view')
-                        return prev
-                      })
-                    }
-                    handleViewSelect(viewId)
-                  }}
-                  onViewUpdate={handleViewUpdate}
-                  onViewCreate={handleViewCreate}
-                  onViewDelete={handleViewDelete}
-                  isOutlineActive={isOutlineActive}
-                  onOutlineSelect={handleOutlineSelect}
-                />
-                {activeView && !isOutlineActive && (
-                  <div className="ml-auto flex-shrink-0">
-                    <ViewToolbar
-                      config={activeView.config}
-                      onConfigChange={handleConfigChange}
-                      resultCount={sortedTasks.length}
-                      totalCount={plot.tasks.length}
-                      propertyDefinitions={currentPlot?.property_definitions}
+        <div className={cn('flex-1 flex overflow-hidden min-w-0', showInsights && 'mr-0')}>
+          {/* Content column */}
+          <div className="flex-1 flex flex-col overflow-hidden min-w-0">
+            {isInlineTaskOpen ? (
+              /* Inline Task Detail */
+              <InlineTaskDetail
+                taskId={agentContext.taskId!}
+                refreshKey={taskRefreshKey}
+                onBack={handleInlineTaskBack}
+                onTaskClick={handleTaskClick}
+                onTaskUpdated={() => {
+                  // Refresh plot tasks
+                  if (plotId) {
+                    api.getTasks(plotId)
+                      .then(tasks => useActivePlotStore.getState().setTasks(tasks))
+                      .catch(() => {})
+                  }
+                }}
+                onArtifactCreated={() => {
+                  if (agentContext.taskId) {
+                    api.getArtifacts(agentContext.taskId)
+                      .then(setTaskArtifacts)
+                      .catch(() => {})
+                  }
+                }}
+                propertyDefinitions={currentPlot?.property_definitions}
+                onPropertyValueChange={handlePropertyValueChange}
+                plotId={plotId}
+                collaborators={collaborators}
+              />
+            ) : (
+              <>
+                {/* View bar — tabs + tools in one row */}
+                <div className="flex items-center gap-2 border-b border-border px-5 bg-background h-12 flex-shrink-0">
+                  <ViewTabs
+                    views={views}
+                    activeViewId={activeViewId}
+                    onViewSelect={(viewId) => {
+                      // Clear outline param when selecting a regular view
+                      if (isOutlineActive) {
+                        setSearchParams(prev => {
+                          prev.delete('view')
+                          return prev
+                        })
+                      }
+                      handleViewSelect(viewId)
+                    }}
+                    onViewUpdate={handleViewUpdate}
+                    onViewCreate={handleViewCreate}
+                    onViewDelete={handleViewDelete}
+                    isOutlineActive={isOutlineActive}
+                    onOutlineSelect={handleOutlineSelect}
+                  />
+                  {activeView && !isOutlineActive && (
+                    <div className="ml-auto flex-shrink-0">
+                      <ViewToolbar
+                        config={activeView.config}
+                        onConfigChange={handleConfigChange}
+                        resultCount={sortedTasks.length}
+                        totalCount={plot.tasks.length}
+                        propertyDefinitions={currentPlot?.property_definitions}
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {/* Content area */}
+                {isOutlineActive ? (
+                  <div className="flex-1 overflow-hidden relative bg-background-secondary">
+                    <OutlineView
+                      plotId={plotId!}
+                      plot={currentPlot!}
+                      tasks={plot.tasks}
+                      artifacts={outlineArtifacts}
+                      onTaskClick={handleTaskClick}
+                      onArtifactsChanged={refetchOutlineArtifacts}
                     />
                   </div>
+                ) : (
+                  <div className="flex-1 overflow-hidden bg-background-secondary">
+                    <Suspense fallback={null}>
+                      <LayoutComponent {...layoutProps} {...graphProps} />
+                    </Suspense>
+                  </div>
                 )}
-              </div>
+              </>
+            )}
+          </div>
 
-              {/* Content area */}
-              {isOutlineActive ? (
-                <div className="flex-1 overflow-hidden relative bg-background-secondary">
-                  <OutlineView
-                    plotId={plotId!}
-                    plot={currentPlot!}
-                    tasks={plot.tasks}
-                    artifacts={outlineArtifacts}
-                    onTaskClick={handleTaskClick}
-                    onArtifactsChanged={refetchOutlineArtifacts}
-                  />
-                </div>
-              ) : (
-                <div className="flex-1 overflow-hidden bg-background-secondary">
-                  <Suspense fallback={null}>
-                    <LayoutComponent {...layoutProps} />
-                  </Suspense>
-                </div>
-              )}
-            </>
+          {/* Task Detail Panel (Right) */}
+          {panelTaskId && !isInlineTaskOpen && (
+            <aside
+              ref={panelRef}
+              style={{ width: panelWidth, contain: 'layout paint' }}
+              className="flex-shrink-0 border-l border-border bg-background flex flex-col overflow-hidden relative animate-in slide-in-from-right-4 duration-200"
+            >
+              <Suspense fallback={null}>
+                <TaskDetailPanel
+                  taskId={panelTaskId}
+                  onClose={handlePanelClose}
+                  onExpand={handlePanelExpand}
+                  onTaskClick={handleTaskClick}
+                  onTaskUpdate={handleTaskUpdate}
+                  onResizeStart={() => setIsPanelResizing(true)}
+                  propertyDefinitions={currentPlot?.property_definitions}
+                  onPropertyValueChange={handlePropertyValueChange}
+                  plotId={plotId}
+                  collaborators={collaborators}
+                />
+              </Suspense>
+            </aside>
           )}
         </div>
 

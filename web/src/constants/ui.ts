@@ -19,6 +19,12 @@ export const AGENT_PANEL = {
   COLLAPSED_HEIGHT: 44,
 } as const
 
+export const TASK_PANEL = {
+  MIN_WIDTH: 380,
+  MAX_WIDTH: 700,
+  DEFAULT_WIDTH: 480,
+} as const
+
 export const INSIGHTS_PANEL = {
   WIDTH: 320,
 } as const

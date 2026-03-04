@@ -9,6 +9,7 @@ export type { LayoutDefinition, ViewDefinition } from './layouts'
 export {
   // Panel dimensions
   AGENT_PANEL,
+  TASK_PANEL,
   INSIGHTS_PANEL,
   // Task dimensions
   TASK_ROW_HEIGHT,
