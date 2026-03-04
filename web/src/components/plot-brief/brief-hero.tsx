@@ -1,5 +1,5 @@
 // =============================================================================
-// PLAN BRIEF HERO
+// PLOT BRIEF HERO
 // Full-width gradient hero with title, tagline, and key metadata
 // Designed to pass the "screenshot test" — visually stunning enough to share
 // =============================================================================

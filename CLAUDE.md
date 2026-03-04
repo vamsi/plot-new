@@ -296,14 +296,14 @@ components/
 │   ├── outline-view.tsx
 │   ├── outline-artifacts.tsx  # Artifact gallery in outline (was outline-deliverables)
 │   └── ...
-├── plan-brief/           # Public shared plan brief
+├── plot-brief/           # Public shared plot brief
 │   ├── index.ts
 │   ├── brief-artifacts.tsx    # Artifact gallery in public brief (was brief-deliverables)
 │   └── ...
 ├── ui/                   # shadcn/radix primitives (don't modify unless necessary)
 ├── artifacts-gallery-dialog.tsx  # Full-screen modal to browse all plot artifacts
 ├── agent-sidecar.tsx     # AI agent panel (left sidebar in PlotPage)
-├── kit-ready-view.tsx    # Execution kit landing after generation (with clickable artifact previews)
+├── plot-ready-view.tsx   # Plot ready landing after generation (with clickable artifact previews)
 ├── app-layout.tsx        # Authenticated app shell
 ├── app-sidebar.tsx       # Navigation sidebar
 ├── icons.tsx             # All custom SVG icons

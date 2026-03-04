@@ -262,7 +262,7 @@ export function ShareDialog({ open, onOpenChange, plotId, plotName }: ShareDialo
                   rel="noopener noreferrer"
                   className="text-[10px] text-primary hover:underline flex-shrink-0"
                 >
-                  Plan Brief
+                  Plot Brief
                 </a>
               </div>
 

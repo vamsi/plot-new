@@ -1,6 +1,6 @@
 // =============================================================================
-// PLAN BRIEF ARTIFACTS
-// Execution Kit gallery — rich artifact previews that look professional
+// PLOT BRIEF ARTIFACTS
+// Artifact gallery — rich artifact previews that look professional
 // =============================================================================
 
 import { cn } from '@/lib/utils'
@@ -51,7 +51,7 @@ export function BriefArtifacts({ artifacts }: BriefArtifactsProps) {
       <div className="brief-container py-14">
         <div className="flex items-center justify-between mb-8">
           <div className="flex items-center gap-3">
-            <h2 className="brief-section-heading">Execution Kit</h2>
+            <h2 className="brief-section-heading">Artifacts</h2>
             <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-primary/10 text-primary tabular-nums">
               {artifacts.length}
             </span>

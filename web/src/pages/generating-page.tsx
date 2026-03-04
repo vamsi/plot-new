@@ -953,13 +953,13 @@ export function GeneratingPage() {
             }
             break
           }
-          case 'kit_started': {
+          case 'starter_artifact_started': {
             const total = (data?.total as number) || 0
             setArtifactTotal(total)
             setShowReadyView(true)
             break
           }
-          case 'kit_artifact_complete': {
+          case 'starter_artifact_complete': {
             const artifact: PlotReadyArtifact = {
               artifact_id: String(data?.artifact_id || ''),
               artifact_title: String(data?.artifact_title || 'Artifact'),
@@ -972,11 +972,11 @@ export function GeneratingPage() {
             setReadyArtifacts(prev => [...prev, artifact])
             break
           }
-          case 'kit_artifact_failed':
+          case 'starter_artifact_failed':
             // Decrement expected total so progress stays accurate
             setArtifactTotal(prev => Math.max(0, prev - 1))
             break
-          case 'kit_complete':
+          case 'starter_artifact_done':
             // All artifacts generated — total is finalized
             break
           case 'error':

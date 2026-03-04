@@ -1,5 +1,5 @@
 // =============================================================================
-// PLAN BRIEF EXECUTIVE SUMMARY
+// PLOT BRIEF EXECUTIVE SUMMARY
 // AI-generated strategic overview — polished consulting-firm aesthetic
 // =============================================================================
 

@@ -1,7 +1,7 @@
 export { BriefHero } from './brief-hero'
 export { BriefExecutiveSummary } from './brief-executive-summary'
 export { BriefRoadmap } from './brief-roadmap'
-export { BriefGroupCards, BriefPhaseCards } from './brief-phase-cards'
+export { BriefGroupCards } from './brief-phase-cards'
 export { BriefMetrics } from './brief-metrics'
 export { BriefArtifacts } from './brief-artifacts'
 export { BriefFooter } from './brief-footer'

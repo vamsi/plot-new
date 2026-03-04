@@ -1,5 +1,5 @@
 // =============================================================================
-// PLAN BRIEF ROADMAP
+// PLOT BRIEF ROADMAP
 // Infographic-quality horizontal timeline showing groups as connected milestones
 // =============================================================================
 

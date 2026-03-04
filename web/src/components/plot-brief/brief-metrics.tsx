@@ -1,5 +1,5 @@
 // =============================================================================
-// PLAN BRIEF METRICS
+// PLOT BRIEF METRICS
 // Visual metrics dashboard — infographic-quality stat cards
 // =============================================================================
 

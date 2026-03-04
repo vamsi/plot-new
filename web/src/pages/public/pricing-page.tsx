@@ -35,7 +35,7 @@ const PLANS = [
     description: 'For professionals and small teams',
     features: [
       'Unlimited plots',
-      'Advanced AI generation with artifact kit',
+      'Advanced AI generation with artifacts',
       'AI chat on tasks and plots',
       'Priority support',
       'Custom templates',

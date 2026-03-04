@@ -1,6 +1,6 @@
 // =============================================================================
-// PLAN BRIEF PAGE
-// Beautiful, shareable, magazine-style plan brief — the viral loop.
+// PLOT BRIEF PAGE
+// Beautiful, shareable, magazine-style plot brief — the viral loop.
 // Route: /brief/:shareToken
 // =============================================================================
 
@@ -21,14 +21,14 @@ import {
   BriefArtifacts,
   BriefFooter,
   BriefShareBar,
-} from '@/components/plan-brief'
+} from '@/components/plot-brief'
 import type { SharedPlot, SharedTask, SharedArtifact, SharedPlotWithTasks } from '@/types'
 
 // =============================================================================
 // MAIN PAGE
 // =============================================================================
 
-export function PlanBriefPage() {
+export function PlotBriefPage() {
   const { shareToken } = useParams<{ shareToken: string }>()
   const navigate = useNavigate()
   const { isAuthenticated } = useAuthStore()
@@ -56,8 +56,8 @@ export function PlanBriefPage() {
         setArtifacts(data.artifacts)
         setGroupStats(data.group_stats)
       } catch (err) {
-        console.error('Failed to fetch plan brief:', err)
-        setError('This plan brief does not exist or has been removed.')
+        console.error('Failed to fetch plot brief:', err)
+        setError('This plot brief does not exist or has been removed.')
       } finally {
         setIsLoading(false)
       }
@@ -111,7 +111,7 @@ export function PlanBriefPage() {
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="text-center">
           <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-muted-foreground text-sm">Loading plan brief...</p>
+          <p className="text-muted-foreground text-sm">Loading plot brief...</p>
         </div>
       </div>
     )
@@ -128,7 +128,7 @@ export function PlanBriefPage() {
               <path d="M12 8v4M12 16h.01" />
             </svg>
           </div>
-          <h1 className="text-xl font-semibold text-foreground mb-2">Plan Not Found</h1>
+          <h1 className="text-xl font-semibold text-foreground mb-2">Plot Not Found</h1>
           <p className="text-muted-foreground mb-6">{error}</p>
           <Link to="/" className="text-primary hover:underline">Go to homepage</Link>
         </div>

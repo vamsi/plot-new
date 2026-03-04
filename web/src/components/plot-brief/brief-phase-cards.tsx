@@ -1,5 +1,5 @@
 // =============================================================================
-// PLAN BRIEF GROUP CARDS
+// PLOT BRIEF GROUP CARDS
 // Professional group cards with progress visualization and key tasks
 // =============================================================================
 
@@ -160,6 +160,3 @@ function ProgressRing({
     </svg>
   )
 }
-
-// Backward-compatible export alias
-export { BriefGroupCards as BriefPhaseCards }

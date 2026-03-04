@@ -1223,13 +1223,13 @@ async def _run_generation(
                     logger.warning(f"[BG] Failed to record usage for {req_type}: {e}")
             await db.commit()
 
-            # ── Select kit artifacts before emitting complete ──
-            kit_hints = _select_kit_artifacts(task_data_list)
+            # ── Select starter artifacts before emitting complete ──
+            starter_artifact_hints = _select_starter_artifacts(task_data_list)
 
             # ── Document shape fallback: ensure hero artifact exists ──
-            if classification.output_shape == "document" and not kit_hints and task_data_list:
+            if classification.output_shape == "document" and not starter_artifact_hints and task_data_list:
                 first_task = task_data_list[0]
-                kit_hints = [{
+                starter_artifact_hints = [{
                     "task_title": first_task["title"],
                     "task_id": first_task["id"],
                     "type": "document",
@@ -1262,18 +1262,18 @@ async def _run_generation(
                     "groups": option_labels,
                     "warnings": validation.warnings,
                     "risks": validation.risks,
-                    "kit_total": len(kit_hints),
+                    "starter_artifact_total": len(starter_artifact_hints),
                 },
             })
 
-            # ── Phase 6: Execution Kit — generate artifacts in background ──
-            if kit_hints:
-                logger.info(f"[BG] ══ Execution Kit: {len(kit_hints)} artifacts ══")
-                task.emit({"type": "kit_started", "data": {"total": len(kit_hints)}})
+            # ── Phase 6: Starter Artifacts — generate artifacts in background ──
+            if starter_artifact_hints:
+                logger.info(f"[BG] ══ Starter Artifacts: {len(starter_artifact_hints)} artifacts ══")
+                task.emit({"type": "starter_artifact_started", "data": {"total": len(starter_artifact_hints)}})
 
                 # Create engine instance for artifact generation
                 from app.ai.engine import DecompositionEngine
-                kit_engine = DecompositionEngine()
+                starter_engine = DecompositionEngine()
 
                 # Build title→task_data mapping for context
                 title_to_task_data = {td["title"]: td for td in task_data_list}
@@ -1287,25 +1287,25 @@ async def _run_generation(
                 title_to_db_task = {t.title: t for t in db_tasks}
                 all_task_titles = [t.title for t in db_tasks]
 
-                kit_semaphore = asyncio.Semaphore(5)
-                kit_generated = 0
-                kit_failed = 0
+                starter_semaphore = asyncio.Semaphore(5)
+                starter_artifacts_generated = 0
+                starter_artifacts_failed = 0
 
-                async def _generate_kit_artifact(idx: int, hint: dict):
-                    nonlocal kit_generated, kit_failed
+                async def _generate_starter_artifact(idx: int, hint: dict):
+                    nonlocal starter_artifacts_generated, starter_artifacts_failed
                     artifact_title = hint["title"]
                     artifact_type = hint["type"]
                     task_title = hint["task_title"]
 
                     try:
-                        async with kit_semaphore:
+                        async with starter_semaphore:
                             db_task = title_to_db_task.get(task_title)
                             if not db_task:
-                                logger.warning(f"[BG] Kit artifact: task '{task_title}' not found in DB, skipping")
-                                kit_failed += 1
+                                logger.warning(f"[BG] Starter artifact: task '{task_title}' not found in DB, skipping")
+                                starter_artifacts_failed += 1
                                 task.emit({
-                                    "type": "kit_artifact_failed",
-                                    "data": {"artifact_title": artifact_title, "current": idx + 1, "total": len(kit_hints)},
+                                    "type": "starter_artifact_failed",
+                                    "data": {"artifact_title": artifact_title, "current": idx + 1, "total": len(starter_artifact_hints)},
                                 })
                                 return
 
@@ -1314,7 +1314,7 @@ async def _run_generation(
 
                             # Use a fresh DB session per artifact
                             async with async_session_maker() as art_db:
-                                artifact = await kit_engine.generate_artifact_with_context(
+                                artifact = await starter_engine.generate_artifact_with_context(
                                     db=art_db,
                                     task_id=db_task.id,
                                     user_id=user_id,
@@ -1329,7 +1329,7 @@ async def _run_generation(
                                     plot_id=plot.id,
                                 )
 
-                            kit_generated += 1
+                            starter_artifacts_generated += 1
 
                             # Build type config for the event
                             type_config = {
@@ -1343,7 +1343,7 @@ async def _run_generation(
                             config = type_config.get(artifact_type, {"label": "Custom", "color": "#6B7280"})
 
                             task.emit({
-                                "type": "kit_artifact_complete",
+                                "type": "starter_artifact_complete",
                                 "data": {
                                     "task_id": str(db_task.id),
                                     "task_title": task_title,
@@ -1354,29 +1354,29 @@ async def _run_generation(
                                     "type_color": config["color"],
                                     "preview_content": artifact.preview_content,
                                     "current": idx + 1,
-                                    "total": len(kit_hints),
+                                    "total": len(starter_artifact_hints),
                                 },
                             })
-                            logger.info(f"[BG]   Kit artifact {idx + 1}/{len(kit_hints)}: '{artifact_title}' OK")
+                            logger.info(f"[BG]   Starter artifact {idx + 1}/{len(starter_artifact_hints)}: '{artifact_title}' OK")
 
                     except Exception as e:
-                        kit_failed += 1
-                        logger.warning(f"[BG]   Kit artifact {idx + 1}/{len(kit_hints)}: '{artifact_title}' FAILED: {e}")
+                        starter_artifacts_failed += 1
+                        logger.warning(f"[BG]   Starter artifact {idx + 1}/{len(starter_artifact_hints)}: '{artifact_title}' FAILED: {e}")
                         task.emit({
-                            "type": "kit_artifact_failed",
-                            "data": {"artifact_title": artifact_title, "current": idx + 1, "total": len(kit_hints)},
+                            "type": "starter_artifact_failed",
+                            "data": {"artifact_title": artifact_title, "current": idx + 1, "total": len(starter_artifact_hints)},
                         })
 
                 await asyncio.gather(
-                    *[_generate_kit_artifact(idx, hint) for idx, hint in enumerate(kit_hints)],
+                    *[_generate_starter_artifact(idx, hint) for idx, hint in enumerate(starter_artifact_hints)],
                     return_exceptions=True,
                 )
 
                 task.emit({
-                    "type": "kit_complete",
-                    "data": {"total_generated": kit_generated, "total_failed": kit_failed},
+                    "type": "starter_artifact_done",
+                    "data": {"total_generated": starter_artifacts_generated, "total_failed": starter_artifacts_failed},
                 })
-                logger.info(f"[BG]   Kit complete: {kit_generated} generated, {kit_failed} failed")
+                logger.info(f"[BG]   Starter artifacts complete: {starter_artifacts_generated} generated, {starter_artifacts_failed} failed")
 
         except Exception as e:
             logger.error(f"[BG] Generation failed for plot {task.plot_id}: {e}", exc_info=True)
@@ -1396,8 +1396,8 @@ async def _run_generation(
             task._new_event.set()  # Wake up stream_events so it sees done=True
 
 
-def _select_kit_artifacts(task_data_list: list[dict], max_artifacts: int = 10) -> list[dict]:
-    """Select top artifacts for the execution kit, maximizing type and group diversity."""
+def _select_starter_artifacts(task_data_list: list[dict], max_artifacts: int = 10) -> list[dict]:
+    """Select top starter artifacts, maximizing type and group diversity."""
     candidates = []
     for td in task_data_list:
         for hint in td.get("artifact_hints", []):
