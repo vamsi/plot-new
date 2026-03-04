@@ -44,7 +44,6 @@ export function PropertiesSection({ plotId }: { plotId: string }) {
 
       <AddPropertyPopover
         plotId={plotId}
-        existingProperties={currentPlot?.property_definitions ?? []}
         trigger={
           <button className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors py-1">
             <Plus className="size-4" />

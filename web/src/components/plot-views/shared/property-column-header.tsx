@@ -153,6 +153,7 @@ export function PropertyColumnHeader({
         ) : (
           <DropdownMenuItem
             onClick={handleDeleteClick}
+            onSelect={e => e.preventDefault()}
             className="text-destructive focus:text-destructive"
           >
             <Trash2 size={12} className="mr-2" />

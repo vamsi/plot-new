@@ -49,7 +49,7 @@ export function SelectOptionEditor({ propertyId, options }: SelectOptionEditorPr
   }
 
   return (
-    <div className="space-y-1">
+    <div className="space-y-1 max-h-[200px] overflow-y-auto">
       {sorted.map(opt => (
         <OptionRow
           key={opt.id}

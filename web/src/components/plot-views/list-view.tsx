@@ -51,6 +51,7 @@ import {
   getProgressColorClass,
   getStatusConfig,
   STATUS_OPTIONS,
+  INLINE_PROPERTY_MAX_WIDTH,
   DoneCheckbox,
   PriorityEditor,
   DueDateEditor,
@@ -149,7 +150,7 @@ function TaskRow({
 
       {/* Custom property editors — editable inline chips */}
       {inlineProps.map(pd => (
-        <div key={pd.id} className="flex-shrink-0 hidden sm:block" onClick={e => e.stopPropagation()}>
+        <div key={pd.id} className={cn("flex-shrink-0 hidden sm:block", INLINE_PROPERTY_MAX_WIDTH)} onClick={e => e.stopPropagation()}>
           <CustomPropertyEditor
             variant="compact"
             definition={pd}

@@ -894,7 +894,7 @@ export function GridView({
             {/* Add property */}
             {plotId && (
               <div className="w-10 flex-shrink-0 h-full flex items-center justify-center">
-                <AddPropertyPopover plotId={plotId} existingProperties={propertyDefinitions ?? []} align="end" />
+                <AddPropertyPopover plotId={plotId} align="end" />
               </div>
             )}
           </div>

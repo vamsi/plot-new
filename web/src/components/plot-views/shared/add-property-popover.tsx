@@ -1,18 +1,26 @@
 // =============================================================================
 // ADD PROPERTY POPOVER
 // The Notion-like "+" button for creating new custom properties.
+// Shows a type picker, then a dialog to set the name before creating.
 // =============================================================================
 
 import { useState } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Plus } from 'lucide-react'
-import { useActivePlotStore } from '@/stores/active-plot-store'
+import { toast } from 'sonner'
 import { usePlotConfigStore } from '@/stores/plot-config-store'
 import type { PropertyDefinition } from '@/types'
 import { PROPERTY_TYPE_CONFIG } from './constants'
-import { SelectOptionEditor } from './select-option-editor'
 import { toSlug } from './utils'
 
 // =============================================================================
@@ -21,7 +29,6 @@ import { toSlug } from './utils'
 
 interface AddPropertyPopoverProps {
   plotId: string
-  existingProperties: PropertyDefinition[]
   onPropertyCreated?: (prop: PropertyDefinition) => void
   trigger?: React.ReactNode
   align?: 'start' | 'end'
@@ -33,77 +40,112 @@ interface AddPropertyPopoverProps {
 
 export function AddPropertyPopover({
   plotId,
-  existingProperties,
   onPropertyCreated,
   trigger,
   align = 'start',
 }: AddPropertyPopoverProps) {
   const [open, setOpen] = useState(false)
-  const [step, setStep] = useState<'type' | 'configure'>('type')
-  const [createdProp, setCreatedProp] = useState<PropertyDefinition | null>(null)
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [selectedType, setSelectedType] = useState<string | null>(null)
   const [name, setName] = useState('')
-  const { createProperty, updateProperty } = usePlotConfigStore()
-  const currentPlot = useActivePlotStore(s => s.currentPlot)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const { createProperty } = usePlotConfigStore()
 
-  const handleReset = () => {
-    setStep('type')
-    setCreatedProp(null)
+  const handleSelectType = (type: string) => {
+    setSelectedType(type)
     setName('')
-  }
-
-  const handleSelectType = async (type: string) => {
-    const defaultName = `${PROPERTY_TYPE_CONFIG[type].label} ${existingProperties.filter(p => !p.is_system).length + 1}`
-    setName(defaultName)
-    const slug = toSlug(defaultName)
-
-    const prop = await createProperty(plotId, {
-      name: defaultName,
-      slug,
-      property_type: type,
-    })
-
-    if (prop) {
-      setCreatedProp(prop)
-      setStep('configure')
-      onPropertyCreated?.(prop)
-    }
-  }
-
-  const handleDone = async () => {
-    if (createdProp && name.trim() && name.trim() !== createdProp.name) {
-      await updateProperty(createdProp.id, { name: name.trim() })
-    }
     setOpen(false)
-    handleReset()
+    setDialogOpen(true)
   }
 
-  // Get the latest version of the property from the current plan
-  const latestProp = createdProp
-    ? currentPlot?.property_definitions?.find(p => p.id === createdProp.id) || createdProp
-    : null
+  const handleSave = async () => {
+    const trimmedName = name.trim()
+    if (!trimmedName || !selectedType || isSubmitting) return
+
+    setIsSubmitting(true)
+    try {
+      const prop = await createProperty(plotId, {
+        name: trimmedName,
+        slug: toSlug(trimmedName),
+        property_type: selectedType,
+      })
+      setDialogOpen(false)
+      if (prop) onPropertyCreated?.(prop)
+    } catch {
+      toast.error('Failed to create property')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const handleDialogOpenChange = (nextOpen: boolean) => {
+    setDialogOpen(nextOpen)
+    if (!nextOpen) {
+      setSelectedType(null)
+      setName('')
+    }
+  }
+
+  const typeLabel = selectedType ? PROPERTY_TYPE_CONFIG[selectedType]?.label : ''
 
   return (
-    <Popover open={open} onOpenChange={v => { setOpen(v); if (!v) handleReset() }}>
-      <PopoverTrigger asChild>
-        {trigger || (
-          <button className="flex items-center justify-center w-7 h-7 rounded hover:bg-muted transition-colors text-muted-foreground hover:text-foreground">
-            <Plus size={14} />
-          </button>
-        )}
-      </PopoverTrigger>
-      <PopoverContent align={align} side="bottom" className="w-72 p-0 max-h-[80vh] overflow-y-auto" sideOffset={8} collisionPadding={16}>
-        {step === 'type' ? (
+    <>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          {trigger || (
+            <button className="flex items-center justify-center w-7 h-7 rounded hover:bg-muted transition-colors text-muted-foreground hover:text-foreground">
+              <Plus size={14} />
+            </button>
+          )}
+        </PopoverTrigger>
+        <PopoverContent align={align} side="bottom" className="w-72 p-0" sideOffset={8} collisionPadding={16}>
           <TypeSelectionStep onSelect={handleSelectType} />
-        ) : (
-          <ConfigureStep
-            property={latestProp!}
-            name={name}
-            onNameChange={setName}
-            onDone={handleDone}
-          />
-        )}
-      </PopoverContent>
-    </Popover>
+        </PopoverContent>
+      </Popover>
+
+      <Dialog open={dialogOpen} onOpenChange={handleDialogOpenChange}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>New {typeLabel} Property</DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            <div>
+              <label className="text-sm font-medium text-foreground mb-1.5 block">
+                Name <span className="text-destructive">*</span>
+              </label>
+              <Input
+                autoFocus
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSave() } }}
+                placeholder="e.g. Priority Score, Region, Owner..."
+              />
+            </div>
+          </div>
+
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="ghost" size="sm">Cancel</Button>
+            </DialogClose>
+            <Button
+              size="sm"
+              onClick={handleSave}
+              disabled={!name.trim() || isSubmitting}
+            >
+              {isSubmitting ? (
+                <>
+                  <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin mr-2" />
+                  Creating...
+                </>
+              ) : (
+                'Save'
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }
 
@@ -141,60 +183,3 @@ function TypeSelectionStep({ onSelect }: { onSelect: (type: string) => void }) {
   )
 }
 
-// =============================================================================
-// CONFIGURE STEP
-// =============================================================================
-
-function ConfigureStep({
-  property,
-  name,
-  onNameChange,
-  onDone,
-}: {
-  property: PropertyDefinition
-  name: string
-  onNameChange: (name: string) => void
-  onDone: () => void
-}) {
-  const typeConfig = PROPERTY_TYPE_CONFIG[property.property_type]
-  const isSelect = property.property_type === 'select' || property.property_type === 'multi_select'
-
-  return (
-    <div className="p-3 space-y-3">
-      {/* Type badge */}
-      <div className="flex items-center gap-2">
-        {typeConfig && <typeConfig.icon size={14} className="text-muted-foreground" />}
-        <span className="text-xs text-muted-foreground">{typeConfig?.label} property</span>
-      </div>
-
-      {/* Name input */}
-      <div className="space-y-1">
-        <label className="text-xs font-medium text-muted-foreground">Name</label>
-        <Input
-          value={name}
-          onChange={e => onNameChange(e.target.value)}
-          placeholder="Property name"
-          className="h-8 text-sm"
-          autoFocus
-          onKeyDown={e => { if (e.key === 'Enter') onDone() }}
-        />
-      </div>
-
-      {/* Select options editor */}
-      {isSelect && (
-        <div className="space-y-1">
-          <label className="text-xs font-medium text-muted-foreground">Options</label>
-          <SelectOptionEditor
-            propertyId={property.id}
-            options={property.options || []}
-          />
-        </div>
-      )}
-
-      {/* Done button */}
-      <div className="flex justify-end pt-1">
-        <Button size="sm" onClick={onDone}>Done</Button>
-      </div>
-    </div>
-  )
-}

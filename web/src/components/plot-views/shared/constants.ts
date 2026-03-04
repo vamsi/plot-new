@@ -68,6 +68,9 @@ export const OPTION_COLORS = [
   '#6b7280', '#78716c',
 ]
 
+/** Max width for inline property editors in compact list rows. */
+export const INLINE_PROPERTY_MAX_WIDTH = 'max-w-[160px]'
+
 /** @deprecated Use OPTION_COLORS instead */
 export const PHASE_COLORS = OPTION_COLORS
 

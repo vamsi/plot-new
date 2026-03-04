@@ -49,7 +49,6 @@ export function ExtendedProperties({
     return (
       <AddPropertyPopover
         plotId={plotId}
-        existingProperties={propertyDefinitions}
         trigger={
           <button className="flex items-center gap-1.5 text-xs text-muted-foreground/40 hover:text-muted-foreground transition-colors py-1">
             <PlusIcon size={12} /> Add a property
@@ -114,7 +113,6 @@ export function ExtendedProperties({
           {plotId && (
             <AddPropertyPopover
               plotId={plotId}
-              existingProperties={propertyDefinitions}
               trigger={
                 <button className="rounded-lg border border-dashed border-border/50 px-3 py-2.5 min-w-0 hover:border-border hover:bg-muted/20 transition-colors text-left flex flex-col justify-center">
                   <div className="flex items-center gap-1.5 text-xs text-muted-foreground/40 hover:text-muted-foreground transition-colors">
