@@ -2,7 +2,7 @@
 // READ-ONLY GRAPH VIEW — dependency DAG for shared/public plot pages
 // Reuses the same dagre layout, ReactFlow rendering, and highlight store
 // as the editable graph view — but without the edit drawer or task mutations.
-// Click a task → calls onTaskClick (opens the shared page's detail panel).
+// Click a task → opens an inline side-panel drawer alongside the graph.
 // =============================================================================
 
 import { useMemo, useCallback } from 'react'
@@ -24,7 +24,9 @@ import {
   useHighlightMode,
   useHasActiveHighlight,
   useHighlightActions,
+  useHighlightSelectedId,
 } from '@/components/plot-views/graph/graph-highlight-context'
+import { ReadOnlyGraphTaskDrawer } from './read-only-task-detail'
 import type { ReadOnlyViewProps } from './read-only-views'
 
 // =============================================================================
@@ -39,10 +41,11 @@ const proOptions = { hideAttribution: true }
 // INNER VIEW (consumes highlight context)
 // =============================================================================
 
-function ReadOnlyGraphInner({ tasks, onTaskClick }: ReadOnlyViewProps) {
+function ReadOnlyGraphInner({ tasks, propertyDefinitions, artifacts = [] }: ReadOnlyViewProps) {
   const [highlightMode, setHighlightMode] = useHighlightMode()
   const hasActiveHighlight = useHasActiveHighlight()
   const { onSelect } = useHighlightActions()
+  const selectedId = useHighlightSelectedId()
 
   const { nodes, edges } = useMemo(() => {
     return computeGraphLayout(tasks)
@@ -50,19 +53,23 @@ function ReadOnlyGraphInner({ tasks, onTaskClick }: ReadOnlyViewProps) {
 
   const hasLinkedTasks = nodes.length > 0
 
+  const selectedTask = useMemo(() => {
+    if (!selectedId) return null
+    return tasks.find(t => t.id === selectedId) ?? null
+  }, [selectedId, tasks])
+
   const handleNodeClick = useCallback((_event: React.MouseEvent, node: Node) => {
     onSelect(node.id)
-    const task = tasks.find(t => t.id === node.id)
-    if (task) onTaskClick(task)
-  }, [onSelect, tasks, onTaskClick])
+  }, [onSelect])
 
   const handlePaneClick = useCallback(() => {
     onSelect(null)
   }, [onSelect])
 
   return (
-    <div className="h-full flex flex-col">
-      <div className={cn('flex-1 min-h-0', !hasLinkedTasks && 'flex items-center justify-center')}>
+    <div className="h-full flex">
+      {/* Graph canvas — shrinks when drawer is open */}
+      <div className={cn('flex-1 min-w-0', !hasLinkedTasks && 'flex items-center justify-center')}>
         {hasLinkedTasks ? (
           <ReactFlow
             nodes={nodes}
@@ -96,6 +103,16 @@ function ReadOnlyGraphInner({ tasks, onTaskClick }: ReadOnlyViewProps) {
           </div>
         )}
       </div>
+
+      {/* Inline task detail drawer */}
+      {selectedTask && (
+        <ReadOnlyGraphTaskDrawer
+          task={selectedTask}
+          artifacts={artifacts}
+          propertyDefinitions={propertyDefinitions}
+          onClose={handlePaneClick}
+        />
+      )}
     </div>
   )
 }

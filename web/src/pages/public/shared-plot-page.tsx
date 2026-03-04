@@ -20,8 +20,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { Download, Table, FileCode, Calendar, X, AlignLeft, AlertCircle } from 'lucide-react'
+import { Download, Table, FileCode, X, AlertCircle } from 'lucide-react'
 import { exportPlotAsCSV, exportPlotAsMarkdown } from '@/lib/export'
 import {
   ReadOnlyListView,
@@ -35,12 +34,10 @@ import {
   OutlineReadOnly,
   OutlineModeToggle,
 } from '@/components/outline'
-import { ArtifactRenderer } from '@/components/task-detail'
-import { MarkdownMessage } from '@/components/task-detail/markdown-message'
+import { TaskDetailContent, ArtifactDialog } from './read-only-task-detail'
 import { ReadOnlyPropertyValue } from './read-only-property-value'
 import { groupTasks, formatShortDate, comparePropertyValues } from '@/components/plot-views/shared/utils'
 import { getStatusConfig, getPriorityConfig } from '@/components/plot-views/shared/constants'
-import { getArtifactTypeConfig, StatusIcon } from '@/components/outline/outline-shared'
 import { TASK } from '@/constants/ui'
 import type { SharedPlotWithTasks, SharedTask, SharedArtifact, SharedView, PropertyDefinition } from '@/types'
 
@@ -166,18 +163,8 @@ function getVisibleCustomProperties(
 
 
 // =============================================================================
-// SHARED TASK DETAIL PANEL
+// TASK DETAIL PANEL — full-page overlay (used for non-graph views)
 // =============================================================================
-
-/** Type accent colors matching the app's artifact grid */
-const TYPE_ACCENTS: Record<string, { bg: string; border: string }> = {
-  spreadsheet: { bg: 'bg-emerald-500/5', border: 'border-emerald-500/10' },
-  document: { bg: 'bg-blue-500/5', border: 'border-blue-500/10' },
-  checklist: { bg: 'bg-amber-500/5', border: 'border-amber-500/10' },
-  email: { bg: 'bg-purple-500/5', border: 'border-purple-500/10' },
-  visual: { bg: 'bg-pink-500/5', border: 'border-pink-500/10' },
-  code: { bg: 'bg-indigo-500/5', border: 'border-indigo-500/10' },
-}
 
 interface TaskDetailPanelProps {
   task: SharedTask
@@ -187,163 +174,42 @@ interface TaskDetailPanelProps {
 }
 
 function TaskDetailPanel({ task, artifacts, propertyDefinitions, onClose }: TaskDetailPanelProps) {
-  const taskArtifacts = artifacts.filter(a => a.task_id === task.id)
-  const statusCfg = getStatusConfig(task.status)
-  const priorityCfg = getPriorityConfig(task.priority)
-  const customProps = propertyDefinitions.filter(pd => !pd.is_system)
-
   const [openArtifact, setOpenArtifact] = useState<SharedArtifact | null>(null)
 
   return (
     <>
-    <div className="fixed inset-0 z-50">
-      <div
-        className="absolute inset-0 bg-background/80 backdrop-blur-xs"
-        onClick={onClose}
-      />
-      <div className="absolute right-0 top-0 bottom-0 w-full max-w-2xl bg-background border-l border-border shadow-xl animate-slide-in-right overflow-hidden flex flex-col">
-        {/* Header with close */}
-        <div className="flex items-start justify-between gap-4 p-6 pb-0">
-          <h2 className="text-xl font-semibold text-foreground">{task.title}</h2>
-          <button
-            onClick={onClose}
-            className="p-1 rounded-md hover:bg-muted transition-colors text-muted-foreground flex-shrink-0"
-            aria-label="Close"
-          >
-            <X size={20} />
-          </button>
-        </div>
-
-        <ScrollArea className="flex-1">
-          <div className="p-6 space-y-5">
-            {/* 1. Artifacts — clickable tiles matching the app's grid */}
-            {taskArtifacts.length > 0 && (
-              <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
-                {taskArtifacts.map(artifact => {
-                  const typeKey = artifact.artifact_type_key ?? String(artifact.artifact_type)
-                  const config = getArtifactTypeConfig(artifact)
-                  const accent = TYPE_ACCENTS[typeKey]
-                  return (
-                    <button
-                      key={artifact.id}
-                      onClick={() => setOpenArtifact(artifact)}
-                      className={cn(
-                        'text-left w-full rounded-xl border hover:border-primary/30 hover:shadow-sm',
-                        'transition-all p-3.5 flex flex-col gap-2 h-[150px]',
-                        accent ? cn(accent.bg, accent.border) : 'border-border bg-card',
-                      )}
-                    >
-                      <div className="flex items-center gap-2">
-                        <span className={cn('w-7 h-7 rounded-md flex items-center justify-center text-sm flex-shrink-0', config.bg)}>
-                          {config.icon}
-                        </span>
-                        <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground truncate">
-                          {artifact.type_label || artifact.artifact_type}
-                        </span>
-                      </div>
-                      <span className="text-xs font-semibold text-foreground line-clamp-2">{artifact.title}</span>
-                    </button>
-                  )
-                })}
-              </div>
-            )}
-
-            {/* 2. Properties — grid of PropertyBlock cards matching the app */}
-            <div>
-              <div className="flex items-center gap-3 mb-3">
-                <div className="flex-1 h-px bg-border/40" />
-                <span className="text-[10px] uppercase tracking-widest text-muted-foreground/40">Details</span>
-                <div className="flex-1 h-px bg-border/40" />
-              </div>
-              <div className="grid grid-cols-2 lg:grid-cols-3 gap-2">
-                {/* Status */}
-                <div className="rounded-lg bg-muted/30 px-3 py-2.5">
-                  <div className="text-[10px] font-medium text-muted-foreground/50 uppercase tracking-wider mb-1.5">Status</div>
-                  <div className="flex items-center gap-2 text-[13px] text-foreground">
-                    <StatusIcon status={task.status} />
-                    <span>{statusCfg.label}</span>
-                  </div>
-                </div>
-                {/* Priority */}
-                <div className="rounded-lg bg-muted/30 px-3 py-2.5">
-                  <div className="text-[10px] font-medium text-muted-foreground/50 uppercase tracking-wider mb-1.5">Priority</div>
-                  {task.priority && priorityCfg ? (
-                    <div className="flex items-center gap-2 text-[13px]">
-                      <div className={cn('priority-dot', `priority-dot-${task.priority}`)} />
-                      <span className="text-foreground capitalize">{priorityCfg.label}</span>
-                    </div>
-                  ) : (
-                    <span className="text-[13px] text-muted-foreground/50">None</span>
-                  )}
-                </div>
-                {/* Due date */}
-                <div className="rounded-lg bg-muted/30 px-3 py-2.5">
-                  <div className="text-[10px] font-medium text-muted-foreground/50 uppercase tracking-wider mb-1.5">Due date</div>
-                  {task.due_date ? (
-                    <div className="flex items-center gap-2 text-[13px] text-foreground">
-                      <Calendar className="w-3.5 h-3.5 text-muted-foreground/50" />
-                      <span>{formatShortDate(task.due_date)}</span>
-                    </div>
-                  ) : (
-                    <span className="text-[13px] text-muted-foreground/50">None</span>
-                  )}
-                </div>
-                {/* Custom properties */}
-                {customProps.map(pd => {
-                  const pv = task.properties?.[pd.id]
-                  return (
-                    <div key={pd.id} className="rounded-lg bg-muted/30 px-3 py-2.5">
-                      <div className="text-[10px] font-medium text-muted-foreground/50 uppercase tracking-wider mb-1.5">{pd.name}</div>
-                      <ReadOnlyPropertyValue value={pv} definition={pd} size="md" />
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-
-            {/* 3. Description */}
-            {task.description && (
-              <div>
-                <div className="flex items-center gap-2 mb-2">
-                  <AlignLeft size={14} className="text-muted-foreground" />
-                  <span className="text-sm font-medium text-muted-foreground">Description</span>
-                </div>
-                <div className="text-sm text-muted-foreground leading-relaxed">
-                  <MarkdownMessage content={task.description} />
-                </div>
-              </div>
-            )}
+      <div className="fixed inset-0 z-50">
+        <div
+          className="absolute inset-0 bg-background/80 backdrop-blur-xs"
+          onClick={onClose}
+        />
+        <div className="absolute right-0 top-0 bottom-0 w-full max-w-2xl bg-background border-l border-border shadow-xl animate-slide-in-right overflow-hidden flex flex-col">
+          {/* Header with close */}
+          <div className="flex items-start justify-between gap-4 p-6 pb-0">
+            <h2 className="text-xl font-semibold text-foreground">{task.title}</h2>
+            <button
+              onClick={onClose}
+              className="p-1 rounded-md hover:bg-muted transition-colors text-muted-foreground flex-shrink-0"
+              aria-label="Close"
+            >
+              <X size={20} />
+            </button>
           </div>
-        </ScrollArea>
+
+          <ScrollArea className="flex-1">
+            <div className="p-6">
+              <TaskDetailContent
+                task={task}
+                artifacts={artifacts}
+                propertyDefinitions={propertyDefinitions}
+                onArtifactOpen={setOpenArtifact}
+              />
+            </div>
+          </ScrollArea>
+        </div>
       </div>
 
-    </div>
-
-    {/* Artifact full-content modal — rendered outside the fixed panel so scroll works */}
-    {openArtifact && (() => {
-      const artifactCfg = getArtifactTypeConfig(openArtifact)
-      return (
-      <Dialog open onOpenChange={(open) => { if (!open) setOpenArtifact(null) }}>
-        <DialogContent className="sm:max-w-3xl max-h-[80vh] flex flex-col gap-0 p-0 z-[60]">
-          <div className="px-5 pt-5 pb-3 pr-10 flex items-center gap-3 flex-shrink-0">
-            <span className={cn('w-8 h-8 rounded-md flex items-center justify-center text-base flex-shrink-0', artifactCfg.bg)}>
-              {artifactCfg.icon}
-            </span>
-            <DialogTitle className="text-base font-semibold truncate">{openArtifact.title}</DialogTitle>
-            <span className="text-[10px] font-medium text-muted-foreground bg-muted px-2 py-0.5 rounded uppercase tracking-wider flex-shrink-0">
-              {openArtifact.type_label || openArtifact.artifact_type}
-            </span>
-          </div>
-          <div className="overflow-y-auto px-5 pb-5">
-            <ArtifactRenderer
-              type={openArtifact.artifact_type_key ?? String(openArtifact.artifact_type)}
-              content={openArtifact.content}
-            />
-          </div>
-        </DialogContent>
-      </Dialog>
-      )
-    })()}
+      <ArtifactDialog artifact={openArtifact} onClose={() => setOpenArtifact(null)} />
     </>
   )
 }
@@ -359,6 +225,65 @@ interface ReadOnlyBoardViewProps {
   viewSettings: ReturnType<typeof getViewSettings>
   primaryPropertyId?: string
   visibleCustomProperties: PropertyDefinition[]
+}
+
+/** Max custom properties shown inline before collapsing (matches authenticated board) */
+const MAX_VISIBLE_CARD_PROPS = 3
+
+/**
+ * Build a flat list of visible property entries for a board card,
+ * mirroring the authenticated card's rendering order:
+ * system props (priority, due_date) first, then custom props.
+ * Status is excluded (redundant with column grouping).
+ */
+function getCardPropertyEntries(
+  task: SharedTask,
+  viewSettings: ReturnType<typeof getViewSettings>,
+  visibleCustomProperties: PropertyDefinition[],
+) {
+  const entries: Array<{ key: string; render: React.ReactNode }> = []
+
+  // System: status + priority + due date combined into one compact row
+  // (matches authenticated card's rendering where system props share a row)
+  const showStatus = viewSettings.properties.status !== false && viewSettings.groupBy !== 'status'
+  const showPriority = viewSettings.properties.priority !== false && !!task.priority
+  const showDueDate = viewSettings.properties.due_date !== false && !!task.due_date
+
+  if (showStatus || showPriority || showDueDate) {
+    const statusCfg = getStatusConfig(task.status)
+    const priorityCfg = showPriority ? getPriorityConfig(task.priority) : null
+    entries.push({
+      key: 'sys:row',
+      render: (
+        <span className="flex items-center gap-2 flex-wrap">
+          {showStatus && (
+            <span className={cn('status-badge', statusCfg.badgeClass)}>{statusCfg.label}</span>
+          )}
+          {showPriority && (
+            <span className="flex items-center gap-1">
+              <span className={cn('priority-dot', `priority-dot-${task.priority}`)} />
+              <span className="text-xs text-muted-foreground capitalize">{priorityCfg?.label}</span>
+            </span>
+          )}
+          {showDueDate && (
+            <span className="text-xs text-muted-foreground ml-auto">{formatShortDate(task.due_date!)}</span>
+          )}
+        </span>
+      ),
+    })
+  }
+
+  // Custom properties
+  for (const pd of visibleCustomProperties) {
+    const pv = task.properties?.[pd.id]
+    if (!pv) continue
+    entries.push({
+      key: pd.id,
+      render: <ReadOnlyPropertyValue value={pv} definition={pd} />,
+    })
+  }
+
+  return entries
 }
 
 function ReadOnlyBoardView({
@@ -377,10 +302,6 @@ function ReadOnlyBoardView({
       primaryPropertyId,
     })
   }, [tasks, viewSettings.groupBy, propertyDefinitions, primaryPropertyId])
-
-  const showStatus = viewSettings.properties.status !== false
-  const showPriority = viewSettings.properties.priority !== false
-  const showDueDate = viewSettings.properties.due_date !== false
 
   return (
     <div className="h-full flex flex-col">
@@ -409,7 +330,9 @@ function ReadOnlyBoardView({
                 <div className="space-y-2">
                   {group.tasks.map(task => {
                     const isDone = task.status === 'done'
-                    const statusCfg = getStatusConfig(task.status)
+                    const entries = getCardPropertyEntries(task, viewSettings, visibleCustomProperties)
+                    const inlineProps = entries.slice(0, MAX_VISIBLE_CARD_PROPS)
+                    const overflowCount = Math.max(0, entries.length - MAX_VISIBLE_CARD_PROPS)
                     return (
                       <div
                         key={task.id}
@@ -418,42 +341,27 @@ function ReadOnlyBoardView({
                         tabIndex={0}
                         role="button"
                         className={cn(
-                          'rounded-xl border border-border/40 bg-background p-3 cursor-pointer',
-                          'shadow-sm hover:shadow-md transition-shadow',
-                          isDone && 'opacity-60',
+                          'task-card cursor-pointer overflow-hidden rounded-xl',
+                          isDone && 'task-done',
                         )}
                       >
                         <h4 className={cn(
-                          'text-[13px] font-medium text-foreground leading-snug',
-                          !viewSettings.compactMode && 'mb-2',
-                          isDone && 'line-through text-muted-foreground',
+                          'task-title leading-snug text-truncate-2',
+                          inlineProps.length > 0 && !viewSettings.compactMode && 'mb-3',
+                          isDone && 'task-title-done',
                         )}>
                           {task.title}
                         </h4>
-                        {!viewSettings.compactMode && (
-                          <div className="flex items-center gap-2 flex-wrap">
-                            {showPriority && task.priority && (
-                              <div className={cn('priority-dot', `priority-dot-${task.priority}`)} />
-                            )}
-                            {showStatus && (
-                              <span className={cn('status-badge', statusCfg.badgeClass)}>
-                                {statusCfg.label}
+                        {!viewSettings.compactMode && inlineProps.length > 0 && (
+                          <div className="space-y-1">
+                            {inlineProps.map(entry => (
+                              <div key={entry.key}>{entry.render}</div>
+                            ))}
+                            {overflowCount > 0 && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground inline-block">
+                                +{overflowCount} more
                               </span>
                             )}
-                            {showDueDate && task.due_date && (
-                              <span className="text-xs text-muted-foreground ml-auto">
-                                {formatShortDate(task.due_date)}
-                              </span>
-                            )}
-                            {visibleCustomProperties.map(pd => {
-                              const pv = task.properties?.[pd.id]
-                              if (!pv) return null
-                              return (
-                                <span key={pd.id} className="flex-shrink-0">
-                                  <ReadOnlyPropertyValue value={pv} definition={pd} />
-                                </span>
-                              )
-                            })}
                           </div>
                         )}
                       </div>
@@ -671,7 +579,7 @@ export function SharedPlotPage() {
       case 'grid':
         return <ReadOnlyGridView {...commonViewProps} />
       case 'graph':
-        return <ReadOnlyGraphView {...commonViewProps} />
+        return <ReadOnlyGraphView {...commonViewProps} artifacts={artifacts} />
       case 'board':
       default:
         return <ReadOnlyBoardView {...commonViewProps} />

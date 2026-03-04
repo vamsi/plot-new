@@ -13,7 +13,7 @@ import { groupTasks, formatShortDate } from '@/components/plot-views/shared/util
 import { getStatusConfig, getPriorityConfig } from '@/components/plot-views/shared/constants'
 import { TASK_ROW_HEIGHT, GRID_VIEW, TIMELINE_VIEW, CALENDAR, DAYS_SHORT, GRID_COL_WIDTHS } from '@/constants/ui'
 import { ReadOnlyPropertyValue } from './read-only-property-value'
-import type { SharedTask, PropertyDefinition } from '@/types'
+import type { SharedTask, SharedArtifact, PropertyDefinition } from '@/types'
 
 // =============================================================================
 // SHARED TYPES & HELPERS
@@ -21,7 +21,7 @@ import type { SharedTask, PropertyDefinition } from '@/types'
 
 export interface ReadOnlyViewProps {
   tasks: SharedTask[]
-  onTaskClick: (task: SharedTask) => void
+  onTaskClick?: (task: SharedTask) => void
   propertyDefinitions: PropertyDefinition[]
   viewSettings: {
     groupBy: string
@@ -30,6 +30,7 @@ export interface ReadOnlyViewProps {
   }
   primaryPropertyId?: string
   visibleCustomProperties: PropertyDefinition[]
+  artifacts?: SharedArtifact[]
 }
 
 function getStatusDotClass(status: string): string {
@@ -168,7 +169,7 @@ export function ReadOnlyListView({
                     return (
                       <button
                         key={task.id}
-                        onClick={() => onTaskClick(task)}
+                        onClick={() => onTaskClick?.(task)}
                         className={cn(
                           'w-full text-left px-4 transition-colors flex items-center gap-2',
                           'border-b border-border/20 last:border-b-0',
@@ -360,7 +361,7 @@ export function ReadOnlyCalendarView({
                             return (
                               <button
                                 key={task.id}
-                                onClick={() => onTaskClick(task)}
+                                onClick={() => onTaskClick?.(task)}
                                 className="w-full text-left px-1.5 py-0.5 rounded text-[11px] leading-tight truncate hover:opacity-80 transition-opacity text-white font-medium"
                                 style={{ backgroundColor: statusColor, height: CALENDAR.TASK_HEIGHT }}
                               >
@@ -595,8 +596,8 @@ export function ReadOnlyTimelineView({
                       return (
                         <div
                           key={task.id}
-                          onClick={() => onTaskClick(task)}
-                          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTaskClick(task) } }}
+                          onClick={() => onTaskClick?.(task)}
+                          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTaskClick?.(task) } }}
                           tabIndex={0}
                           role="button"
                           className={cn(
@@ -748,7 +749,7 @@ export function ReadOnlyTimelineView({
                                 width: bar.width,
                                 backgroundColor: barColor,
                               }}
-                              onClick={() => onTaskClick(task)}
+                              onClick={() => onTaskClick?.(task)}
                               title={task.title}
                             >
                               <div className="h-full flex items-center px-2 overflow-hidden pointer-events-none">
@@ -915,8 +916,8 @@ export function ReadOnlyGridView({
               return (
                 <div
                   key={task.id}
-                  onClick={() => onTaskClick(task)}
-                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTaskClick(task) } }}
+                  onClick={() => onTaskClick?.(task)}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTaskClick?.(task) } }}
                   tabIndex={0}
                   role="button"
                   className={cn(

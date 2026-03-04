@@ -66,14 +66,14 @@ export function ReadOnlyPropertyValue({ value, definition, size = 'sm' }: ReadOn
 
     case 'text':
       return (
-        <span className={`${textClass} text-foreground`}>
+        <span className={`${textClass} text-foreground truncate block`}>
           {String(value.text ?? value.value ?? '')}
         </span>
       )
 
     case 'url':
       return (
-        <span className={`${textClass} text-foreground`}>
+        <span className={`${textClass} text-foreground truncate block`}>
           {String(value.text ?? value.value ?? '')}
         </span>
       )
