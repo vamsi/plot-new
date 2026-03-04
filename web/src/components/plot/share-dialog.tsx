@@ -41,7 +41,6 @@ export function ShareDialog({ open, onOpenChange, plotId, plotName }: ShareDialo
   const [share, setShare] = useState<PlotShare | null>(null)
   const [loadingShare, setLoadingShare] = useState(false)
   const [copied, setCopied] = useState(false)
-  const [copiedBrief, setCopiedBrief] = useState(false)
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<'editor' | 'viewer'>('editor')
   const [adding, setAdding] = useState(false)
@@ -256,14 +255,6 @@ export function ShareDialog({ open, onOpenChange, plotId, plotName }: ShareDialo
                 <p className="text-xs text-muted-foreground truncate select-all flex-1">
                   {location.origin}/share/{share.token}
                 </p>
-                <a
-                  href={`${location.origin}/brief/${share.token}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-[10px] text-primary hover:underline flex-shrink-0"
-                >
-                  Plot Brief
-                </a>
               </div>
 
               {/* Shared views dropdown */}
@@ -343,21 +334,6 @@ export function ShareDialog({ open, onOpenChange, plotId, plotName }: ShareDialo
                 <Button variant="outline" size="sm" className="gap-1.5" onClick={handleCopy}>
                   {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
                   {copied ? 'Copied' : 'Copy link'}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="gap-1.5"
-                  onClick={async () => {
-                    if (!share) return
-                    await navigator.clipboard.writeText(`${location.origin}/brief/${share.token}`)
-                    setCopiedBrief(true)
-                    setTimeout(() => setCopiedBrief(false), 2000)
-                    toast.success('Brief link copied')
-                  }}
-                >
-                  {copiedBrief ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-                  {copiedBrief ? 'Copied' : 'Brief link'}
                 </Button>
                 <button
                   onClick={async () => {

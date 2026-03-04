@@ -23,7 +23,6 @@ import type {
   PlotCollaborator,
   SharedPlot,
   SharedTask,
-  SharedGroupStats,
   SharedPlotWithTasks,
   SharedArtifact,
   BatchArtifactStartResponse,
@@ -1489,18 +1488,6 @@ class ApiClient {
     return this.request<SharedArtifact[]>(`/public/share/${token}/artifacts`)
   }
 
-  /**
-   * Get full Plan Brief data: plot + tasks + artifacts in a single call.
-   * @param token - Share token from the URL
-   */
-  async getSharedPlotBrief(token: string): Promise<{
-    plot: SharedPlot
-    tasks: SharedTask[]
-    artifacts: SharedArtifact[]
-    group_stats: SharedGroupStats[]
-  }> {
-    return this.request(`/public/share/${token}/brief`)
-  }
 
   /**
    * Get artifacts for a specific task in a shared plot (public endpoint - no auth required).

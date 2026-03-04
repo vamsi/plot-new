@@ -1073,54 +1073,6 @@
 }
 
 /* =============================================================================
-   PLAN BRIEF — Magazine-style shareable plan page
-   ============================================================================= */
-
-@utility brief-container {
-  @apply max-w-5xl mx-auto px-6 sm:px-8;
-}
-
-@utility brief-title {
-  @apply text-4xl sm:text-5xl lg:text-6xl text-foreground leading-[1.08];
-  font-weight: 720;
-  letter-spacing: -0.035em;
-  font-variation-settings: 'opsz' 36;
-  text-wrap: balance;
-}
-
-@utility brief-subtitle {
-  @apply text-lg sm:text-xl text-muted-foreground;
-  font-weight: 380;
-  line-height: 1.7;
-  letter-spacing: 0.005em;
-}
-
-@utility brief-section-heading {
-  @apply text-xs text-muted-foreground uppercase tracking-wider;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-}
-
-@utility brief-card {
-  @apply bg-card border border-border rounded-2xl shadow-xs;
-}
-
-/* Prose styling for executive summary */
-.prose-brief {
-  font-size: 16px;
-  line-height: 1.8;
-  color: var(--foreground);
-}
-
-.prose-brief p {
-  margin-bottom: 1em;
-}
-
-.prose-brief p:last-child {
-  margin-bottom: 0;
-}
-
-/* =============================================================================
    PRINT STYLES — shared plan outline
    ============================================================================= */
 

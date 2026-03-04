@@ -384,85 +384,6 @@ async def get_shared_task_artifacts(
     return [_shared_artifact_response(a) for a in artifacts]
 
 
-@router.get("/share/{token}/brief")
-async def get_shared_plot_brief(
-    token: str,
-    response: Response,
-    db: AsyncSession = Depends(get_db),
-):
-    """
-    Get full Plan Brief data: plot + tasks + artifacts in a single call.
-
-    This endpoint is public - no authentication required.
-    Optimized for the Plan Brief page to avoid multiple API calls.
-    """
-    # Find the share by token
-    result = await db.execute(
-        select(PlotShare)
-        .where(PlotShare.token == token, PlotShare.is_active == True)
-    )
-    share = result.scalar_one_or_none()
-
-    if not share:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Share not found"
-        )
-
-    # Get the plot with creator info
-    result = await db.execute(
-        select(Plot)
-        .options(joinedload(Plot.created_by))
-        .where(Plot.id == share.plot_id)
-    )
-    plot = result.scalar_one_or_none()
-
-    if not plot or plot.status in ("generating", "failed"):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Share not found"
-        )
-
-    # Get tasks (exclude trashed) with last AI message
-    result = await db.execute(
-        select(Task, LAST_AI_MSG_SUBQUERY)
-        .options(*_PUBLIC_TASK_OPTIONS)
-        .where(Task.plot_id == plot.id, Task.trashed_at.is_(None))
-        .order_by(Task.order)
-    )
-    task_rows = result.all()
-    tasks = [row[0] for row in task_rows]
-
-    # Get artifacts for all tasks
-    result = await db.execute(
-        select(Artifact)
-        .join(Task, Artifact.task_id == Task.id)
-        .where(Task.plot_id == plot.id, Task.trashed_at.is_(None))
-        .order_by(Artifact.created_at)
-    )
-    artifacts = result.scalars().all()
-
-    # Increment view count
-    await db.execute(
-        update(PlotShare)
-        .where(PlotShare.id == share.id)
-        .values(view_count=PlotShare.view_count + 1)
-    )
-    await db.commit()
-
-    # Compute per-group statistics
-    group_stats = await _compute_group_stats(db, plot, tasks)
-
-    response.headers["Cache-Control"] = "public, max-age=60"
-
-    return {
-        "plot": _shared_plot_response(plot).model_dump(mode="json"),
-        "tasks": [_shared_task_response(t, last_ai_message=msg).model_dump(mode="json") for t, msg in task_rows],
-        "artifacts": [_shared_artifact_response(a).model_dump(mode="json") for a in artifacts],
-        "group_stats": [gs.model_dump(mode="json") for gs in group_stats],
-    }
-
-
 @router.get("/share/{token}/meta")
 async def get_shared_plot_meta(
     token: str,
@@ -524,7 +445,7 @@ async def get_shared_plot_og_page(
         raise HTTPException(status_code=404, detail="Share not found")
 
     frontend_url = settings.FRONTEND_URL.rstrip("/")
-    share_url = f"{frontend_url}/brief/{token}"
+    share_url = f"{frontend_url}/share/{token}"
     og_image = plot.cover_image_url or f"{frontend_url}/og-default.png"
 
     # Build description with stats
