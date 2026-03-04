@@ -14,11 +14,10 @@ import {
   STATUS_LABELS,
   STATUS_ORDER,
   StatusIcon,
-  ARTIFACT_TYPE_CONFIG,
-  getArtifactTypeConfig,
   relativeTime,
   ArtifactPreview,
 } from './outline-shared'
+import { ARTIFACT_TYPE_CONFIG, getArtifactTypeConfig } from '@/components/artifacts/artifact-type-config'
 import type { SharedPlotWithTasks, SharedArtifact, SharedTask } from '@/types'
 
 // =============================================================================

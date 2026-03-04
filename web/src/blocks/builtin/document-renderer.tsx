@@ -1,6 +1,6 @@
 // Built-in block renderer: Document
 
-import { MarkdownMessage } from '@/components/task-detail/markdown-message'
+import { MarkdownMessage } from '@/components/markdown-message'
 import { extractText } from '@/lib/artifact-text'
 
 export function DocumentRenderer({ content }: { content: Record<string, unknown> }) {

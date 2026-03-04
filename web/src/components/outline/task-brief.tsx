@@ -4,7 +4,8 @@
 
 import { Calendar, ExternalLink, Loader2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
-import { ArtifactPreview, ARTIFACT_TYPE_CONFIG, getArtifactTypeConfig } from './outline-shared'
+import { ArtifactPreview } from './outline-shared'
+import { ARTIFACT_TYPE_CONFIG, getArtifactTypeConfig } from '@/components/artifacts/artifact-type-config'
 import { cn } from '@/lib/utils'
 import { useArtifactGeneration } from '@/hooks/use-artifact-generation'
 import type { Task, Artifact, PropertyDefinition } from '@/types'

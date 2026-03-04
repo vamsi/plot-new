@@ -30,7 +30,7 @@ import {
   DropdownMenuSubContent,
 } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
-import { useOverflowTabs } from '@/hooks/use-overflow-tabs'
+import { useOverflowTabs } from './use-overflow-tabs'
 import type { LayoutType } from '@/types'
 import type { View } from '@/components/view-toolbar'
 

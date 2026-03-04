@@ -55,7 +55,7 @@ import {
   EmptyGroupState,
 } from './shared'
 import { CreateTaskDialog, type CreateTaskFormData } from './create-task-dialog'
-import { useVirtualList } from '@/hooks/use-virtual-list'
+import { useVirtualList } from './use-virtual-list'
 
 // =============================================================================
 // TASK CARD

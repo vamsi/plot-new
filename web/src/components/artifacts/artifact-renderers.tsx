@@ -4,7 +4,7 @@
 // for type-specific renderers, with fallback for unknown/edited content.
 // =============================================================================
 
-import { MarkdownMessage } from '@/components/task-detail/markdown-message'
+import { MarkdownMessage } from '@/components/markdown-message'
 import { useEffect, useState } from 'react'
 import { hydrateRemoteBlocks } from '@/blocks/hydrate-remote-blocks'
 import { blockRegistry } from '@/lib/block-registry'

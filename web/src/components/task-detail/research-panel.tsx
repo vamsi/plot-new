@@ -4,7 +4,7 @@
 // =============================================================================
 
 import { Button } from '@/components/ui/button'
-import { MarkdownMessage } from './markdown-message'
+import { MarkdownMessage } from '@/components/markdown-message'
 import type { ResearchResult } from '@/types'
 import { ChevronDownIcon, XIcon } from '@/components/icons'
 import { useState } from 'react'

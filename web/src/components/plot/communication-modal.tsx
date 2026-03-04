@@ -13,7 +13,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { CopyIcon, DownloadIcon } from '@/components/icons'
-import { MarkdownMessage } from '@/components/task-detail/markdown-message'
+import { MarkdownMessage } from '@/components/markdown-message'
 import type { CommunicationOutput } from '@/types'
 import { Loader2 } from 'lucide-react'
 

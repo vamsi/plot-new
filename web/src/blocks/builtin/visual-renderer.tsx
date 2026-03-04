@@ -1,7 +1,7 @@
 // Built-in block renderer: Visual
 // Renders visual/diagram artifacts with layout-aware presentation.
 
-import { MarkdownMessage } from '@/components/task-detail/markdown-message'
+import { MarkdownMessage } from '@/components/markdown-message'
 import { extractText } from '@/lib/artifact-text'
 
 interface VisualElement {

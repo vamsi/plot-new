@@ -10,7 +10,7 @@ import { useState, useRef, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { Logo, SendIcon, CheckIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
-import { MarkdownMessage } from '@/components/task-detail/markdown-message'
+import { MarkdownMessage } from '@/components/markdown-message'
 import type { AIOrganizationOption } from '@/types'
 
 // =============================================================================

@@ -4,7 +4,7 @@
 // Maps each field to a built-in UI widget based on the `as` value.
 // =============================================================================
 
-import { MarkdownMessage } from '@/components/task-detail/markdown-message'
+import { MarkdownMessage } from '@/components/markdown-message'
 import { extractText } from '@/lib/artifact-text'
 import type { RenderFieldConfig } from '@/lib/block-registry'
 

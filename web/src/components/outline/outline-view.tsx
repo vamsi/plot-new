@@ -14,11 +14,10 @@ import { useActivePlotStore } from '@/stores/active-plot-store'
 import { usePlotLibraryStore } from '@/stores/plot-library-store'
 import {
   StatusIcon,
-  ARTIFACT_TYPE_CONFIG,
-  getArtifactTypeConfig,
   relativeTime,
   ArtifactPreview,
 } from './outline-shared'
+import { ARTIFACT_TYPE_CONFIG, getArtifactTypeConfig } from '@/components/artifacts/artifact-type-config'
 import { TaskBrief } from './task-brief'
 import type { Plot, Task, Artifact } from '@/types'
 

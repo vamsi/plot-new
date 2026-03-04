@@ -3,7 +3,6 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 import { api, InsufficientCreditsError } from '@/lib/api'
-// useAIGenerationStore is available for non-streaming fallback if needed
 import { useActivePlotStore } from '@/stores/active-plot-store'
 import { useAuthStore } from '@/stores/auth-store'
 import {

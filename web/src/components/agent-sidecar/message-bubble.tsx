@@ -6,7 +6,7 @@ import {
 } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 import { Logo, ExternalIcon } from '@/components/icons'
-import { MarkdownMessage } from '@/components/task-detail/markdown-message'
+import { MarkdownMessage } from '@/components/markdown-message'
 import { ARTIFACT_ICONS } from '@/constants'
 import type { ArtifactIconType } from '@/constants'
 import type { Artifact } from '@/types'

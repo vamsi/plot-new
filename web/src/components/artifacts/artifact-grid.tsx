@@ -12,7 +12,7 @@ import { ArtifactEditorModal } from './artifact-editor-modal'
 import { ReviewPopover } from '@/components/task-detail/review-popover'
 import { SparkIcon } from '@/components/icons'
 import { api } from '@/lib/api'
-import { ARTIFACT_TYPE_CONFIG } from '@/components/outline/outline-shared'
+import { ARTIFACT_TYPE_CONFIG } from './artifact-type-config'
 import { Loader2 } from 'lucide-react'
 import type { Artifact, ReviewResult } from '@/types'
 

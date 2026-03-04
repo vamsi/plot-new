@@ -26,7 +26,7 @@ import {
 } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { api } from '@/lib/api'
-import { MarkdownMessage } from '@/components/task-detail/markdown-message'
+import { MarkdownMessage } from '@/components/markdown-message'
 import { PrimaryPropertiesBar } from './primary-properties-bar'
 import { ExtendedProperties } from './extended-properties'
 import { ArtifactGrid } from '@/components/artifacts'
