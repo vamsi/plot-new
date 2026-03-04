@@ -127,12 +127,12 @@ const TIMELINE_MSG_ID = 'gen-timeline'
 function createTimelineStages(confirmedStartedAt: number): GenStage[] {
   const now = Date.now()
   return [
-    { id: 'confirmed', label: 'Structure confirmed', status: 'done', startedAt: confirmedStartedAt, completedAt: now },
-    { id: 'tasks', label: 'Building task breakdown', status: 'active', startedAt: now },
-    { id: 'enriching', label: 'Enriching descriptions & context', status: 'pending' },
-    { id: 'scheduling', label: 'Planning timeline & dependencies', status: 'pending' },
-    { id: 'validating', label: 'Quality check & validation', status: 'pending' },
-    { id: 'saving', label: 'Finalizing your plot', status: 'pending' },
+    { id: 'confirmed', label: 'Structure confirmed', status: 'done', startedAt: confirmedStartedAt, completedAt: now, agent: { agentName: 'Architect', iconId: 'grid' } },
+    { id: 'tasks', label: 'Building task breakdown', status: 'active', startedAt: now, agent: { agentName: 'Task Builder', iconId: 'board' }, actionText: 'Creating tasks...', activityItems: [] },
+    { id: 'enriching', label: 'Enriching descriptions', status: 'pending', agent: { agentName: 'Content Writer', iconId: 'spark' } },
+    { id: 'scheduling', label: 'Planning timeline', status: 'pending', agent: { agentName: 'Timeline Planner', iconId: 'timeline' } },
+    { id: 'validating', label: 'Quality check', status: 'pending', agent: { agentName: 'Quality Inspector', iconId: 'search' } },
+    { id: 'saving', label: 'Finalizing', status: 'pending', agent: { agentName: 'Finalizer', iconId: 'flag' } },
   ]
 }
 
@@ -151,6 +151,10 @@ function advanceToStage(stages: GenStage[], targetId: string, detail?: string): 
 
 function updateTimelineDetail(stages: GenStage[], stageId: string, detail: string): GenStage[] {
   return stages.map(s => s.id === stageId ? { ...s, detail } : s)
+}
+
+function updateStageFields(stages: GenStage[], stageId: string, fields: Partial<GenStage>): GenStage[] {
+  return stages.map(s => s.id === stageId ? { ...s, ...fields } : s)
 }
 
 function completeAllStages(stages: GenStage[]): GenStage[] {
@@ -537,6 +541,7 @@ export function GeneratingPage() {
   const orgProposedAtRef = useRef<number>(Date.now())
   const taskCountRef = useRef(0)
   const enrichedCountRef = useRef(0)
+  const taskTargetRef = useRef(0)
 
   // Preview mode (anonymous try-before-signup)
   const isPreview = location.state?.isPreview === true
@@ -737,30 +742,46 @@ export function GeneratingPage() {
           case 'status': {
             setState(prev => ({ ...prev, statusMessage: message || '' }))
             const msg = (message || '').toLowerCase()
+            const statusText = message || ''
             // Advance timeline stages + footer stage label based on status keywords
             if (msg.includes('detail') || msg.includes('enrich')) {
-              setSidecarMessages(prev => updateTimelineMsg(prev, stages => advanceToStage(stages, 'enriching')))
+              setSidecarMessages(prev => updateTimelineMsg(prev, stages => {
+                const advanced = advanceToStage(stages, 'enriching')
+                return updateStageFields(advanced, 'enriching', { actionText: statusText })
+              }))
               setCurrentStage('Enriching descriptions & context')
             } else if (msg.includes('schedul') || msg.includes('timeline')) {
-              setSidecarMessages(prev => updateTimelineMsg(prev, stages => advanceToStage(stages, 'scheduling')))
+              setSidecarMessages(prev => updateTimelineMsg(prev, stages => {
+                const advanced = advanceToStage(stages, 'scheduling')
+                return updateStageFields(advanced, 'scheduling', { actionText: statusText })
+              }))
               setCurrentStage('Planning timeline & dependencies')
             } else if (msg.includes('validat') || msg.includes('quality')) {
-              setSidecarMessages(prev => updateTimelineMsg(prev, stages => advanceToStage(stages, 'validating')))
+              setSidecarMessages(prev => updateTimelineMsg(prev, stages => {
+                const advanced = advanceToStage(stages, 'validating')
+                return updateStageFields(advanced, 'validating', { actionText: statusText })
+              }))
               setCurrentStage('Quality check & validation')
             } else if (msg.includes('sav') || msg.includes('final')) {
-              setSidecarMessages(prev => updateTimelineMsg(prev, stages => advanceToStage(stages, 'saving')))
+              setSidecarMessages(prev => updateTimelineMsg(prev, stages => {
+                const advanced = advanceToStage(stages, 'saving')
+                return updateStageFields(advanced, 'saving', { actionText: statusText })
+              }))
               setCurrentStage('Finalizing your plot')
             }
             break
           }
-          case 'classification':
+          case 'classification': {
+            const target = (data?.task_target as number) || 0
+            if (target) taskTargetRef.current = target
             setState(prev => ({
               ...prev,
               plotTitle: (data?.title as string) || prev.plotTitle,
-              taskTarget: (data?.task_target as number) || prev.taskTarget,
+              taskTarget: target || prev.taskTarget,
               statusMessage: 'Generating tasks...',
             }))
             break
+          }
           case 'heartbeat':
             break
           case 'organization_proposed': {
@@ -857,10 +878,20 @@ export function GeneratingPage() {
                 } as LiveTask],
               }
             })
+            const taskTitle = data?.title as string
             setActivityCount(`${count} tasks`)
-            setSidecarMessages(prev => updateTimelineMsg(prev, stages =>
-              updateTimelineDetail(stages, 'tasks', `${count} tasks`)
-            ))
+            setSidecarMessages(prev => updateTimelineMsg(prev, stages => {
+              const taskStage = stages.find(s => s.id === 'tasks')
+              const items = taskStage?.activityItems ? [...taskStage.activityItems, taskTitle].slice(-3) : [taskTitle]
+              return updateStageFields(stages, 'tasks', {
+                detail: `${count} tasks`,
+                actionText: `Creating '${taskTitle}'...`,
+                activityItems: items,
+                progress: taskTargetRef.current > 0
+                  ? { current: count, total: taskTargetRef.current }
+                  : undefined,
+              })
+            }))
             break
           }
           case 'enrich_batch_started': {
@@ -873,9 +904,18 @@ export function GeneratingPage() {
               for (const t of batchTitles) next.add(t)
               return next
             })
+            const firstName = batchTitles[0] || ''
+            const othersCount = batchTitles.length - 1
+            const actionLabel = othersCount > 0
+              ? `Enriching '${firstName}' and ${othersCount} more...`
+              : `Enriching '${firstName}'...`
             if (batch && totalBatches) {
               setSidecarMessages(prev => updateTimelineMsg(prev, stages =>
-                updateTimelineDetail(stages, 'enriching', `Batch ${batch}/${totalBatches}`)
+                updateStageFields(stages, 'enriching', {
+                  detail: `Batch ${batch}/${totalBatches}`,
+                  actionText: actionLabel,
+                  progress: { current: enrichedCountRef.current, total: taskCountRef.current },
+                })
               ))
             }
             break
@@ -915,9 +955,16 @@ export function GeneratingPage() {
                 }
               }, 100)
               setActivityCount(`${enriched} / ${taskCountRef.current} enriched`)
-              setSidecarMessages(prev => updateTimelineMsg(prev, stages =>
-                updateTimelineDetail(stages, 'enriching', `${enriched} tasks`)
-              ))
+              setSidecarMessages(prev => updateTimelineMsg(prev, stages => {
+                const enrichStage = stages.find(s => s.id === 'enriching')
+                const existingItems = enrichStage?.activityItems || []
+                const newItems = [...existingItems, ...titles].slice(-3)
+                return updateStageFields(stages, 'enriching', {
+                  detail: `${enriched} / ${taskCountRef.current} tasks`,
+                  activityItems: newItems,
+                  progress: { current: enriched, total: taskCountRef.current },
+                })
+              }))
             }
             break
           }
@@ -1004,13 +1051,15 @@ export function GeneratingPage() {
     } catch (err) {
       let friendly: string
       if (err instanceof ApiError) {
-        friendly = err.status === 422
-          ? 'Your input couldn\'t be processed. Try shortening or simplifying your prompt.'
-          : err.status === 429
-            ? 'Too many requests — please wait a moment and try again.'
-            : err.status >= 500
-              ? 'Our servers hit a snag. Please try again in a few seconds.'
-              : err.message || 'Something unexpected happened. Please try again.'
+        const STATUS_MESSAGES: Record<number, string> = {
+          402: 'You\'ve run out of credits. Please upgrade your plan to continue generating.',
+          422: 'Your input couldn\'t be processed. Try shortening or simplifying your prompt.',
+          429: 'Too many requests — please wait a moment and try again.',
+        }
+        friendly = STATUS_MESSAGES[err.status]
+          ?? (err.status >= 500
+            ? 'Our servers hit a snag. Please try again in a few seconds.'
+            : err.message || 'Something unexpected happened. Please try again.')
       } else {
         friendly = err instanceof Error ? err.message : 'Something unexpected happened. Please try again.'
       }
@@ -1208,6 +1257,44 @@ export function GeneratingPage() {
 
   return (
     <div className="h-screen flex flex-col bg-background">
+      {/* Aurora progress bar — animated gradient with downward glow */}
+      {!isComplete && (
+        <div className="flex-shrink-0 relative">
+          <div className="h-[3px] w-full bg-muted/30 overflow-hidden">
+            {progressPercent !== null ? (
+              <div
+                className="h-full transition-[width] duration-700 ease-out relative overflow-hidden"
+                style={{ width: `${progressPercent}%` }}
+              >
+                <div className="absolute inset-0 animate-aurora-flow" style={{
+                  background: 'linear-gradient(90deg, #10b981, #06b6d4, #3b82f6, #10b981, #06b6d4)',
+                  backgroundSize: '300% 100%',
+                }} />
+              </div>
+            ) : (
+              <div className="h-full w-full relative overflow-hidden">
+                <div className="absolute inset-0 animate-aurora-flow" style={{
+                  background: 'linear-gradient(90deg, #10b981, #06b6d4, #3b82f6, #10b981, #06b6d4)',
+                  backgroundSize: '300% 100%',
+                  mask: 'linear-gradient(90deg, transparent, black 20%, black 80%, transparent)',
+                  WebkitMask: 'linear-gradient(90deg, transparent, black 20%, black 80%, transparent)',
+                }} />
+              </div>
+            )}
+          </div>
+          <div
+            className="h-2 w-full pointer-events-none transition-[width] duration-700 ease-out"
+            style={{ width: progressPercent !== null ? `${progressPercent}%` : '100%' }}
+          >
+            <div className="h-full w-full animate-aurora-flow" style={{
+              background: 'linear-gradient(90deg, #10b98140, #06b6d440, #3b82f640, #10b98140, #06b6d440)',
+              backgroundSize: '300% 100%',
+              filter: 'blur(4px)',
+            }} />
+          </div>
+        </div>
+      )}
+
       {/* Header */}
       <header className="border-b border-border px-6 h-14 flex items-center justify-between flex-shrink-0">
         <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -1229,25 +1316,13 @@ export function GeneratingPage() {
             </div>
           ) : (
             <div className="flex items-center gap-3">
-              {/* Progress bar — visible through ALL generation stages */}
-              <div className="flex items-center gap-2.5 flex-shrink-0 hidden sm:flex">
-                <div className="w-48 lg:w-64 h-3 bg-muted/60 rounded overflow-hidden border border-border/50">
-                  {progressPercent !== null ? (
-                    <div
-                      className="h-full bg-emerald-500 rounded-sm transition-[width] duration-700 ease-out"
-                      style={{ width: `${progressPercent}%` }}
-                    />
-                  ) : (
-                    <div className="h-full bg-emerald-500 rounded-sm animate-progress-indeterminate" />
-                  )}
-                </div>
-                {progressPercent !== null && (
-                  <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums w-8">
-                    {progressPercent}%
-                  </span>
-                )}
-              </div>
-              {/* Status pill — amber during confirmation, green otherwise */}
+              {/* Percentage label */}
+              {progressPercent !== null && (
+                <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums hidden sm:block">
+                  {progressPercent}%
+                </span>
+              )}
+              {/* Status pill */}
               {awaitingConfirmation ? (
                 <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/20">
                   <div className="w-1.5 h-1.5 rounded-full bg-amber-500 flex-shrink-0" />

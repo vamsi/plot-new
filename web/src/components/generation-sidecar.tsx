@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Logo, SendIcon, CheckIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { MarkdownMessage } from '@/components/markdown-message'
+import { AgentTimeline } from '@/components/generation-agent-timeline'
 import type { AIOrganizationOption } from '@/types'
 
 // =============================================================================
@@ -19,6 +20,11 @@ import type { AIOrganizationOption } from '@/types'
 
 export type GenStageStatus = 'pending' | 'active' | 'done'
 
+export interface GenStageAgent {
+  agentName: string
+  iconId: string
+}
+
 export interface GenStage {
   id: string
   label: string
@@ -26,6 +32,10 @@ export interface GenStage {
   startedAt?: number
   completedAt?: number
   detail?: string
+  agent?: GenStageAgent
+  actionText?: string
+  activityItems?: string[]
+  progress?: { current: number; total: number }
 }
 
 export interface GenSidecarMessage {
@@ -67,101 +77,13 @@ function formatDuration(ms: number): string {
 }
 
 // =============================================================================
-// STAGE TIMELINE — live-updating progress stages as a chat message
+// STAGE TIMELINE — delegates to AgentTimeline pipeline
 // =============================================================================
-
-function useStageElapsed(stage: GenStage): number | null {
-  const [elapsed, setElapsed] = useState<number | null>(null)
-
-  useEffect(() => {
-    if (stage.status === 'active' && stage.startedAt) {
-      const tick = () => setElapsed(Math.floor((Date.now() - stage.startedAt!) / 1000))
-      tick()
-      const id = setInterval(tick, 1000)
-      return () => clearInterval(id)
-    }
-    if (stage.status === 'done' && stage.startedAt && stage.completedAt) {
-      setElapsed(Math.floor((stage.completedAt - stage.startedAt) / 1000))
-    } else {
-      setElapsed(null)
-    }
-  }, [stage.status, stage.startedAt, stage.completedAt])
-
-  return elapsed
-}
-
-function formatStageTime(seconds: number): string {
-  if (seconds < 60) return `${seconds}s`
-  const m = Math.floor(seconds / 60)
-  const s = seconds % 60
-  return `${m}m ${s}s`
-}
-
-function GenStageRow({ stage }: { stage: GenStage }) {
-  const elapsed = useStageElapsed(stage)
-
-  return (
-    <div className="flex items-center gap-2.5 py-1.5">
-      {/* Status indicator */}
-      {stage.status === 'done' ? (
-        <div className="w-4 h-4 rounded-full bg-emerald-500/15 flex items-center justify-center flex-shrink-0">
-          <CheckIcon size={10} className="text-emerald-500" />
-        </div>
-      ) : stage.status === 'active' ? (
-        <div className="w-4 h-4 flex items-center justify-center flex-shrink-0">
-          <div className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-        </div>
-      ) : (
-        <div className="w-4 h-4 flex items-center justify-center flex-shrink-0">
-          <div className="w-1.5 h-1.5 rounded-full bg-muted-foreground/40" />
-        </div>
-      )}
-
-      {/* Label */}
-      <span
-        className={cn(
-          'text-sm flex-1 min-w-0',
-          stage.status === 'done' && 'text-muted-foreground',
-          stage.status === 'active' && 'text-foreground font-medium',
-          stage.status === 'pending' && 'text-muted-foreground/60'
-        )}
-      >
-        {stage.label}
-      </span>
-
-      {/* Detail + time */}
-      <div className="flex items-center gap-2 flex-shrink-0">
-        {stage.detail && (
-          <span className="text-xs text-muted-foreground">{stage.detail}</span>
-        )}
-        {elapsed !== null && (
-          <span
-            className={cn(
-              'text-xs tabular-nums',
-              stage.status === 'done' ? 'text-muted-foreground/60' : 'text-primary font-medium'
-            )}
-          >
-            {formatStageTime(elapsed)}
-          </span>
-        )}
-      </div>
-    </div>
-  )
-}
 
 function GenStageTimeline({ stages }: { stages: GenStage[] }) {
   return (
-    <div className="flex gap-2.5">
-      <div className="w-6 h-6 rounded-md bg-primary/10 flex items-center justify-center flex-shrink-0 mt-0.5">
-        <Logo size={14} className="text-primary" />
-      </div>
-      <div className="min-w-0 max-w-[85%]">
-        <div className="bg-card border border-border rounded-xl rounded-bl-sm px-3.5 py-2.5">
-          {stages.map(stage => (
-            <GenStageRow key={stage.id} stage={stage} />
-          ))}
-        </div>
-      </div>
+    <div className="px-1 py-1">
+      <AgentTimeline stages={stages} />
     </div>
   )
 }

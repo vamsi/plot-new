@@ -1,6 +1,7 @@
 // =============================================================================
 // DEPENDENCY ARROWS — SVG overlay for timeline dependency visualization
-// Draws curved bezier arrows from blocker's right edge to blocked task's left edge
+// Show-on-demand: hidden by default, appears on task hover with directional
+// color coding (amber = blocking, blue = blocked by).
 // =============================================================================
 
 import { useMemo } from 'react'
@@ -9,12 +10,17 @@ import type { TaskGroup } from '../shared'
 import { taskToDayRange, dayRangeToPixels } from './timeline-utils'
 import { TIMELINE_CONFIG } from './timeline-types'
 
+// Shared dependency-arrow palette (also used by timeline-bar dots)
+export const DEP_COLOR_BLOCKING = '#f59e0b' // amber-500 — outgoing
+export const DEP_COLOR_BLOCKED = '#3b82f6'  // blue-500  — incoming
+
 interface DependencyArrowsProps {
   groups: TaskGroup[]
   tasks: Task[]
   anchor: Date
   viewStartDay: number
   dayWidth: number
+  hoveredTaskId: string | null
 }
 
 interface ArrowData {
@@ -59,9 +65,8 @@ function distributeLaneOffsets(items: ArrowData[], by: 'source' | 'target'): Map
 
 function buildArrowPath(fromX: number, fromY: number, toX: number, toY: number): string {
   const dx = toX - fromX
-  const dy = toY - fromY
   const absDx = Math.abs(dx)
-  const absDy = Math.abs(dy)
+  const absDy = Math.abs(toY - fromY)
 
   if (dx >= 18) {
     const cpX = Math.min(120, Math.max(28, absDx * 0.35))
@@ -80,11 +85,12 @@ export function DependencyArrows({
   anchor,
   viewStartDay,
   dayWidth,
+  hoveredTaskId,
 }: DependencyArrowsProps) {
   const { rowHeight } = TIMELINE_CONFIG
 
-  // Build task position map: taskId → { left, right, centerY }
-  const arrows = useMemo(() => {
+  // Geometry memo — stable across hover changes
+  const allArrows = useMemo(() => {
     const isNoneGrouping = groups.length === 1 && groups[0].id === '__all__'
 
     // Build row index for each task (accounts for group headers)
@@ -140,7 +146,18 @@ export function DependencyArrows({
     }))
   }, [groups, tasks, anchor, viewStartDay, dayWidth, rowHeight])
 
-  if (arrows.length === 0) return null
+  // Filter + tag direction (cheap, re-runs on hover change only)
+  const visible = useMemo(() => {
+    if (!hoveredTaskId) return []
+    return allArrows
+      .filter(a => a.fromTaskId === hoveredTaskId || a.toTaskId === hoveredTaskId)
+      .map(a => ({
+        ...a,
+        direction: (a.toTaskId === hoveredTaskId ? 'blocked_by' : 'blocking') as 'blocking' | 'blocked_by',
+      }))
+  }, [allArrows, hoveredTaskId])
+
+  if (visible.length === 0) return null
 
   return (
     <svg
@@ -148,38 +165,50 @@ export function DependencyArrows({
       style={{ overflow: 'visible' }}
     >
       <defs>
-        <linearGradient id="dep-arrow-stroke" x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" className="text-muted-foreground/55" stopColor="currentColor" />
-          <stop offset="100%" className="text-muted-foreground/35" stopColor="currentColor" />
-        </linearGradient>
+        {/* Amber arrow marker — blocking (outgoing from hovered) */}
         <marker
-          id="dep-arrow"
-          markerWidth="7"
-          markerHeight="5"
-          refX="6.5"
-          refY="2.5"
+          id="dep-arrow-blocking"
+          markerWidth="9"
+          markerHeight="7"
+          refX="8.5"
+          refY="3.5"
           orient="auto"
         >
-          <path d="M 0 0 L 7 2.5 L 0 5 Z" className="fill-muted-foreground/50" />
+          <path d="M 0 0 L 9 3.5 L 0 7 Z" fill={DEP_COLOR_BLOCKING} />
+        </marker>
+        {/* Blue arrow marker — blocked by (incoming to hovered) */}
+        <marker
+          id="dep-arrow-blocked"
+          markerWidth="9"
+          markerHeight="7"
+          refX="8.5"
+          refY="3.5"
+          orient="auto"
+        >
+          <path d="M 0 0 L 9 3.5 L 0 7 Z" fill={DEP_COLOR_BLOCKED} />
         </marker>
       </defs>
 
-      {arrows.map(({ key, fromX, fromY, toX, toY, done }) => {
+      {visible.map(({ key, fromX, fromY, toX, toY, done, direction }) => {
         const path = buildArrowPath(fromX, fromY, toX, toY)
+        const color = direction === 'blocking' ? DEP_COLOR_BLOCKING : DEP_COLOR_BLOCKED
+        const haloColor = direction === 'blocking' ? `${DEP_COLOR_BLOCKING}15` : `${DEP_COLOR_BLOCKED}15`
+        const marker = direction === 'blocking' ? 'url(#dep-arrow-blocking)' : 'url(#dep-arrow-blocked)'
 
         return (
           <g key={key}>
-            {/* soft halo to keep connectors legible over grid lines */}
-            <path d={path} className="stroke-background/80" strokeWidth={3.25} fill="none" />
+            {/* Subtle colored halo for glow effect */}
+            <path d={path} stroke={haloColor} strokeWidth={6} fill="none" />
+            {/* Main bezier curve */}
             <path
               d={path}
-              stroke="url(#dep-arrow-stroke)"
-              strokeWidth={1.7}
+              stroke={color}
+              strokeWidth={2.2}
               strokeLinecap="round"
               fill="none"
               strokeDasharray={done ? '4 4' : undefined}
-              opacity={done ? 0.55 : 0.95}
-              markerEnd="url(#dep-arrow)"
+              opacity={done ? 0.6 : 0.85}
+              markerEnd={marker}
             />
           </g>
         )

@@ -1,9 +1,10 @@
 // =============================================================================
-// TIMELINE BAR — Individual task bar with resize handles
+// TIMELINE BAR — Individual task bar with resize handles + dependency dots
 // =============================================================================
 
 import { cn } from '@/lib/utils'
 import type { Task } from '@/types'
+import { DEP_COLOR_BLOCKING, DEP_COLOR_BLOCKED } from './dependency-arrows'
 
 interface TimelineBarProps {
   task: Task
@@ -13,9 +14,25 @@ interface TimelineBarProps {
   isDragging: boolean
   onMouseDown: (e: React.MouseEvent) => void
   dayWidth: number
+  onMouseEnter?: () => void
+  onMouseLeave?: () => void
+  hasBlockedBy: boolean
+  hasBlocking: boolean
 }
 
-export function TimelineBar({ task, groupColor, left, width, isDragging, onMouseDown, dayWidth }: TimelineBarProps) {
+export function TimelineBar({
+  task,
+  groupColor,
+  left,
+  width,
+  isDragging,
+  onMouseDown,
+  dayWidth,
+  onMouseEnter,
+  onMouseLeave,
+  hasBlockedBy,
+  hasBlocking,
+}: TimelineBarProps) {
   const isDone = task.status === 'done'
   const isReview = task.status === 'review'
   const isInProgress = task.status === 'in_progress'
@@ -44,6 +61,8 @@ export function TimelineBar({ task, groupColor, left, width, isDragging, onMouse
         boxShadow: isDragging ? undefined : `0 1px 3px ${bgColor}40`,
       }}
       onMouseDown={onMouseDown}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
       title={task.title}
     >
       {/* Left resize handle */}
@@ -56,6 +75,21 @@ export function TimelineBar({ task, groupColor, left, width, isDragging, onMouse
       )}
       {/* Right resize handle */}
       <div className="absolute right-0 top-0 bottom-0 w-2 cursor-ew-resize opacity-0 group-hover/bar:opacity-100 bg-white/20 rounded-r-md" />
+
+      {/* Dependency dot: left = blocked by (blue) */}
+      {hasBlockedBy && (
+        <div
+          className="absolute top-1/2 -translate-y-1/2 -left-1.5 w-[7px] h-[7px] rounded-full border-2 border-background pointer-events-none"
+          style={{ backgroundColor: DEP_COLOR_BLOCKED }}
+        />
+      )}
+      {/* Dependency dot: right = blocking (amber) */}
+      {hasBlocking && (
+        <div
+          className="absolute top-1/2 -translate-y-1/2 -right-1.5 w-[7px] h-[7px] rounded-full border-2 border-background pointer-events-none"
+          style={{ backgroundColor: DEP_COLOR_BLOCKING }}
+        />
+      )}
     </div>
   )
 }

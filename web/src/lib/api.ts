@@ -325,6 +325,23 @@ class ApiClient {
     this._onAuthError?.()
   }
 
+  /** Safely extract a string detail from a parsed JSON error body. */
+  private static safeDetail(error: Record<string, unknown>, fallback: string): string {
+    if (typeof error?.detail === 'string' && error.detail.trim()) return error.detail
+    if (typeof error?.message === 'string' && error.message.trim()) return error.message
+    return fallback
+  }
+
+  private async parseErrorDetail(response: Response, fallback: string): Promise<string> {
+    const contentType = response.headers.get('Content-Type') || ''
+    if (contentType.includes('application/json')) {
+      const error = await response.json().catch(() => ({ detail: fallback }))
+      return ApiClient.safeDetail(error, fallback)
+    }
+    const text = await response.text().catch(() => '')
+    return text || fallback
+  }
+
   /**
    * Core request method with automatic token refresh and error handling.
    *
@@ -337,17 +354,6 @@ class ApiClient {
    * @throws {ValidationError} On 400 bad request
    * @throws {ApiError} On other HTTP errors
    */
-  private async parseErrorDetail(response: Response, fallback: string): Promise<string> {
-    const contentType = response.headers.get('Content-Type') || ''
-    if (contentType.includes('application/json')) {
-      const error = await response.json().catch(() => ({ detail: fallback }))
-      if (typeof error?.detail === 'string' && error.detail.trim().length > 0) {
-        return error.detail
-      }
-    }
-    const text = await response.text().catch(() => '')
-    return text || fallback
-  }
 
   private async request<T>(
     endpoint: string,
@@ -1053,7 +1059,7 @@ class ApiClient {
 
       if (!response.ok) {
         const error = await response.json().catch(() => ({ detail: 'AI generation failed' }))
-        throw new ApiError(error.detail, response.status)
+        throw new ApiError(ApiClient.safeDetail(error, 'AI generation failed'), response.status)
       }
 
       if (!response.body) {
@@ -1128,9 +1134,9 @@ class ApiClient {
     if (!response.ok) {
       const error = await response.json().catch(() => ({ detail: 'Preview generation failed' }))
       if (response.status === 429) {
-        throw new RateLimitError(error.detail, parseInt(response.headers.get('Retry-After') || '60', 10))
+        throw new RateLimitError(ApiClient.safeDetail(error, 'Preview generation failed'), parseInt(response.headers.get('Retry-After') || '60', 10))
       }
-      throw new ApiError(error.detail, response.status)
+      throw new ApiError(ApiClient.safeDetail(error, 'Preview generation failed'), response.status)
     }
 
     if (!response.body) {
@@ -1179,7 +1185,7 @@ class ApiClient {
 
     if (!response.ok) {
       const error = await response.json().catch(() => ({ detail: 'Confirm failed' }))
-      throw new ApiError(error.detail, response.status)
+      throw new ApiError(ApiClient.safeDetail(error, 'Confirm failed'), response.status)
     }
 
     return response.json()
@@ -1257,7 +1263,7 @@ class ApiClient {
 
     if (!response.ok) {
       const error = await response.json().catch(() => ({ detail: 'Chat stream failed' }))
-      throw new ApiError(error.detail, response.status)
+      throw new ApiError(ApiClient.safeDetail(error, 'Chat stream failed'), response.status)
     }
     if (!response.body) throw new ApiError('No response body', 500)
 
@@ -1329,7 +1335,7 @@ class ApiClient {
 
     if (!response.ok) {
       const error = await response.json().catch(() => ({ detail: 'Plot chat stream failed' }))
-      throw new ApiError(error.detail, response.status)
+      throw new ApiError(ApiClient.safeDetail(error, 'Plot chat stream failed'), response.status)
     }
     if (!response.body) throw new ApiError('No response body', 500)
 
@@ -1591,7 +1597,7 @@ class ApiClient {
 
     if (!response.ok) {
       const error = await response.json().catch(() => ({ detail: 'Batch generation stream failed' }))
-      throw new ApiError(error.detail, response.status)
+      throw new ApiError(ApiClient.safeDetail(error, 'Batch generation stream failed'), response.status)
     }
 
     if (!response.body) {

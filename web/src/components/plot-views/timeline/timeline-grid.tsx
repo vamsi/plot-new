@@ -2,6 +2,7 @@
 // TIMELINE GRID — Day columns, today line, and task bars (zoom-aware)
 // =============================================================================
 
+import { useMemo } from 'react'
 import { cn } from '@/lib/utils'
 import type { DayInfo, DragState, ZoomLevel } from './timeline-types'
 import { TIMELINE_CONFIG } from './timeline-types'
@@ -24,6 +25,8 @@ interface TimelineGridProps {
   zoom: ZoomLevel
   dayWidth: number
   monthDividers: MonthDivider[]
+  hoveredTaskId: string | null
+  onTaskHover: (id: string | null) => void
 }
 
 /** Whether this zoom uses per-cell rendering vs absolute dividers. */
@@ -43,11 +46,28 @@ export function TimelineGrid({
   zoom,
   dayWidth,
   monthDividers,
+  hoveredTaskId,
+  onTaskHover,
 }: TimelineGridProps) {
   const { rowHeight } = TIMELINE_CONFIG
   const cellGrid = useCellGrid(zoom)
   const totalWidth = days.length * dayWidth
   const isNoneGrouping = groups.length === 1 && groups[0].id === '__all__'
+
+  // Pre-compute which tasks have dependencies (for dot indicators)
+  const depInfo = useMemo(() => {
+    const hasBlockedBy = new Set<string>()
+    const hasBlocking = new Set<string>()
+    for (const task of tasks) {
+      if (task.blocked_by && task.blocked_by.length > 0) {
+        hasBlockedBy.add(task.id)
+      }
+      if (task.blocking && task.blocking.length > 0) {
+        hasBlocking.add(task.id)
+      }
+    }
+    return { hasBlockedBy, hasBlocking }
+  }, [tasks])
 
   /** Render cell background for a row */
   const renderCells = (isHeader: boolean) => {
@@ -105,6 +125,9 @@ export function TimelineGrid({
         }
       }
 
+      // Suppress hover during drag operations
+      const suppressHover = !!dragState
+
       return (
         <div
           key={task.id}
@@ -121,6 +144,10 @@ export function TimelineGrid({
             isDragging={!!isDragging}
             onMouseDown={e => onBarMouseDown(task.id, e)}
             dayWidth={dayWidth}
+            onMouseEnter={suppressHover ? undefined : () => onTaskHover(task.id)}
+            onMouseLeave={suppressHover ? undefined : () => onTaskHover(null)}
+            hasBlockedBy={depInfo.hasBlockedBy.has(task.id)}
+            hasBlocking={depInfo.hasBlocking.has(task.id)}
           />
         </div>
       )
@@ -152,13 +179,14 @@ export function TimelineGrid({
         />
       ))}
 
-      {/* Dependency arrows overlay */}
+      {/* Dependency arrows overlay — show-on-demand */}
       <DependencyArrows
         groups={groups}
         tasks={tasks}
         anchor={anchor}
         viewStartDay={viewStartDay}
         dayWidth={dayWidth}
+        hoveredTaskId={dragState ? null : hoveredTaskId}
       />
 
       {isNoneGrouping ? (

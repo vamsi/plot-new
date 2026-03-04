@@ -61,6 +61,7 @@ export function TimelineView({
   // ── State ──
   const [navOffset, setNavOffset] = useState(0)
   const [localTasks, setLocalTasks] = useState(tasks)
+  const [hoveredTaskId, setHoveredTaskId] = useState<string | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const scrolledRef = useRef(false)
 
@@ -289,6 +290,8 @@ export function TimelineView({
               zoom={zoom}
               dayWidth={dayWidth}
               monthDividers={monthDividers}
+              hoveredTaskId={hoveredTaskId}
+              onTaskHover={setHoveredTaskId}
             />
           </div>
         </div>
