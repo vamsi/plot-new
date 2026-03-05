@@ -111,7 +111,7 @@ export function CodeEditor({ content, onChange }: CodeEditorProps) {
             emit(filename, language, e.target.value)
           }}
           onKeyDown={handleKeyDown}
-          className="w-full px-4 py-3 text-sm font-mono bg-transparent resize-none outline-none leading-relaxed min-h-[200px]"
+          className="w-full px-4 py-3 text-sm font-mono bg-transparent resize-none outline-none leading-relaxed min-h-[200px] overflow-hidden"
           placeholder="// Write your code here..."
           spellCheck={false}
         />

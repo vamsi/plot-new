@@ -33,6 +33,7 @@ OPERATION_COST_ESTIMATES: dict[str, int] = {
     "progress_insights":   20,
     "executive_summary":   20,
     "thread_title":         5,
+    "ai_property_fill":    10,
 }
 
 

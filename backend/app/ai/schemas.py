@@ -476,3 +476,21 @@ class CommunicationOutput(BaseModel):
     content: str = Field(description="Full markdown content ready to share")
     audience: str = Field(description="Intended audience, e.g. 'stakeholders', 'team', 'client'")
     key_points: list[str] = Field(default_factory=list, description="3-5 key takeaways")
+
+
+# =============================================================================
+# AI PROPERTY FILL OUTPUT
+# =============================================================================
+
+class AIFillValue(BaseModel):
+    """A single task's AI-generated property value."""
+    id: str = Field(description="The task UUID")
+    value: str | float | bool | None = Field(description="The generated value")
+
+
+class AIFillResult(BaseModel):
+    """Complete AI property fill result."""
+    proposed_options: list[str] | None = Field(
+        None, description="For SELECT without options: 3-7 proposed option labels"
+    )
+    values: list[AIFillValue] = Field(description="One value per task")

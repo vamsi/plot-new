@@ -12,7 +12,7 @@ import {
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu'
 import { ChevronDownIcon } from '@/components/icons'
-import { ArrowUp, ArrowDown, EyeOff, Trash2, Pencil } from 'lucide-react'
+import { ArrowUp, ArrowDown, EyeOff, Trash2, Pencil, Sparkles } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { PropertyDefinition } from '@/types'
 import { PROPERTY_TYPE_CONFIG } from './constants'
@@ -28,6 +28,8 @@ interface PropertyColumnHeaderProps {
   onRename: (name: string) => void
   onHide: () => void
   onDelete: () => void
+  onAIFill?: () => void
+  isAIFilling?: boolean
 }
 
 // =============================================================================
@@ -41,6 +43,8 @@ export function PropertyColumnHeader({
   onRename,
   onHide,
   onDelete,
+  onAIFill,
+  isAIFilling,
 }: PropertyColumnHeaderProps) {
   const [isRenaming, setIsRenaming] = useState(false)
   const [nameValue, setNameValue] = useState(definition.name)
@@ -137,6 +141,12 @@ export function PropertyColumnHeader({
           <Pencil size={12} className="mr-2" />
           Rename
         </DropdownMenuItem>
+        {onAIFill && definition.property_type !== 'person' && (
+          <DropdownMenuItem onClick={onAIFill} disabled={isAIFilling}>
+            <Sparkles size={12} className="mr-2" />
+            {isAIFilling ? 'Filling...' : 'Fill empty with AI'}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onClick={onHide}>
           <EyeOff size={12} className="mr-2" />
           Hide column

@@ -51,7 +51,7 @@ export function ArtifactMarkdownEditor({
         ref={textareaRef}
         value={value}
         onChange={handleChange}
-        className="w-full px-4 py-3 text-[13px] font-mono bg-transparent resize-none outline-none leading-relaxed min-h-[200px]"
+        className="w-full px-4 py-3 text-[13px] font-mono bg-transparent resize-none outline-none leading-relaxed min-h-[200px] overflow-hidden"
         placeholder={placeholder}
       />
     </div>

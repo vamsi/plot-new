@@ -1040,6 +1040,22 @@ class ApiClient {
     })
   }
 
+  async fillPropertyWithAI(
+    plotId: string,
+    propertyId: string,
+    taskIds?: string[]
+  ): Promise<{
+    created_options?: Array<{ id: string; value: string; label: string; color: string; order: number }> | null
+    values: Record<string, Record<string, unknown>>
+    total_filled: number
+    total_skipped: number
+  }> {
+    return this.request(`/ai/plots/${plotId}/properties/${propertyId}/fill`, {
+      method: 'POST',
+      body: JSON.stringify(taskIds ? { task_ids: taskIds } : {}),
+    })
+  }
+
   // ---------------------------------------------------------------------------
   // AI
   // ---------------------------------------------------------------------------

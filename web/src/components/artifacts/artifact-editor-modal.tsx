@@ -118,7 +118,7 @@ export function ArtifactEditorModal({ artifact, open, onClose }: { artifact: Art
         </div>
 
         {/* Content area */}
-        <div className="flex-1 overflow-y-auto px-5 py-4 min-h-[300px]">
+        <div className="flex-1 overflow-y-auto px-5 py-4 min-h-0">
           {loading ? (
             <div className="flex items-center justify-center h-32 text-sm text-muted-foreground">Loading...</div>
           ) : editing ? (

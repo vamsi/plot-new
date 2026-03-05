@@ -15,7 +15,7 @@ import type { PropertyDefinition, SelectOption } from '@/types'
 // =============================================================================
 
 interface PlotConfigState {
-  // No local state — all mutations target useActivePlotStore
+  aiFillingProperties: Set<string>
 }
 
 interface PlotConfigActions {
@@ -28,6 +28,7 @@ interface PlotConfigActions {
   deleteOption: (optionId: string) => Promise<boolean>
   setPropertyValue: (taskId: string, propertyId: string, data: { value_option_id?: string; value_text?: string; value_number?: number; value_date?: string; value_bool?: boolean }) => Promise<boolean>
   setMultiSelectValues: (taskId: string, propertyId: string, optionIds: string[]) => Promise<boolean>
+  startAIPropertyFill: (plotId: string, propertyId: string) => Promise<void>
 }
 
 // =============================================================================
@@ -43,7 +44,9 @@ function getActivePlot() {
 // =============================================================================
 
 export const usePlotConfigStore = create<PlotConfigState & PlotConfigActions>()(
-  (_set, _get) => ({
+  (set, _get) => ({
+    aiFillingProperties: new Set<string>(),
+
     // ---------------------------------------------------------------------------
     // Property Operations
     // ---------------------------------------------------------------------------
@@ -281,6 +284,56 @@ export const usePlotConfigStore = create<PlotConfigState & PlotConfigActions>()(
         useActivePlotStore.setState({ tasks: prevTasks })
         toast.error(err instanceof ApiError ? err.message : 'Failed to update multi-select values')
         return false
+      }
+    },
+
+    startAIPropertyFill: async (plotId, propertyId) => {
+      set(s => ({ aiFillingProperties: new Set([...s.aiFillingProperties, propertyId]) }))
+      try {
+        const result = await api.fillPropertyWithAI(plotId, propertyId)
+
+        // Optimistically update options if auto-created
+        const { currentPlot } = getActivePlot()
+        if (result.created_options?.length && currentPlot) {
+          const newOptions = result.created_options.map(o => ({
+            ...o,
+            property_id: propertyId,
+            is_default: false,
+            meta: {},
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          })) as SelectOption[]
+          useActivePlotStore.setState({
+            currentPlot: {
+              ...currentPlot,
+              property_definitions: (currentPlot.property_definitions || []).map(pd =>
+                pd.id === propertyId
+                  ? { ...pd, options: [...(pd.options || []), ...newOptions] }
+                  : pd
+              ),
+            },
+          })
+        }
+
+        // Re-fetch tasks from server to pick up committed property values.
+        // This is more reliable than optimistic patching because the server
+        // returns the canonical build_properties_dict format.
+        const freshTasks = await api.getTasks(plotId)
+        useActivePlotStore.setState({ tasks: freshTasks })
+
+        if (result.total_filled > 0) {
+          toast.success(`Filled ${result.total_filled} tasks`)
+        } else {
+          toast.info('All tasks already have values for this property')
+        }
+      } catch (err) {
+        toast.error(err instanceof ApiError ? err.message : 'Failed to fill property with AI')
+      } finally {
+        set(s => {
+          const next = new Set(s.aiFillingProperties)
+          next.delete(propertyId)
+          return { aiFillingProperties: next }
+        })
       }
     },
   })

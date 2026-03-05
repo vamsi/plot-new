@@ -353,7 +353,9 @@ def _write_custom_property_values(
             try:
                 # Handle strings like "$500" or "1,000"
                 cleaned = re.sub(r"[^\d.\-]", "", str(raw_val))
-                value_fields["value_number"] = float(cleaned) if cleaned else 0.0
+                num = float(cleaned) if cleaned else 0.0
+                # Clamp to NUMERIC(12,2) range
+                value_fields["value_number"] = max(-9_999_999_999.99, min(9_999_999_999.99, num))
             except (ValueError, TypeError):
                 value_fields["value_number"] = 0.0
         elif pd.property_type == PropertyType.DATE:
@@ -3543,3 +3545,346 @@ Keep it under 250 words.""",
         )
 
         return comm.model_dump(mode="json")
+
+    # =========================================================================
+    # AI PROPERTY FILL
+    # =========================================================================
+
+    async def ai_fill_property_values(
+        self,
+        db: AsyncSession,
+        plot: Plot,
+        property_def: PropertyDefinition,
+        tasks: list[Task],
+        user_id,
+        task_ids: list | None = None,
+    ) -> dict:
+        """Fill property values for tasks using AI. Returns response dict."""
+        from app.ai.client import fast_llm
+        from app.ai.schemas import AIFillResult
+        from app.ai.prompts import AI_PROPERTY_FILL_SYSTEM
+
+        ptype = _normalize_property_type(property_def.property_type)
+
+        # Filter to specific task_ids if provided
+        if task_ids:
+            task_id_set = set(str(tid) for tid in task_ids)
+            tasks = [t for t in tasks if str(t.id) in task_id_set]
+
+        # Skip tasks that already have a value for this property
+        tasks_to_fill = []
+        for t in tasks:
+            has_value = False
+            for pv in (t.property_values or []):
+                if str(pv.property_id) == str(property_def.id):
+                    has_value = True
+                    break
+            if not has_value:
+                tasks_to_fill.append(t)
+
+        if not tasks_to_fill:
+            return {
+                "created_options": None,
+                "values": {},
+                "total_filled": 0,
+                "total_skipped": len(tasks),
+            }
+
+        # Load all property definitions for context
+        prop_defs_result = await db.execute(
+            select(PropertyDefinition)
+            .options(selectinload(PropertyDefinition.options))
+            .where(
+                PropertyDefinition.plot_id == plot.id,
+                PropertyDefinition.is_system == False,
+            )
+            .order_by(PropertyDefinition.order)
+        )
+        all_prop_defs = prop_defs_result.scalars().all()
+
+        # Build existing properties context (excluding current property)
+        existing_props_lines = []
+        for pd in all_prop_defs:
+            if str(pd.id) == str(property_def.id):
+                continue
+            line = f"- {pd.name} ({_normalize_property_type(pd.property_type)})"
+            if pd.options:
+                labels = [o.label for o in pd.options]
+                if labels:
+                    line += f" options: [{', '.join(labels)}]"
+            existing_props_lines.append(line)
+        existing_properties = "\n".join(existing_props_lines) if existing_props_lines else "No other custom properties."
+
+        # Build type-specific instructions
+        existing_options = list(property_def.options) if hasattr(property_def, 'options') and property_def.options else []
+        type_instructions = self._build_fill_type_instructions(ptype, property_def, existing_options, plot)
+
+        # Build property description
+        prop_desc = ""
+        if property_def.config and isinstance(property_def.config, dict):
+            desc = property_def.config.get("description", "")
+            if desc:
+                prop_desc = f"Description: {desc}"
+
+        # Build system prompt
+        system_prompt = AI_PROPERTY_FILL_SYSTEM.format(
+            property_name=property_def.name,
+            property_type=ptype,
+            property_description=prop_desc,
+            plot_name=plot.name or "",
+            plot_goal=plot.goal or "",
+            plot_summary=(plot.executive_summary or "")[:300] if hasattr(plot, 'executive_summary') else "",
+            intent=getattr(plot, 'intent', '') or "",
+            existing_properties=existing_properties,
+            type_instructions=type_instructions,
+        )
+
+        # Build user prompt with task list
+        user_lines = ["Tasks to fill:"]
+        for t in tasks_to_fill:
+            task_ref = str(t.id)
+            line = f"\n[{task_ref}] {t.title}"
+            if t.description:
+                line += f"\n   {t.description[:200]}"
+            line += f"\n   Status: {t.status or 'todo'}"
+            # Add existing property values as context
+            if t.property_values:
+                prop_vals = []
+                for pv in t.property_values:
+                    if str(pv.property_id) == str(property_def.id):
+                        continue
+                    pd = pv.property_definition
+                    if not pd:
+                        continue
+                    val_str = None
+                    if pv.value_text is not None:
+                        val_str = pv.value_text
+                    elif pv.value_number is not None:
+                        val_str = str(pv.value_number)
+                    elif pv.value_bool is not None:
+                        val_str = str(pv.value_bool)
+                    elif pv.value_date is not None:
+                        val_str = str(pv.value_date)
+                    elif pv.option:
+                        val_str = pv.option.label
+                    if val_str:
+                        prop_vals.append(f"{pd.name}: {val_str}")
+                if prop_vals:
+                    line += f"\n   {' | '.join(prop_vals)}"
+            user_lines.append(line)
+
+        user_prompt = "\n".join(user_lines)
+
+        # Make LLM call
+        with track_usage() as tracker:
+            result: AIFillResult = await fast_llm.generate_structured(
+                system=system_prompt,
+                user=user_prompt,
+                output_model=AIFillResult,
+                temperature=TEMP_CLASSIFICATION,
+            )
+
+        # Handle SELECT with proposed options
+        created_options = None
+        opt_map = {}         # label_lower/slug → option_id (for fuzzy matching)
+        opt_details = {}     # str(option_id) → {id, value, label, color} (for response)
+
+        if ptype in ("select", "multi_select"):
+            if existing_options:
+                # Build option map from existing options
+                for o in existing_options:
+                    opt_map[o.label.lower().strip()] = o.id
+                    opt_map[o.value] = o.id
+                    opt_details[str(o.id)] = {
+                        "id": str(o.id), "value": o.value,
+                        "label": o.label, "color": o.color,
+                    }
+            elif result.proposed_options:
+                # Create new options from AI proposals
+                created_options = []
+                for j, label in enumerate(result.proposed_options[:10]):
+                    opt_value = re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-")
+                    opt = SelectOption(
+                        id=uuid.uuid4(),
+                        property_id=property_def.id,
+                        value=opt_value,
+                        label=label,
+                        color=_SELECT_OPTION_COLORS[j % len(_SELECT_OPTION_COLORS)],
+                        order=j,
+                    )
+                    db.add(opt)
+                    opt_map[label.lower().strip()] = opt.id
+                    opt_map[opt_value] = opt.id
+                    opt_details[str(opt.id)] = {
+                        "id": str(opt.id), "value": opt_value,
+                        "label": label, "color": opt.color,
+                    }
+                    created_options.append({
+                        "id": str(opt.id),
+                        "value": opt_value,
+                        "label": label,
+                        "color": opt.color,
+                        "order": j,
+                    })
+                await db.flush()
+
+        # Write values
+        values_out = {}
+        id_to_task = {str(t.id): t for t in tasks_to_fill}
+
+        for fv in result.values:
+            task = id_to_task.get(fv.id)
+            if not task:
+                continue
+
+            raw_val = fv.value
+            if raw_val is None:
+                continue
+
+            value_fields = {}
+            value_data = {}
+
+            if ptype in ("select", "multi_select"):
+                matched_id = _fuzzy_match_option(str(raw_val), opt_map) if opt_map else None
+                if not matched_id:
+                    continue
+                value_fields["value_option_id"] = matched_id
+                details = opt_details.get(str(matched_id), {})
+                value_data = {"value": str(matched_id), "option": details}
+            elif ptype == "text":
+                value_fields["value_text"] = str(raw_val)
+                value_data = {"value": str(raw_val), "text": str(raw_val)}
+            elif ptype == "number":
+                try:
+                    cleaned = re.sub(r"[^\d.\-]", "", str(raw_val))
+                    num_val = float(cleaned) if cleaned else 0.0
+                    # Clamp to NUMERIC(12,2) range: ±9,999,999,999.99
+                    num_val = max(-9_999_999_999.99, min(9_999_999_999.99, num_val))
+                    value_fields["value_number"] = num_val
+                    value_data = {"value": num_val, "number": num_val}
+                except (ValueError, TypeError):
+                    continue
+            elif ptype == "date":
+                try:
+                    date_val = date.fromisoformat(str(raw_val))
+                    value_fields["value_date"] = date_val
+                    value_data = {"value": str(date_val), "date": str(date_val)}
+                except ValueError:
+                    continue
+            elif ptype == "checkbox":
+                try:
+                    bool_val = _coerce_checkbox_value(raw_val)
+                    value_fields["value_bool"] = bool_val
+                    value_data = {"value": bool_val, "bool": bool_val}
+                except ValueError:
+                    continue
+            else:
+                continue
+
+            pv = PropertyValue(
+                task_id=task.id,
+                property_id=property_def.id,
+                **value_fields,
+            )
+            db.add(pv)
+            values_out[str(task.id)] = value_data
+
+        try:
+            await db.flush()
+            await db.commit()
+        except Exception as db_err:
+            # IntegrityError (concurrent fill), DataError (numeric overflow),
+            # or any other DB issue — rollback and continue gracefully.
+            await db.rollback()
+            values_out = {}  # nothing was persisted
+            created_options = None
+            logger.warning(
+                f"[AI] DB error during property fill for property_id={property_def.id}, "
+                f"plot_id={plot.id}: {db_err!r}"
+            )
+
+        # Record usage — best-effort, never let it fail the request
+        try:
+            await record_llm_usage(
+                db, tracker=tracker,
+                model=fast_llm.model,
+                provider=fast_llm.provider,
+                request_type="ai_property_fill",
+                user_id=user_id, plot_id=plot.id,
+            )
+            await db.commit()
+        except Exception:
+            try:
+                await db.rollback()
+            except Exception:
+                pass
+
+        return {
+            "created_options": created_options,
+            "values": values_out,
+            "total_filled": len(values_out),
+            "total_skipped": len(tasks) - len(tasks_to_fill),
+        }
+
+    def _build_fill_type_instructions(self, ptype: str, prop_def, existing_options, plot) -> str:
+        """Build type-specific instruction block for AI property fill."""
+        prop_name = prop_def.name
+        prop_desc = ""
+        if prop_def.config and isinstance(prop_def.config, dict):
+            prop_desc = prop_def.config.get("description", "")
+
+        if ptype in ("select", "multi_select"):
+            if existing_options:
+                opts_str = ", ".join(o.label for o in existing_options)
+                return (
+                    f"Available options: {opts_str}\n"
+                    "Pick the single best-matching option for each task. Consider the task's description, "
+                    "status, and other properties when choosing. If the decision is close, prefer the option "
+                    "that adds the most information (not the most generic one)."
+                )
+            else:
+                return (
+                    "First, propose 3-7 short option labels that create a meaningful categorization for "
+                    "these tasks in this project. Options should be:\n"
+                    "- Mutually exclusive (every task fits exactly one)\n"
+                    "- Collectively exhaustive (covers all tasks)\n"
+                    "- Domain-specific (not generic like \"Other\")\n"
+                    "Then assign each task to the best option.\n"
+                    "Return the proposed labels in the proposed_options field."
+                )
+        elif ptype == "text":
+            return (
+                f"Provide a concise, relevant text value (1-5 words preferred, max 10) for \"{prop_name}\".\n"
+                "The value should add NEW information not already captured by the task title or description.\n"
+                "BAD: Repeating the task title\n"
+                f"GOOD: A specific detail, categorization, or note relevant to \"{prop_name}\""
+            )
+        elif ptype == "number":
+            unit_hint = ""
+            if prop_desc:
+                unit_hint = f"The description suggests: \"{prop_desc}\".\n"
+            return (
+                f"Provide a numeric value for \"{prop_name}\".\n"
+                f"{unit_hint}"
+                "Values should be realistic and proportional across tasks — consider task complexity, "
+                "scope, and description when estimating."
+            )
+        elif ptype == "checkbox":
+            return (
+                f"Evaluate each task against the criterion \"{prop_name}\""
+                f"{' (' + prop_desc + ')' if prop_desc else ''}.\n"
+                "Return true only when the task genuinely meets the criterion based on its description "
+                "and context. Do not default to true/false — actually evaluate."
+            )
+        elif ptype == "date":
+            start = getattr(plot, 'start_date', None)
+            end = getattr(plot, 'target_date', None)
+            timeline = ""
+            if start or end:
+                timeline = f"Consider the project timeline (start: {start or 'unset'}, end: {end or 'unset'}), "
+            return (
+                "Provide dates in YYYY-MM-DD format.\n"
+                f"{timeline}task dependencies, and logical sequencing."
+            )
+        else:
+            return f"Provide an appropriate value for \"{prop_name}\" ({ptype})."

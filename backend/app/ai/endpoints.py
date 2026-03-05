@@ -97,6 +97,10 @@ class RejectChangesRequest(BaseModel):
     proposal_id: str
 
 
+class AIPropertyFillRequest(BaseModel):
+    task_ids: list[UUID] | None = None  # None = fill all
+
+
 class CommunicateRequest(BaseModel):
     type: str = Field(..., description="One of: status_update, stakeholder_report, handoff, meeting_agenda, summary")
     audience: str = Field(default="stakeholders", description="Target audience")
@@ -749,6 +753,68 @@ async def generate_communication(
             comm_type=data.type,
             audience=data.audience,
             instructions=data.instructions,
+        ),
+        plot_id=plot.id,
+    )
+    return result
+
+
+# =============================================================================
+# AI PROPERTY FILL
+# =============================================================================
+
+@router.post("/ai/plots/{plot_id}/properties/{property_id}/fill")
+async def ai_fill_property(
+    plot: PlotWriteDep,
+    property_id: UUID,
+    data: AIPropertyFillRequest = AIPropertyFillRequest(),
+    auth: AuthContext = Depends(require_auth),
+    _credits: None = require_credits("ai_property_fill"),
+):
+    """Fill empty property values across tasks using AI."""
+    from sqlalchemy.orm import selectinload
+    from app.models.property_definition import PropertyDefinition
+    from app.models.property_value import PropertyValue
+    from app.models.task import Task
+
+    # Load property definition with options
+    result = await auth.db.execute(
+        select(PropertyDefinition)
+        .options(selectinload(PropertyDefinition.options))
+        .where(
+            PropertyDefinition.id == property_id,
+            PropertyDefinition.plot_id == plot.id,
+        )
+    )
+    prop_def = result.scalar_one_or_none()
+    if not prop_def:
+        raise HTTPException(status_code=404, detail="Property not found")
+
+    if prop_def.property_type.value == "person":
+        raise HTTPException(status_code=400, detail="AI fill is not supported for person properties")
+
+    # Load all non-trashed tasks with property values
+    tasks_result = await auth.db.execute(
+        select(Task)
+        .options(
+            selectinload(Task.property_values).selectinload(PropertyValue.option),
+            selectinload(Task.property_values).selectinload(PropertyValue.property_definition),
+        )
+        .where(Task.plot_id == plot.id, Task.trashed_at.is_(None))
+    )
+    tasks = list(tasks_result.scalars().all())
+
+    if not tasks:
+        return {"created_options": None, "values": {}, "total_filled": 0, "total_skipped": 0}
+
+    result = await _run_ai_operation(
+        engine.ai_fill_property_values(
+            db=auth.db,
+            plot=plot,
+            property_def=prop_def,
+            tasks=tasks,
+            user_id=auth.user_id,
+            task_ids=[UUID(str(tid)) for tid in data.task_ids] if data.task_ids else None,
         ),
         plot_id=plot.id,
     )

@@ -1142,3 +1142,27 @@ RULES
 8. For handoff: include context, current state, open items, and key contacts.
 9. For meeting_agenda: include time estimates, discussion points, and required decisions.
 10. For summary: be comprehensive but scannable."""
+
+
+# =============================================================================
+# AI PROPERTY FILL
+# =============================================================================
+
+AI_PROPERTY_FILL_SYSTEM = """You are a domain expert assigning values for a "{property_name}" ({property_type}) property.
+{property_description}
+
+PROJECT: "{plot_name}"
+{plot_goal}
+{plot_summary}
+Domain: {intent}
+
+{existing_properties}
+
+{type_instructions}
+
+RULES:
+- Every value must be SPECIFIC to that task's context — never generic defaults.
+- Values should be CONSISTENT across tasks (e.g., if estimating effort, scale relatively).
+- If a task's context makes the property inapplicable, use the most neutral option.
+- Think like a domain expert who understands this specific project deeply.
+"""

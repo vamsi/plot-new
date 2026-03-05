@@ -156,6 +156,7 @@ interface GridRowProps {
   onPropertyValueChange?: (taskId: string, propId: string, data: Record<string, unknown> | null) => void
   onArtifactClick?: (taskId: string, title: string) => void
   showCheckbox?: boolean
+  aiFillingProperties?: Set<string>
 }
 
 function GridRow({
@@ -180,6 +181,7 @@ function GridRow({
   onPropertyValueChange,
   onArtifactClick,
   showCheckbox,
+  aiFillingProperties,
 }: GridRowProps) {
   const isDone = task.status === 'done'
   const isEditingTitle = editingTitle !== null
@@ -298,15 +300,27 @@ function GridRow({
             onClick={() => onCellClick(colIdx)}
           >
             {col.propertyDef && (
-              <CustomPropertyEditor
-                variant="cell"
-                definition={col.propertyDef}
-                task={task}
-                onTaskUpdate={updates => onUpdate(updates)}
-                value={task.properties?.[col.propertyDef.id]}
-                onValueChange={data => onPropertyValueChange?.(task.id, col.propertyDef!.id, data)}
-                collaborators={collaborators}
-              />
+              aiFillingProperties?.has(col.propertyDef.id) && !task.properties?.[col.propertyDef.id] ? (
+                <div className="relative w-full h-5 rounded mx-1 overflow-hidden bg-primary/[0.06]">
+                  <div
+                    className="absolute inset-0"
+                    style={{
+                      background: 'linear-gradient(90deg, transparent 0%, rgba(99,102,241,0.12) 40%, rgba(139,92,246,0.18) 50%, rgba(99,102,241,0.12) 60%, transparent 100%)',
+                      animation: 'cellShimmer 1.6s ease-in-out infinite',
+                    }}
+                  />
+                </div>
+              ) : (
+                <CustomPropertyEditor
+                  variant="cell"
+                  definition={col.propertyDef}
+                  task={task}
+                  onTaskUpdate={updates => onUpdate(updates)}
+                  value={task.properties?.[col.propertyDef.id]}
+                  onValueChange={data => onPropertyValueChange?.(task.id, col.propertyDef!.id, data)}
+                  collaborators={collaborators}
+                />
+              )
             )}
           </div>
         )
@@ -344,7 +358,7 @@ export function GridView({
   const [scrollEl, setScrollEl] = useState<HTMLElement | null>(null)
   const [artifactModalTask, setArtifactModalTask] = useState<{ id: string; title: string } | null>(null)
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set())
-  const { updateProperty, deleteProperty } = usePlotConfigStore()
+  const { updateProperty, deleteProperty, aiFillingProperties, startAIPropertyFill } = usePlotConfigStore()
   const gridRef = useRef<HTMLDivElement>(null)
   const titleInputRef = useRef<HTMLInputElement>(null)
   const resizeRef = useRef<{ colId: string; startX: number; startW: number } | null>(null)
@@ -879,6 +893,8 @@ export function GridView({
                         onRename={name => updateProperty(col.propertyDef!.id, { name })}
                         onHide={() => {}}
                         onDelete={() => deleteProperty(col.propertyDef!.id)}
+                        onAIFill={plotId ? () => startAIPropertyFill(plotId, col.propertyDef!.id) : undefined}
+                        isAIFilling={aiFillingProperties.has(col.propertyDef!.id)}
                       />
                     </div>
                   )}
@@ -973,6 +989,7 @@ export function GridView({
                           onPropertyValueChange={onPropertyValueChange}
                           onArtifactClick={(id, title) => setArtifactModalTask({ id, title })}
                           showCheckbox={showCheckbox}
+                          aiFillingProperties={aiFillingProperties}
                         />
                       )
                     })}
@@ -1025,6 +1042,7 @@ export function GridView({
                       onPropertyValueChange={onPropertyValueChange}
                       onArtifactClick={(id, title) => setArtifactModalTask({ id, title })}
                       showCheckbox={showCheckbox}
+                      aiFillingProperties={aiFillingProperties}
                     />
                   </div>
                 )

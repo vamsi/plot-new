@@ -16,12 +16,13 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
-import { Plus, X } from 'lucide-react'
+import { Plus, X, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import { usePlotConfigStore } from '@/stores/plot-config-store'
 import type { PropertyDefinition } from '@/types'
 import { PROPERTY_TYPE_CONFIG, OPTION_COLORS } from './constants'
 import { toSlug } from './utils'
+import { Switch } from '@/components/ui/switch'
 
 // =============================================================================
 // PROPS
@@ -48,15 +49,19 @@ export function AddPropertyPopover({
   const [dialogOpen, setDialogOpen] = useState(false)
   const [selectedType, setSelectedType] = useState<string | null>(null)
   const [name, setName] = useState('')
+  const [description, setDescription] = useState('')
+  const [aiFill, setAiFill] = useState(false)
   const [pendingOptions, setPendingOptions] = useState<{ value: string; label: string; color: string; order: number }[]>([])
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const { createProperty } = usePlotConfigStore()
+  const { createProperty, startAIPropertyFill } = usePlotConfigStore()
 
   const isSelectType = selectedType === 'select' || selectedType === 'multi_select'
 
   const handleSelectType = (type: string) => {
     setSelectedType(type)
     setName('')
+    setDescription('')
+    setAiFill(type !== 'person')
     setPendingOptions([])
     setOpen(false)
     setDialogOpen(true)
@@ -68,14 +73,23 @@ export function AddPropertyPopover({
 
     setIsSubmitting(true)
     try {
+      const config: Record<string, unknown> = {}
+      if (description.trim()) config.description = description.trim()
+
       const prop = await createProperty(plotId, {
         name: trimmedName,
         slug: toSlug(trimmedName),
         property_type: selectedType,
+        ...(Object.keys(config).length > 0 ? { config } : {}),
         ...(isSelectType && pendingOptions.length > 0 ? { options: pendingOptions } : {}),
       })
       setDialogOpen(false)
-      if (prop) onPropertyCreated?.(prop)
+      if (prop) {
+        onPropertyCreated?.(prop)
+        if (aiFill && selectedType !== 'person') {
+          startAIPropertyFill(plotId, prop.id)
+        }
+      }
     } catch {
       toast.error('Failed to create property')
     } finally {
@@ -88,6 +102,8 @@ export function AddPropertyPopover({
     if (!nextOpen) {
       setSelectedType(null)
       setName('')
+      setDescription('')
+      setAiFill(false)
       setPendingOptions([])
     }
   }
@@ -129,12 +145,35 @@ export function AddPropertyPopover({
               />
             </div>
 
+            <div>
+              <label className="text-xs text-muted-foreground mb-1 block">
+                Description <span className="text-muted-foreground/60">(optional)</span>
+              </label>
+              <textarea
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Describe what this property tracks..."
+                rows={2}
+                className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 resize-none"
+              />
+            </div>
+
             {isSelectType && (
               <div>
                 <label className="text-sm font-medium text-foreground mb-1.5 block">
                   Options
                 </label>
                 <InlineOptionCreator options={pendingOptions} onChange={setPendingOptions} />
+              </div>
+            )}
+
+            {selectedType !== 'person' && (
+              <div className="flex items-center justify-between rounded-md border border-border px-3 py-2">
+                <div className="flex items-center gap-2">
+                  <Sparkles size={14} className="text-amber-500" />
+                  <span className="text-sm">Fill with AI</span>
+                </div>
+                <Switch checked={aiFill} onCheckedChange={setAiFill} />
               </div>
             )}
           </div>

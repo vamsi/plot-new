@@ -223,7 +223,7 @@ export function ArtifactsGalleryDialog({ open, onOpenChange, plotId, tasks }: Ar
           </div>
 
           {/* Grid */}
-          <ScrollArea className="flex-1 px-5 pb-5">
+          <ScrollArea className="flex-1 min-h-0 px-5 pb-5">
             {loading ? (
               <div className="flex items-center justify-center h-40 text-sm text-muted-foreground">
                 <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin mr-2" />

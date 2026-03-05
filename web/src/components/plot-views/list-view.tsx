@@ -61,6 +61,7 @@ import {
 } from './shared'
 import { CreateTaskDialog, type CreateTaskFormData } from './create-task-dialog'
 import { useVirtualList } from './use-virtual-list'
+import { usePlotConfigStore } from '@/stores/plot-config-store'
 
 // =============================================================================
 // TASK ROW
@@ -81,6 +82,7 @@ interface TaskRowProps {
   propertyDefinitions?: PropertyDefinition[]
   onPropertyValueChange?: (taskId: string, propertyId: string, data: Record<string, unknown> | null) => void
   onArtifactClick?: (taskId: string, taskTitle: string) => void
+  aiFillingProperties?: Set<string>
 }
 
 function TaskRow({
@@ -94,6 +96,7 @@ function TaskRow({
   propertyDefinitions,
   onPropertyValueChange,
   onArtifactClick,
+  aiFillingProperties,
 }: TaskRowProps) {
   const isDone = task.status === 'done'
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -151,15 +154,27 @@ function TaskRow({
       {/* Custom property editors — editable inline chips */}
       {inlineProps.map(pd => (
         <div key={pd.id} className={cn("flex-shrink-0 hidden sm:block", INLINE_PROPERTY_MAX_WIDTH)} onClick={e => e.stopPropagation()}>
-          <CustomPropertyEditor
-            variant="compact"
-            definition={pd}
-            task={task}
-            onTaskUpdate={onUpdate}
-            value={task.properties?.[pd.id]}
-            onValueChange={data => onPropertyValueChange?.(task.id, pd.id, data)}
-            collaborators={collaborators}
-          />
+          {aiFillingProperties?.has(pd.id) && !task.properties?.[pd.id] ? (
+            <div className="relative w-16 h-5 rounded overflow-hidden bg-primary/[0.06]">
+              <div
+                className="absolute inset-0"
+                style={{
+                  background: 'linear-gradient(90deg, transparent 0%, rgba(99,102,241,0.12) 40%, rgba(139,92,246,0.18) 50%, rgba(99,102,241,0.12) 60%, transparent 100%)',
+                  animation: 'cellShimmer 1.6s ease-in-out infinite',
+                }}
+              />
+            </div>
+          ) : (
+            <CustomPropertyEditor
+              variant="compact"
+              definition={pd}
+              task={task}
+              onTaskUpdate={onUpdate}
+              value={task.properties?.[pd.id]}
+              onValueChange={data => onPropertyValueChange?.(task.id, pd.id, data)}
+              collaborators={collaborators}
+            />
+          )}
         </div>
       ))}
 
@@ -338,6 +353,7 @@ interface GroupSectionProps {
   onPropertyValueChange?: (taskId: string, propertyId: string, data: Record<string, unknown> | null) => void
   onArtifactClick?: (taskId: string, taskTitle: string) => void
   onRefineGroup?: (group: TaskGroup) => void
+  aiFillingProperties?: Set<string>
 }
 
 function GroupSection({
@@ -356,6 +372,7 @@ function GroupSection({
   onPropertyValueChange,
   onArtifactClick,
   onRefineGroup,
+  aiFillingProperties,
 }: GroupSectionProps) {
   const { setNodeRef } = useDroppable({
     id: `group:${group.id}`,
@@ -456,6 +473,7 @@ function GroupSection({
                 propertyDefinitions={propertyDefinitions}
                 onPropertyValueChange={onPropertyValueChange}
                 onArtifactClick={onArtifactClick}
+                aiFillingProperties={aiFillingProperties}
               />
             ))}
           </SortableContext>
@@ -549,6 +567,7 @@ export function ListView({
   onRefineGroup,
 }: LayoutProps) {
   const currentGroupBy = viewSettings?.groupBy ?? 'status'
+  const { aiFillingProperties } = usePlotConfigStore()
 
   const [localTasks, setLocalTasks] = useState(tasks)
   const [activeId, setActiveId] = useState<string | null>(null)
@@ -786,6 +805,7 @@ export function ListView({
                         propertyDefinitions={propertyDefinitions}
                         onPropertyValueChange={onPropertyValueChange}
                         onArtifactClick={(taskId, taskTitle) => setArtifactModalTask({ id: taskId, title: taskTitle })}
+                        aiFillingProperties={aiFillingProperties}
                       />
                     </div>
                   )
@@ -815,6 +835,7 @@ export function ListView({
                 onPropertyValueChange={onPropertyValueChange}
                 onArtifactClick={(taskId, taskTitle) => setArtifactModalTask({ id: taskId, title: taskTitle })}
                 onRefineGroup={onRefineGroup}
+                aiFillingProperties={aiFillingProperties}
               />
             ))}
           </div>

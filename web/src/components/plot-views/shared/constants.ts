@@ -40,10 +40,10 @@ export const PROPERTY_TYPE_CONFIG: Record<string, {
  * Used in dropdowns and badges across all layouts.
  */
 export const STATUS_OPTIONS = [
-  { value: 'todo', label: 'To Do', color: '#6a717f', badgeClass: 'bg-muted text-muted-foreground', textClass: 'text-status-todo', dotClass: 'bg-muted-foreground/40' },
-  { value: 'in_progress', label: 'Doing', color: '#ee6706', badgeClass: 'bg-status-doing/15 text-status-doing', textClass: 'text-status-doing', dotClass: 'bg-status-doing' },
-  { value: 'review', label: 'Review', color: '#895af6', badgeClass: 'bg-status-review/15 text-status-review', textClass: 'text-status-review', dotClass: 'bg-status-review' },
-  { value: 'done', label: 'Done', color: '#1ca54e', badgeClass: 'bg-status-done/15 text-status-done', textClass: 'text-status-done', dotClass: 'bg-status-done' },
+  { value: 'todo', label: 'TO DO', color: '#6a717f', badgeClass: 'bg-muted text-muted-foreground', textClass: 'text-status-todo', dotClass: 'bg-muted-foreground/40' },
+  { value: 'in_progress', label: 'DOING', color: '#ee6706', badgeClass: 'bg-status-doing/15 text-status-doing', textClass: 'text-status-doing', dotClass: 'bg-status-doing' },
+  { value: 'review', label: 'REVIEW', color: '#895af6', badgeClass: 'bg-status-review/15 text-status-review', textClass: 'text-status-review', dotClass: 'bg-status-review' },
+  { value: 'done', label: 'DONE', color: '#1ca54e', badgeClass: 'bg-status-done/15 text-status-done', textClass: 'text-status-done', dotClass: 'bg-status-done' },
 ] as const
 
 /**
@@ -124,7 +124,7 @@ export function getStatusOptions(propertyDefs?: PropertyDefinition[]): typeof ST
     const fallback = STATUS_OPTIONS.find(s => s.value === opt.value)
     return {
       value: opt.value,
-      label: opt.label,
+      label: fallback?.label || opt.label.toUpperCase(),
       color: fallback?.color || '#737880',
       badgeClass: fallback?.badgeClass || 'bg-muted text-muted-foreground',
       textClass: fallback?.textClass || 'text-muted-foreground',
