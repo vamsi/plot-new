@@ -21,8 +21,6 @@ import type {
   AIPlotChatResponse,
   PlotShare,
   PlotCollaborator,
-  SharedPlot,
-  SharedTask,
   SharedPlotWithTasks,
   SharedArtifact,
   BatchArtifactStartResponse,
