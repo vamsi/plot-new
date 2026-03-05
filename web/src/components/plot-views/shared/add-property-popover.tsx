@@ -4,7 +4,7 @@
 // Shows a type picker, then a dialog to set the name before creating.
 // =============================================================================
 
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
   Dialog,
@@ -16,11 +16,11 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
-import { Plus } from 'lucide-react'
+import { Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { usePlotConfigStore } from '@/stores/plot-config-store'
 import type { PropertyDefinition } from '@/types'
-import { PROPERTY_TYPE_CONFIG } from './constants'
+import { PROPERTY_TYPE_CONFIG, OPTION_COLORS } from './constants'
 import { toSlug } from './utils'
 
 // =============================================================================
@@ -48,12 +48,16 @@ export function AddPropertyPopover({
   const [dialogOpen, setDialogOpen] = useState(false)
   const [selectedType, setSelectedType] = useState<string | null>(null)
   const [name, setName] = useState('')
+  const [pendingOptions, setPendingOptions] = useState<{ value: string; label: string; color: string; order: number }[]>([])
   const [isSubmitting, setIsSubmitting] = useState(false)
   const { createProperty } = usePlotConfigStore()
+
+  const isSelectType = selectedType === 'select' || selectedType === 'multi_select'
 
   const handleSelectType = (type: string) => {
     setSelectedType(type)
     setName('')
+    setPendingOptions([])
     setOpen(false)
     setDialogOpen(true)
   }
@@ -68,6 +72,7 @@ export function AddPropertyPopover({
         name: trimmedName,
         slug: toSlug(trimmedName),
         property_type: selectedType,
+        ...(isSelectType && pendingOptions.length > 0 ? { options: pendingOptions } : {}),
       })
       setDialogOpen(false)
       if (prop) onPropertyCreated?.(prop)
@@ -83,6 +88,7 @@ export function AddPropertyPopover({
     if (!nextOpen) {
       setSelectedType(null)
       setName('')
+      setPendingOptions([])
     }
   }
 
@@ -118,10 +124,19 @@ export function AddPropertyPopover({
                 autoFocus
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSave() } }}
+                onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !isSelectType) { e.preventDefault(); handleSave() } }}
                 placeholder="e.g. Priority Score, Region, Owner..."
               />
             </div>
+
+            {isSelectType && (
+              <div>
+                <label className="text-sm font-medium text-foreground mb-1.5 block">
+                  Options
+                </label>
+                <InlineOptionCreator options={pendingOptions} onChange={setPendingOptions} />
+              </div>
+            )}
           </div>
 
           <DialogFooter>
@@ -146,6 +161,79 @@ export function AddPropertyPopover({
         </DialogContent>
       </Dialog>
     </>
+  )
+}
+
+// =============================================================================
+// INLINE OPTION CREATOR
+// =============================================================================
+
+function InlineOptionCreator({
+  options,
+  onChange,
+}: {
+  options: { value: string; label: string; color: string; order: number }[]
+  onChange: (opts: { value: string; label: string; color: string; order: number }[]) => void
+}) {
+  const [input, setInput] = useState('')
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  const handleAdd = () => {
+    const trimmed = input.trim()
+    if (!trimmed) return
+    const slug = toSlug(trimmed)
+    if (options.some(o => o.value === slug)) {
+      toast.error('Option already exists')
+      return
+    }
+    onChange([...options, {
+      value: slug,
+      label: trimmed,
+      color: OPTION_COLORS[options.length % OPTION_COLORS.length],
+      order: options.length,
+    }])
+    setInput('')
+    inputRef.current?.focus()
+  }
+
+  const handleRemove = (index: number) => {
+    onChange(options.filter((_, i) => i !== index).map((o, i) => ({ ...o, order: i })))
+  }
+
+  return (
+    <div className="rounded-md border border-border bg-muted/30 p-2">
+      {options.length > 0 && (
+        <div className="max-h-[180px] overflow-y-auto space-y-0.5 mb-2">
+          {options.map((opt, i) => (
+            <div key={opt.value} className="flex items-center gap-2 group h-7 px-1">
+              <span
+                className="w-3 h-3 rounded-full flex-shrink-0 ring-1 ring-black/10"
+                style={{ backgroundColor: opt.color }}
+              />
+              <span className="flex-1 text-xs text-foreground truncate">{opt.label}</span>
+              <button
+                type="button"
+                onClick={() => handleRemove(i)}
+                className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-opacity flex-shrink-0"
+              >
+                <X size={12} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="flex items-center gap-2">
+        <input
+          ref={inputRef}
+          value={input}
+          onChange={e => setInput(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); handleAdd() } }}
+          placeholder="Add option..."
+          className="flex-1 text-xs bg-transparent outline-none border-b border-border focus:border-primary px-1 py-1 placeholder:text-muted-foreground/50"
+        />
+      </div>
+      <p className="text-[10px] text-muted-foreground mt-1.5">Press Enter to add each option</p>
+    </div>
   )
 }
 
