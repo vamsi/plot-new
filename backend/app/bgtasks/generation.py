@@ -1269,23 +1269,79 @@ async def _run_generation(
             # ── Phase 6: Starter Artifacts — generate artifacts in background ──
             if starter_artifact_hints:
                 logger.info(f"[BG] ══ Starter Artifacts: {len(starter_artifact_hints)} artifacts ══")
-                task.emit({"type": "starter_artifact_started", "data": {"total": len(starter_artifact_hints)}})
 
                 # Create engine instance for artifact generation
-                from app.ai.engine import DecompositionEngine
+                from app.ai.engine import DecompositionEngine, _resolve_artifact_type_enum
+                from app.blocks import block_registry
+                from app.models.generation_job import GenerationJob as GenJob
+                from app.models.artifact import Artifact as ArtifactModel
+                from sqlalchemy import select as sa_select, update as sa_update
+                from app.models.base import utcnow as _utcnow
+                from app.bgtasks.artifacts import _classify_error
+
                 starter_engine = DecompositionEngine()
 
                 # Build title→task_data mapping for context
                 title_to_task_data = {td["title"]: td for td in task_data_list}
 
                 # Load real task IDs from DB (task_data_list IDs were pre-assigned UUIDs used in DB write)
-                from sqlalchemy import select as sa_select
                 db_tasks_result = await db.execute(
                     sa_select(TaskModel).where(TaskModel.plot_id == plot.id)
                 )
                 db_tasks = db_tasks_result.scalars().all()
                 title_to_db_task = {t.title: t for t in db_tasks}
                 all_task_titles = [t.title for t in db_tasks]
+
+                # ── Create GenerationJob for starter artifacts ──
+                starter_job = GenJob(
+                    id=uuid.uuid4(),
+                    plot_id=plot.id,
+                    created_by_id=user_id,
+                    status="running",
+                    total_artifacts=len(starter_artifact_hints),
+                    started_at=_utcnow(),
+                    last_heartbeat_at=_utcnow(),
+                    state_log=[{"ts": _utcnow().isoformat(), "to": "running", "reason": "starter_artifacts"}],
+                )
+                db.add(starter_job)
+
+                # ── Create placeholder Artifact rows ──
+                starter_placeholder_ids: dict[int, uuid.UUID] = {}  # idx -> artifact_id
+                for idx, hint in enumerate(starter_artifact_hints):
+                    db_task = title_to_db_task.get(hint["task_title"])
+                    if not db_task:
+                        continue
+                    art_id = uuid.uuid4()
+                    starter_placeholder_ids[idx] = art_id
+                    htype = hint["type"]
+                    block = block_registry.get_artifact_type(htype)
+                    placeholder = ArtifactModel(
+                        id=art_id,
+                        title=hint["title"],
+                        artifact_type=_resolve_artifact_type_enum(htype),
+                        artifact_type_key=htype,
+                        content={},
+                        type_label=block.label if block else htype.replace("_", " ").title(),
+                        type_color=block.color if block else "#6b7280",
+                        icon=block.icon if block else None,
+                        is_generated=False,
+                        is_suggested=True,
+                        from_suggestion=True,
+                        suggestion_title=hint["title"],
+                        extra_data={},
+                        task_id=db_task.id,
+                        created_by_id=user_id,
+                        generation_status="pending",
+                        generation_job_id=starter_job.id,
+                    )
+                    db.add(placeholder)
+
+                await db.commit()
+
+                task.emit({"type": "starter_artifact_started", "data": {
+                    "total": len(starter_artifact_hints),
+                    "job_id": str(starter_job.id),
+                }})
 
                 starter_semaphore = asyncio.Semaphore(5)
                 starter_artifacts_generated = 0
@@ -1296,6 +1352,7 @@ async def _run_generation(
                     artifact_title = hint["title"]
                     artifact_type = hint["type"]
                     task_title = hint["task_title"]
+                    placeholder_id = starter_placeholder_ids.get(idx)
 
                     try:
                         async with starter_semaphore:
@@ -1303,16 +1360,38 @@ async def _run_generation(
                             if not db_task:
                                 logger.warning(f"[BG] Starter artifact: task '{task_title}' not found in DB, skipping")
                                 starter_artifacts_failed += 1
+                                # Update job failed counter
+                                async with async_session_maker() as adb:
+                                    if placeholder_id:
+                                        await adb.execute(
+                                            sa_update(ArtifactModel).where(ArtifactModel.id == placeholder_id)
+                                            .values(generation_status="failed", generation_error="Task not found in DB")
+                                        )
+                                    await adb.execute(
+                                        sa_update(GenJob).where(GenJob.id == starter_job.id)
+                                        .values(failed_artifacts=GenJob.failed_artifacts + 1)
+                                    )
+                                    await adb.commit()
                                 task.emit({
                                     "type": "starter_artifact_failed",
                                     "data": {"artifact_title": artifact_title, "current": idx + 1, "total": len(starter_artifact_hints)},
                                 })
                                 return
 
+                            # Mark placeholder as generating
+                            if placeholder_id:
+                                async with async_session_maker() as adb:
+                                    await adb.execute(
+                                        sa_update(ArtifactModel).where(ArtifactModel.id == placeholder_id)
+                                        .values(generation_status="generating", generation_started_at=_utcnow())
+                                    )
+                                    await adb.commit()
+
                             td = title_to_task_data.get(task_title, {})
                             neighbor_titles = [t for t in all_task_titles if t != task_title][:5]
 
-                            # Use a fresh DB session per artifact
+                            # Use a fresh DB session per artifact — atomic placeholder
+                            # replacement happens in same session before commit.
                             async with async_session_maker() as art_db:
                                 artifact = await starter_engine.generate_artifact_with_context(
                                     db=art_db,
@@ -1327,7 +1406,22 @@ async def _run_generation(
                                     acceptance_criteria=td.get("acceptance_criteria", []),
                                     neighbor_titles=neighbor_titles,
                                     plot_id=plot.id,
+                                    from_suggestion=True,
+                                    suggestion_title=artifact_title,
                                 )
+
+                                # Atomic: delete placeholder, tag real artifact, increment counter
+                                if placeholder_id:
+                                    ph = await art_db.get(ArtifactModel, placeholder_id)
+                                    if ph:
+                                        await art_db.delete(ph)
+                                artifact.generation_status = "completed"
+                                artifact.generation_job_id = starter_job.id
+                                await art_db.execute(
+                                    sa_update(GenJob).where(GenJob.id == starter_job.id)
+                                    .values(completed_artifacts=GenJob.completed_artifacts + 1)
+                                )
+                                await art_db.commit()
 
                             starter_artifacts_generated += 1
 
@@ -1361,7 +1455,27 @@ async def _run_generation(
 
                     except Exception as e:
                         starter_artifacts_failed += 1
-                        logger.warning(f"[BG]   Starter artifact {idx + 1}/{len(starter_artifact_hints)}: '{artifact_title}' FAILED: {e}")
+                        error_code = _classify_error(e)
+                        logger.warning(f"[BG]   Starter artifact {idx + 1}/{len(starter_artifact_hints)}: '{artifact_title}' FAILED ({error_code}): {e}")
+                        # Update placeholder to failed
+                        if placeholder_id:
+                            try:
+                                async with async_session_maker() as adb:
+                                    await adb.execute(
+                                        sa_update(ArtifactModel).where(ArtifactModel.id == placeholder_id)
+                                        .values(
+                                            generation_status="failed",
+                                            generation_error=str(e)[:500],
+                                            generation_error_code=error_code,
+                                        )
+                                    )
+                                    await adb.execute(
+                                        sa_update(GenJob).where(GenJob.id == starter_job.id)
+                                        .values(failed_artifacts=GenJob.failed_artifacts + 1)
+                                    )
+                                    await adb.commit()
+                            except Exception as db_err:
+                                logger.error(f"[BG] Failed to update placeholder on error: {db_err}")
                         task.emit({
                             "type": "starter_artifact_failed",
                             "data": {"artifact_title": artifact_title, "current": idx + 1, "total": len(starter_artifact_hints)},
@@ -1371,6 +1485,21 @@ async def _run_generation(
                     *[_generate_starter_artifact(idx, hint) for idx, hint in enumerate(starter_artifact_hints)],
                     return_exceptions=True,
                 )
+
+                # Finalize the starter job — mark failed if ALL artifacts failed
+                starter_final_status = "failed" if starter_artifacts_generated == 0 and starter_artifacts_failed > 0 else "completed"
+                async with async_session_maker() as adb:
+                    await adb.execute(
+                        sa_update(GenJob).where(GenJob.id == starter_job.id)
+                        .values(
+                            status=starter_final_status,
+                            finished_at=_utcnow(),
+                            state_log=GenJob.state_log + [
+                                {"ts": _utcnow().isoformat(), "to": starter_final_status, "reason": "starter_done"}
+                            ],
+                        )
+                    )
+                    await adb.commit()
 
                 task.emit({
                     "type": "starter_artifact_done",

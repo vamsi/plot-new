@@ -29,6 +29,7 @@ const UsagePage = lazy(() => import('@/pages/usage-page').then(m => ({ default: 
 const BillingPage = lazy(() => import('@/pages/billing-page').then(m => ({ default: m.BillingPage })))
 const ArtifactListPage = lazy(() => import('@/pages/artifact-list-page').then(m => ({ default: m.ArtifactListPage })))
 const ArtifactPage = lazy(() => import('@/pages/artifact-page').then(m => ({ default: m.ArtifactPage })))
+const GenerationsPage = lazy(() => import('@/pages/generations-page').then(m => ({ default: m.GenerationsPage })))
 
 // Public pages (no auth required) - in pages/public/
 const PublicTemplatesPage = lazy(() => import('@/pages/public/templates-page').then(m => ({ default: m.TemplatesPage })))
@@ -138,6 +139,7 @@ function App() {
             <Route path="/tasks/:taskId" element={<TaskFullPage />} />
             <Route path="/artifacts" element={<ArtifactListPage />} />
             <Route path="/artifacts/:artifactId" element={<ArtifactPage />} />
+            <Route path="/generations" element={<GenerationsPage />} />
             <Route path="/usage" element={<UsagePage />} />
             <Route path="/billing" element={<BillingPage />} />
             <Route path="/plots/:plotId" element={<PlotPage />} />

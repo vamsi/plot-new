@@ -1,5 +1,5 @@
 """Artifact model - AI-generated content for tasks."""
-from sqlalchemy import Column, String, Text, Boolean, ForeignKey, Enum
+from sqlalchemy import Column, String, Text, Boolean, DateTime, ForeignKey, Enum
 from sqlalchemy.orm import relationship
 
 from app.models.base import BaseModel, uuid_fk_type, json_type
@@ -34,6 +34,17 @@ class Artifact(BaseModel):
     # Metadata
     extra_data = Column(json_type, default=lambda: {})
 
+    # Suggestion tracking (was this artifact generated from an AI-suggested hint?)
+    from_suggestion = Column(Boolean, default=False, server_default="false")
+    suggestion_title = Column(String(255), nullable=True)
+
+    # Generation tracking
+    generation_status = Column(String(20), nullable=False, default="completed", server_default="completed")
+    generation_started_at = Column(DateTime(timezone=True), nullable=True)
+    generation_error = Column(String(500), nullable=True)
+    generation_error_code = Column(String(50), nullable=True)
+    generation_job_id = Column(uuid_fk_type, ForeignKey("generation_jobs.id", ondelete="SET NULL"), nullable=True, index=True)
+
     # Foreign keys (indexed for query performance)
     task_id = Column(uuid_fk_type, ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False, index=True)
     created_by_id = Column(uuid_fk_type, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
@@ -43,6 +54,7 @@ class Artifact(BaseModel):
     task = relationship("Task", back_populates="artifacts")
     created_by = relationship("User")
     generated_by_message = relationship("Message")
+    generation_job = relationship("GenerationJob", back_populates="artifacts")
 
 
 class ArtifactVersion(BaseModel):

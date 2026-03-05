@@ -21,7 +21,7 @@ class IntegrationInstance(BaseModel):
 
     config = Column(json_type, nullable=False, default=lambda: {})  # User-provided config values
     is_active = Column(Boolean, default=True, nullable=False)
-    last_triggered_at = Column(DateTime, nullable=True)
+    last_triggered_at = Column(DateTime(timezone=True), nullable=True)
     error_count = Column(Integer, default=0, nullable=False)
     last_error = Column(String(500), nullable=True)
 

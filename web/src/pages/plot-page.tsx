@@ -47,6 +47,8 @@ import { useOutlineNotes } from '@/hooks/use-outline-notes'
 import { exportPlotAsCSV, exportPlotAsMarkdown } from '@/lib/export'
 import { toast } from 'sonner'
 import { MessageCircle } from 'lucide-react'
+import { useGenerationStore } from '@/stores/generation-store'
+import { GenerationBanner } from '@/components/plot/generation-banner'
 import type { Task, Artifact, CommunicationOutput } from '@/types'
 
 // =============================================================================
@@ -156,6 +158,24 @@ export function PlotPage() {
   const [showGenerateDialog, setShowGenerateDialog] = useState(false)
   const [batchRunning, setBatchRunning] = useState(false)
   const [batchDone, setBatchDone] = useState(false)
+  const [batchJobId, setBatchJobId] = useState<string | null>(null)
+
+  // Generation store — detect active generation jobs for this plot.
+  // Polling is managed by AppSidebar globally; we just read the store here.
+  const activeGenJob = useGenerationStore(s =>
+    s.jobs.find(j => j.plot_id === plotId && (j.status === 'pending' || j.status === 'running'))
+  )
+
+  // When active generation job completes, refresh plot data
+  const prevActiveGenJobRef = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    const currentId = activeGenJob?.id
+    if (prevActiveGenJobRef.current && !currentId) {
+      // Job was active, now gone — refresh plot data
+      if (plotId) useActivePlotStore.getState().fetchPlot(plotId)
+    }
+    prevActiveGenJobRef.current = currentId
+  }, [activeGenJob?.id, plotId])
 
   const hasArtifactHints = (plot?.tasks ?? []).some((c: Task) => {
     const suggestions = c.ai_suggestions || {}
@@ -172,13 +192,18 @@ export function PlotPage() {
     setShowGenerateDialog(true)
   }, [batchRunning])
 
-  const handleGenerateArtifacts = useCallback(async () => {
+  const handleGenerateArtifacts = useCallback(async (postStatus: 'review' | 'done' | null) => {
     if (!plotId) return
     try {
-      const result = await api.startBatchArtifacts(plotId)
+      const result = await api.startBatchArtifacts(plotId, {
+        post_generation_status: postStatus,
+      })
       if (result.status === 'no_hints') return
       setBatchRunning(true)
+      setBatchJobId(result.job_id)
       setShowBatchProgress(true)
+      // Immediately update generation store so the banner shows
+      useGenerationStore.getState().fetchJobs()
     } catch (err) {
       console.error('Failed to start batch artifact generation:', err)
     }
@@ -564,6 +589,7 @@ export function PlotPage() {
     },
     onArtifactClick: () => {},
     showBatchProgress,
+    batchJobId,
     onBatchClose: () => setShowBatchProgress(false),
     onBatchComplete: handleBatchComplete,
     groupScope,
@@ -705,6 +731,9 @@ export function PlotPage() {
           />
         )}
       </Suspense>
+
+      {/* Generation Progress Banner — always visible when active */}
+      {plotId && <GenerationBanner plotId={plotId} />}
 
       {/* Main Content */}
       <div className="flex-1 overflow-hidden flex">

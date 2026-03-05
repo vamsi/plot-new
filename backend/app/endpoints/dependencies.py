@@ -30,6 +30,7 @@ from app.models.plot import Plot
 from app.models.task import Task, TaskDependency
 from app.models.thread import Thread
 from app.models.artifact import Artifact
+from app.models.generation_job import GenerationJob
 from app.models.plot_collaborator import PlotCollaborator
 from app.models.property_definition import PropertyDefinition
 from app.models.property_value import PropertyValue
@@ -526,6 +527,30 @@ async def _get_integration_instance(
 
 
 IntegrationInstanceDep = Annotated[IntegrationInstance, Depends(_get_integration_instance)]
+
+
+# =============================================================================
+# GENERATION JOB DEPENDENCIES
+# =============================================================================
+
+async def _get_generation_job(
+    job_id: UUID = Path(...),
+    auth: AuthContext = Depends(require_auth),
+) -> GenerationJob:
+    """Validate generation job belongs to the authenticated user."""
+    result = await auth.db.execute(
+        select(GenerationJob).where(
+            GenerationJob.id == job_id,
+            GenerationJob.created_by_id == auth.user_id,
+        )
+    )
+    job = result.scalar_one_or_none()
+    if not job:
+        raise HTTPException(status_code=404, detail="Generation job not found")
+    return job
+
+
+GenerationJobDep = Annotated[GenerationJob, Depends(_get_generation_job)]
 
 
 # =============================================================================

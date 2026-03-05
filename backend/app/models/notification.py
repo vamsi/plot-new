@@ -38,7 +38,7 @@ class Notification(BaseModel):
 
     is_read = Column(Boolean, default=False, nullable=False)
     is_emailed = Column(Boolean, default=False, nullable=False)
-    read_at = Column(DateTime, nullable=True)
+    read_at = Column(DateTime(timezone=True), nullable=True)
 
     # Relationships
     user = relationship("User", lazy="select")

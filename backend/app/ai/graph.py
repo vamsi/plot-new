@@ -29,13 +29,15 @@ def build_dag(task_ids: list[str], dependencies: list[tuple[str, str]]) -> nx.Di
         if depends_on_id in G.nodes and task_id in G.nodes:
             G.add_edge(depends_on_id, task_id)
 
-    # Remove cycles if any exist (shouldn't happen with good generation)
+    # Remove cycles if any exist (shouldn't happen with good generation).
+    # Defensive copy avoids potential issues with iterator invalidation.
     if not nx.is_directed_acyclic_graph(G):
-        cycles = list(nx.simple_cycles(G))
+        cycles = list(nx.simple_cycles(G.copy()))
         for cycle in cycles:
-            # Remove last edge in cycle (least disruptive)
             if len(cycle) >= 2:
-                G.remove_edge(cycle[-1], cycle[0])
+                u, v = cycle[-1], cycle[0]
+                if G.has_edge(u, v):
+                    G.remove_edge(u, v)
 
     return G
 

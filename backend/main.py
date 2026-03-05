@@ -2,7 +2,8 @@
 import asyncio
 import logging
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import timedelta
+from app.models.base import utcnow
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -70,18 +71,100 @@ async def lifespan(app: FastAPI):
     async with async_session_maker() as db:
         await seed_providers(db)
 
+    # Recover stale generation jobs from previous server instance
+    from app.bgtasks.artifacts import recover_stale_jobs
+    await recover_stale_jobs()
+
     # Start background cleanup task for expired preview plots
     cleanup_task = asyncio.create_task(_cleanup_expired_previews())
+    # Start stale generation job reaper
+    reaper_task = asyncio.create_task(_reap_stale_generation_jobs())
 
     yield
 
     # Shutdown
     cleanup_task.cancel()
+    reaper_task.cancel()
     try:
         await cleanup_task
     except asyncio.CancelledError:
         pass
+    try:
+        await reaper_task
+    except asyncio.CancelledError:
+        pass
     await close_db()
+
+
+async def _reap_stale_generation_jobs():
+    """Detect generation jobs whose worker died (no heartbeat for 5 min) and mark failed."""
+    from sqlalchemy import select, update, or_, and_, delete
+    from app.core.database import async_session_maker
+    from app.models.generation_job import GenerationJob
+    from app.models.artifact import Artifact
+
+    reaper_logger = logging.getLogger("app.generation_reaper")
+
+    while True:
+        await asyncio.sleep(120)  # check every 2 minutes
+        try:
+            cutoff = utcnow() - timedelta(minutes=5)
+            async with async_session_maker() as db:
+                # Find running jobs with stale heartbeat
+                result = await db.execute(
+                    select(GenerationJob).where(
+                        GenerationJob.status == "running",
+                        or_(
+                            GenerationJob.last_heartbeat_at < cutoff,
+                            and_(
+                                GenerationJob.last_heartbeat_at.is_(None),
+                                GenerationJob.started_at < cutoff,
+                            ),
+                        ),
+                    )
+                )
+                stale_jobs = result.scalars().all()
+                for job in stale_jobs:
+                    job.status = "failed"
+                    job.error = "Worker stopped responding (server crash or restart)"
+                    job.finished_at = utcnow()
+                    job.state_log = [
+                        *(job.state_log or []),
+                        {"ts": utcnow().isoformat(), "to": "failed", "reason": "heartbeat_timeout"},
+                    ]
+                    await db.execute(
+                        update(Artifact)
+                        .where(
+                            Artifact.generation_job_id == job.id,
+                            Artifact.generation_status.in_(["pending", "generating"]),
+                        )
+                        .values(generation_status="failed", generation_error="Worker stopped responding")
+                    )
+                if stale_jobs:
+                    await db.commit()
+                    reaper_logger.warning(f"Reaped {len(stale_jobs)} stale generation jobs")
+
+                # Clean up orphaned placeholder artifacts (failed/cancelled with empty content)
+                # These are left behind when generation fails or is cancelled.
+                await db.execute(
+                    delete(Artifact)
+                    .where(
+                        Artifact.is_generated == False,  # noqa: E712
+                        Artifact.generation_status.in_(["failed", "cancelled"]),
+                    )
+                )
+
+                # Clean up old completed jobs (> 7 days)
+                old_cutoff = utcnow() - timedelta(days=7)
+                await db.execute(
+                    delete(GenerationJob).where(
+                        GenerationJob.status.in_(["completed", "cancelled", "failed"]),
+                        GenerationJob.finished_at < old_cutoff,
+                    )
+                )
+                await db.commit()
+        except Exception as e:
+            reaper_logger.warning(f"Stale job reaper error: {e}")
 
 
 async def _cleanup_expired_previews():
@@ -99,7 +182,7 @@ async def _cleanup_expired_previews():
                 result = await db.execute(
                     delete(Plot).where(
                         Plot.preview_token.isnot(None),
-                        Plot.preview_expires_at < datetime.utcnow(),
+                        Plot.preview_expires_at < utcnow(),
                     )
                 )
                 if result.rowcount > 0:

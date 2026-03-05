@@ -49,6 +49,8 @@ class ArtifactResponse(BaseResponseSchema):
     icon: Optional[str]
     is_generated: bool
     is_suggested: bool
+    from_suggestion: bool = False
+    suggestion_title: Optional[str] = None
     metadata: dict
     task_id: UUID
     created_by_id: Optional[UUID]
@@ -68,6 +70,8 @@ class ArtifactListResponse(BaseResponseSchema):
     icon: Optional[str]
     is_generated: bool
     is_suggested: bool
+    from_suggestion: bool = False
+    suggestion_title: Optional[str] = None
     task_id: UUID
 
 
@@ -84,6 +88,8 @@ class ArtifactListWithContext(BaseResponseSchema):
     icon: Optional[str]
     is_generated: bool
     is_suggested: bool
+    from_suggestion: bool = False
+    suggestion_title: Optional[str] = None
     task_id: UUID
     task_title: str
     plot_id: UUID

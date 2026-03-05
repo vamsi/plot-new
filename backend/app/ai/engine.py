@@ -8,7 +8,8 @@ using your existing SQLAlchemy models.
 import logging
 import re
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime
+from app.models.base import utcnow
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -744,7 +745,7 @@ class DecompositionEngine:
             task = title_to_task.get(title.lower().strip())
             if task:
                 removed_tasks.append({"id": str(task.id), "title": task.title})
-                task.trashed_at = datetime.now(timezone.utc)
+                task.trashed_at = utcnow()
                 removed_count += 1
 
         # Modify tasks
@@ -987,6 +988,9 @@ class DecompositionEngine:
         user_id,
         artifact_type: str,
         artifact_title: str,
+        *,
+        from_suggestion: bool = False,
+        suggestion_title: str | None = None,
     ) -> Artifact:
         """Generate an artifact for a task and save to DB."""
         result = await db.execute(
@@ -1050,6 +1054,8 @@ class DecompositionEngine:
             icon=config["icon"],
             is_generated=True,
             is_suggested=False,
+            from_suggestion=from_suggestion,
+            suggestion_title=suggestion_title,
             task_id=task_id,
             created_by_id=user_id,
         )
@@ -1095,6 +1101,8 @@ class DecompositionEngine:
         mcp_tool_executor=None,
         role: str = "",
         shared_context: str = "",
+        from_suggestion: bool = False,
+        suggestion_title: str | None = None,
     ) -> Artifact:
         """Generate an artifact using pre-loaded context (no extra DB reads).
 
@@ -1133,6 +1141,8 @@ class DecompositionEngine:
             icon=config["icon"],
             is_generated=True,
             is_suggested=False,
+            from_suggestion=from_suggestion,
+            suggestion_title=suggestion_title,
             task_id=task_id,
             created_by_id=user_id,
         )
@@ -2499,7 +2509,7 @@ class DecompositionEngine:
             task = title_to_task.get(title.lower().strip())
             if task:
                 removed_tasks_result.append({"id": str(task.id), "title": task.title})
-                task.trashed_at = datetime.now(timezone.utc)
+                task.trashed_at = utcnow()
                 removed_count += 1
 
         # Apply modifications

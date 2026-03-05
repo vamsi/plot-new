@@ -25,6 +25,8 @@ import type {
   SharedArtifact,
   BatchArtifactStartResponse,
   BatchArtifactEvent,
+  GenerationJob,
+  GenerationJobDetail,
   UsageSummary,
   DetailedUsageData,
   ExplorePlot,
@@ -1573,15 +1575,43 @@ class ApiClient {
   }
 
   // ===========================================================================
+  // GENERATION JOBS
+  // ===========================================================================
+
+  async getGenerationJobs(): Promise<GenerationJob[]> {
+    return this.request<GenerationJob[]>('/generation-jobs')
+  }
+
+  async getGenerationJob(jobId: string): Promise<GenerationJobDetail> {
+    return this.request<GenerationJobDetail>(`/generation-jobs/${jobId}`)
+  }
+
+  async cancelGenerationJob(jobId: string): Promise<{ status: string }> {
+    return this.request<{ status: string }>(`/generation-jobs/${jobId}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    })
+  }
+
+  async retryGenerationJob(jobId: string): Promise<{ job_id: string; total_artifacts: number; status: string }> {
+    return this.request(`/generation-jobs/${jobId}/retry`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    })
+  }
+
   // BATCH ARTIFACT GENERATION
   // ===========================================================================
 
-  async startBatchArtifacts(plotId: string): Promise<BatchArtifactStartResponse> {
+  async startBatchArtifacts(
+    plotId: string,
+    options?: { post_generation_status?: string | null },
+  ): Promise<BatchArtifactStartResponse> {
     return this.request<BatchArtifactStartResponse>(
       `/ai/plots/${plotId}/generate-artifacts`,
       {
         method: 'POST',
-        body: JSON.stringify({}),
+        body: JSON.stringify(options || {}),
       },
     )
   }

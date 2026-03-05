@@ -5,7 +5,8 @@ import json
 import logging
 import re
 import time
-from datetime import datetime, timedelta
+from datetime import timedelta
+from app.models.base import utcnow
 from typing import Optional
 from uuid import UUID
 
@@ -175,7 +176,7 @@ async def _execute_instance_action(
         await _send_webhook(db, event, instance, url, method, headers, body)
 
         # Update instance metadata
-        instance.last_triggered_at = datetime.utcnow()
+        instance.last_triggered_at = utcnow()
         await db.commit()
 
 
@@ -220,7 +221,7 @@ async def _send_webhook(
             delivery.status = "success"
         else:
             delivery.status = "retrying"
-            delivery.next_retry_at = datetime.utcnow() + timedelta(seconds=RETRY_DELAYS[0])
+            delivery.next_retry_at = utcnow() + timedelta(seconds=RETRY_DELAYS[0])
             instance.error_count = (instance.error_count or 0) + 1
             instance.last_error = f"HTTP {resp.status_code}"
 
@@ -229,7 +230,7 @@ async def _send_webhook(
         delivery.duration_ms = duration
         delivery.status = "retrying"
         delivery.attempt_count = 1
-        delivery.next_retry_at = datetime.utcnow() + timedelta(seconds=RETRY_DELAYS[0])
+        delivery.next_retry_at = utcnow() + timedelta(seconds=RETRY_DELAYS[0])
         delivery.response_body = str(exc)[:4096]
         instance.error_count = (instance.error_count or 0) + 1
         instance.last_error = str(exc)[:500]

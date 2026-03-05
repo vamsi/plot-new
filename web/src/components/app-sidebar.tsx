@@ -39,8 +39,10 @@ import {
   Download,
   BookOpen,
   CheckSquare,
+  Loader,
 } from 'lucide-react'
 import { usePWAInstall } from '@/hooks/use-pwa-install'
+import { useGenerationStore } from '@/stores/generation-store'
 
 const COLLAPSED_WIDTH = 56
 const MIN_WIDTH = 200
@@ -84,12 +86,16 @@ export function AppSidebar({ onNavigate, inSheet }: AppSidebarProps = {}) {
   const isShared = location.pathname === '/shared'
   const isTasks = location.pathname === '/tasks' || location.pathname.startsWith('/tasks/')
   const isArtifacts = location.pathname === '/artifacts'
+  const isGenerations = location.pathname === '/generations'
   const collapsed = sidebarCollapsed
+  const { hasActiveJobs, startPolling, stopPolling } = useGenerationStore()
 
   useEffect(() => {
     fetchFavorites()
     fetchRecentPlots()
-  }, [fetchFavorites, fetchRecentPlots])
+    startPolling()
+    return () => stopPolling()
+  }, [fetchFavorites, fetchRecentPlots, startPolling, stopPolling])
 
   useEffect(() => {
     if (!collapsed) {
@@ -246,6 +252,14 @@ export function AppSidebar({ onNavigate, inSheet }: AppSidebarProps = {}) {
               collapsed={effectiveCollapsed}
               active={isArtifacts}
               onClick={() => goTo('/artifacts')}
+            />
+            <NavItem
+              icon={Loader}
+              label="Generations"
+              collapsed={effectiveCollapsed}
+              active={isGenerations}
+              onClick={() => goTo('/generations')}
+              badge={hasActiveJobs || undefined}
             />
             <NavItem
               icon={Users}
@@ -451,14 +465,20 @@ interface NavItemProps {
   label: string
   collapsed: boolean
   active?: boolean
+  badge?: boolean
   onClick: () => void
 }
 
-const NavItem = memo(function NavItem({ icon: Icon, emoji, label, collapsed, active, onClick }: NavItemProps) {
+const NavItem = memo(function NavItem({ icon: Icon, emoji, label, collapsed, active, badge, onClick }: NavItemProps) {
   const iconElement = emoji ? (
     <span className="w-4 h-4 flex items-center justify-center text-sm flex-shrink-0">{emoji}</span>
   ) : (
-    <Icon className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+    <span className="relative flex-shrink-0">
+      <Icon className="w-4 h-4" aria-hidden="true" />
+      {badge && (
+        <span className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-primary rounded-full animate-pulse" />
+      )}
+    </span>
   )
 
   if (collapsed) {

@@ -8,6 +8,7 @@ import { ArtifactPreview } from './outline-shared'
 import { ARTIFACT_TYPE_CONFIG, getArtifactTypeConfig } from '@/components/artifacts/artifact-type-config'
 import { cn } from '@/lib/utils'
 import { useArtifactGeneration } from '@/hooks/use-artifact-generation'
+import { GenerationConfirmDialog } from '@/components/plot/generation-confirm-dialog'
 import type { Task, Artifact, PropertyDefinition } from '@/types'
 
 // =============================================================================
@@ -49,7 +50,14 @@ export function TaskBrief({
   const aiSuggestions = task.ai_suggestions || {}
   const artifactHints = (aiSuggestions.artifact_hints as Array<{ type: string; title: string }>) || []
 
-  const { filteredHints, generatingHint, generateHint } = useArtifactGeneration({
+  const {
+    filteredHints,
+    generatingHints,
+    pendingHint,
+    requestGeneration,
+    confirmGeneration,
+    cancelPending,
+  } = useArtifactGeneration({
     taskId: task.id,
     artifacts,
     hints: artifactHints,
@@ -105,19 +113,18 @@ export function TaskBrief({
           {/* Suggested artifacts — dashed ghost cards, clickable to generate */}
           {filteredHints.map((hint) => {
             const config = ARTIFACT_TYPE_CONFIG[hint.type] || ARTIFACT_TYPE_CONFIG.custom
-            const isGenerating = generatingHint === hint.title
+            const isGenerating = generatingHints.has(hint.title)
 
             return (
               <button
                 key={`hint-${hint.type}-${hint.title}`}
-                onClick={() => !isGenerating && generateHint(hint)}
-                disabled={!!generatingHint}
+                onClick={() => !isGenerating && requestGeneration(hint)}
+                disabled={isGenerating}
                 className={cn(
                   'w-48 flex-shrink-0 p-3 rounded-lg border border-dashed text-left transition-all',
                   isGenerating
                     ? 'border-primary/40 bg-primary/5 opacity-80'
                     : 'border-border/60 bg-muted/20 opacity-60 hover:opacity-90 hover:border-primary/40 hover:bg-primary/5',
-                  generatingHint && !isGenerating && 'cursor-not-allowed',
                 )}
               >
                 <div className="flex items-center gap-2 mb-1.5">
@@ -167,6 +174,13 @@ export function TaskBrief({
           )}
         </div>
       )}
+      {/* Generation confirm dialog */}
+      <GenerationConfirmDialog
+        open={!!pendingHint}
+        artifactTitle={pendingHint?.title}
+        onConfirm={confirmGeneration}
+        onCancel={cancelPending}
+      />
     </div>
   )
 }

@@ -15,7 +15,8 @@ Can be invoked:
 """
 
 import logging
-from datetime import datetime, timedelta
+from datetime import timedelta
+from app.models.base import utcnow
 from uuid import UUID
 
 from sqlalchemy import select, func, and_
@@ -46,7 +47,7 @@ async def scan_plot_for_notifications(
 ) -> list[Notification]:
     """Scan a single plot and generate any needed notifications."""
 
-    now = datetime.utcnow()
+    now = utcnow()
     notifications: list[Notification] = []
 
     # Load plot

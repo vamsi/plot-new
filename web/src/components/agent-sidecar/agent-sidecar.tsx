@@ -33,6 +33,7 @@ interface AgentSidecarProps {
   onArtifactClick?: (id: string) => void
   // Batch artifact progress
   showBatchProgress?: boolean
+  batchJobId?: string | null
   onBatchClose?: () => void
   onBatchComplete?: () => void
   // Group-scoped refinement
@@ -52,6 +53,7 @@ export function AgentSidecar({
   artifacts,
   onArtifactClick,
   showBatchProgress,
+  batchJobId,
   onBatchClose,
   onBatchComplete,
   groupScope,
@@ -631,6 +633,7 @@ export function AgentSidecar({
       {showBatchProgress && agentContext.plotId && (
         <ArtifactProgress
           plotId={agentContext.plotId}
+          jobId={batchJobId}
           onClose={() => onBatchClose?.()}
           onComplete={() => onBatchComplete?.()}
         />

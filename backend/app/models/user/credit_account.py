@@ -29,7 +29,7 @@ class UserCreditAccount(BaseModel):
     plan_tier = Column(String(20), default="free", nullable=False)
     monthly_allowance = Column(Integer, default=0, nullable=False)
     cycle_credits_used = Column(Integer, default=0, nullable=False)
-    cycle_reset_at = Column(DateTime, nullable=True)
+    cycle_reset_at = Column(DateTime(timezone=True), nullable=True)
 
     stripe_customer_id = Column(String(255), nullable=True, index=True)
 

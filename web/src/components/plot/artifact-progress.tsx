@@ -9,6 +9,7 @@ import { api } from '@/lib/api'
 import { SparkIcon, CheckIcon, XIcon } from '@/components/icons'
 import { Progress } from '@/components/ui/progress'
 import { cn } from '@/lib/utils'
+import { toast } from 'sonner'
 import type { BatchArtifactEvent } from '@/types'
 
 interface CompletedItem {
@@ -22,19 +23,22 @@ interface CompletedItem {
 
 interface ArtifactProgressProps {
   plotId: string
+  jobId?: string | null
   onClose: () => void
   onComplete?: () => void
 }
 
-export function ArtifactProgress({ plotId, onClose, onComplete }: ArtifactProgressProps) {
-  const [status, setStatus] = useState<'starting' | 'generating' | 'complete' | 'error'>('starting')
+export function ArtifactProgress({ plotId, jobId, onClose, onComplete }: ArtifactProgressProps) {
+  const [status, setStatus] = useState<'starting' | 'generating' | 'complete' | 'cancelled' | 'error'>('starting')
   const [current, setCurrent] = useState(0)
   const [total, setTotal] = useState(0)
   const [currentItem, setCurrentItem] = useState<{ taskTitle: string; artifactTitle: string } | null>(null)
   const [completedItems, setCompletedItems] = useState<CompletedItem[]>([])
   const [totalGenerated, setTotalGenerated] = useState(0)
   const [totalFailed, setTotalFailed] = useState(0)
+  const [totalCancelled, setTotalCancelled] = useState(0)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [cancelling, setCancelling] = useState(false)
   const streamingRef = useRef(false)
   const doneRef = useRef(false)
   const onCompleteRef = useRef(onComplete)
@@ -85,6 +89,15 @@ export function ArtifactProgress({ plotId, onClose, onComplete }: ArtifactProgre
         onCompleteRef.current?.()
         break
 
+      case 'cancelled':
+        doneRef.current = true
+        setStatus('cancelled')
+        setTotalGenerated(event.data?.total_generated || 0)
+        setTotalFailed(event.data?.total_failed || 0)
+        setTotalCancelled(event.data?.total_cancelled || 0)
+        onCompleteRef.current?.()
+        break
+
       case 'error':
         doneRef.current = true
         setStatus('error')
@@ -108,6 +121,17 @@ export function ArtifactProgress({ plotId, onClose, onComplete }: ArtifactProgre
     })
   }, [plotId])
 
+  const handleCancel = async () => {
+    if (!jobId || cancelling) return
+    setCancelling(true)
+    try {
+      await api.cancelGenerationJob(jobId)
+    } catch {
+      setCancelling(false)
+      toast.error('Failed to cancel generation')
+    }
+  }
+
   const progressPct = total > 0 ? Math.round((current / total) * 100) : 0
 
   return (
@@ -118,16 +142,31 @@ export function ArtifactProgress({ plotId, onClose, onComplete }: ArtifactProgre
           <SparkIcon size={13} className="text-primary" />
           {status === 'complete'
             ? 'Generation Complete'
-            : status === 'error'
-              ? 'Generation Failed'
-              : 'Generating Artifacts'}
+            : status === 'cancelled'
+              ? 'Generation Cancelled'
+              : status === 'error'
+                ? 'Generation Failed'
+                : 'Generating Artifacts'}
         </div>
-        <button
-          onClick={onClose}
-          className="text-muted-foreground hover:text-foreground transition-colors p-0.5 rounded hover:bg-muted/50"
-        >
-          <XIcon size={12} />
-        </button>
+        <div className="flex items-center gap-1">
+          {status === 'generating' && jobId && !cancelling && (
+            <button
+              onClick={handleCancel}
+              className="text-[10px] px-1.5 py-0.5 rounded border border-border text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+            >
+              Cancel
+            </button>
+          )}
+          {cancelling && (
+            <span className="text-[10px] text-muted-foreground italic">Cancelling...</span>
+          )}
+          <button
+            onClick={onClose}
+            className="text-muted-foreground hover:text-foreground transition-colors p-0.5 rounded hover:bg-muted/50"
+          >
+            <XIcon size={12} />
+          </button>
+        </div>
       </div>
 
       {/* Progress bar */}
@@ -209,6 +248,22 @@ export function ArtifactProgress({ plotId, onClose, onComplete }: ArtifactProgre
               {totalFailed} failed
             </p>
           )}
+        </div>
+      )}
+
+      {/* Cancelled state */}
+      {status === 'cancelled' && (
+        <div className="px-3 pb-2">
+          <div className="flex items-center gap-2">
+            <CheckIcon size={12} className="text-muted-foreground" />
+            <span className="text-xs text-foreground">
+              Generation cancelled
+            </span>
+          </div>
+          <p className="text-[11px] text-muted-foreground mt-0.5 ml-5">
+            {totalGenerated} completed, {totalCancelled} cancelled
+            {totalFailed > 0 && `, ${totalFailed} failed`}
+          </p>
         </div>
       )}
 

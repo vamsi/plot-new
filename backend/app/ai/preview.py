@@ -15,7 +15,8 @@ import json
 import logging
 import secrets
 import uuid
-from datetime import datetime, timedelta
+from datetime import timedelta
+from app.models.base import utcnow
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -119,7 +120,7 @@ async def _stream_preview_generation(
         async with async_session_maker() as db:
             # Generate preview token
             preview_token = secrets.token_urlsafe(48)
-            expires_at = datetime.utcnow() + timedelta(hours=PREVIEW_EXPIRY_HOURS)
+            expires_at = utcnow() + timedelta(hours=PREVIEW_EXPIRY_HOURS)
 
             # Create stub plot (no owner)
             from app.services.key_generator import generate_plot_key
@@ -230,7 +231,7 @@ async def claim_preview_plot(
     result = await auth.db.execute(
         select(Plot).where(
             Plot.preview_token == token,
-            Plot.preview_expires_at > datetime.utcnow(),
+            Plot.preview_expires_at > utcnow(),
         )
     )
     plot = result.scalar_one_or_none()

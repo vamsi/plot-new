@@ -60,7 +60,7 @@ class Plot(BaseModel):
 
     # Preview (try-before-signup) — anonymous generation
     preview_token = Column(String(64), nullable=True, unique=True, index=True)
-    preview_expires_at = Column(DateTime, nullable=True)
+    preview_expires_at = Column(DateTime(timezone=True), nullable=True)
 
     # Relationships
     created_by = relationship("User", foreign_keys=[created_by_id])

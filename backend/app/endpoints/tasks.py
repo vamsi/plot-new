@@ -4,7 +4,7 @@ Task Endpoints
 All task operations. Plot-first architecture.
 """
 
-from datetime import datetime, timezone
+from app.models.base import utcnow
 from typing import List, Optional
 from uuid import UUID
 
@@ -532,7 +532,7 @@ async def trash_task(
     auth: AuthContext = Depends(require_auth),
 ):
     """Soft-delete a task by setting trashed_at."""
-    task.trashed_at = datetime.now(timezone.utc)
+    task.trashed_at = utcnow()
 
     # Decrement plot counters
     plot = await auth.db.get(Plot, task.plot_id)

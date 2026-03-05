@@ -3,6 +3,10 @@
 // =============================================================================
 
 export { ArtifactProgress } from './artifact-progress'
+export { GenerationBanner } from './generation-banner'
+export { GenerationConfirmDialog } from './generation-confirm-dialog'
+export { PostStatusPicker } from './post-status-picker'
+export type { PostGenStatus } from './post-status-picker'
 export { GenerateArtifactsDialog } from './generate-artifacts-dialog'
 export { InsightsPanel } from './insights-panel'
 export { PlotHeader } from './plot-header'

@@ -1,6 +1,6 @@
 """Notification endpoints — list, read, dismiss, and scan for new notifications."""
 
-from datetime import datetime
+from app.models.base import utcnow
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
@@ -107,7 +107,7 @@ async def mark_all_read(
     await auth.db.execute(
         update(Notification)
         .where(Notification.user_id == auth.user_id, Notification.is_read == False)  # noqa: E712
-        .values(is_read=True, read_at=datetime.utcnow())
+        .values(is_read=True, read_at=utcnow())
     )
     await auth.db.commit()
     return {"ok": True}
@@ -137,6 +137,6 @@ async def mark_read(
     notif = result.scalar_one_or_none()
     if notif:
         notif.is_read = True
-        notif.read_at = datetime.utcnow()
+        notif.read_at = utcnow()
         await auth.db.commit()
     return {"ok": True}

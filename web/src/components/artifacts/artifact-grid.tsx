@@ -13,7 +13,13 @@ import { ReviewPopover } from '@/components/task-detail/review-popover'
 import { SparkIcon } from '@/components/icons'
 import { api } from '@/lib/api'
 import { ARTIFACT_TYPE_CONFIG } from './artifact-type-config'
-import { Loader2 } from 'lucide-react'
+import { Loader2, AlertCircle } from 'lucide-react'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  TooltipProvider,
+} from '@/components/ui/tooltip'
 import type { Artifact, ReviewResult } from '@/types'
 
 // =============================================================================
@@ -303,6 +309,69 @@ function HintTile({
 }
 
 // =============================================================================
+// GENERATION STATUS TILE — pending/generating/failed placeholder artifacts
+// =============================================================================
+
+function GenerationStatusTile({ artifact }: { artifact: Artifact }) {
+  const config = ARTIFACT_TYPE_CONFIG[artifact.artifact_type] || ARTIFACT_TYPE_CONFIG.custom
+  const status = artifact.generation_status
+
+  return (
+    <div
+      className={cn(
+        'text-left w-full rounded-xl border border-dashed p-3.5 flex flex-col gap-2 h-[150px] transition-all',
+        status === 'pending' && 'border-border/60 bg-muted/20 opacity-50',
+        status === 'generating' && 'border-primary/40 bg-primary/5 opacity-80',
+        status === 'failed' && 'border-destructive/30 bg-destructive/5 opacity-70',
+        status === 'cancelled' && 'border-muted-foreground/20 bg-muted/10 opacity-40',
+      )}
+    >
+      <div className="flex items-center gap-1.5">
+        <span className={cn('w-6 h-6 rounded-md flex items-center justify-center text-sm flex-shrink-0', config.bg)}>
+          {status === 'generating' ? (
+            <Loader2 size={13} className="animate-spin text-primary" />
+          ) : status === 'failed' ? (
+            <AlertCircle size={13} className="text-destructive" />
+          ) : (
+            config.icon
+          )}
+        </span>
+        <span className="text-[10px] font-semibold text-muted-foreground/60 uppercase tracking-wider truncate">
+          {artifact.type_label || artifact.artifact_type}
+        </span>
+      </div>
+      <div className="text-xs font-semibold text-muted-foreground line-clamp-2">
+        {artifact.title}
+      </div>
+      <div className="flex-1" />
+      {status === 'pending' && (
+        <p className="text-[10px] text-muted-foreground/50">Queued</p>
+      )}
+      {status === 'generating' && (
+        <p className="text-[10px] text-primary/70">Generating...</p>
+      )}
+      {status === 'failed' && (
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <p className="text-[10px] text-destructive cursor-help truncate">
+                Failed{artifact.generation_error_code ? ` (${artifact.generation_error_code})` : ''}
+              </p>
+            </TooltipTrigger>
+            <TooltipContent side="top" className="max-w-xs">
+              <p className="text-xs">{artifact.generation_error || 'Generation failed'}</p>
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      )}
+      {status === 'cancelled' && (
+        <p className="text-[10px] text-muted-foreground/50">Cancelled</p>
+      )}
+    </div>
+  )
+}
+
+// =============================================================================
 // COMPONENT
 // =============================================================================
 
@@ -310,14 +379,14 @@ interface ArtifactGridProps {
   artifacts: Artifact[]
   taskId: string
   hints?: Array<{ type: string; title: string }>
-  generatingHint?: string | null
+  generatingHints?: Set<string>
   onGenerateHint?: (hint: { type: string; title: string }) => void
 }
 
 export function ArtifactGrid({
   artifacts,
   hints,
-  generatingHint,
+  generatingHints,
   onGenerateHint,
 }: ArtifactGridProps) {
   const [openArtifact, setOpenArtifact] = useState<Artifact | null>(null)
@@ -339,10 +408,22 @@ export function ArtifactGrid({
     }
   }
 
+  // Split artifacts: completed/no-status vs in-progress generation statuses
+  const completedArtifacts = artifacts.filter(a =>
+    !a.generation_status || a.generation_status === 'completed'
+  )
+  const generatingArtifacts = artifacts.filter(a =>
+    a.generation_status && a.generation_status !== 'completed'
+  )
+
+  // Filter out hints that already have placeholder artifacts
+  const placeholderTitles = new Set(generatingArtifacts.map(a => a.title))
+  const filteredHints = hints?.filter(h => !placeholderTitles.has(h.title))
+
   return (
     <>
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
-        {artifacts.map((artifact) => (
+        {completedArtifacts.map((artifact) => (
           <ReviewPopover
             key={artifact.id}
             result={reviewArtifactId === artifact.id ? reviewResult : null}
@@ -360,12 +441,15 @@ export function ArtifactGrid({
             }
           />
         ))}
-        {hints?.map((hint) => (
+        {generatingArtifacts.map((artifact) => (
+          <GenerationStatusTile key={artifact.id} artifact={artifact} />
+        ))}
+        {filteredHints?.map((hint) => (
           <HintTile
             key={`hint-${hint.type}-${hint.title}`}
             hint={hint}
-            isGenerating={generatingHint === hint.title}
-            disabled={!!generatingHint}
+            isGenerating={generatingHints?.has(hint.title) ?? false}
+            disabled={generatingHints?.has(hint.title) ?? false}
             onClick={() => onGenerateHint?.(hint)}
           />
         ))}

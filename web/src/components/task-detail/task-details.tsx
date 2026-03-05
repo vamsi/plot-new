@@ -33,6 +33,7 @@ import { ArtifactGrid } from '@/components/artifacts'
 import { ResearchPanel } from './research-panel'
 import { DependencySection } from './dependency-section'
 import { useArtifactGeneration } from '@/hooks/use-artifact-generation'
+import { GenerationConfirmDialog } from '@/components/plot/generation-confirm-dialog'
 import type { TaskDetail, ChecklistItem as ChecklistItemType, Artifact, PropertyDefinition, PlotCollaborator, Task, ResearchResult } from '@/types'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -464,7 +465,14 @@ export function TaskDetails({
     setResearchResult(null)
   }
 
-  const { filteredHints, generatingHint, generateHint } = useArtifactGeneration({
+  const {
+    filteredHints,
+    generatingHints,
+    pendingHint,
+    requestGeneration,
+    confirmGeneration,
+    cancelPending,
+  } = useArtifactGeneration({
     taskId: taskId || '',
     artifacts: artifacts || [],
     hints: localTask.artifactHints || [],
@@ -501,10 +509,18 @@ export function TaskDetails({
             artifacts={artifacts || []}
             taskId={taskId || ''}
             hints={filteredHints}
-            generatingHint={generatingHint}
-            onGenerateHint={generateHint}
+            generatingHints={generatingHints}
+            onGenerateHint={requestGeneration}
           />
         )}
+
+        {/* Generation confirm dialog for individual artifact hints */}
+        <GenerationConfirmDialog
+          open={!!pendingHint}
+          artifactTitle={pendingHint?.title}
+          onConfirm={confirmGeneration}
+          onCancel={cancelPending}
+        />
 
         {/* 3. SUB-TASKS — promoted above details */}
         {localTask.checklist.length > 0 && (

@@ -8,7 +8,9 @@ Includes SSE streaming for real-time generation feedback.
 import json
 import logging
 import asyncio
-from typing import Optional
+from datetime import datetime
+from app.models.base import utcnow
+from typing import Literal, Optional
 from uuid import UUID
 
 import anthropic
@@ -22,6 +24,7 @@ from app.core.auth_context import AuthContext, require_auth
 from app.models.plot import Plot
 from app.models.thread import Thread, Message
 from app.models.artifact import Artifact
+from app.models.generation_job import GenerationJob
 from app.models.enum import MessageRole
 from app.ai import engine
 from app.endpoints.dependencies import PlotDep, PlotWriteDep, TaskWriteDep, TaskDep, ThreadWriteDep, ArtifactDep, require_credits
@@ -63,6 +66,11 @@ class UpdatePlotRequest(BaseModel):
 class GenerateArtifactRequest(BaseModel):
     artifact_type: str = Field(..., description="One of: spreadsheet, document, checklist, email, visual, code")
     title: str = Field(..., min_length=1, max_length=255)
+    post_generation_status: Optional[Literal["review", "done"]] = Field(None, description="Task status after generation")
+
+
+class StartBatchArtifactsRequest(BaseModel):
+    post_generation_status: Optional[Literal["review", "done"]] = Field(None, description="Task status after generation")
 
 
 class ChatRequest(BaseModel):
@@ -486,6 +494,7 @@ async def reject_changes(
 @router.post("/ai/plots/{plot_id}/generate-artifacts")
 async def start_batch_artifacts(
     plot: PlotWriteDep,
+    data: StartBatchArtifactsRequest = StartBatchArtifactsRequest(),
     auth: AuthContext = Depends(require_auth),
     _credits: None = require_credits("artifact"),
 ):
@@ -497,6 +506,7 @@ async def start_batch_artifacts(
     if existing and not existing.done:
         return {
             "task_id": str(plot.id),
+            "job_id": str(existing.job_id) if existing.job_id else None,
             "total": existing.total,
             "status": "already_running",
         }
@@ -506,15 +516,22 @@ async def start_batch_artifacts(
     if total == 0:
         return {
             "task_id": str(plot.id),
+            "job_id": None,
             "total": 0,
             "status": "no_hints",
         }
 
-    # Launch background task
-    task = start_batch(plot_id=str(plot.id), user_id=auth.user_id)
+    # Launch background task (creates GenerationJob + placeholder artifacts atomically)
+    job, task = await start_batch(
+        plot_id=str(plot.id),
+        user_id=auth.user_id,
+        db=auth.db,
+        post_generation_status=data.post_generation_status,
+    )
 
     return {
         "task_id": str(plot.id),
+        "job_id": str(job.id),
         "total": total,
         "status": "started",
     }
@@ -551,22 +568,65 @@ async def generate_artifact(
     _credits: None = require_credits("artifact"),
 ):
     """Generate an AI artifact for a task."""
-    artifact = await engine.generate_artifact(
-        db=auth.db,
-        task_id=task.id,
-        user_id=auth.user_id,
-        artifact_type=data.artifact_type,
-        artifact_title=data.title,
-    )
+    now = utcnow()
 
-    return {
-        "id": str(artifact.id),
-        "title": artifact.title,
-        "artifact_type": artifact.artifact_type.value,
-        "content": artifact.content,
-        "type_label": artifact.type_label,
-        "type_color": artifact.type_color,
-    }
+    # Create a GenerationJob for tracking on the Generations page
+    job = GenerationJob(
+        plot_id=task.plot_id,
+        created_by_id=auth.user_id,
+        status="running",
+        total_artifacts=1,
+        started_at=now,
+        last_heartbeat_at=now,
+        state_log=[{"ts": now.isoformat(), "to": "running", "reason": "single_artifact"}],
+    )
+    auth.db.add(job)
+    await auth.db.flush()
+
+    try:
+        artifact = await engine.generate_artifact(
+            db=auth.db,
+            task_id=task.id,
+            user_id=auth.user_id,
+            artifact_type=data.artifact_type,
+            artifact_title=data.title,
+            from_suggestion=True,
+            suggestion_title=data.title,
+        )
+
+        # Mark job completed and link artifact
+        finished = utcnow()
+        job.status = "completed"
+        job.completed_artifacts = 1
+        job.finished_at = finished
+        job.state_log = [*job.state_log, {"ts": finished.isoformat(), "to": "completed", "reason": "single_artifact"}]
+        artifact.generation_job_id = job.id
+
+        # Update task status if requested
+        if data.post_generation_status in ("review", "done"):
+            if task.status not in ("review", "done"):
+                task.status = data.post_generation_status
+
+        await auth.db.commit()
+
+        return {
+            "id": str(artifact.id),
+            "title": artifact.title,
+            "artifact_type": artifact.artifact_type.value,
+            "content": artifact.content,
+            "type_label": artifact.type_label,
+            "type_color": artifact.type_color,
+        }
+    except Exception:
+        # Mark job failed
+        finished = utcnow()
+        job.status = "failed"
+        job.failed_artifacts = 1
+        job.finished_at = finished
+        job.error = "Artifact generation failed"
+        job.state_log = [*job.state_log, {"ts": finished.isoformat(), "to": "failed", "reason": "single_artifact"}]
+        await auth.db.commit()
+        raise
 
 
 # =============================================================================

@@ -187,6 +187,30 @@ export interface Message {
   created_at: string
 }
 
+export type GenerationJobStatus = 'pending' | 'running' | 'completed' | 'cancelled' | 'failed'
+export type ArtifactGenerationStatus = 'pending' | 'generating' | 'completed' | 'failed' | 'cancelled'
+
+export interface GenerationJob {
+  id: string
+  plot_id: string
+  plot_name?: string
+  created_by_id?: string
+  status: GenerationJobStatus
+  total_artifacts: number
+  completed_artifacts: number
+  failed_artifacts: number
+  cancel_requested: boolean
+  created_at: string
+  started_at?: string
+  finished_at?: string
+  error?: string
+  state_log?: Array<{ ts: string; to: string; from?: string; reason?: string }>
+}
+
+export interface GenerationJobDetail extends GenerationJob {
+  artifact_summary: Record<string, number>
+}
+
 export interface Artifact {
   id: string
   title: string
@@ -200,10 +224,17 @@ export interface Artifact {
   icon?: string
   is_generated: boolean
   is_suggested: boolean
+  from_suggestion?: boolean
+  suggestion_title?: string
   metadata: Record<string, unknown>
   task_id: string
   created_by_id?: string
   generated_by_message_id?: string
+  generation_status?: ArtifactGenerationStatus
+  generation_started_at?: string
+  generation_error?: string
+  generation_error_code?: string
+  generation_job_id?: string
   created_at: string
   updated_at: string
 }
@@ -226,6 +257,8 @@ export interface ArtifactListItem {
   icon?: string
   is_generated: boolean
   is_suggested: boolean
+  from_suggestion?: boolean
+  suggestion_title?: string
   task_id: string
   task_title: string
   plot_id: string
@@ -427,6 +460,7 @@ export interface AIUpdatePlotResponse {
 export interface AIGenerateArtifactRequest {
   artifact_type: ArtifactType
   title: string
+  post_generation_status?: 'review' | 'done' | null
 }
 
 export interface AIChatRequest {
@@ -684,17 +718,20 @@ export interface SharedPlotWithTasks {
 
 export interface BatchArtifactStartResponse {
   task_id: string
+  job_id: string | null
   total: number
   status: 'started' | 'already_running' | 'no_hints'
 }
 
 export interface BatchArtifactEvent {
-  type: 'started' | 'progress' | 'artifact_complete' | 'artifact_failed' | 'complete' | 'error'
+  type: 'started' | 'progress' | 'artifact_complete' | 'artifact_failed' | 'complete' | 'cancelled' | 'task_status_updated' | 'error'
   data?: {
     current?: number
     total?: number
     total_generated?: number
     total_failed?: number
+    total_cancelled?: number
+    job_id?: string
     task_id?: string
     task_title?: string
     artifact_id?: string
@@ -702,6 +739,7 @@ export interface BatchArtifactEvent {
     artifact_type?: string
     type_label?: string
     type_color?: string
+    new_status?: string
     error?: string
     message?: string
   }

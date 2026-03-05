@@ -26,7 +26,7 @@ class WebhookDelivery(BaseModel):
     status = Column(String(20), nullable=False, default="pending")  # pending, success, failed, retrying
     attempt_count = Column(Integer, default=0, nullable=False)
     max_attempts = Column(Integer, default=5, nullable=False)
-    next_retry_at = Column(DateTime, nullable=True)
+    next_retry_at = Column(DateTime(timezone=True), nullable=True)
     duration_ms = Column(Integer, nullable=True)
 
     # Relationships

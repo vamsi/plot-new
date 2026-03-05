@@ -20,6 +20,7 @@ from app.models.property_value import PropertyValue
 from app.models.multi_select_value import MultiSelectValue
 from app.models.task import Task, TaskDependency, TaskActivity
 from app.models.thread import Thread, Message
+from app.models.generation_job import GenerationJob
 from app.models.artifact import Artifact, ArtifactVersion
 from app.models.asset import Asset
 from app.models.llm import LLMUsage, LLMPromptTemplate
@@ -62,6 +63,7 @@ __all__ = [
     "TaskActivity",
     "Thread",
     "Message",
+    "GenerationJob",
     "Artifact",
     "ArtifactVersion",
     "Asset",
