@@ -150,14 +150,20 @@ export function TimelineLeftPanel({
               <div key={group.id}>
                 {/* Group header */}
                 <div
-                  style={{ height: TIMELINE_CONFIG.rowHeight }}
+                  style={{
+                    height: TIMELINE_CONFIG.rowHeight,
+                    backgroundColor: group.color ? `${group.color}0D` : undefined,
+                  }}
                   className="flex items-center gap-2 px-4 border-b border-border bg-card"
                 >
-                  {group.color && (
-                    <div className="w-2.5 h-2.5 rounded-md flex-shrink-0" style={{ backgroundColor: group.color }} />
-                  )}
-                  <span className={cn('group-label truncate font-semibold', !group.color && colorClass)}>{group.label}</span>
-                  <span className="text-[10px] text-muted-foreground tabular-nums bg-muted/50 rounded-full px-1.5 py-0.5 flex-shrink-0">{group.tasks.length}</span>
+                  <span
+                    className={cn(
+                      'group-label truncate font-semibold',
+                      (group.meta?.textClass || group.meta?.className || (!group.color && colorClass)) as string | undefined,
+                    )}
+                    style={!group.meta?.textClass && !group.meta?.className && group.color ? { color: group.color } : undefined}
+                  >{group.label}</span>
+                  <span className="text-[10px] text-foreground/70 tabular-nums bg-muted/50 rounded-full px-1.5 py-0.5 flex-shrink-0">{group.tasks.length}</span>
                   <div className="flex-1 flex items-center gap-2 ml-1">
                     <div className="progress-track max-w-20 h-1.5 rounded-full">
                       <div

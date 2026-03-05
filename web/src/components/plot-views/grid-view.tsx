@@ -909,7 +909,7 @@ export function GridView({
                     {/* Group header */}
                     <div
                       className="flex items-center border-b border-border bg-muted/50 cursor-pointer hover:bg-muted/70 transition-colors sticky top-9 z-[5]"
-                      style={{ height: ROW_H }}
+                      style={{ height: ROW_H, backgroundColor: group.color ? `${group.color}0D` : undefined }}
                       onClick={() => toggleGroup(group.id)}
                     >
                       <div className="flex items-center gap-2 px-4 min-w-0 flex-1">
@@ -920,10 +920,13 @@ export function GridView({
                             isExpanded && 'rotate-90',
                           )}
                         />
-                        {group.color && (
-                          <div className="color-dot flex-shrink-0" style={{ backgroundColor: group.color }} />
-                        )}
-                        <span className="text-sm font-medium text-foreground truncate">{group.label}</span>
+                        <span
+                          className={cn(
+                            'text-sm font-semibold truncate',
+                            (group.meta?.textClass || group.meta?.className) as string | undefined,
+                          )}
+                          style={!group.meta?.textClass && !group.meta?.className && group.color ? { color: group.color } : undefined}
+                        >{group.label}</span>
                         <span className="text-xs text-muted-foreground flex-shrink-0">{group.tasks.length}</span>
                         {group.progress > 0 && (
                           <div className="flex items-center gap-1.5 flex-shrink-0 ml-2">

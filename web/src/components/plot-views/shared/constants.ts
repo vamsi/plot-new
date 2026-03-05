@@ -40,10 +40,10 @@ export const PROPERTY_TYPE_CONFIG: Record<string, {
  * Used in dropdowns and badges across all layouts.
  */
 export const STATUS_OPTIONS = [
-  { value: 'todo', label: 'To Do', badgeClass: 'bg-muted text-muted-foreground', textClass: 'text-status-todo', dotClass: 'bg-muted-foreground/40' },
-  { value: 'in_progress', label: 'Doing', badgeClass: 'bg-status-doing/15 text-status-doing', textClass: 'text-status-doing', dotClass: 'bg-status-doing' },
-  { value: 'review', label: 'Review', badgeClass: 'bg-status-review/15 text-status-review', textClass: 'text-status-review', dotClass: 'bg-status-review' },
-  { value: 'done', label: 'Done', badgeClass: 'bg-status-done/15 text-status-done', textClass: 'text-status-done', dotClass: 'bg-status-done' },
+  { value: 'todo', label: 'To Do', color: '#6a717f', badgeClass: 'bg-muted text-muted-foreground', textClass: 'text-status-todo', dotClass: 'bg-muted-foreground/40' },
+  { value: 'in_progress', label: 'Doing', color: '#ee6706', badgeClass: 'bg-status-doing/15 text-status-doing', textClass: 'text-status-doing', dotClass: 'bg-status-doing' },
+  { value: 'review', label: 'Review', color: '#895af6', badgeClass: 'bg-status-review/15 text-status-review', textClass: 'text-status-review', dotClass: 'bg-status-review' },
+  { value: 'done', label: 'Done', color: '#1ca54e', badgeClass: 'bg-status-done/15 text-status-done', textClass: 'text-status-done', dotClass: 'bg-status-done' },
 ] as const
 
 /**
@@ -51,10 +51,10 @@ export const STATUS_OPTIONS = [
  * Used in dropdowns and badges across all layouts.
  */
 export const PRIORITY_OPTIONS = [
-  { value: 'urgent', label: 'Urgent', className: 'text-priority-urgent' },
-  { value: 'high', label: 'High', className: 'text-priority-high' },
-  { value: 'medium', label: 'Medium', className: 'text-priority-medium' },
-  { value: 'low', label: 'Low', className: 'text-priority-low' },
+  { value: 'urgent', label: 'Urgent', color: '#ec2b2b', className: 'text-priority-urgent' },
+  { value: 'high', label: 'High', color: '#ee6706', className: 'text-priority-high' },
+  { value: 'medium', label: 'Medium', color: '#2373f4', className: 'text-priority-medium' },
+  { value: 'low', label: 'Low', color: '#6a717f', className: 'text-priority-low' },
 ] as const
 
 /**
@@ -125,6 +125,7 @@ export function getStatusOptions(propertyDefs?: PropertyDefinition[]): typeof ST
     return {
       value: opt.value,
       label: opt.label,
+      color: fallback?.color || '#737880',
       badgeClass: fallback?.badgeClass || 'bg-muted text-muted-foreground',
       textClass: fallback?.textClass || 'text-muted-foreground',
       dotClass: fallback?.dotClass || 'bg-muted-foreground/40',
@@ -145,6 +146,7 @@ export function getPriorityOptions(propertyDefs?: PropertyDefinition[]): typeof 
     return {
       value: opt.value,
       label: opt.label,
+      color: fallback?.color || '#737880',
       className: fallback?.className || 'text-muted-foreground',
     }
   }) as unknown as typeof PRIORITY_OPTIONS

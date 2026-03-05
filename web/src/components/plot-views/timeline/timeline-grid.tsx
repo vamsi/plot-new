@@ -196,7 +196,14 @@ export function TimelineGrid({
         groups.map(group => (
           <div key={group.id}>
             {/* Group header background */}
-            <div style={{ height: rowHeight, width: totalWidth }} className="border-b border-border">
+            <div
+              style={{
+                height: rowHeight,
+                width: totalWidth,
+                backgroundColor: group.color ? `${group.color}0D` : undefined,
+              }}
+              className="border-b border-border"
+            >
               {renderCells(true)}
             </div>
 

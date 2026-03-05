@@ -316,20 +316,30 @@ function GroupColumn({ group, onTaskClick, onTaskUpdate, onInlineCreate, onOpenC
   return (
     <div
       ref={setNodeRef}
-      style={isNoneGroup ? undefined : { width: TASK.COLUMN_WIDTH }}
+      style={{
+        ...(isNoneGroup ? {} : { width: TASK.COLUMN_WIDTH }),
+        ...(group.color && !isOver ? {
+          backgroundColor: `${group.color}0A`,
+          borderColor: `${group.color}25`,
+        } : {}),
+      }}
       className={cn(
-        'group/col flex-shrink-0 flex flex-col h-full rounded-xl transition-colors border border-border/40 bg-card/80 backdrop-blur-sm p-3',
+        'group/col flex-shrink-0 flex flex-col h-full rounded-xl transition-colors border border-border/40 p-3',
+        !group.color && 'bg-card/80 backdrop-blur-sm',
         isNoneGroup && 'flex-1 min-w-[300px]',
         isOver && 'bg-primary/5 ring-2 ring-primary/20 border-primary/30'
       )}
     >
       {/* Column Header */}
       <div className="flex items-center gap-2 mb-3 min-w-0">
-        {group.color && (
-          <div className="w-3 h-3 rounded-md flex-shrink-0" style={{ backgroundColor: group.color }} />
-        )}
-        <span className={cn('text-sm font-semibold tracking-tight truncate min-w-0', !group.color && colorClass)}>{group.label}</span>
-        <span className="text-[11px] text-muted-foreground tabular-nums bg-muted/50 rounded-full px-1.5 py-0.5 min-w-[20px] text-center flex-shrink-0">{group.tasks.length}</span>
+        <span
+          className={cn(
+            'text-sm font-semibold tracking-tight truncate min-w-0',
+            (group.meta?.textClass || group.meta?.className || (!group.color && colorClass)) as string | undefined,
+          )}
+          style={!group.meta?.textClass && !group.meta?.className && group.color ? { color: group.color } : undefined}
+        >{group.label}</span>
+        <span className="text-[11px] text-foreground/70 tabular-nums bg-muted/50 rounded-full px-1.5 py-0.5 min-w-[20px] text-center flex-shrink-0">{group.tasks.length}</span>
         {onRefineGroup && (
           <button
             onClick={() => onRefineGroup(group)}

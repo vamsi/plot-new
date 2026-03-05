@@ -240,7 +240,7 @@ function groupByStatus<T extends GroupableTask>(tasks: T[], propertyDefinitions?
     return {
       id: opt.value,
       label: opt.label,
-      color: undefined,
+      color: opt.color,
       tasks: groupTasks,
       fieldKey: 'status',
       fieldValue: opt.value,
@@ -276,7 +276,7 @@ function groupByPriority<T extends GroupableTask>(tasks: T[], propertyDefinition
     return {
       id: opt.value,
       label: opt.label,
-      color: undefined,
+      color: opt.color,
       tasks: groupTasks,
       fieldKey: 'priority',
       fieldValue: opt.value,

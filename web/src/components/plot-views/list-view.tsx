@@ -201,16 +201,15 @@ function TaskRow({
 
       {/* Meta zone — right-aligned, no-shrink */}
       <div className="flex items-center gap-1.5 flex-shrink-0 ml-auto">
-        {/* Status dot */}
+        {/* Status badge */}
         {properties?.status !== false && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
                 onClick={e => e.stopPropagation()}
-                className="flex-shrink-0 p-0.5 rounded hover:bg-accent transition-colors"
-                title={statusConfig.label}
+                className="flex-shrink-0 rounded hover:brightness-95 transition-colors"
               >
-                <div className={cn('w-2.5 h-2.5 rounded-full', statusConfig.dotClass)} />
+                <span className={cn('status-badge text-[9px]', statusConfig.badgeClass)}>{statusConfig.label}</span>
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-36">
@@ -220,8 +219,7 @@ function TaskRow({
                   onClick={e => { e.stopPropagation(); onUpdate({ status: opt.value }) }}
                   className="flex items-center gap-2"
                 >
-                  <div className={cn('w-2.5 h-2.5 rounded-full', opt.dotClass)} />
-                  <span className="text-sm">{opt.label}</span>
+                  <span className={cn('status-badge text-[9px]', opt.badgeClass)}>{opt.label}</span>
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>
@@ -400,10 +398,13 @@ function GroupSection({
             size={16}
             className={cn('text-muted-foreground transition-transform duration-200', isExpanded && 'rotate-90')}
           />
-          {group.color && (
-            <div className="w-3 h-3 rounded-md flex-shrink-0" style={{ backgroundColor: group.color }} />
-          )}
-          <span className={cn('text-sm font-semibold tracking-tight', !group.color && colorClass)}>{group.label}</span>
+          <span
+            className={cn(
+              'text-sm font-semibold tracking-tight',
+              (group.meta?.textClass || group.meta?.className || (!group.color && colorClass)) as string | undefined,
+            )}
+            style={!group.meta?.textClass && !group.meta?.className && group.color ? { color: group.color } : undefined}
+          >{group.label}</span>
 
           {/* Right-aligned: count + progress bar + percentage */}
           <div className="flex-1 flex items-center justify-end gap-3">

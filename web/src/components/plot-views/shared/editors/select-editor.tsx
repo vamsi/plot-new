@@ -29,10 +29,9 @@ export function SelectEditor({ definition, value, onValueChange, variant }: Sele
         return (
           <button className="flex items-center gap-1.5 max-w-full">
             <span
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium text-foreground truncate"
+              className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium text-foreground truncate"
               style={{ backgroundColor: currentOption.color ? `${currentOption.color}20` : 'color-mix(in srgb, var(--phase-default) 12%, transparent)' }}
             >
-              <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: currentOption.color || 'var(--phase-default)' }} />
               {currentOption.label}
             </span>
           </button>
@@ -49,8 +48,12 @@ export function SelectEditor({ definition, value, onValueChange, variant }: Sele
     if (currentOption) {
       return (
         <button className="flex items-center gap-1.5 hover:bg-muted/50 rounded px-1 -mx-1 transition-colors w-full py-0.5">
-          <span className="color-dot" style={{ backgroundColor: currentOption.color || 'var(--phase-default)' }} />
-          <span className="text-sm text-foreground truncate">{currentOption.label}</span>
+          <span
+            className="inline-flex items-center px-1.5 py-0.5 rounded text-sm text-foreground truncate"
+            style={{ backgroundColor: currentOption.color ? `${currentOption.color}20` : 'color-mix(in srgb, var(--phase-default) 12%, transparent)' }}
+          >
+            {currentOption.label}
+          </span>
         </button>
       )
     }

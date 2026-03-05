@@ -72,10 +72,9 @@ export function MultiSelectEditor({
         {selectedOptions.slice(0, variant === 'cell' ? 2 : 3).map(opt => (
           <span
             key={opt.id}
-            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium text-foreground"
+            className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium text-foreground"
             style={{ backgroundColor: opt.color ? `${opt.color}20` : 'color-mix(in srgb, var(--phase-default) 12%, transparent)' }}
           >
-            <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: opt.color || 'var(--phase-default)' }} />
             {opt.label}
           </span>
         ))}

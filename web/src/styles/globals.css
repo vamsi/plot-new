@@ -134,16 +134,16 @@
   --accent: hsl(40 15% 94%);
   --accent-foreground: hsl(24 10% 10%);
 
-  /* Status Colors */
+  /* Status Colors — darkened for WCAG AA (≥3:1 on white) */
   --status-todo: hsl(220 9% 46%);
-  --status-doing: hsl(25 95% 53%);
+  --status-doing: hsl(25 95% 48%);
   --status-review: hsl(258 90% 66%);
-  --status-done: hsl(142 71% 45%);
+  --status-done: hsl(142 71% 38%);
 
-  /* Priority Colors */
-  --priority-urgent: hsl(0 84% 60%);
-  --priority-high: hsl(25 95% 53%);
-  --priority-medium: hsl(217 91% 60%);
+  /* Priority Colors — darkened for WCAG AA (≥3:1 on white) */
+  --priority-urgent: hsl(0 84% 55%);
+  --priority-high: hsl(25 95% 48%);
+  --priority-medium: hsl(217 91% 55%);
   --priority-low: hsl(220 9% 46%);
 
   /* Semantic Colors */
