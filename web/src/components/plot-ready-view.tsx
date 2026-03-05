@@ -241,7 +241,7 @@ export function PlotReadyView({
       <div className="relative">
         <div className="absolute inset-0 bg-gradient-to-b from-emerald-500/[0.03] via-transparent to-transparent pointer-events-none" />
 
-        <div className="relative max-w-4xl mx-auto px-6 py-16">
+        <div className="relative max-w-4xl mx-auto px-4 md:px-6 py-8 md:py-16">
           {/* Hero */}
           <div className="text-center mb-12 animate-in fade-in slide-in-from-bottom-4 duration-700">
             {/* Success icon with glow */}
@@ -252,10 +252,10 @@ export function PlotReadyView({
               </div>
             </div>
 
-            <h1 className="text-3xl sm:text-4xl font-bold text-foreground mb-3 tracking-tight">
+            <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-foreground mb-3 tracking-tight">
               {plotTitle.length <= 50 ? `${plotTitle} is ready` : 'Your plan is ready'}
             </h1>
-            <p className="text-lg text-muted-foreground max-w-xl mx-auto leading-relaxed">
+            <p className="text-base md:text-lg text-muted-foreground max-w-xl mx-auto leading-relaxed">
               {totalTasks} task{totalTasks !== 1 ? 's' : ''}
               {artifactTotal > 0 ? ` and ${artifactTotal} artifact${artifactTotal !== 1 ? 's' : ''}` : ''}
               {' '}generated
@@ -312,25 +312,25 @@ export function PlotReadyView({
 
           {/* CTA row — prominent, visible immediately */}
           <div
-            className="flex items-center justify-center gap-4 mb-14 animate-in fade-in duration-600"
+            className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 mb-10 md:mb-14 animate-in fade-in duration-600"
             style={{ animationDelay: '350ms' }}
           >
+            <Button
+              size="lg"
+              onClick={onOpenPlan}
+              className="gap-2 rounded-xl h-12 px-8 shadow-md shadow-primary/20 hover:shadow-lg hover:shadow-primary/30 transition-shadow w-full sm:w-auto"
+            >
+              Let's get started
+              <ArrowRight size={16} />
+            </Button>
             <Button
               variant="outline"
               size="lg"
               onClick={onShare}
-              className="gap-2 rounded-xl h-12 px-6 shadow-xs"
+              className="gap-2 rounded-xl h-12 px-6 shadow-xs w-full sm:w-auto"
             >
               <Share2 size={16} />
               Share
-            </Button>
-            <Button
-              size="lg"
-              onClick={onOpenPlan}
-              className="gap-2 rounded-xl h-12 px-8 shadow-md shadow-primary/20 hover:shadow-lg hover:shadow-primary/30 transition-shadow"
-            >
-              Let's get started
-              <ArrowRight size={16} />
             </Button>
           </div>
 

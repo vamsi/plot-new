@@ -32,14 +32,14 @@ export function PlotSettingsDialog({ open, onOpenChange, plotId }: PlotSettingsD
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="sm:max-w-3xl h-[70vh] p-0 gap-0 flex overflow-hidden"
+        className="sm:max-w-3xl h-[70vh] p-0 gap-0 flex flex-col md:flex-row overflow-hidden"
         showCloseButton={false}
       >
         <DialogTitle className="sr-only">Plot Settings</DialogTitle>
 
-        {/* Left Nav */}
-        <nav className="w-48 bg-muted/30 border-r border-border flex flex-col py-4 px-3 shrink-0">
-          <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wider px-2 mb-2">
+        {/* Nav — horizontal tabs on mobile, vertical sidebar on desktop */}
+        <nav className="w-full md:w-48 bg-muted/30 border-b md:border-b-0 md:border-r border-border flex md:flex-col py-2 md:py-4 px-3 shrink-0 overflow-x-auto md:overflow-x-visible gap-1 md:gap-0">
+          <h2 className="hidden md:block text-xs font-medium text-muted-foreground uppercase tracking-wider px-2 mb-2">
             Plot Settings
           </h2>
           {NAV_ITEMS.map((item) => (
@@ -47,7 +47,7 @@ export function PlotSettingsDialog({ open, onOpenChange, plotId }: PlotSettingsD
               key={item.id}
               onClick={() => setSection(item.id)}
               className={cn(
-                'flex items-center gap-2 px-2 py-1.5 rounded-md text-sm transition-colors w-full text-left',
+                'flex items-center gap-2 px-2 py-1.5 rounded-md text-sm transition-colors whitespace-nowrap md:w-full text-left',
                 section === item.id
                   ? 'bg-accent text-foreground font-medium'
                   : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'

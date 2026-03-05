@@ -50,7 +50,7 @@ export function WelcomePage() {
   }
 
   return (
-    <div className="h-screen flex flex-col bg-background">
+    <div className="h-dvh flex flex-col bg-background">
       <Header />
 
       <main className="flex-1 flex flex-col items-center justify-center px-6 py-10 overflow-auto">

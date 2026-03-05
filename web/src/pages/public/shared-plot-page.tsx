@@ -522,7 +522,7 @@ export function SharedPlotPage() {
   // Loading state
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
+      <div className="min-h-dvh flex items-center justify-center bg-background">
         <div className="text-center">
           <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4" />
           <p className="text-muted-foreground">Loading shared plot...</p>
@@ -534,7 +534,7 @@ export function SharedPlotPage() {
   // Error state
   if (error || !data) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
+      <div className="min-h-dvh flex items-center justify-center bg-background">
         <div className="text-center max-w-md px-4">
           <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center mx-auto mb-4">
             <AlertCircle size={32} className="text-muted-foreground" />
@@ -590,8 +590,8 @@ export function SharedPlotPage() {
         'flex flex-col bg-background transition-opacity duration-300',
         isVisible ? 'opacity-100' : 'opacity-0',
         // Views with their own scroll/pan (graph, timeline, etc.) need fixed viewport height;
-        // outline mode needs min-h-screen so content can push the page taller.
-        mode === 'views' ? 'h-screen' : 'min-h-screen',
+        // outline mode needs min-h-dvh so content can push the page taller.
+        mode === 'views' ? 'h-dvh' : 'min-h-dvh',
       )}
     >
       {/* Header */}

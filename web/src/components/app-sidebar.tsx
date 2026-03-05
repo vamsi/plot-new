@@ -36,16 +36,25 @@ import {
   Moon,
   Monitor,
   Smartphone,
+  Download,
   BookOpen,
   CheckSquare,
 } from 'lucide-react'
+import { usePWAInstall } from '@/hooks/use-pwa-install'
 
 const COLLAPSED_WIDTH = 56
 const MIN_WIDTH = 200
 const MAX_WIDTH = 400
 const DEFAULT_WIDTH = 240
 
-export function AppSidebar() {
+interface AppSidebarProps {
+  /** Called after a navigation link click (used by mobile Sheet to close). */
+  onNavigate?: () => void
+  /** When true, sidebar is rendered inside a Sheet — no resize handle, always expanded, h-full. */
+  inSheet?: boolean
+}
+
+export function AppSidebar({ onNavigate, inSheet }: AppSidebarProps = {}) {
   const navigate = useNavigate()
   const location = useLocation()
   const { sidebarCollapsed, toggleSidebar } = useAuthStore(
@@ -121,23 +130,30 @@ export function AppSidebar() {
     }
   }, [isResizing])
 
-  const goTo = useCallback((path: string) => navigate(path), [navigate])
+  const goTo = useCallback((path: string) => {
+    navigate(path)
+    onNavigate?.()
+  }, [navigate, onNavigate])
+
+  // In sheet mode: always expanded, fill sheet, no resize
+  const effectiveCollapsed = inSheet ? false : collapsed
 
   return (
     <TooltipProvider delayDuration={0}>
       <aside
         ref={sidebarRef}
-        style={{ width: collapsed ? COLLAPSED_WIDTH : width }}
+        style={inSheet ? undefined : { width: effectiveCollapsed ? COLLAPSED_WIDTH : width }}
         className={cn(
-          'h-screen bg-muted/40 border-r border-border flex flex-col flex-shrink-0 overflow-hidden relative',
-          !isResizing && 'transition-all duration-200'
+          'bg-muted/40 flex flex-col flex-shrink-0 overflow-hidden relative',
+          inSheet ? 'h-full' : 'h-dvh border-r border-border',
+          !inSheet && !isResizing && 'transition-all duration-200'
         )}
         role="navigation"
         aria-label="Main navigation"
       >
         {/* Logo Header Row */}
-        <div className={cn('h-12 mb-1 flex items-center flex-shrink-0', collapsed ? 'justify-center px-1.5' : 'justify-between px-3')}>
-          {collapsed ? (
+        <div className={cn('h-12 mb-1 flex items-center flex-shrink-0', effectiveCollapsed ? 'justify-center px-1.5' : 'justify-between px-3')}>
+          {effectiveCollapsed ? (
             <Tooltip>
               <TooltipTrigger asChild>
                 <button
@@ -156,20 +172,22 @@ export function AppSidebar() {
                 <Logo size={18} />
                 <span className="text-sm font-semibold text-foreground">Plot</span>
               </Link>
-              <button
-                onClick={toggleSidebar}
-                className="flex items-center justify-center w-7 h-7 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-                aria-label="Collapse sidebar"
-              >
-                <PanelLeftClose className="w-4 h-4" />
-              </button>
+              {!inSheet && (
+                <button
+                  onClick={toggleSidebar}
+                  className="flex items-center justify-center w-7 h-7 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+                  aria-label="Collapse sidebar"
+                >
+                  <PanelLeftClose className="w-4 h-4" />
+                </button>
+              )}
             </>
           )}
         </div>
 
         {/* Search bar */}
-        <div className={cn('px-2 pb-3', collapsed && 'px-1.5')}>
-          {collapsed ? (
+        <div className={cn('px-2 pb-3', effectiveCollapsed && 'px-1.5')}>
+          {effectiveCollapsed ? (
             <Tooltip>
               <TooltipTrigger asChild>
                 <button
@@ -200,53 +218,53 @@ export function AppSidebar() {
 
         {/* Navigation + Sections */}
         <div className="flex-1 overflow-y-auto overflow-x-hidden">
-          <nav className={cn('px-2 space-y-1', collapsed && 'px-1.5')}>
+          <nav className={cn('px-2 space-y-1', effectiveCollapsed && 'px-1.5')}>
             <NavItem
               icon={Pencil}
               label="New plot"
-              collapsed={collapsed}
+              collapsed={effectiveCollapsed}
               active={isHome}
               onClick={() => goTo('/')}
             />
             <NavItem
               icon={Library}
               label="Plots"
-              collapsed={collapsed}
+              collapsed={effectiveCollapsed}
               active={isPlots}
               onClick={() => goTo('/plots')}
             />
             <NavItem
               icon={CheckSquare}
               label="Tasks"
-              collapsed={collapsed}
+              collapsed={effectiveCollapsed}
               active={isTasks}
               onClick={() => goTo('/tasks')}
             />
             <NavItem
               icon={BookOpen}
               label="Artifacts"
-              collapsed={collapsed}
+              collapsed={effectiveCollapsed}
               active={isArtifacts}
               onClick={() => goTo('/artifacts')}
             />
             <NavItem
               icon={Users}
               label="Shared with me"
-              collapsed={collapsed}
+              collapsed={effectiveCollapsed}
               active={isShared}
               onClick={() => goTo('/shared')}
             />
 
             {/* Favourites */}
             {favorites.length > 0 ? (
-              <Section title="Favourites" collapsed={collapsed}>
+              <Section title="Favourites" collapsed={effectiveCollapsed}>
                 {favorites.map((plot) => (
                   <NavItem
                     key={plot.id}
                     icon={Star}
                     emoji={plot.icon || undefined}
                     label={plot.name}
-                    collapsed={collapsed}
+                    collapsed={effectiveCollapsed}
                     onClick={() => goTo(`/plots/${plot.key}`)}
                   />
                 ))}
@@ -259,14 +277,14 @@ export function AppSidebar() {
               const filtered = recentPlots.filter(p => !favIds.has(p.id))
               if (filtered.length === 0) return null
               return (
-                <Section title="Recents" collapsed={collapsed}>
+                <Section title="Recents" collapsed={effectiveCollapsed}>
                   {filtered.map((plot) => (
                     <NavItem
                       key={plot.id}
                       icon={FileText}
                       emoji={plot.icon || undefined}
                       label={plot.name}
-                      collapsed={collapsed}
+                      collapsed={effectiveCollapsed}
                       onClick={() => goTo(`/plots/${plot.key}`)}
                     />
                   ))}
@@ -277,10 +295,10 @@ export function AppSidebar() {
         </div>
 
         {/* Bottom Utility Row */}
-        <UtilityRow collapsed={collapsed} />
+        <UtilityRow collapsed={effectiveCollapsed} />
 
-        {/* Resize Handle */}
-        {!collapsed && (
+        {/* Resize Handle (hidden in sheet mode) */}
+        {!inSheet && !effectiveCollapsed && (
           <div
             onMouseDown={startResize}
             className={cn(
@@ -301,6 +319,15 @@ export function AppSidebar() {
 const UtilityRow = memo(function UtilityRow({ collapsed }: { collapsed: boolean }) {
   const { theme, setTheme } = useThemeStore()
   const { setOpen: openSettings } = useSettingsModal()
+  const { canInstall, install } = usePWAInstall()
+
+  const handleInstall = useCallback(async () => {
+    if (canInstall) {
+      await install()
+    } else {
+      window.open('https://plane.so/download', '_blank')
+    }
+  }, [canInstall, install])
 
   return (
     <div className={cn(
@@ -315,10 +342,10 @@ const UtilityRow = memo(function UtilityRow({ collapsed }: { collapsed: boolean 
       />
       <ThemeUtilityButton collapsed={collapsed} theme={theme} setTheme={setTheme} />
       <UtilityButton
-        icon={Smartphone}
-        label="Download App"
+        icon={canInstall ? Download : Smartphone}
+        label={canInstall ? 'Install App' : 'Download App'}
         collapsed={collapsed}
-        onClick={() => window.open('https://plane.so/download', '_blank')}
+        onClick={handleInstall}
       />
       <UtilityButton
         icon={BookOpen}

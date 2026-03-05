@@ -26,6 +26,7 @@ import type { GenSidecarMessage, CompletionData, GenStage } from '@/components/g
 import { PlotReadyView } from '@/components/plot-ready-view'
 import type { PlotReadyArtifact } from '@/components/plot-ready-view'
 import { cn } from '@/lib/utils'
+import { useMobile } from '@/hooks/use-mobile'
 import { TASK, AGENT_PANEL } from '@/constants'
 import { getStatusConfig, getPriorityConfig } from '@/components/plot-views/shared/constants'
 import type { AIGeneratePlotRequest, AIOrganizationOption, AIOrganizationProposed, Task } from '@/types'
@@ -490,6 +491,8 @@ export function GeneratingPage() {
   const location = useLocation()
   const { plotId: urlPlotId } = useParams<{ plotId?: string }>()
 
+  const isMobile = useMobile()
+
   // Prevent double generation on React strict mode / fast refresh
   const generationStarted = useRef(false)
 
@@ -519,6 +522,9 @@ export function GeneratingPage() {
   // Resizable sidecar
   const [agentWidth, setAgentWidth] = useState<number>(AGENT_PANEL.DEFAULT_WIDTH)
   const [isResizing, setIsResizing] = useState(false)
+
+  // Mobile: toggle between sidecar and board
+  const [mobileTab, setMobileTab] = useState<'progress' | 'board'>('progress')
 
   // Organization confirmation state
   const [proposedOrganization, setProposedOrganization] = useState<AIOrganizationProposed | null>(null)
@@ -1206,7 +1212,7 @@ export function GeneratingPage() {
 
   if (state.status === 'error') {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center px-6 bg-background">
+      <div className="min-h-dvh flex flex-col items-center justify-center px-6 bg-background safe-y">
         <div className="text-center max-w-md">
           <div className="w-16 h-16 rounded-2xl bg-destructive/10 border border-destructive/20 flex items-center justify-center mx-auto mb-6">
             <span className="text-2xl text-destructive font-bold">!</span>
@@ -1237,7 +1243,7 @@ export function GeneratingPage() {
 
   if (state.status === 'polling') {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center px-6 bg-background">
+      <div className="min-h-dvh flex flex-col items-center justify-center px-6 bg-background safe-y">
         <div className="text-center max-w-md">
           <Logo size={36} className="text-primary animate-spin-slow mx-auto mb-6" />
           <h1 className="text-2xl font-semibold text-foreground mb-2">
@@ -1255,8 +1261,45 @@ export function GeneratingPage() {
   // RENDER: Live generation — Sidecar LEFT + Board RIGHT
   // =============================================================================
 
+  // Shared props for PlotReadyView — used in both mobile and desktop
+  const plotReadyProps = state.plotId ? {
+    plotId: state.plotId,
+    plotTitle: state.plotTitle,
+    totalTasks,
+    groupNames: state.groupingOptions.map(o => o.name),
+    durationDays: completionData?.duration ? Math.round(completionData.duration / 1000 / 60) : 0,
+    artifactTotal,
+    artifacts: readyArtifacts,
+    durationSeconds: completionData?.duration ? Math.round(completionData.duration / 1000) : undefined,
+    onShare: () => setShowShareDialog(true),
+    onOpenPlan: () => {
+      navigate(`/plots/${state.plotKey || state.plotId}?view=outline`, { replace: true })
+    },
+    onArtifactClick: () => {
+      navigate(`/plots/${state.plotKey || state.plotId}?view=outline`, { replace: true })
+    },
+  } as const : null
+
+  // Shared board content — used in both mobile and desktop
+  const boardContent = isComplete && showReadyView && plotReadyProps ? (
+    <PlotReadyView {...plotReadyProps} />
+  ) : awaitingConfirmation && proposedOrganization ? (
+    <GroupPreviewBoard options={proposedOrganization.primary.options} />
+  ) : hasBoard ? (
+    <LiveBoard
+      groups={state.groupingOptions}
+      tasks={visibleTasks}
+      enrichedTitles={enrichedTitles}
+      enrichingTitles={enrichingTitles}
+      taskRefs={taskRefs}
+      isGenerating={state.status === 'generating'}
+    />
+  ) : (
+    <ShimmerBoard />
+  )
+
   return (
-    <div className="h-screen flex flex-col bg-background">
+    <div className="h-dvh flex flex-col bg-background">
       {/* Aurora progress bar — animated gradient with downward glow */}
       {!isComplete && (
         <div className="flex-shrink-0 relative">
@@ -1296,45 +1339,45 @@ export function GeneratingPage() {
       )}
 
       {/* Header */}
-      <header className="border-b border-border px-6 h-14 flex items-center justify-between flex-shrink-0">
-        <div className="flex items-center gap-3 min-w-0 flex-1">
-          <Logo size={20} />
+      <header className="border-b border-border px-3 md:px-6 h-12 md:h-14 flex items-center justify-between flex-shrink-0 gap-2">
+        <div className="flex items-center gap-2 md:gap-3 min-w-0 flex-1">
+          <Logo size={isMobile ? 18 : 20} />
           <h1 className="text-sm font-medium text-foreground truncate min-w-0">
             {displayPrompt}
           </h1>
-          {totalTasks > 0 && (
+          {totalTasks > 0 && !isMobile && (
             <span className="text-xs text-muted-foreground tabular-nums flex-shrink-0">
               {totalTasks} task{totalTasks !== 1 ? 's' : ''}
             </span>
           )}
         </div>
-        <div className="flex items-center gap-3 flex-shrink-0 ml-4">
+        <div className="flex items-center gap-2 md:gap-3 flex-shrink-0">
           {isComplete ? (
             <div className="flex items-center gap-2 text-sm text-success animate-in fade-in duration-300">
               <CheckIcon size={14} />
               <span className="font-medium">Plot ready!</span>
             </div>
           ) : (
-            <div className="flex items-center gap-3">
-              {/* Percentage label */}
+            <div className="flex items-center gap-2 md:gap-3">
               {progressPercent !== null && (
                 <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums hidden sm:block">
                   {progressPercent}%
                 </span>
               )}
-              {/* Status pill */}
               {awaitingConfirmation ? (
-                <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/20">
+                <div className="flex items-center gap-1.5 md:gap-2 px-2 md:px-3 py-1 md:py-1.5 rounded-full bg-amber-500/10 border border-amber-500/20">
                   <div className="w-1.5 h-1.5 rounded-full bg-amber-500 flex-shrink-0" />
                   <span className="text-xs font-medium text-amber-600 dark:text-amber-400 whitespace-nowrap">
-                    Review structure
+                    Review
                   </span>
                 </div>
               ) : (
-                <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20">
+                <div className="flex items-center gap-1.5 md:gap-2 px-2 md:px-3 py-1 md:py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20">
                   <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse flex-shrink-0" />
                   <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400 whitespace-nowrap tabular-nums">
-                    Generating{elapsed > 0 ? ` (${formatElapsed(elapsed)})` : ''}
+                    {isMobile
+                      ? (elapsed > 0 ? formatElapsed(elapsed) : 'Generating')
+                      : `Generating${elapsed > 0 ? ` (${formatElapsed(elapsed)})` : ''}`}
                   </span>
                 </div>
               )}
@@ -1343,73 +1386,97 @@ export function GeneratingPage() {
         </div>
       </header>
 
-      {/* Main content: Sidecar LEFT + Board RIGHT */}
-      <div className="flex-1 overflow-hidden flex">
-        {/* Sidecar */}
-        <aside style={{ width: agentWidth }} className="flex-shrink-0 relative">
-          {/* Resize Handle */}
-          <div
-            onMouseDown={() => setIsResizing(true)}
-            className={cn(
-              'absolute right-0 top-0 bottom-0 w-1 cursor-col-resize z-10',
-              'hover:bg-primary/40 transition-colors',
-              isResizing && 'bg-primary/40'
-            )}
-          />
-          <GenerationSidecar
-            messages={sidecarMessages}
-            completionData={completionData}
-            awaitingConfirmation={awaitingConfirmation}
-            isWaiting={isConfirmWaiting}
-            currentStage={currentStage}
-            activityCount={activityCount}
-            onConfirm={handleConfirm}
-            onCorrection={handleCorrection}
-          />
-        </aside>
-
-        {/* Board area / Plot Ready view */}
-        <div className="flex-1 overflow-y-auto">
-          {isComplete && showReadyView && state.plotId ? (
-            <PlotReadyView
-              plotId={state.plotId}
-              plotTitle={state.plotTitle}
-              totalTasks={totalTasks}
-              groupNames={state.groupingOptions.map(o => o.name)}
-              durationDays={completionData?.duration ? Math.round(completionData.duration / 1000 / 60) : 0}
-              artifactTotal={artifactTotal}
-              artifacts={readyArtifacts}
-              durationSeconds={completionData?.duration ? Math.round(completionData.duration / 1000) : undefined}
-              onShare={() => setShowShareDialog(true)}
-              onOpenPlan={() => {
-                navigate(`/plots/${state.plotKey || state.plotId}?view=outline`, { replace: true })
-              }}
-              onArtifactClick={(_artifactId) => {
-                navigate(`/plots/${state.plotKey || state.plotId}?view=outline`, { replace: true })
-              }}
-            />
-          ) : awaitingConfirmation && proposedOrganization ? (
-            <GroupPreviewBoard options={proposedOrganization.primary.options} />
-          ) : hasBoard ? (
-            <LiveBoard
-              groups={state.groupingOptions}
-              tasks={visibleTasks}
-              enrichedTitles={enrichedTitles}
-              enrichingTitles={enrichingTitles}
-              taskRefs={taskRefs}
-              isGenerating={state.status === 'generating'}
-            />
-          ) : (
-            <ShimmerBoard />
+      {/* Main content */}
+      {isMobile ? (
+        /* ── Mobile: tab switcher between progress + board ── */
+        <div className="flex-1 overflow-hidden flex flex-col">
+          {/* Tab bar — only show during generation, not after completion */}
+          {!isComplete && (
+            <div className="flex border-b border-border flex-shrink-0">
+              <button
+                onClick={() => setMobileTab('progress')}
+                className={cn(
+                  'flex-1 py-2.5 text-xs font-medium transition-colors',
+                  mobileTab === 'progress'
+                    ? 'text-foreground border-b-2 border-primary'
+                    : 'text-muted-foreground'
+                )}
+              >
+                Progress
+              </button>
+              <button
+                onClick={() => setMobileTab('board')}
+                className={cn(
+                  'flex-1 py-2.5 text-xs font-medium transition-colors',
+                  mobileTab === 'board'
+                    ? 'text-foreground border-b-2 border-primary'
+                    : 'text-muted-foreground'
+                )}
+              >
+                Board
+                {totalTasks > 0 && (
+                  <span className="ml-1.5 text-muted-foreground">{totalTasks}</span>
+                )}
+              </button>
+            </div>
           )}
+
+          {/* Tab content */}
+          <div className="flex-1 overflow-y-auto">
+            {(isComplete && showReadyView && plotReadyProps) || mobileTab !== 'progress' ? (
+              boardContent
+            ) : (
+              <GenerationSidecar
+                messages={sidecarMessages}
+                completionData={completionData}
+                awaitingConfirmation={awaitingConfirmation}
+                isWaiting={isConfirmWaiting}
+                currentStage={currentStage}
+                activityCount={activityCount}
+                onConfirm={handleConfirm}
+                onCorrection={handleCorrection}
+              />
+            )}
+          </div>
         </div>
-      </div>
+      ) : (
+        /* ── Desktop: Sidecar LEFT + Board RIGHT ── */
+        <div className="flex-1 overflow-hidden flex">
+          {/* Sidecar */}
+          <aside style={{ width: agentWidth }} className="flex-shrink-0 relative">
+            {/* Resize Handle */}
+            <div
+              onMouseDown={() => setIsResizing(true)}
+              className={cn(
+                'absolute right-0 top-0 bottom-0 w-1 cursor-col-resize z-10',
+                'hover:bg-primary/40 transition-colors',
+                isResizing && 'bg-primary/40'
+              )}
+            />
+            <GenerationSidecar
+              messages={sidecarMessages}
+              completionData={completionData}
+              awaitingConfirmation={awaitingConfirmation}
+              isWaiting={isConfirmWaiting}
+              currentStage={currentStage}
+              activityCount={activityCount}
+              onConfirm={handleConfirm}
+              onCorrection={handleCorrection}
+            />
+          </aside>
+
+          {/* Board area / Plot Ready view */}
+          <div className="flex-1 overflow-y-auto">
+            {boardContent}
+          </div>
+        </div>
+      )}
 
       {/* Signup CTA overlay — shown when preview generation completes */}
       {isPreview && isComplete && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center animate-in fade-in duration-300">
-          <div className="bg-card border rounded-2xl p-8 max-w-md text-center shadow-xl">
-            <h2 className="text-2xl font-semibold mb-2">Your plot is ready!</h2>
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4 animate-in fade-in duration-300">
+          <div className="bg-card border rounded-2xl p-6 md:p-8 max-w-md w-full text-center shadow-xl">
+            <h2 className="text-xl md:text-2xl font-semibold mb-2">Your plot is ready!</h2>
             <p className="text-muted-foreground mb-6">
               Sign up to save it, edit tasks, and generate detailed content.
             </p>

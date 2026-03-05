@@ -1,5 +1,6 @@
 // =============================================================================
 // TIMELINE PAN + PANEL RESIZE HOOK
+// Supports both mouse and touch interactions
 // =============================================================================
 
 import { useState, useRef, useCallback, useEffect } from 'react'
@@ -27,6 +28,16 @@ export function useTimelinePan({ containerRef, getViewport }: UseTimelinePanOpti
     setIsPanning(true)
   }, [getViewport])
 
+  // Touch pan support
+  const handleGridTouchStart = useCallback((e: React.TouchEvent) => {
+    if ((e.target as HTMLElement).closest('[data-task-id]')) return
+    const vp = getViewport()
+    if (!vp) return
+    const touch = e.touches[0]
+    panRef.current = { startX: touch.clientX, startScrollLeft: vp.scrollLeft }
+    setIsPanning(true)
+  }, [getViewport])
+
   const handleDividerMouseDown = useCallback((e: React.MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
@@ -51,6 +62,15 @@ export function useTimelinePan({ containerRef, getViewport }: UseTimelinePanOpti
       }
     }
 
+    function onTouchMove(e: TouchEvent) {
+      if (panRef.current) {
+        e.preventDefault()
+        const touch = e.touches[0]
+        const vp = containerRef.current?.querySelector('[data-slot="scroll-area-viewport"]') as HTMLElement | null
+        if (vp) vp.scrollLeft = panRef.current.startScrollLeft - (touch.clientX - panRef.current.startX)
+      }
+    }
+
     function onUp() {
       if (resizeRef.current) {
         resizeRef.current = null
@@ -65,9 +85,13 @@ export function useTimelinePan({ containerRef, getViewport }: UseTimelinePanOpti
 
     window.addEventListener('mousemove', onMove)
     window.addEventListener('mouseup', onUp)
+    window.addEventListener('touchmove', onTouchMove, { passive: false })
+    window.addEventListener('touchend', onUp)
     return () => {
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('mouseup', onUp)
+      window.removeEventListener('touchmove', onTouchMove)
+      window.removeEventListener('touchend', onUp)
     }
   }, [containerRef])
 
@@ -76,6 +100,7 @@ export function useTimelinePan({ containerRef, getViewport }: UseTimelinePanOpti
     leftWidth,
     isResizing,
     handleGridMouseDown,
+    handleGridTouchStart,
     handleDividerMouseDown,
   }
 }

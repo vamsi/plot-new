@@ -49,12 +49,21 @@ export const useThemeStore = create<ThemeState>()(
 function applyTheme(theme: Theme) {
   const root = document.documentElement
   const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches
+  const isDark = theme === 'dark' || (theme === 'system' && systemDark)
 
-  if (theme === 'dark' || (theme === 'system' && systemDark)) {
+  if (isDark) {
     root.classList.add('dark')
   } else {
     root.classList.remove('dark')
   }
+
+  // Update PWA theme-color meta tag
+  const themeColor = isDark ? '#1a1714' : '#fdfcfb'
+  document.querySelectorAll('meta[name="theme-color"]').forEach(el => el.remove())
+  const meta = document.createElement('meta')
+  meta.name = 'theme-color'
+  meta.content = themeColor
+  document.head.appendChild(meta)
 }
 
 // Initialize theme on load (guarded against HMR double-init)

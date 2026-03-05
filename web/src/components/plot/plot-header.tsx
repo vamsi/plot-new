@@ -1,6 +1,6 @@
 // =============================================================================
 // PLOT HEADER COMPONENT
-// Top header bar for the plot page
+// Top header bar for the plot page — responsive mobile/desktop
 // =============================================================================
 
 import { memo } from 'react'
@@ -18,7 +18,8 @@ import {
   DropdownMenuSubContent,
 } from '@/components/ui/dropdown-menu'
 import { Logo, SparkIcon } from '@/components/icons'
-import { Star, Send, Settings, Download, Table, FileCode, Archive, BarChart3, Layers, MessageSquare, BookTemplate } from 'lucide-react'
+import { Star, Send, Settings, Download, Table, FileCode, Archive, BarChart3, Layers, MessageSquare, BookTemplate, MoreHorizontal } from 'lucide-react'
+import { useMobile } from '@/hooks/use-mobile'
 
 // =============================================================================
 // PROPS
@@ -38,7 +39,6 @@ interface PlotHeaderProps {
   onExportMarkdown?: () => void
   onTrash?: () => void
   trashCount?: number
-  // Plot-level actions
   showGenerateArtifacts?: boolean
   onGenerateArtifacts?: () => void
   onArtifactsGallery?: () => void
@@ -74,6 +74,114 @@ export const PlotHeader = memo(function PlotHeader({
   onCommunicate,
   onSaveAsTemplate,
 }: PlotHeaderProps) {
+  const isMobile = useMobile()
+
+  if (isMobile) {
+    return (
+      <header className="h-12 border-b border-border flex items-center px-3 gap-2 flex-shrink-0" role="banner">
+        <div className="flex items-center gap-2 flex-1 min-w-0">
+          <h1 className="text-sm font-medium text-foreground truncate">
+            {icon && <span className="mr-1">{icon}</span>}
+            {plotName}
+          </h1>
+          <button
+            onClick={onFavoriteToggle}
+            className="flex-shrink-0 p-1 rounded-md hover:bg-accent transition-colors"
+            aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+          >
+            <Star
+              className={cn(
+                'w-4 h-4 transition-colors',
+                isFavorite ? 'fill-yellow-400 text-yellow-400' : 'text-muted-foreground'
+              )}
+            />
+          </button>
+          <Badge variant="muted" className="text-[10px]">
+            {tasksComplete}/{totalTasks}
+          </Badge>
+        </div>
+
+        {/* Share — icon only on mobile */}
+        {onShare && (
+          <Button variant="ghost" size="icon-sm" onClick={onShare} aria-label="Share">
+            <Send className="size-4" />
+          </Button>
+        )}
+
+        {/* Overflow menu — all secondary actions */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon-sm" aria-label="More actions">
+              <MoreHorizontal className="size-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenuItem onClick={onArtifactsGallery}>
+              <Layers size={14} className="mr-2" />
+              Artifacts
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={onToggleInsights}>
+              <BarChart3 size={14} className="mr-2" />
+              Insights
+            </DropdownMenuItem>
+            {showGenerateArtifacts && (
+              <DropdownMenuItem onClick={onGenerateArtifacts}>
+                <SparkIcon size={14} />
+                <span className="ml-2">Generate</span>
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={onExportCSV}>
+              <Table size={14} className="mr-2" />
+              Export CSV
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={onExportMarkdown}>
+              <FileCode size={14} className="mr-2" />
+              Export Markdown
+            </DropdownMenuItem>
+            {onSaveAsTemplate && (
+              <DropdownMenuItem onClick={onSaveAsTemplate}>
+                <BookTemplate size={14} className="mr-2" />
+                Save as Template
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={onTrash}>
+              <Archive size={14} className="mr-2" />
+              Archived tasks
+              {(trashCount ?? 0) > 0 && (
+                <span className="ml-auto text-xs text-muted-foreground">{trashCount}</span>
+              )}
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={onSettings}>
+              <Settings size={14} className="mr-2" />
+              Settings
+            </DropdownMenuItem>
+            {onCommunicate && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger>
+                    <MessageSquare size={14} className="mr-2" />
+                    Communicate
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent>
+                    <DropdownMenuItem onClick={() => onCommunicate('status_update')}>Status Update</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => onCommunicate('stakeholder_report')}>Stakeholder Report</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => onCommunicate('handoff')}>Handoff Document</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => onCommunicate('meeting_agenda')}>Meeting Agenda</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => onCommunicate('summary')}>Summary</DropdownMenuItem>
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </header>
+    )
+  }
+
+  // ── Desktop layout (unchanged) ──
   return (
     <header className="h-14 border-b border-border flex items-center px-5 gap-4 flex-shrink-0" role="banner">
       <button
@@ -111,7 +219,6 @@ export const PlotHeader = memo(function PlotHeader({
 
       {/* Plot-level actions — grouped by intent */}
       <div className="flex items-center gap-1">
-        {/* Content exploration */}
         <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground" onClick={onArtifactsGallery} aria-label="Artifacts gallery">
           <Layers className="size-3.5" />
           <span className="hidden sm:inline">Artifacts</span>
@@ -126,8 +233,6 @@ export const PlotHeader = memo(function PlotHeader({
           <BarChart3 className="size-3.5" />
           <span className="hidden sm:inline">Insights</span>
         </Button>
-
-        {/* AI action (conditional) */}
         {showGenerateArtifacts && (
           <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground" onClick={onGenerateArtifacts} aria-label="Generate artifacts">
             <SparkIcon size={14} />
@@ -173,21 +278,11 @@ export const PlotHeader = memo(function PlotHeader({
                     Communicate
                   </DropdownMenuSubTrigger>
                   <DropdownMenuSubContent>
-                    <DropdownMenuItem onClick={() => onCommunicate('status_update')}>
-                      Status Update
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => onCommunicate('stakeholder_report')}>
-                      Stakeholder Report
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => onCommunicate('handoff')}>
-                      Handoff Document
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => onCommunicate('meeting_agenda')}>
-                      Meeting Agenda
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => onCommunicate('summary')}>
-                      Summary
-                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => onCommunicate('status_update')}>Status Update</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => onCommunicate('stakeholder_report')}>Stakeholder Report</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => onCommunicate('handoff')}>Handoff Document</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => onCommunicate('meeting_agenda')}>Meeting Agenda</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => onCommunicate('summary')}>Summary</DropdownMenuItem>
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
               </>

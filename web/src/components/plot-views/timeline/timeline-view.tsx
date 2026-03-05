@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { ChevronLeftIcon, ChevronRightIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
+import { useMobile } from '@/hooks/use-mobile'
 import type { Task } from '@/types'
 import type { LayoutProps } from '../shared'
 import { groupTasks } from '../shared'
@@ -53,6 +54,8 @@ export function TimelineView({
   viewSettings,
   propertyDefinitions,
 }: LayoutProps) {
+  const isMobile = useMobile()
+
   // ── Zoom state ──
   const [zoom, setZoom] = useState<ZoomLevel>('week')
   const zoomConfig = ZOOM_CONFIGS[zoom]
@@ -151,6 +154,7 @@ export function TimelineView({
     leftWidth,
     isResizing,
     handleGridMouseDown,
+    handleGridTouchStart,
     handleDividerMouseDown,
   } = useTimelinePan({ containerRef, getViewport })
 
@@ -212,7 +216,7 @@ export function TimelineView({
       style={{ cursor }}
     >
       {/* Toolbar */}
-      <div className="flex items-center justify-between px-5 py-2.5 border-b border-border flex-shrink-0">
+      <div className="flex items-center justify-between px-3 md:px-5 py-2 md:py-2.5 border-b border-border flex-shrink-0 overflow-x-auto scrollbar-hide">
         <div className="flex items-center gap-1">
           <Button variant="ghost" size="icon-sm" onClick={() => setNavOffset(o => o - navStep)}>
             <ChevronLeftIcon size={14} />
@@ -252,24 +256,27 @@ export function TimelineView({
       {/* Scrollable Content */}
       <ScrollArea className="flex-1 min-h-0">
         <div className="flex">
-          {/* Left Panel */}
-          <TimelineLeftPanel
-            groups={groups}
-            leftWidth={leftWidth}
-            isResizing={isResizing}
-            dragState={dragState}
-            properties={properties}
-            collaborators={collaborators}
-            onTaskClick={onTaskClick}
-            onTaskUpdate={handleTaskUpdate}
-            onDividerMouseDown={handleDividerMouseDown}
-          />
+          {/* Left Panel — collapsed on mobile */}
+          {!isMobile && (
+            <TimelineLeftPanel
+              groups={groups}
+              leftWidth={leftWidth}
+              isResizing={isResizing}
+              dragState={dragState}
+              properties={properties}
+              collaborators={collaborators}
+              onTaskClick={onTaskClick}
+              onTaskUpdate={handleTaskUpdate}
+              onDividerMouseDown={handleDividerMouseDown}
+            />
+          )}
 
           {/* Right Panel: Day Grid */}
           <div
             className="flex-1 relative"
             style={{ minWidth: totalWidth, cursor: isPanning ? 'grabbing' : 'grab' }}
             onMouseDown={handleGridMouseDown}
+            onTouchStart={handleGridTouchStart}
           >
             <TimelineHeader
               days={days}

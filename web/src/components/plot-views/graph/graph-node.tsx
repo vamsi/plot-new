@@ -31,23 +31,25 @@ interface GraphNodeBaseProps {
   id: string
   task: { id: string; status: string; priority?: string | null; title: string }
   subtitle: string
+  nodeWidth?: number
 }
 
-function GraphNodeBase({ id, task, subtitle }: GraphNodeBaseProps) {
+function GraphNodeBase({ id, task, subtitle, nodeWidth }: GraphNodeBaseProps) {
+  const width = nodeWidth ?? 240
   const highlightState = useNodeHighlight(id)
   const { onHover } = useHighlightActions()
 
   return (
     <div
       className={cn(
-        'w-[240px] h-[72px] bg-background rounded-lg border border-border shadow-sm cursor-pointer',
+        'h-[72px] bg-background rounded-lg border border-border shadow-sm cursor-pointer',
         'transition-all duration-200 hover:shadow-md',
         highlightState === 'active' && 'ring-2 ring-primary shadow-md',
         highlightState === 'upstream' && 'ring-2 ring-amber-400/60 shadow-sm',
         highlightState === 'downstream' && 'ring-2 ring-blue-400/60 shadow-sm',
         highlightState === 'dimmed' && 'opacity-[0.08]',
       )}
-      style={{ borderLeftColor: getStatusCSSColor(task.status), borderLeftWidth: 3 }}
+      style={{ width, borderLeftColor: getStatusCSSColor(task.status), borderLeftWidth: 3 }}
       onMouseEnter={() => onHover(task.id)}
       onMouseLeave={() => onHover(null)}
     >
@@ -75,8 +77,8 @@ function GraphNodeBase({ id, task, subtitle }: GraphNodeBaseProps) {
 // =============================================================================
 
 function GraphNodeComponent({ id, data }: NodeProps) {
-  const task = (data as unknown as { task: { id: string; status: string; priority?: string | null; title: string; key?: string } }).task
-  return <GraphNodeBase id={id} task={task} subtitle={task.key ?? ''} />
+  const { task, nodeWidth } = data as unknown as { task: { id: string; status: string; priority?: string | null; title: string; key?: string }; nodeWidth?: number }
+  return <GraphNodeBase id={id} task={task} subtitle={task.key ?? ''} nodeWidth={nodeWidth} />
 }
 
 export const GraphNode = memo(GraphNodeComponent)
@@ -86,8 +88,8 @@ export const GraphNode = memo(GraphNodeComponent)
 // =============================================================================
 
 function ReadOnlyGraphNodeComponent({ id, data }: NodeProps) {
-  const task = (data as unknown as { task: { id: string; status: string; priority?: string | null; title: string } }).task
-  return <GraphNodeBase id={id} task={task} subtitle={getStatusConfig(task.status).label} />
+  const { task, nodeWidth } = data as unknown as { task: { id: string; status: string; priority?: string | null; title: string }; nodeWidth?: number }
+  return <GraphNodeBase id={id} task={task} subtitle={getStatusConfig(task.status).label} nodeWidth={nodeWidth} />
 }
 
 export const ReadOnlyGraphNode = memo(ReadOnlyGraphNodeComponent)

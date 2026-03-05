@@ -19,6 +19,7 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { cn } from '@/lib/utils'
+import { useMobile } from '@/hooks/use-mobile'
 import { ChevronDownIcon, ChevronUpIcon } from '@/components/icons'
 import { computeGraphLayout } from './graph-layout'
 import { GraphNode } from './graph-node'
@@ -55,6 +56,7 @@ function GraphViewInner({
   selectedTaskId,
   onTaskDeselect,
 }: GraphLayoutProps) {
+  const isMobile = useMobile()
   const [unlinkedExpanded, setUnlinkedExpanded] = useState(false)
 
   // Subscribe to specific slices — only re-renders GraphView when these change
@@ -68,10 +70,11 @@ function GraphViewInner({
     forceSelect(selectedTaskId ?? null)
   }, [selectedTaskId, forceSelect])
 
-  // Compute layout — only recomputed when tasks change
+  // Compute layout — only recomputed when tasks or viewport change
+  const nodeWidth = isMobile ? 180 : undefined
   const { nodes, edges, unlinkedTasks } = useMemo(() => {
-    return computeGraphLayout(tasks)
-  }, [tasks])
+    return computeGraphLayout(tasks, { nodeWidth })
+  }, [tasks, nodeWidth])
 
   const hasLinkedTasks = nodes.length > 0
 
@@ -112,7 +115,7 @@ function GraphViewInner({
           >
             <GraphSvgDefs />
             <Background variant={BackgroundVariant.Dots} gap={20} size={1} className="!bg-background-secondary" />
-            <Controls showInteractive={false} />
+            <Controls showInteractive={false} position={isMobile ? 'top-left' : undefined} />
             <GraphHighlightPanel
               highlightMode={highlightMode}
               onHighlightModeChange={setHighlightMode}

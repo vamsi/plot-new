@@ -25,8 +25,11 @@ import {
 import { ChevronLeftIcon, ChevronRightIcon } from '@/components/icons'
 import { Paperclip } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useMobile } from '@/hooks/use-mobile'
 import { CALENDAR, DAYS_SHORT, MONTHS } from '@/constants'
 import type { Task } from '@/types'
+
+const DAYS_NARROW = ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as const
 
 import {
   type LayoutProps,
@@ -268,6 +271,7 @@ function DroppableDayCell({
 // =============================================================================
 
 export function CalendarView({ tasks, onTaskClick, onTaskUpdate }: LayoutProps) {
+  const isMobile = useMobile()
   const [currentDate, setCurrentDate] = useState(() => new Date())
   const [localTasks, setLocalTasks] = useState(tasks)
   const [activeId, setActiveId] = useState<string | null>(null)
@@ -500,12 +504,16 @@ export function CalendarView({ tasks, onTaskClick, onTaskUpdate }: LayoutProps) 
         <ScrollArea className="flex-1">
           <div className="p-5">
             {/* Calendar Grid */}
-            <div className="border border-border/50 rounded-xl overflow-hidden shadow-sm">
+            <div className={cn(isMobile && 'overflow-x-auto -mx-5 px-5')}>
+            <div className={cn(
+              'border border-border/50 rounded-xl overflow-hidden shadow-sm',
+              isMobile && 'min-w-[600px]'
+            )}>
               {/* Day Headers */}
               <div className="grid grid-cols-7 bg-card/80 backdrop-blur-sm border-b border-border">
-                {DAYS_SHORT.map((day, i) => (
+                {(isMobile ? DAYS_NARROW : DAYS_SHORT).map((day, i) => (
                   <div
-                    key={day}
+                    key={`${day}-${i}`}
                     className={cn(
                       'px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-center',
                       i === 0 || i === 6 ? 'text-muted-foreground/40' : 'text-muted-foreground/70'
@@ -538,6 +546,7 @@ export function CalendarView({ tasks, onTaskClick, onTaskUpdate }: LayoutProps) 
                   )
                 })}
               </div>
+            </div>
             </div>
 
             {/* Status Legend */}

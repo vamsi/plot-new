@@ -1,6 +1,6 @@
-import { memo } from 'react'
+import { memo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Coins } from 'lucide-react'
+import { Coins, Menu } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Logo } from '@/components/icons'
@@ -8,6 +8,7 @@ import { useAuthStore } from '@/stores/auth-store'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { ProfileDropdown } from '@/components/profile-dropdown'
 import { NotificationCenter } from '@/components/notification-center'
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { formatCredits } from '@/lib/utils'
 
 // =============================================================================
@@ -29,9 +30,26 @@ const GiftIcon = memo(function GiftIcon({ size = 16, className }: { size?: numbe
 // =============================================================================
 
 function LoggedOutHeader() {
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
+
+  const navLinks = [
+    { label: 'Templates', href: '/templates' },
+    { label: 'Blog', href: '/blog' },
+    { label: 'Pricing', href: '/pricing' },
+    { label: 'FAQ', href: '/faq' },
+  ]
+
   return (
-    <header className="h-14 px-4 grid grid-cols-[1fr_auto_1fr] items-center border-b border-border bg-background">
-      <div className="flex items-center">
+    <header className="min-h-14 pt-[env(safe-area-inset-top)] px-4 grid grid-cols-[1fr_auto_1fr] items-center border-b border-border bg-background">
+      <div className="flex items-center gap-2">
+        {/* Mobile hamburger */}
+        <button
+          onClick={() => setMobileNavOpen(true)}
+          className="md:hidden flex items-center justify-center w-9 h-9 rounded-md text-foreground hover:bg-accent transition-colors -ml-1"
+          aria-label="Open navigation"
+        >
+          <Menu className="w-5 h-5" />
+        </button>
         <Link to="/" className="flex items-center gap-2">
           <Logo size={20} />
           <span className="text-sm font-semibold text-foreground">Plot</span>
@@ -39,29 +57,50 @@ function LoggedOutHeader() {
       </div>
 
       <nav className="hidden md:flex items-center gap-1">
-        <Button variant="ghost" size="sm" className="text-muted-foreground" asChild>
-          <Link to="/templates">Templates</Link>
-        </Button>
-        <Button variant="ghost" size="sm" className="text-muted-foreground" asChild>
-          <Link to="/blog">Blog</Link>
-        </Button>
-        <Button variant="ghost" size="sm" className="text-muted-foreground" asChild>
-          <Link to="/pricing">Pricing</Link>
-        </Button>
-        <Button variant="ghost" size="sm" className="text-muted-foreground" asChild>
-          <Link to="/faq">FAQ</Link>
-        </Button>
+        {navLinks.map(link => (
+          <Button key={link.href} variant="ghost" size="sm" className="text-muted-foreground" asChild>
+            <Link to={link.href}>{link.label}</Link>
+          </Button>
+        ))}
       </nav>
 
       <div className="flex items-center gap-2 justify-end">
         <ThemeToggle />
-        <Button variant="ghost" size="sm" asChild>
+        <Button variant="ghost" size="sm" asChild className="hidden sm:inline-flex">
           <Link to="/login">Sign In</Link>
         </Button>
         <Button size="sm" asChild>
           <Link to="/login">Sign Up</Link>
         </Button>
       </div>
+
+      {/* Mobile nav Sheet */}
+      <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
+        <SheetContent side="left" showCloseButton className="w-64 p-0 pt-12">
+          <SheetTitle className="sr-only">Navigation</SheetTitle>
+          <nav className="flex flex-col px-4 gap-1">
+            {navLinks.map(link => (
+              <Link
+                key={link.href}
+                to={link.href}
+                onClick={() => setMobileNavOpen(false)}
+                className="flex items-center px-3 py-3 rounded-md text-sm text-foreground hover:bg-accent transition-colors"
+              >
+                {link.label}
+              </Link>
+            ))}
+            <div className="border-t border-border mt-2 pt-2">
+              <Link
+                to="/login"
+                onClick={() => setMobileNavOpen(false)}
+                className="flex items-center px-3 py-3 rounded-md text-sm text-foreground hover:bg-accent transition-colors"
+              >
+                Sign In
+              </Link>
+            </div>
+          </nav>
+        </SheetContent>
+      </Sheet>
     </header>
   )
 }

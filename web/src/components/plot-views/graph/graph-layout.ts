@@ -25,7 +25,13 @@ export interface GraphLayoutResult<T> {
   unlinkedTasks: T[]
 }
 
-export function computeGraphLayout<T extends GraphTaskLike>(tasks: T[]): GraphLayoutResult<T> {
+export interface GraphLayoutOptions {
+  /** Override node width (defaults to GRAPH_VIEW.NODE_WIDTH) */
+  nodeWidth?: number
+}
+
+export function computeGraphLayout<T extends GraphTaskLike>(tasks: T[], opts?: GraphLayoutOptions): GraphLayoutResult<T> {
+  const nodeWidth = opts?.nodeWidth ?? GRAPH_VIEW.NODE_WIDTH
   // Partition into linked (have blocked_by or blocking) and unlinked
   const linked: T[] = []
   const unlinked: T[] = []
@@ -61,7 +67,7 @@ export function computeGraphLayout<T extends GraphTaskLike>(tasks: T[]): GraphLa
   // Add nodes
   for (const task of linked) {
     g.setNode(task.id, {
-      width: GRAPH_VIEW.NODE_WIDTH,
+      width: nodeWidth,
       height: GRAPH_VIEW.NODE_HEIGHT,
     })
   }
@@ -95,10 +101,10 @@ export function computeGraphLayout<T extends GraphTaskLike>(tasks: T[]): GraphLa
       id: task.id,
       type: 'task',
       position: {
-        x: nodeData.x - GRAPH_VIEW.NODE_WIDTH / 2,
+        x: nodeData.x - nodeWidth / 2,
         y: nodeData.y - GRAPH_VIEW.NODE_HEIGHT / 2,
       },
-      data: { task },
+      data: { task, nodeWidth },
     }
   })
 

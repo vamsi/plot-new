@@ -1,5 +1,6 @@
-import { useEffect, lazy, Suspense } from 'react'
+import { useState, useEffect, lazy, Suspense } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
+import { toast } from 'sonner'
 import { CommandMenuProvider } from '@/components/command-menu'
 import { SettingsModalProvider } from '@/components/settings-modal'
 import { ErrorBoundary } from '@/components/error-boundary'
@@ -36,6 +37,7 @@ const FaqPage = lazy(() => import('@/pages/public/faq-page').then(m => ({ defaul
 const BlogPage = lazy(() => import('@/pages/public/blog-page').then(m => ({ default: m.BlogPage })))
 const SharedPlotPage = lazy(() => import('@/pages/public/shared-plot-page').then(m => ({ default: m.SharedPlotPage })))
 const ExplorePage = lazy(() => import('@/pages/public/explore-page').then(m => ({ default: m.ExplorePage })))
+const OfflinePage = lazy(() => import('@/pages/offline-page').then(m => ({ default: m.OfflinePage })))
 
 // =============================================================================
 // LOADING FALLBACK
@@ -43,7 +45,7 @@ const ExplorePage = lazy(() => import('@/pages/public/explore-page').then(m => (
 
 function PageLoader() {
   return (
-    <div className="min-h-screen flex items-center justify-center">
+    <div className="min-h-dvh flex items-center justify-center">
       <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
     </div>
   )
@@ -69,17 +71,40 @@ function RootPage() {
 
 function App() {
   const checkAuth = useAuthStore((state) => state.checkAuth)
+  // Only show the offline page if the app started offline (cold start).
+  // If the user goes offline mid-session, keep their current view and
+  // show a toast instead — they may still have in-memory data.
+  const [showOfflinePage, setShowOfflinePage] = useState(!navigator.onLine)
 
   useEffect(() => {
     checkAuth()
   }, [checkAuth])
 
+  // Offline/online detection
+  useEffect(() => {
+    const onOffline = () => {
+      toast.error('You are offline', { id: 'offline', duration: Infinity })
+    }
+    const onOnline = () => {
+      setShowOfflinePage(false) // Clear offline page if it was shown on cold start
+      toast.dismiss('offline')
+      toast.success('Back online', { duration: 3000 })
+    }
+    window.addEventListener('offline', onOffline)
+    window.addEventListener('online', onOnline)
+    return () => {
+      window.removeEventListener('offline', onOffline)
+      window.removeEventListener('online', onOnline)
+    }
+  }, [])
+
   return (
     <ErrorBoundary>
     <CommandMenuProvider>
     <SettingsModalProvider>
-      <div className="min-h-screen bg-background font-sans antialiased">
+      <div className="min-h-dvh bg-background font-sans antialiased">
         <Suspense fallback={<PageLoader />}>
+          {showOfflinePage ? <OfflinePage /> : (
           <Routes>
           {/* Root — dual-purpose: unauthed=WelcomePage, authed=HomePage */}
           <Route path="/" element={<RootPage />} />
@@ -123,6 +148,7 @@ function App() {
           {/* Fallback - redirect to home */}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+          )}
         </Suspense>
       </div>
     </SettingsModalProvider>

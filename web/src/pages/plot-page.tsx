@@ -36,6 +36,9 @@ import { Logo } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { blockRegistry } from '@/lib/block-registry'
 import { AGENT_PANEL, TASK_PANEL } from '@/constants'
+import { useMobile } from '@/hooks/use-mobile'
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
+import { Drawer, DrawerContent, DrawerTitle } from '@/components/ui/drawer'
 import { useActivePlotStore } from '@/stores/active-plot-store'
 import { usePlotCollaborationStore } from '@/stores/plot-collaboration-store'
 import { usePlotConfigStore } from '@/stores/plot-config-store'
@@ -43,6 +46,7 @@ import { api } from '@/lib/api'
 import { useOutlineNotes } from '@/hooks/use-outline-notes'
 import { exportPlotAsCSV, exportPlotAsMarkdown } from '@/lib/export'
 import { toast } from 'sonner'
+import { MessageCircle } from 'lucide-react'
 import type { Task, Artifact, CommunicationOutput } from '@/types'
 
 // =============================================================================
@@ -79,6 +83,9 @@ export function PlotPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const containerRef = useRef<HTMLDivElement>(null)
   const withinPlotRef = useRef(false)
+  const isMobile = useMobile()
+  const [mobileAgentOpen, setMobileAgentOpen] = useState(false)
+  const [mobileTaskSheetId, setMobileTaskSheetId] = useState<string | null>(null)
 
   // Plot data hook
   const {
@@ -387,12 +394,17 @@ export function PlotPage() {
     (taskId: string) => {
       const task = plot?.tasks.find(c => c.id === taskId)
       if (task) {
-        setPanelTaskId(task.id)
+        if (isMobile) {
+          // Mobile: open full-screen sheet
+          setMobileTaskSheetId(task.id)
+        } else {
+          setPanelTaskId(task.id)
+        }
         // Don't set agentContext.taskId — panel is a lightweight preview.
         // Sidecar stays in its current mode (plot-level threads).
       }
     },
-    [plot?.tasks]
+    [plot?.tasks, isMobile]
   )
 
   const handlePanelClose = useCallback(() => {
@@ -499,7 +511,7 @@ export function PlotPage() {
   // Handle loading state
   if (isLoading) {
     return (
-      <div className="h-screen flex items-center justify-center bg-background">
+      <div className="h-dvh flex items-center justify-center bg-background">
         <div className="text-center">
           <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4" />
           <p className="text-muted-foreground">Loading plot...</p>
@@ -511,7 +523,7 @@ export function PlotPage() {
   // Handle plot not found or error
   if (!plot || error) {
     return (
-      <div className="h-screen flex items-center justify-center bg-background">
+      <div className="h-dvh flex items-center justify-center bg-background">
         <div className="text-center">
           <h1 className="text-2xl font-semibold text-foreground mb-2">Plot not found</h1>
           <p className="text-muted-foreground mb-4">
@@ -527,6 +539,37 @@ export function PlotPage() {
       </div>
     )
   }
+
+  // Shared AgentSidecar props — used by both desktop aside and mobile Drawer
+  const agentSidecarProps = {
+    agentContext,
+    onContextChange: handleContextChange,
+    onHighlightTask: setHighlightedTaskId,
+    artifacts: taskArtifacts,
+    onTaskUpdated: () => {
+      setTaskRefreshKey(k => k + 1)
+      if (plotId) {
+        api.getTasks(plotId)
+          .then(tasks => useActivePlotStore.getState().setTasks(tasks))
+          .catch(() => {})
+      }
+    },
+    onArtifactCreated: () => {
+      setTaskRefreshKey(k => k + 1)
+      if (agentContext.taskId) {
+        api.getArtifacts(agentContext.taskId)
+          .then(setTaskArtifacts)
+          .catch(() => {})
+      }
+    },
+    onArtifactClick: () => {},
+    showBatchProgress,
+    onBatchClose: () => setShowBatchProgress(false),
+    onBatchComplete: handleBatchComplete,
+    groupScope,
+    prefillMessage,
+    onGroupScopeClear: () => { setGroupScope(null); setPrefillMessage(undefined) },
+  } as const
 
   const isInlineTaskOpen = !!routeTaskId && !!agentContext.taskId
 
@@ -561,7 +604,7 @@ export function PlotPage() {
     <div
       ref={containerRef}
       className={cn(
-        'h-screen flex flex-col bg-background transition-opacity duration-300',
+        'h-dvh flex flex-col bg-background transition-opacity duration-300',
         isVisible ? 'opacity-100' : 'opacity-0'
       )}
     >
@@ -665,79 +708,49 @@ export function PlotPage() {
 
       {/* Main Content */}
       <div className="flex-1 overflow-hidden flex">
-        {/* Agent Panel (Left) */}
-        {showAgent ? (
-          <aside ref={agentPanelRef} style={{ width: agentWidth }} className="flex-shrink-0 relative">
-            {/* Resize Handle */}
-            <div
-              onMouseDown={() => setIsResizing(true)}
-              className={cn(
-                'absolute right-0 top-0 bottom-0 w-1 cursor-col-resize z-10',
-                'hover:bg-primary/40 transition-colors',
-                isResizing && 'bg-primary/40'
-              )}
-            />
-            <AgentSidecar
-              onClose={() => setShowAgent(false)}
-              agentContext={agentContext}
-              onContextChange={handleContextChange}
-              onHighlightTask={setHighlightedTaskId}
-              onTaskClick={handleTaskClick}
-              artifacts={taskArtifacts}
-              onTaskUpdated={() => {
-                setTaskRefreshKey(k => k + 1)
-                if (plotId) {
-                  api.getTasks(plotId)
-                    .then(tasks => useActivePlotStore.getState().setTasks(tasks))
-                    .catch(() => {})
-                }
-              }}
-              onArtifactCreated={() => {
-                setTaskRefreshKey(k => k + 1)
-                if (agentContext.taskId) {
-                  api.getArtifacts(agentContext.taskId)
-                    .then(setTaskArtifacts)
-                    .catch(() => {})
-                }
-              }}
-              onArtifactClick={() => {
-                // Could open artifact in the inline task detail's artifacts tray
-              }}
-              showBatchProgress={showBatchProgress}
-              onBatchClose={() => setShowBatchProgress(false)}
-              onBatchComplete={handleBatchComplete}
-              groupScope={groupScope}
-              prefillMessage={prefillMessage}
-              onGroupScopeClear={() => { setGroupScope(null); setPrefillMessage(undefined) }}
-            />
-          </aside>
-        ) : (
-          /* Collapsed agent rail — vertical strip to reopen */
-          <button
-            onClick={() => setShowAgent(true)}
-            className="flex-shrink-0 w-10 border-r border-border bg-background hover:bg-muted/30 transition-colors flex flex-col items-center pt-3 gap-2 group"
-            title="Open Agent"
-          >
-            <Logo size={16} className="text-muted-foreground group-hover:text-primary transition-colors" />
-            <span className="text-[10px] font-medium text-muted-foreground group-hover:text-foreground transition-colors [writing-mode:vertical-lr] tracking-wider">
-              Agent
-            </span>
-          </button>
+        {/* ── Desktop: Agent Panel (Left) ── */}
+        {!isMobile && (
+          showAgent ? (
+            <aside ref={agentPanelRef} style={{ width: agentWidth }} className="flex-shrink-0 relative">
+              <div
+                onMouseDown={() => setIsResizing(true)}
+                className={cn(
+                  'absolute right-0 top-0 bottom-0 w-1 cursor-col-resize z-10',
+                  'hover:bg-primary/40 transition-colors',
+                  isResizing && 'bg-primary/40'
+                )}
+              />
+              <AgentSidecar
+                {...agentSidecarProps}
+                onClose={() => setShowAgent(false)}
+                onTaskClick={handleTaskClick}
+              />
+            </aside>
+          ) : (
+            <button
+              onClick={() => setShowAgent(true)}
+              className="flex-shrink-0 w-10 border-r border-border bg-background hover:bg-muted/30 transition-colors flex flex-col items-center pt-3 gap-2 group"
+              title="Open Agent"
+            >
+              <Logo size={16} className="text-muted-foreground group-hover:text-primary transition-colors" />
+              <span className="text-[10px] font-medium text-muted-foreground group-hover:text-foreground transition-colors [writing-mode:vertical-lr] tracking-wider">
+                Agent
+              </span>
+            </button>
+          )
         )}
 
         {/* Main View Area */}
-        <div className={cn('flex-1 flex overflow-hidden min-w-0', showInsights && 'mr-0')}>
+        <div className={cn('flex-1 flex overflow-hidden min-w-0', !isMobile && showInsights && 'mr-0')}>
           {/* Content column */}
           <div className="flex-1 flex flex-col overflow-hidden min-w-0">
             {isInlineTaskOpen ? (
-              /* Inline Task Detail */
               <InlineTaskDetail
                 taskId={agentContext.taskId!}
                 refreshKey={taskRefreshKey}
                 onBack={handleInlineTaskBack}
                 onTaskClick={handleTaskClick}
                 onTaskUpdated={() => {
-                  // Refresh plot tasks
                   if (plotId) {
                     api.getTasks(plotId)
                       .then(tasks => useActivePlotStore.getState().setTasks(tasks))
@@ -758,13 +771,12 @@ export function PlotPage() {
               />
             ) : (
               <>
-                {/* View bar — tabs + tools in one row */}
-                <div className="flex items-center gap-2 border-b border-border px-5 bg-background h-12 flex-shrink-0">
+                {/* View bar — tabs + tools */}
+                <div className="flex items-center gap-2 border-b border-border px-3 md:px-5 bg-background h-12 flex-shrink-0 overflow-x-auto scrollbar-hide">
                   <ViewTabs
                     views={views}
                     activeViewId={activeViewId}
                     onViewSelect={(viewId) => {
-                      // Clear outline param when selecting a regular view
                       if (isOutlineActive) {
                         setSearchParams(prev => {
                           prev.delete('view')
@@ -815,8 +827,8 @@ export function PlotPage() {
             )}
           </div>
 
-          {/* Task Detail Panel (Right) */}
-          {panelTaskId && !isInlineTaskOpen && (
+          {/* ── Desktop: Task Detail Panel (Right) ── */}
+          {!isMobile && panelTaskId && !isInlineTaskOpen && (
             <aside
               ref={panelRef}
               style={{ width: panelWidth, contain: 'layout paint' }}
@@ -840,8 +852,8 @@ export function PlotPage() {
           )}
         </div>
 
-        {/* Insights Panel (Right) */}
-        {showInsights && (
+        {/* ── Desktop: Insights Panel (Right) ── */}
+        {!isMobile && showInsights && (
           <aside className="w-80 flex-shrink-0 border-l border-border bg-background overflow-hidden">
             <InsightsPanel
               tasks={plot.tasks}
@@ -851,9 +863,73 @@ export function PlotPage() {
             />
           </aside>
         )}
-
       </div>
 
+      {/* ── Mobile: Floating Agent button ── */}
+      {isMobile && !isInlineTaskOpen && (
+        <button
+          onClick={() => setMobileAgentOpen(true)}
+          className="fixed right-5 z-40 w-12 h-12 rounded-full bg-primary text-primary-foreground shadow-lg flex items-center justify-center"
+          style={{ bottom: 'calc(1.25rem + env(safe-area-inset-bottom))' }}
+          aria-label="Open agent chat"
+        >
+          <MessageCircle className="w-5 h-5" />
+        </button>
+      )}
+
+      {/* ── Mobile: Agent Drawer (bottom sheet) ── */}
+      {isMobile && (
+        <Drawer open={mobileAgentOpen} onOpenChange={setMobileAgentOpen}>
+          <DrawerContent className="h-[70dvh] max-h-[70dvh]">
+            <DrawerTitle className="sr-only">Agent chat</DrawerTitle>
+            <AgentSidecar
+              {...agentSidecarProps}
+              onClose={() => setMobileAgentOpen(false)}
+              onTaskClick={(id) => { handleTaskClick(id); setMobileAgentOpen(false) }}
+            />
+          </DrawerContent>
+        </Drawer>
+      )}
+
+      {/* ── Mobile: Task Detail Sheet (full-screen from right) ── */}
+      {isMobile && (
+        <Sheet open={!!mobileTaskSheetId} onOpenChange={(open) => { if (!open) setMobileTaskSheetId(null) }}>
+          <SheetContent side="right" showCloseButton={false} className="w-full sm:max-w-full p-0">
+            <SheetTitle className="sr-only">Task details</SheetTitle>
+            {mobileTaskSheetId && (
+              <Suspense fallback={null}>
+                <TaskDetailPanel
+                  taskId={mobileTaskSheetId}
+                  onClose={() => setMobileTaskSheetId(null)}
+                  onExpand={handlePanelExpand}
+                  onTaskClick={(id) => setMobileTaskSheetId(id)}
+                  onTaskUpdate={handleTaskUpdate}
+                  onResizeStart={() => {}}
+                  propertyDefinitions={currentPlot?.property_definitions}
+                  onPropertyValueChange={handlePropertyValueChange}
+                  plotId={plotId}
+                  collaborators={collaborators}
+                />
+              </Suspense>
+            )}
+          </SheetContent>
+        </Sheet>
+      )}
+
+      {/* ── Mobile: Insights Sheet ── */}
+      {isMobile && (
+        <Sheet open={showInsights} onOpenChange={toggleInsights}>
+          <SheetContent side="right" showCloseButton className="w-full sm:max-w-full p-0">
+            <SheetTitle className="sr-only">Insights</SheetTitle>
+            <InsightsPanel
+              tasks={plot.tasks}
+              risks={plot.risks}
+              score={currentPlot?.plot_score ?? undefined}
+              plotId={plotId}
+            />
+          </SheetContent>
+        </Sheet>
+      )}
     </div>
   )
 }
