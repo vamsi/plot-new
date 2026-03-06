@@ -22,7 +22,6 @@ from uuid import UUID
 
 from fastapi import Depends, HTTPException, Path
 from sqlalchemy import select, or_
-from sqlalchemy.orm import selectinload, joinedload
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth_context import AuthContext, require_auth
@@ -39,17 +38,10 @@ from app.models.select_option import SelectOption
 from app.models.integration_instance import IntegrationInstance
 from app.models.enum import CollaboratorRole
 
+from app.lib.eager_loading import TASK_FULL, plot_property_options
 
-# Reusable eager-load options for Task queries
-TASK_EAGER_OPTIONS = (
-    joinedload(Task.plot),
-    selectinload(Task.dependencies),
-    selectinload(Task.property_values).selectinload(PropertyValue.option),
-    selectinload(Task.property_values).selectinload(PropertyValue.property_definition),
-    selectinload(Task.multi_select_values).selectinload(MultiSelectValue.option),
-    selectinload(Task.blocked_by_links).selectinload(TaskDependency.depends_on_ref),
-    selectinload(Task.blocking_links).selectinload(TaskDependency.task_ref),
-)
+# Re-export for backward compat (existing imports from this module)
+TASK_EAGER_OPTIONS = TASK_FULL
 
 
 # =============================================================================
@@ -148,9 +140,7 @@ async def _get_plot(
         select(Plot).where(
             Plot.id == resolved_id,
             *_plot_access_filter(auth.user_id),
-        ).options(
-            selectinload(Plot.property_definitions).selectinload(PropertyDefinition.options),
-        )
+        ).options(*plot_property_options())
     )
     plot = result.scalar_one_or_none()
     if not plot:
@@ -168,9 +158,7 @@ async def _get_plot_write(
         select(Plot).where(
             Plot.id == resolved_id,
             *_plot_write_filter(auth.user_id),
-        ).options(
-            selectinload(Plot.property_definitions).selectinload(PropertyDefinition.options),
-        )
+        ).options(*plot_property_options())
     )
     plot = result.scalar_one_or_none()
     if not plot:
@@ -293,140 +281,95 @@ ThreadWriteDep = Annotated[Thread, Depends(_get_thread_write)]
 
 
 # =============================================================================
-# ARTIFACT DEPENDENCIES
+# GENERIC RESOURCE DEPENDENCY FACTORY
 # =============================================================================
 
-async def _get_artifact(
-    artifact_id: UUID = Path(...),
-    auth: AuthContext = Depends(require_auth),
-) -> Artifact:
-    """Validate artifact belongs to an accessible plot."""
-    result = await auth.db.execute(
-        select(Artifact)
-        .join(Task, Artifact.task_id == Task.id)
-        .join(Plot, Task.plot_id == Plot.id)
-        .where(
-            Artifact.id == artifact_id,
-            *_plot_access_filter(auth.user_id),
-        )
-    )
-    artifact = result.scalar_one_or_none()
-    if not artifact:
-        raise HTTPException(status_code=404, detail="Artifact not found")
-    return artifact
+def _make_dep_pair(
+    model,
+    *,
+    join_chain: list[tuple],
+    param_name: str,
+    not_found_msg: str,
+    eager_options: tuple = (),
+):
+    """Create a (read, write) pair of dependency functions for a plot-scoped resource."""
+
+    async def _get_read(
+        resource_id: UUID = Path(..., alias=param_name),
+        auth: AuthContext = Depends(require_auth),
+    ):
+        query = select(model)
+        for join_target, on_clause in join_chain:
+            query = query.join(join_target, on_clause)
+        if eager_options:
+            query = query.options(*eager_options)
+        query = query.where(model.id == resource_id, *_plot_access_filter(auth.user_id))
+        result = await auth.db.execute(query)
+        obj = result.scalar_one_or_none()
+        if not obj:
+            raise HTTPException(status_code=404, detail=not_found_msg)
+        return obj
+
+    async def _get_write(
+        resource_id: UUID = Path(..., alias=param_name),
+        auth: AuthContext = Depends(require_auth),
+    ):
+        query = select(model)
+        for join_target, on_clause in join_chain:
+            query = query.join(join_target, on_clause)
+        if eager_options:
+            query = query.options(*eager_options)
+        query = query.where(model.id == resource_id, *_plot_write_filter(auth.user_id))
+        result = await auth.db.execute(query)
+        obj = result.scalar_one_or_none()
+        if not obj:
+            raise HTTPException(status_code=404, detail=not_found_msg)
+        return obj
+
+    return _get_read, _get_write
 
 
-async def _get_artifact_write(
-    artifact_id: UUID = Path(...),
-    auth: AuthContext = Depends(require_auth),
-) -> Artifact:
-    """Validate artifact belongs to writable plot."""
-    result = await auth.db.execute(
-        select(Artifact)
-        .join(Task, Artifact.task_id == Task.id)
-        .join(Plot, Task.plot_id == Plot.id)
-        .where(
-            Artifact.id == artifact_id,
-            *_plot_write_filter(auth.user_id),
-        )
-    )
-    artifact = result.scalar_one_or_none()
-    if not artifact:
-        raise HTTPException(status_code=404, detail="Artifact not found")
-    return artifact
+# ── Artifact ──
 
+_get_artifact, _get_artifact_write = _make_dep_pair(
+    Artifact,
+    join_chain=[
+        (Task, Artifact.task_id == Task.id),
+        (Plot, Task.plot_id == Plot.id),
+    ],
+    param_name="artifact_id",
+    not_found_msg="Artifact not found",
+)
 
 ArtifactDep = Annotated[Artifact, Depends(_get_artifact)]
 ArtifactWriteDep = Annotated[Artifact, Depends(_get_artifact_write)]
 
 
-# =============================================================================
-# PLOT COLLABORATOR DEPENDENCIES
-# =============================================================================
+# ── Plot Collaborator ──
 
-async def _get_plot_collaborator(
-    collaborator_id: UUID = Path(...),
-    auth: AuthContext = Depends(require_auth),
-) -> PlotCollaborator:
-    """Validate collaborator belongs to an accessible plot."""
-    result = await auth.db.execute(
-        select(PlotCollaborator)
-        .join(Plot, PlotCollaborator.plot_id == Plot.id)
-        .where(
-            PlotCollaborator.id == collaborator_id,
-            *_plot_access_filter(auth.user_id),
-        )
-    )
-    collaborator = result.scalar_one_or_none()
-    if not collaborator:
-        raise HTTPException(status_code=404, detail="Collaborator not found")
-    return collaborator
-
-
-async def _get_plot_collaborator_write(
-    collaborator_id: UUID = Path(...),
-    auth: AuthContext = Depends(require_auth),
-) -> PlotCollaborator:
-    """Validate collaborator belongs to writable plot."""
-    result = await auth.db.execute(
-        select(PlotCollaborator)
-        .join(Plot, PlotCollaborator.plot_id == Plot.id)
-        .where(
-            PlotCollaborator.id == collaborator_id,
-            *_plot_write_filter(auth.user_id),
-        )
-    )
-    collaborator = result.scalar_one_or_none()
-    if not collaborator:
-        raise HTTPException(status_code=404, detail="Collaborator not found")
-    return collaborator
-
+_get_plot_collaborator, _get_plot_collaborator_write = _make_dep_pair(
+    PlotCollaborator,
+    join_chain=[
+        (Plot, PlotCollaborator.plot_id == Plot.id),
+    ],
+    param_name="collaborator_id",
+    not_found_msg="Collaborator not found",
+)
 
 PlotCollaboratorDep = Annotated[PlotCollaborator, Depends(_get_plot_collaborator)]
 PlotCollaboratorWriteDep = Annotated[PlotCollaborator, Depends(_get_plot_collaborator_write)]
 
 
-# =============================================================================
-# PROPERTY DEFINITION DEPENDENCIES
-# =============================================================================
+# ── Property Definition ──
 
-async def _get_property_def(
-    property_id: UUID = Path(...),
-    auth: AuthContext = Depends(require_auth),
-) -> PropertyDefinition:
-    """Validate property definition belongs to an accessible plot."""
-    result = await auth.db.execute(
-        select(PropertyDefinition)
-        .join(Plot, PropertyDefinition.plot_id == Plot.id)
-        .where(
-            PropertyDefinition.id == property_id,
-            *_plot_access_filter(auth.user_id),
-        )
-    )
-    prop_def = result.scalar_one_or_none()
-    if not prop_def:
-        raise HTTPException(status_code=404, detail="Property not found")
-    return prop_def
-
-
-async def _get_property_def_write(
-    property_id: UUID = Path(...),
-    auth: AuthContext = Depends(require_auth),
-) -> PropertyDefinition:
-    """Validate property definition belongs to writable plot."""
-    result = await auth.db.execute(
-        select(PropertyDefinition)
-        .join(Plot, PropertyDefinition.plot_id == Plot.id)
-        .where(
-            PropertyDefinition.id == property_id,
-            *_plot_write_filter(auth.user_id),
-        )
-    )
-    prop_def = result.scalar_one_or_none()
-    if not prop_def:
-        raise HTTPException(status_code=404, detail="Property not found")
-    return prop_def
-
+_get_property_def, _get_property_def_write = _make_dep_pair(
+    PropertyDefinition,
+    join_chain=[
+        (Plot, PropertyDefinition.plot_id == Plot.id),
+    ],
+    param_name="property_id",
+    not_found_msg="Property not found",
+)
 
 PropertyDefDep = Annotated[PropertyDefinition, Depends(_get_property_def)]
 PropertyDefWriteDep = Annotated[PropertyDefinition, Depends(_get_property_def_write)]
@@ -457,49 +400,17 @@ async def _get_property_for_task(
 PropertyDefForTaskDep = Annotated[tuple[Task, PropertyDefinition], Depends(_get_property_for_task)]
 
 
-# =============================================================================
-# SELECT OPTION DEPENDENCIES
-# =============================================================================
+# ── Select Option ──
 
-async def _get_select_option(
-    option_id: UUID = Path(...),
-    auth: AuthContext = Depends(require_auth),
-) -> SelectOption:
-    """Validate select option belongs to an accessible plot."""
-    result = await auth.db.execute(
-        select(SelectOption)
-        .join(PropertyDefinition, SelectOption.property_id == PropertyDefinition.id)
-        .join(Plot, PropertyDefinition.plot_id == Plot.id)
-        .where(
-            SelectOption.id == option_id,
-            *_plot_access_filter(auth.user_id),
-        )
-    )
-    option = result.scalar_one_or_none()
-    if not option:
-        raise HTTPException(status_code=404, detail="Option not found")
-    return option
-
-
-async def _get_select_option_write(
-    option_id: UUID = Path(...),
-    auth: AuthContext = Depends(require_auth),
-) -> SelectOption:
-    """Validate select option belongs to writable plot."""
-    result = await auth.db.execute(
-        select(SelectOption)
-        .join(PropertyDefinition, SelectOption.property_id == PropertyDefinition.id)
-        .join(Plot, PropertyDefinition.plot_id == Plot.id)
-        .where(
-            SelectOption.id == option_id,
-            *_plot_write_filter(auth.user_id),
-        )
-    )
-    option = result.scalar_one_or_none()
-    if not option:
-        raise HTTPException(status_code=404, detail="Option not found")
-    return option
-
+_get_select_option, _get_select_option_write = _make_dep_pair(
+    SelectOption,
+    join_chain=[
+        (PropertyDefinition, SelectOption.property_id == PropertyDefinition.id),
+        (Plot, PropertyDefinition.plot_id == Plot.id),
+    ],
+    param_name="option_id",
+    not_found_msg="Option not found",
+)
 
 SelectOptionDep = Annotated[SelectOption, Depends(_get_select_option)]
 SelectOptionWriteDep = Annotated[SelectOption, Depends(_get_select_option_write)]

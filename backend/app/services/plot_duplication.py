@@ -8,7 +8,6 @@ Used by duplicate, template, and fork endpoints.
 import copy
 
 from sqlalchemy import select, update
-from sqlalchemy.orm import selectinload
 
 from app.models.task import Task, TaskDependency
 from app.models.property_definition import PropertyDefinition
@@ -16,6 +15,7 @@ from app.models.select_option import SelectOption
 from app.models.property_value import PropertyValue
 from app.models.multi_select_value import MultiSelectValue
 from app.services.key_generator import next_task_sequence
+from app.lib.eager_loading import TASK_FOR_DUPLICATION
 
 
 async def duplicate_properties(db, original_plot, new_plot_id):
@@ -72,7 +72,7 @@ async def duplicate_tasks_with_deps(db, original_plot_id, new_plot_id, user_id, 
     """
     result = await db.execute(
         select(Task)
-        .options(selectinload(Task.property_values))
+        .options(*TASK_FOR_DUPLICATION)
         .where(Task.plot_id == original_plot_id, Task.trashed_at.is_(None))
         .order_by(Task.order)
     )

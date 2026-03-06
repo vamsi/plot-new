@@ -109,10 +109,7 @@ _SYSTEM_PROPERTY_KEYS = {"status", "priority", "due_date", "assigned_to"}
 _SYSTEM_PROPERTY_SLUGS = {"status", "priority", "due-date", "assigned-to"}
 
 # Eager-load options needed for _get_task_priority() to access property_values → option + definition
-_TASK_PV_OPTIONS = (
-    selectinload(Task.property_values).selectinload(PropertyValue.option),
-    selectinload(Task.property_values).selectinload(PropertyValue.property_definition),
-)
+from app.lib.eager_loading import TASK_WITH_PROPERTIES as _TASK_PV_OPTIONS
 
 
 from app.services.system_properties import extract_priority as _get_task_priority

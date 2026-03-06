@@ -9,18 +9,13 @@ from typing import List, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
-from sqlalchemy import select, func
-from sqlalchemy.orm import selectinload
+from sqlalchemy import select
 
 from app.core.auth_context import AuthContext, require_auth
 from app.models.task import Task, TaskActivity, TaskDependency
-from app.models.artifact import Artifact
-from app.models.thread import Thread, Message
-from app.models.enum import MessageRole
 from app.models.plot import Plot
-from app.models.property_value import PropertyValue
-from app.models.multi_select_value import MultiSelectValue
 from app.endpoints.dependencies import PlotDep, PlotWriteDep, TaskDep, TaskWriteDep, _plot_access_filter, TASK_EAGER_OPTIONS
+from app.lib.query_helpers import artifact_count_subquery, last_ai_message_subquery
 from app.schemas import (
     TaskCreate,
     TaskUpdate,
@@ -37,21 +32,11 @@ router = APIRouter()
 
 
 # =============================================================================
-# SHARED SUBQUERIES
+# SHARED SUBQUERIES (delegated to app.lib.query_helpers)
 # =============================================================================
 
-# Correlated subquery: last AI assistant message for each task (truncated to 150 chars).
-# Used in list_tasks and public share endpoints.
-LAST_AI_MSG_SUBQUERY = (
-    select(func.substr(Message.content, 1, 150))
-    .join(Thread, Message.thread_id == Thread.id)
-    .where(Thread.task_id == Task.id, Message.role == MessageRole.ASSISTANT)
-    .correlate(Task)
-    .order_by(Message.created_at.desc())
-    .limit(1)
-    .scalar_subquery()
-    .label("last_ai_message")
-)
+# Re-export for backward compat (used by share endpoints)
+LAST_AI_MSG_SUBQUERY = last_ai_message_subquery()
 
 
 # =============================================================================
@@ -217,16 +202,8 @@ async def list_tasks(
     offset: int = Query(0, ge=0),
 ):
     """List all tasks in a plot."""
-    artifact_count_subq = (
-        select(func.count(Artifact.id))
-        .where(Artifact.task_id == Task.id)
-        .correlate(Task)
-        .scalar_subquery()
-        .label("artifact_count")
-    )
-
     query = (
-        select(Task, artifact_count_subq, LAST_AI_MSG_SUBQUERY)
+        select(Task, artifact_count_subquery(), LAST_AI_MSG_SUBQUERY)
         .options(*TASK_EAGER_OPTIONS)
         .where(Task.plot_id == plot.id, Task.trashed_at.is_(None))
     )
@@ -318,23 +295,12 @@ async def list_all_user_tasks(
     offset: int = Query(0, ge=0),
 ):
     """List all tasks across all plots the user can access."""
-    artifact_count_subq = (
-        select(func.count(Artifact.id))
-        .where(Artifact.task_id == Task.id)
-        .correlate(Task)
-        .scalar_subquery()
-        .label("artifact_count")
-    )
+    from app.lib.eager_loading import TASK_LIST
 
     query = (
-        select(Task, artifact_count_subq, Plot.name.label("plot_name"), Plot.key.label("plot_key"))
+        select(Task, artifact_count_subquery(), Plot.name.label("plot_name"), Plot.key.label("plot_key"))
         .join(Plot, Task.plot_id == Plot.id)
-        .options(
-            selectinload(Task.dependencies),
-            selectinload(Task.property_values).selectinload(PropertyValue.option),
-            selectinload(Task.property_values).selectinload(PropertyValue.property_definition),
-            selectinload(Task.multi_select_values).selectinload(MultiSelectValue.option),
-        )
+        .options(*TASK_LIST)
         .where(Task.trashed_at.is_(None), *_plot_access_filter(auth.user_id))
     )
     if status_filter:
@@ -506,16 +472,8 @@ async def list_trashed_tasks(
     auth: AuthContext = Depends(require_auth),
 ):
     """List trashed tasks in a plot."""
-    artifact_count_subq = (
-        select(func.count(Artifact.id))
-        .where(Artifact.task_id == Task.id)
-        .correlate(Task)
-        .scalar_subquery()
-        .label("artifact_count")
-    )
-
     query = (
-        select(Task, artifact_count_subq)
+        select(Task, artifact_count_subquery())
         .options(*TASK_EAGER_OPTIONS)
         .where(Task.plot_id == plot.id, Task.trashed_at.isnot(None))
         .order_by(Task.trashed_at.desc())
@@ -647,34 +605,10 @@ async def add_dependency(
     if existing.scalar_one_or_none():
         raise HTTPException(status_code=400, detail="Dependency already exists")
 
-    # Circular dependency check via DFS
-    # Load all edges for the plot and check if depends_on_id can reach task_id
-    all_deps = await auth.db.execute(
-        select(TaskDependency.task_id, TaskDependency.depends_on_id)
-        .join(Task, TaskDependency.task_id == Task.id)
-        .where(Task.plot_id == task.plot_id)
-    )
-    # Build adjacency: depends_on_id -> [task_ids that depend on it]
-    # We want to check: starting from task.id, following depends_on edges, can we reach depends_on_id?
-    # Actually we need: starting from depends_on_id, following blocked_by edges, can we reach task_id?
-    # Graph: task_id -> depends_on_id means "task_id is blocked by depends_on_id"
-    # If we add task_id blocked by depends_on_id, we need to check:
-    # does depends_on_id eventually depend on task_id? (cycle)
-    adjacency: dict[UUID, list[UUID]] = {}
-    for row in all_deps.all():
-        adjacency.setdefault(row[0], []).append(row[1])
-
-    # DFS from depends_on_id following blocked-by edges
-    visited: set[UUID] = set()
-    stack = [data.depends_on_id]
-    while stack:
-        current = stack.pop()
-        if current == task.id:
-            raise HTTPException(status_code=400, detail="Adding this dependency would create a cycle")
-        if current in visited:
-            continue
-        visited.add(current)
-        stack.extend(adjacency.get(current, []))
+    # Circular dependency check via DFS (delegated to task_graph service)
+    from app.services.task_graph import would_create_cycle
+    if await would_create_cycle(auth.db, task.plot_id, task.id, data.depends_on_id):
+        raise HTTPException(status_code=400, detail="Adding this dependency would create a cycle")
 
     # Create dependency
     dep = TaskDependency(task_id=task.id, depends_on_id=data.depends_on_id)
