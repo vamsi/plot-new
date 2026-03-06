@@ -142,7 +142,7 @@ export function OutlineView({
   }, [plot, plotId, setCurrentPlot])
 
   // Refs for blur-save comparison
-  const titleRef = useRef<HTMLInputElement>(null)
+  const titleRef = useRef<HTMLTextAreaElement>(null)
   const descRef = useRef<HTMLTextAreaElement>(null)
 
   const handleTitleBlur = useCallback(() => {
@@ -152,7 +152,7 @@ export function OutlineView({
     }
   }, [plot.name, savePlotField])
 
-  const handleTitleKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
+  const handleTitleKeyDown = useCallback((e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault()
       titleRef.current?.blur()
@@ -176,11 +176,13 @@ export function OutlineView({
     el.style.height = `${el.scrollHeight}px`
   }, [])
 
-  // Auto-resize textarea to fit content on mount
+  // Auto-resize textareas to fit content on mount
   useEffect(() => {
-    if (descRef.current) {
-      descRef.current.style.height = 'auto'
-      descRef.current.style.height = `${descRef.current.scrollHeight}px`
+    for (const ref of [titleRef, descRef]) {
+      if (ref.current) {
+        ref.current.style.height = 'auto'
+        ref.current.style.height = `${ref.current.scrollHeight}px`
+      }
     }
   }, [])
 
@@ -235,14 +237,16 @@ export function OutlineView({
           />
         </div>
         {/* key={plot.id} resets defaultValue when navigating between plots */}
-        <input
+        <textarea
           ref={titleRef}
           key={plot.id}
           defaultValue={plot.name}
           onBlur={handleTitleBlur}
           onKeyDown={handleTitleKeyDown}
+          onInput={autoResizeTextarea}
           placeholder="Untitled"
-          className="display-title mb-4 bg-transparent outline-none w-full"
+          rows={1}
+          className="display-title mb-4 bg-transparent outline-none resize-none w-full overflow-hidden"
         />
         <textarea
           ref={descRef}

@@ -187,7 +187,7 @@ export function OutlineReadOnly({
             <span className="text-5xl sm:text-6xl leading-none">{plot.icon}</span>
           </div>
         )}
-        <h1 className="display-title mb-4">{plot.name}</h1>
+        <h1 className="display-title mb-4 break-words">{plot.name}</h1>
         {plot.description && (
           <p className="display-subtitle mb-6 max-w-3xl">{plot.description}</p>
         )}
