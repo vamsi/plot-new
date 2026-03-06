@@ -76,4 +76,10 @@ async def _safe_dispatch(event_id: UUID, plot_id: UUID, event_type: str):
         from app.services.integration_dispatcher import dispatch_event
         await dispatch_event(event_id, plot_id, event_type)
     except Exception:
-        logger.exception("Failed to dispatch event %s", event_id)
+        logger.exception("Failed to dispatch event %s (integrations)", event_id)
+
+    try:
+        from app.services.notification_dispatcher import dispatch_notification
+        await dispatch_notification(event_id, plot_id, event_type)
+    except Exception:
+        logger.exception("Failed to dispatch event %s (notifications)", event_id)

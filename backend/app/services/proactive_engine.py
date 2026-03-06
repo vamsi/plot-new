@@ -100,15 +100,16 @@ async def scan_plot_for_notifications(
         body = f"{len(upcoming_tasks)} task{'s' if len(upcoming_tasks) > 1 else ''} due within {DEADLINE_WARNING_DAYS} days"
         if len(upcoming_tasks) <= 3:
             body += ": " + ", ".join(task_names)
+        single_task = upcoming_tasks[0] if len(upcoming_tasks) == 1 else None
         notifications.append(Notification(
             user_id=user_id,
             plot_id=plot_id,
-            task_id=upcoming_tasks[0].id if len(upcoming_tasks) == 1 else None,
+            task_id=single_task.id if single_task else None,
             notification_type=NotificationType.DEADLINE_APPROACHING,
             title=f"Deadlines approaching in {plot.name}",
             body=body,
             action_label="View tasks",
-            action_url=f"/plots/{plot_id}",
+            action_url=f"/plots/{plot_id}/tasks/{single_task.id}" if single_task else f"/plots/{plot_id}",
             extra_data={"task_ids": [str(t.id) for t in upcoming_tasks[:5]], "task_names": task_names},
         ))
 
@@ -165,7 +166,7 @@ async def scan_plot_for_notifications(
             title=f"Generate artifacts for \"{task.title}\"?",
             body=f"This task is in progress but has no artifacts yet. Want Plot to generate relevant documents, spreadsheets, or checklists?",
             action_label="Generate artifacts",
-            action_url=f"/plots/{plot_id}",
+            action_url=f"/plots/{plot_id}/tasks/{task.id}",
             extra_data={"task_title": task.title},
         ))
 

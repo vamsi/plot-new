@@ -40,9 +40,11 @@ import {
   BookOpen,
   CheckSquare,
   Loader,
+  Bell,
 } from 'lucide-react'
 import { usePWAInstall } from '@/hooks/use-pwa-install'
 import { useGenerationStore } from '@/stores/generation-store'
+import { useNotificationStore } from '@/stores/notification-store'
 
 const COLLAPSED_WIDTH = 56
 const MIN_WIDTH = 200
@@ -87,6 +89,8 @@ export function AppSidebar({ onNavigate, inSheet }: AppSidebarProps = {}) {
   const isTasks = location.pathname === '/tasks' || location.pathname.startsWith('/tasks/')
   const isArtifacts = location.pathname === '/artifacts'
   const isGenerations = location.pathname === '/generations'
+  const isNotifications = location.pathname === '/notifications'
+  const notifUnreadCount = useNotificationStore((s) => s.unreadCount)
   const collapsed = sidebarCollapsed
   const { hasActiveJobs, startPolling, stopPolling } = useGenerationStore()
 
@@ -260,6 +264,14 @@ export function AppSidebar({ onNavigate, inSheet }: AppSidebarProps = {}) {
               active={isGenerations}
               onClick={() => goTo('/generations')}
               badge={hasActiveJobs || undefined}
+            />
+            <NavItem
+              icon={Bell}
+              label="Notifications"
+              collapsed={effectiveCollapsed}
+              active={isNotifications}
+              onClick={() => goTo('/notifications')}
+              badge={notifUnreadCount > 0 || undefined}
             />
             <NavItem
               icon={Users}

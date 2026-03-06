@@ -17,6 +17,7 @@ from app.models.plot_collaborator import PlotCollaborator
 from app.models.user import User
 from app.endpoints.dependencies import PlotDep, PlotWriteDep, PlotCollaboratorWriteDep
 from app.services.email import send_collaborator_invite
+from app.services.events import emit_event
 from app.schemas.plot_collaborator import (
     CollaboratorAdd,
     CollaboratorUpdate,
@@ -124,6 +125,20 @@ async def add_collaborator(
         )
     except Exception:
         logger.exception("Failed to send invite email to %s", email)
+
+    # Emit domain event for notification dispatch
+    await emit_event(
+        auth.db,
+        event_type="collaborator.added",
+        plot_id=plot.id,
+        user_id=auth.user_id,
+        payload={
+            "email": email,
+            "role": data.role.value if hasattr(data.role, 'value') else data.role,
+            "user_id": str(user.id) if user else None,
+            "plot_name": plot.name,
+        },
+    )
 
     # Eagerly load user for response
     result = await auth.db.execute(

@@ -1818,12 +1818,27 @@ class ApiClient {
   // NOTIFICATIONS
   // =========================================================================
 
-  async getNotifications(opts?: { limit?: number; unreadOnly?: boolean }): Promise<NotificationListResponse> {
+  async getNotifications(opts?: {
+    limit?: number
+    cursor?: string
+    type?: string
+    plotId?: string
+    archived?: boolean
+    unreadOnly?: boolean
+  }): Promise<NotificationPageResponse> {
     const params = new URLSearchParams()
     if (opts?.limit) params.set('limit', String(opts.limit))
+    if (opts?.cursor) params.set('cursor', opts.cursor)
+    if (opts?.type) params.set('type', opts.type)
+    if (opts?.plotId) params.set('plot_id', opts.plotId)
+    if (opts?.archived) params.set('archived', 'true')
     if (opts?.unreadOnly) params.set('unread_only', 'true')
     const qs = params.toString()
-    return this.request<NotificationListResponse>(`/notifications${qs ? `?${qs}` : ''}`)
+    return this.request<NotificationPageResponse>(`/notifications${qs ? `?${qs}` : ''}`)
+  }
+
+  async getUnreadNotificationCount(): Promise<{ unread_count: number }> {
+    return this.request<{ unread_count: number }>('/notifications/unread-count')
   }
 
   async markNotificationRead(notificationId: string): Promise<void> {
@@ -1832,6 +1847,18 @@ class ApiClient {
 
   async markAllNotificationsRead(): Promise<void> {
     await this.request('/notifications/read-all', { method: 'POST' })
+  }
+
+  async archiveNotification(notificationId: string): Promise<void> {
+    await this.request(`/notifications/${notificationId}/archive`, { method: 'POST' })
+  }
+
+  async archiveAllReadNotifications(): Promise<void> {
+    await this.request('/notifications/archive-all-read', { method: 'POST' })
+  }
+
+  async deleteNotification(notificationId: string): Promise<void> {
+    await this.request(`/notifications/${notificationId}`, { method: 'DELETE' })
   }
 
   async scanNotifications(): Promise<{ new_notifications: number }> {
@@ -1863,6 +1890,8 @@ export interface NotificationItem {
   id: string
   plot_id: string
   task_id: string | null
+  actor_id: string | null
+  actor_name: string | null
   notification_type: string
   title: string
   body: string
@@ -1870,12 +1899,14 @@ export interface NotificationItem {
   action_url: string | null
   metadata: Record<string, unknown>
   is_read: boolean
+  is_archived: boolean
   created_at: string
 }
 
-export interface NotificationListResponse {
+export interface NotificationPageResponse {
   notifications: NotificationItem[]
   unread_count: number
+  next_cursor: string | null
 }
 
 export const api = new ApiClient()
