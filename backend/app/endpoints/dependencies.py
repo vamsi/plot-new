@@ -37,6 +37,7 @@ from app.models.multi_select_value import MultiSelectValue
 from app.models.select_option import SelectOption
 from app.models.integration_instance import IntegrationInstance
 from app.models.task_comment import TaskComment
+from app.models.custom_agent import CustomAgent
 from app.models.enum import CollaboratorRole
 
 from app.lib.eager_loading import TASK_FULL, plot_property_options
@@ -431,6 +432,58 @@ _get_comment, _get_comment_write = _make_dep_pair(
 
 CommentDep = Annotated[TaskComment, Depends(_get_comment)]
 CommentWriteDep = Annotated[TaskComment, Depends(_get_comment_write)]
+
+
+# =============================================================================
+# CUSTOM AGENT DEPENDENCIES (user-owned)
+# =============================================================================
+
+async def _get_agent(
+    agent_id: UUID = Path(...),
+    auth: AuthContext = Depends(require_auth),
+) -> CustomAgent:
+    """Validate user owns the agent or has access to one of its plots."""
+    result = await auth.db.execute(
+        select(CustomAgent).where(CustomAgent.id == agent_id)
+    )
+    agent = result.scalar_one_or_none()
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    # Owner always has access
+    if agent.created_by_id == auth.user_id:
+        return agent
+    # If scoped to plots, check if user has access to any of them (single query)
+    plot_uuids = [UUID(str(pid)) for pid in (agent.plot_ids or [])]
+    if plot_uuids:
+        plot_result = await auth.db.execute(
+            select(Plot.id).where(
+                Plot.id.in_(plot_uuids), *_plot_access_filter(auth.user_id)
+            ).limit(1)
+        )
+        if plot_result.scalar_one_or_none():
+            return agent
+    raise HTTPException(status_code=404, detail="Agent not found")
+
+
+async def _get_agent_write(
+    agent_id: UUID = Path(...),
+    auth: AuthContext = Depends(require_auth),
+) -> CustomAgent:
+    """Validate user owns the agent (only owner can write)."""
+    result = await auth.db.execute(
+        select(CustomAgent).where(
+            CustomAgent.id == agent_id,
+            CustomAgent.created_by_id == auth.user_id,
+        )
+    )
+    agent = result.scalar_one_or_none()
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    return agent
+
+
+AgentDep = Annotated[CustomAgent, Depends(_get_agent)]
+AgentWriteDep = Annotated[CustomAgent, Depends(_get_agent_write)]
 
 
 # =============================================================================

@@ -34,6 +34,7 @@ from app.models.agent_memory import AgentMemory
 from app.models.notification import Notification, NotificationType
 from app.models.task_comment import TaskComment
 from app.models.comment_reaction import CommentReaction
+from app.models.custom_agent import CustomAgent, AgentExecution
 
 __all__ = [
     # Base
@@ -86,4 +87,7 @@ __all__ = [
     "WebhookDelivery",
     # AI
     "AgentMemory",
+    # Custom Agents
+    "CustomAgent",
+    "AgentExecution",
 ]

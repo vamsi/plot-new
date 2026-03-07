@@ -42,7 +42,7 @@ function LoggedOutHeader() {
   ]
 
   return (
-    <header className="min-h-14 pt-[env(safe-area-inset-top)] px-4 grid grid-cols-[1fr_auto_1fr] items-center border-b border-border bg-background">
+    <header className="min-h-14 pt-[env(safe-area-inset-top)] px-4 flex items-center justify-between border-b border-border bg-background md:grid md:grid-cols-[1fr_auto_1fr]">
       <div className="flex items-center gap-2">
         {/* Mobile hamburger */}
         <button

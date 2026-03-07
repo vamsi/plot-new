@@ -80,6 +80,13 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode='after')
+    def set_backend_url_default(self) -> 'Settings':
+        """Default BACKEND_URL to http://localhost:PORT if not explicitly set."""
+        if not self.BACKEND_URL:
+            self.BACKEND_URL = f"http://localhost:{self.PORT}"
+        return self
+
+    @model_validator(mode='after')
     def fix_database_url(self) -> 'Settings':
         """Auto-fix DATABASE_URL for asyncpg driver prefix."""
         if self.DATABASE_URL.startswith("postgresql://"):
@@ -90,6 +97,10 @@ class Settings(BaseSettings):
 
     # Frontend URL (used for links in emails)
     FRONTEND_URL: str = "http://localhost:5173"
+
+    # Backend URL (used for webhook URLs, etc.)
+    # Defaults to http://localhost:{PORT} in development
+    BACKEND_URL: str = ""
 
     # CORS
     CORS_ORIGINS: List[str] = ["http://localhost:3000", "http://localhost:5173"]

@@ -224,3 +224,34 @@ class PreviewRateLimiter:
 
 
 preview_rate_limiter = PreviewRateLimiter()
+
+
+# =============================================================================
+# WEBHOOK RATE LIMITER
+# Per-token rate limiting for public webhook endpoints
+# =============================================================================
+
+class WebhookRateLimiter:
+    """
+    Per-token rate limiter for webhook endpoints.
+
+    Limits to 10 triggers per token per minute to prevent abuse
+    (each trigger can invoke an LLM call).
+    """
+
+    def __init__(self, per_token_per_minute: int = 10):
+        self.per_token_per_minute = per_token_per_minute
+        self._timestamps: Dict[str, list] = defaultdict(list)
+
+    def check(self, token: str) -> None:
+        """Raise 429 if the token has exceeded its rate limit."""
+        now = time.time()
+        cutoff = now - 60
+        self._timestamps[token] = [ts for ts in self._timestamps[token] if ts > cutoff]
+        if len(self._timestamps[token]) >= self.per_token_per_minute:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Webhook rate limit exceeded. Try again later.",
+                headers={"Retry-After": "60"},
+            )
+        self._timestamps[token].append(now)

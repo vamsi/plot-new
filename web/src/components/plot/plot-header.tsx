@@ -18,7 +18,7 @@ import {
   DropdownMenuSubContent,
 } from '@/components/ui/dropdown-menu'
 import { Logo, SparkIcon } from '@/components/icons'
-import { Star, Send, Settings, Download, Table, FileCode, Archive, BarChart3, Layers, MessageSquare, BookTemplate, MoreHorizontal } from 'lucide-react'
+import { Star, Send, Settings, Download, Table, FileCode, Archive, BarChart3, Layers, MessageSquare, BookTemplate, MoreHorizontal, Bot } from 'lucide-react'
 import { useMobile } from '@/hooks/use-mobile'
 
 // =============================================================================
@@ -46,6 +46,7 @@ interface PlotHeaderProps {
   onToggleInsights?: () => void
   onCommunicate?: (type: string) => void
   onSaveAsTemplate?: () => void
+  onAgents?: () => void
 }
 
 // =============================================================================
@@ -73,6 +74,7 @@ export const PlotHeader = memo(function PlotHeader({
   onToggleInsights,
   onCommunicate,
   onSaveAsTemplate,
+  onAgents,
 }: PlotHeaderProps) {
   const isMobile = useMobile()
 
@@ -128,6 +130,12 @@ export const PlotHeader = memo(function PlotHeader({
               <DropdownMenuItem onClick={onGenerateArtifacts}>
                 <SparkIcon size={14} />
                 <span className="ml-2">Generate</span>
+              </DropdownMenuItem>
+            )}
+            {onAgents && (
+              <DropdownMenuItem onClick={onAgents}>
+                <Bot size={14} className="mr-2" />
+                Agents
               </DropdownMenuItem>
             )}
             <DropdownMenuSeparator />
@@ -237,6 +245,12 @@ export const PlotHeader = memo(function PlotHeader({
           <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground" onClick={onGenerateArtifacts} aria-label="Generate artifacts">
             <SparkIcon size={14} />
             <span className="hidden sm:inline">Generate</span>
+          </Button>
+        )}
+        {onAgents && (
+          <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground" onClick={onAgents} aria-label="Agents">
+            <Bot className="size-3.5" />
+            <span className="hidden sm:inline">Agents</span>
           </Button>
         )}
       </div>

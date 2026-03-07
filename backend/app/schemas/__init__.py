@@ -82,6 +82,13 @@ from app.schemas.task_comment import (
     ActivityEntry,
     CommentEntry,
 )
+from app.schemas.agent import (
+    AgentCreate,
+    AgentUpdate,
+    AgentResponse,
+    AgentExecutionResponse,
+    AgentTestRequest,
+)
 from app.schemas.property import (
     PropertyDefinitionResponse,
     PropertyDefinitionCreate,
@@ -170,6 +177,12 @@ __all__ = [
     "TimelineResponse",
     "ActivityEntry",
     "CommentEntry",
+    # Agent
+    "AgentCreate",
+    "AgentUpdate",
+    "AgentResponse",
+    "AgentExecutionResponse",
+    "AgentTestRequest",
     # Integration
     "IntegrationProviderResponse",
     "IntegrationProviderListResponse",

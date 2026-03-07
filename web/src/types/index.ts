@@ -1111,6 +1111,71 @@ export interface TimelineComment {
 
 export type TimelineEntry = TimelineActivity | TimelineComment
 
+// =============================================================================
+// CUSTOM AGENTS
+// =============================================================================
+
+export type AgentToolKey =
+  | 'create_task'
+  | 'update_task_status'
+  | 'update_task_priority'
+  | 'update_due_date'
+  | 'post_comment'
+  | 'update_description'
+
+export interface CustomAgent {
+  id: string
+  name: string
+  description?: string
+  icon: string
+  plot_ids: string[]
+  plot_names: string[]
+  created_by_id: string
+  instructions: string
+  model: string | null
+  enabled_tools: AgentToolKey[]
+  trigger_type: string
+  is_enabled: boolean
+  webhook_url: string
+  webhook_token: string
+  execution_count: number
+  last_executed_at?: string
+  created_at: string
+  updated_at: string
+}
+
+export interface AgentExecution {
+  id: string
+  agent_id: string
+  status: 'running' | 'completed' | 'failed'
+  trigger_payload?: Record<string, unknown>
+  actions_taken: Array<{ action: string; summary: string }>
+  result_summary?: string
+  error_message?: string
+  tokens_used: number
+  started_at: string
+  finished_at?: string
+  created_at: string
+}
+
+export interface CreateAgentData {
+  name: string
+  description?: string
+  icon?: string
+  plot_ids?: string[]
+}
+
+export interface UpdateAgentData {
+  name?: string
+  description?: string
+  icon?: string
+  instructions?: string
+  model?: string | null
+  enabled_tools?: AgentToolKey[]
+  is_enabled?: boolean
+  plot_ids?: string[]
+}
+
 export interface TimelineResponse {
   entries: TimelineEntry[]
   has_more: boolean

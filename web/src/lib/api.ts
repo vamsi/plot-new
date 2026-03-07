@@ -53,6 +53,10 @@ import type {
   TaskComment,
   TimelineResponse,
   ReactionGroup,
+  CustomAgent,
+  CreateAgentData,
+  UpdateAgentData,
+  AgentExecution,
 } from '@/types'
 
 // =============================================================================
@@ -1933,6 +1937,61 @@ class ApiClient {
 
   async scanNotifications(): Promise<{ new_notifications: number }> {
     return this.request<{ new_notifications: number }>('/notifications/scan', { method: 'POST' })
+  }
+
+  // =========================================================================
+  // CUSTOM AGENTS
+  // =========================================================================
+
+  async getAgents(params?: { plot_id?: string }): Promise<CustomAgent[]> {
+    const query = new URLSearchParams()
+    if (params?.plot_id) query.set('plot_id', params.plot_id)
+    const qs = query.toString()
+    return this.request<CustomAgent[]>(`/agents${qs ? `?${qs}` : ''}`)
+  }
+
+  async getAgent(agentId: string): Promise<CustomAgent> {
+    return this.request<CustomAgent>(`/agents/${agentId}`)
+  }
+
+  async createAgent(data: CreateAgentData): Promise<CustomAgent> {
+    return this.request<CustomAgent>('/agents', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  }
+
+  async updateAgent(agentId: string, data: UpdateAgentData): Promise<CustomAgent> {
+    return this.request<CustomAgent>(`/agents/${agentId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    })
+  }
+
+  async deleteAgent(agentId: string): Promise<void> {
+    return this.request<void>(`/agents/${agentId}`, { method: 'DELETE' })
+  }
+
+  async regenerateAgentWebhook(agentId: string): Promise<{ webhook_url: string; webhook_token: string }> {
+    return this.request<{ webhook_url: string; webhook_token: string }>(
+      `/agents/${agentId}/regenerate-webhook`,
+      { method: 'POST' }
+    )
+  }
+
+  async testAgent(agentId: string, payload?: Record<string, unknown>): Promise<AgentExecution> {
+    return this.request<AgentExecution>(`/agents/${agentId}/test`, {
+      method: 'POST',
+      body: JSON.stringify({ payload: payload || {} }),
+    })
+  }
+
+  async getAgentExecutions(agentId: string, params?: { limit?: number; offset?: number }): Promise<AgentExecution[]> {
+    const query = new URLSearchParams()
+    if (params?.limit) query.set('limit', String(params.limit))
+    if (params?.offset) query.set('offset', String(params.offset))
+    const qs = query.toString()
+    return this.request<AgentExecution[]>(`/agents/${agentId}/executions${qs ? `?${qs}` : ''}`)
   }
 }
 

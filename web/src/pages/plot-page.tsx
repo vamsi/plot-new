@@ -659,6 +659,7 @@ export function PlotPage() {
         showInsights={showInsights}
         onToggleInsights={toggleInsights}
         onCommunicate={handleCommunicate}
+        onAgents={() => navigate(`/agents?plot_id=${plotId}`)}
         onSaveAsTemplate={async () => {
           if (!plotId) return
           try {
