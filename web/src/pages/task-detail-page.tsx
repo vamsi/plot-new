@@ -9,8 +9,9 @@ import { Navigate, useParams, Link } from 'react-router-dom'
 import { ChevronRight, Loader2 } from 'lucide-react'
 import { AppLayout } from '@/components/app-layout'
 import { TaskDetails } from '@/components/task-detail'
-import { taskToTaskDetail } from '@/components/task-detail/inline-task-detail'
+import { taskToTaskDetail, buildChecklistUpdate } from '@/components/task-detail/inline-task-detail'
 import { api } from '@/lib/api'
+import { useCommentStore } from '@/stores/comment-store'
 import { toast } from 'sonner'
 import type { Task, Artifact, Plot, PlotCollaborator, TaskDetail } from '@/types'
 
@@ -82,6 +83,9 @@ export function TaskFullPage() {
     if ('status' in updates) apiUpdates.status = updates.status
     if ('priority' in updates) apiUpdates.priority = updates.priority
     if ('dueDate' in updates) apiUpdates.due_date = updates.dueDate || null
+    if ('checklist' in updates && task) {
+      apiUpdates.ai_suggestions = buildChecklistUpdate(task.ai_suggestions, updates.checklist || [])
+    }
     if (Object.keys(apiUpdates).length === 0) return
 
     // Optimistic update
@@ -90,6 +94,7 @@ export function TaskFullPage() {
     try {
       const updated = await api.updateTask(taskId, apiUpdates)
       setTask(updated)
+      useCommentStore.getState().refreshTimeline()
     } catch {
       toast.error('Failed to update task')
       // Re-fetch to revert
@@ -109,6 +114,7 @@ export function TaskFullPage() {
       // Re-fetch task to get updated properties
       const updated = await api.getTask(tid)
       setTask(updated)
+      useCommentStore.getState().refreshTimeline()
     } catch {
       toast.error('Failed to update property')
     }

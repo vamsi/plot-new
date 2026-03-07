@@ -47,6 +47,7 @@ class TaskUpdate(BaseSchema):
     due_date: Optional[date] = None
     assigned_to_id: Optional[UUID] = None
     settings: Optional[dict] = None
+    ai_suggestions: Optional[dict] = None
 
     _check_priority = field_validator("priority", mode="before")(_validate_priority)
 
@@ -104,6 +105,7 @@ class TaskListResponse(BaseResponseSchema):
     assigned_to_id: Optional[UUID]
     dependency_count: int = 0
     artifact_count: int = 0
+    comment_count: int = 0
     last_ai_message: Optional[str] = None
     blocked_by: List[DependencyInfo] = []
     blocking: List[DependencyInfo] = []
@@ -140,6 +142,14 @@ class TaskActivityResponse(BaseResponseSchema):
     old_value: Optional[dict]
     new_value: Optional[dict]
     metadata: dict
+
+
+class TaskActivityPageResponse(BaseSchema):
+    """Cursor-paginated task activity response."""
+
+    entries: List[TaskActivityResponse]
+    has_more: bool
+    next_cursor: Optional[str] = None
 
 
 class TaskDependencyUpdate(BaseSchema):

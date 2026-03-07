@@ -1,15 +1,18 @@
 """Tests for task endpoints (/api/plots/{plot_id}/tasks, /api/tasks/{task_id})."""
 import uuid
+from datetime import timedelta
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.base import utcnow
 from app.models.user.user import User
 from app.models.plot import Plot
-from app.models.task import Task
+from app.models.task import Task, TaskActivity
 from app.models.plot_collaborator import PlotCollaborator
-from app.models.enum import CollaboratorRole, TaskStatus
+from app.models.enum import ActivityType, CollaboratorRole, TaskStatus
 from tests.conftest import auth_headers
 
 
@@ -341,6 +344,96 @@ class TestUpdateTask:
         body = resp.json()
         assert body["title"] == "Changed"
         assert body["description"] == "Keep me"
+
+    async def test_noop_status_update_does_not_create_activity(
+        self,
+        client: AsyncClient,
+        db: AsyncSession,
+        test_user: User,
+        test_task: Task,
+    ):
+        """Repeating the same status should not append a duplicate activity row."""
+        before = await db.execute(
+            select(TaskActivity).where(TaskActivity.task_id == test_task.id)
+        )
+        assert before.scalars().all() == []
+
+        resp = await client.patch(
+            f"/api/tasks/{test_task.id}",
+            json={"status": getattr(test_task.status, "value", test_task.status)},
+            headers=auth_headers(test_user),
+        )
+        assert resp.status_code == 200
+
+        after = await db.execute(
+            select(TaskActivity).where(TaskActivity.task_id == test_task.id)
+        )
+        assert after.scalars().all() == []
+
+
+class TestTaskActivities:
+    """Tests for paginated task activities."""
+
+    async def test_list_task_activities_is_cursor_paginated(
+        self,
+        client: AsyncClient,
+        db: AsyncSession,
+        test_user: User,
+        test_task: Task,
+    ):
+        base_time = utcnow() - timedelta(minutes=5)
+        oldest = TaskActivity(
+            id=uuid.uuid4(),
+            task_id=test_task.id,
+            user_id=test_user.id,
+            activity_type=ActivityType.UPDATED,
+            description="Oldest",
+            created_at=base_time,
+            updated_at=base_time,
+        )
+        middle = TaskActivity(
+            id=uuid.uuid4(),
+            task_id=test_task.id,
+            user_id=test_user.id,
+            activity_type=ActivityType.UPDATED,
+            description="Middle",
+            created_at=base_time + timedelta(minutes=1),
+            updated_at=base_time + timedelta(minutes=1),
+        )
+        newest = TaskActivity(
+            id=uuid.uuid4(),
+            task_id=test_task.id,
+            user_id=test_user.id,
+            activity_type=ActivityType.UPDATED,
+            description="Newest",
+            created_at=base_time + timedelta(minutes=2),
+            updated_at=base_time + timedelta(minutes=2),
+        )
+        db.add_all([oldest, middle, newest])
+        await db.commit()
+
+        first_page = await client.get(
+            f"/api/tasks/{test_task.id}/activities?limit=2",
+            headers=auth_headers(test_user),
+        )
+        assert first_page.status_code == 200
+        first_body = first_page.json()
+        assert [entry["id"] for entry in first_body["entries"]] == [
+            str(newest.id),
+            str(middle.id),
+        ]
+        assert first_body["has_more"] is True
+        assert first_body["next_cursor"]
+
+        second_page = await client.get(
+            f"/api/tasks/{test_task.id}/activities",
+            params={"limit": 2, "cursor": first_body["next_cursor"]},
+            headers=auth_headers(test_user),
+        )
+        assert second_page.status_code == 200
+        second_body = second_page.json()
+        assert [entry["id"] for entry in second_body["entries"]] == [str(oldest.id)]
+        assert second_body["has_more"] is False
 
 
 # =============================================================================

@@ -50,6 +50,9 @@ import type {
   CreditTransactionsResponse,
   CreditEstimate,
   CreditPack,
+  TaskComment,
+  TimelineResponse,
+  ReactionGroup,
 } from '@/types'
 
 // =============================================================================
@@ -135,6 +138,8 @@ export interface UserResponse {
   is_onboarded: boolean
   role: string | null
   company: string | null
+  company_size?: string | null
+  use_case?: string | null
   created_at: string
   updated_at: string
   credit_balance?: number
@@ -200,6 +205,7 @@ interface UpdateTaskData extends Partial<CreateTaskData> {
   order?: number
   dependency_ids?: string[]
   assigned_to_id?: string | null
+  ai_suggestions?: Record<string, unknown>
 }
 
 interface CreateThreadData {
@@ -915,6 +921,70 @@ class ApiClient {
     return this.request<void>(`/artifacts/${artifactId}`, {
       method: 'DELETE',
     })
+  }
+
+  // ---------------------------------------------------------------------------
+  // Comments & Timeline
+  // ---------------------------------------------------------------------------
+
+  async getComments(taskId: string, opts?: { author_type?: string; content_type?: string; limit?: number; offset?: number }): Promise<TaskComment[]> {
+    const params = new URLSearchParams()
+    if (opts?.author_type) params.set('author_type', opts.author_type)
+    if (opts?.content_type) params.set('content_type', opts.content_type)
+    if (opts?.limit) params.set('limit', String(opts.limit))
+    if (opts?.offset) params.set('offset', String(opts.offset))
+    const qs = params.toString()
+    return this.request<TaskComment[]>(`/tasks/${taskId}/comments${qs ? `?${qs}` : ''}`)
+  }
+
+  async createComment(taskId: string, data: {
+    body: string
+    body_html?: string
+    parent_comment_id?: string
+    mentioned_user_ids?: string[]
+    mentions_agent?: boolean
+  }): Promise<TaskComment> {
+    return this.request<TaskComment>(`/tasks/${taskId}/comments`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  }
+
+  async updateComment(commentId: string, data: {
+    body?: string
+    body_html?: string
+    mentioned_user_ids?: string[]
+  }): Promise<TaskComment> {
+    return this.request<TaskComment>(`/comments/${commentId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    })
+  }
+
+  async deleteComment(commentId: string): Promise<void> {
+    return this.request<void>(`/comments/${commentId}`, {
+      method: 'DELETE',
+    })
+  }
+
+  async toggleReaction(commentId: string, emoji: string): Promise<ReactionGroup[]> {
+    return this.request<ReactionGroup[]>(`/comments/${commentId}/reactions`, {
+      method: 'POST',
+      body: JSON.stringify({ emoji }),
+    })
+  }
+
+  async getReactions(commentId: string): Promise<ReactionGroup[]> {
+    return this.request<ReactionGroup[]>(`/comments/${commentId}/reactions`)
+  }
+
+  async getTaskTimeline(taskId: string, opts?: { filter?: string; limit?: number; cursor?: string }): Promise<TimelineResponse> {
+    const params = new URLSearchParams()
+    if (opts?.filter) params.set('filter', opts.filter)
+    if (opts?.limit) params.set('limit', String(opts.limit))
+    if (opts?.cursor) params.set('cursor', opts.cursor)
+    const qs = params.toString()
+    return this.request<TimelineResponse>(`/tasks/${taskId}/timeline${qs ? `?${qs}` : ''}`)
   }
 
   // ---------------------------------------------------------------------------

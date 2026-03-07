@@ -238,6 +238,33 @@ async def scan_plot_for_notifications(
                 extra_data={"days_stale": days_stale, "completion_pct": pct},
             ))
 
+    # Post agent comments on relevant tasks for key events
+    try:
+        from app.services.comment_service import post_agent_comment
+        from app.models.enum import ContentType
+
+        for t in overdue_tasks[:3]:
+            days_over = (today - t.due_date).days
+            await post_agent_comment(
+                db=db, task_id=t.id, plot_id=plot_id,
+                body=f"This task is **{days_over} day{'s' if days_over > 1 else ''} overdue**. Consider reprioritizing or updating the due date.",
+                content_type=ContentType.AGENT_BLOCKER,
+                user_id=user_id,
+                dedupe_window=timedelta(hours=24),
+            )
+
+        for t in upcoming_tasks[:3]:
+            days_left = (t.due_date - today).days
+            await post_agent_comment(
+                db=db, task_id=t.id, plot_id=plot_id,
+                body=f"Deadline in **{days_left} day{'s' if days_left > 1 else ''}**. Make sure this is on track.",
+                content_type=ContentType.AGENT_UPDATE,
+                user_id=user_id,
+                dedupe_window=timedelta(hours=24),
+            )
+    except Exception:
+        logger.exception("Failed to post proactive agent comments for plot %s", plot_id)
+
     # Save all notifications
     for n in notifications:
         db.add(n)

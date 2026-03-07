@@ -8,6 +8,7 @@ from sqlalchemy import select, func
 
 from app.models.artifact import Artifact
 from app.models.task import Task
+from app.models.task_comment import TaskComment
 from app.models.thread import Thread, Message
 from app.models.enum import MessageRole
 
@@ -24,6 +25,21 @@ def artifact_count_subquery():
         .correlate(Task)
         .scalar_subquery()
         .label("artifact_count")
+    )
+
+
+def comment_count_subquery():
+    """Correlated subquery: count of non-deleted comments per task.
+
+    Usage:
+        query = select(Task, comment_count_subquery()).where(...)
+    """
+    return (
+        select(func.count(TaskComment.id))
+        .where(TaskComment.task_id == Task.id, TaskComment.deleted_at.is_(None))
+        .correlate(Task)
+        .scalar_subquery()
+        .label("comment_count")
     )
 
 

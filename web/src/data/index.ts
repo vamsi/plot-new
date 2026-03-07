@@ -11,13 +11,14 @@ export type { Example } from './examples'
 export { CATEGORIES } from './categories'
 export type { IntentCategory } from './categories'
 
-// Taglines
-export { TAGLINES } from './taglines'
-
 // Configuration (complexity, shape)
 export { COMPLEXITY_OPTIONS, SHAPE_OPTIONS } from './config'
 export type { Complexity, Shape } from './config'
 
 // Templates
-export { TEMPLATE_CATEGORIES, TEMPLATES } from './templates'
+export { TEMPLATE_CATEGORIES, TEMPLATES, getTemplateById } from './templates'
 export type { TemplateCategory, Template } from './templates'
+
+// Focused starter motions
+export { STARTER_PLAYBOOKS, STARTER_OUTPUT_OPTIONS, getStarterPlaybook, buildStarterPrompt } from './starter-playbooks'
+export type { StarterPlaybook, StarterOutputOption } from './starter-playbooks'

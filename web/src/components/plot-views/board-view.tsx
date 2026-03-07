@@ -38,7 +38,7 @@ import {
   PopoverContent,
 } from '@/components/ui/popover'
 import { PlusIcon } from '@/components/icons'
-import { MoreHorizontal, Expand, Paperclip, Sparkles } from 'lucide-react'
+import { MoreHorizontal, Expand, Paperclip, MessageSquare, Sparkles } from 'lucide-react'
 import { ArtifactPreviewModal } from './shared'
 import { cn } from '@/lib/utils'
 import { TASK } from '@/constants'
@@ -207,6 +207,12 @@ function TaskCard({ task, onClick, onUpdate, onDelete, isDragging, isHighlighted
               <Paperclip className="w-3.5 h-3.5 opacity-60" />
               <span className="text-xs">{task.artifact_count}</span>
             </button>
+          )}
+          {(task.comment_count ?? 0) > 0 && (
+            <span className="flex items-center gap-1 text-muted-foreground py-0.5">
+              <MessageSquare className="w-3.5 h-3.5 opacity-60" />
+              <span className="text-xs">{task.comment_count}</span>
+            </span>
           )}
         </div>
       )}

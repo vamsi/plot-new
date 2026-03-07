@@ -4,6 +4,7 @@ import { Coins, Menu } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Logo } from '@/components/icons'
+import { STARTER_PLAYBOOKS, getStarterPlaybook } from '@/data'
 import { useAuthStore } from '@/stores/auth-store'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { ProfileDropdown } from '@/components/profile-dropdown'
@@ -34,6 +35,7 @@ function LoggedOutHeader() {
 
   const navLinks = [
     { label: 'Templates', href: '/templates' },
+    { label: 'Explore', href: '/explore' },
     { label: 'Blog', href: '/blog' },
     { label: 'Pricing', href: '/pricing' },
     { label: 'FAQ', href: '/faq' },
@@ -70,7 +72,7 @@ function LoggedOutHeader() {
           <Link to="/login">Sign In</Link>
         </Button>
         <Button size="sm" asChild>
-          <Link to="/login">Sign Up</Link>
+          <Link to="/signup">Sign Up</Link>
         </Button>
       </div>
 
@@ -110,18 +112,51 @@ function LoggedOutHeader() {
 // =============================================================================
 
 function LoggedInHeader() {
+  const user = useAuthStore((s) => s.user)
   const credits = useAuthStore((s) => s.credits)
+  const invitePlaybook = getStarterPlaybook(user?.useCase) || STARTER_PLAYBOOKS[0]
 
   const handleFeedback = () => {
     window.open('mailto:feedback@plane.so?subject=Plot Feedback', '_blank')
   }
 
-  const handleRefer = () => {
-    navigator.clipboard.writeText(window.location.origin).then(() => {
-      toast.success('Link copied to clipboard!')
-    }).catch(() => {
-      toast.error('Failed to copy link')
-    })
+  const handleInvite = async () => {
+    const inviteUrl = new URL('/signup', window.location.origin)
+    inviteUrl.searchParams.set('source', 'referral')
+    inviteUrl.searchParams.set('use_case', invitePlaybook.id)
+    if (user?.id) {
+      inviteUrl.searchParams.set('referrer', user.id)
+    }
+
+    const shareText = `Join me on Plot to run a ${invitePlaybook.label.toLowerCase()} workflow without starting from scratch.`
+
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: 'Plot',
+          text: shareText,
+          url: inviteUrl.toString(),
+        })
+        toast.success('Invite ready to send')
+        return
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') {
+          return
+        }
+      }
+    }
+
+    if (navigator.clipboard) {
+      try {
+        await navigator.clipboard.writeText(inviteUrl.toString())
+        toast.success(`Invite link copied for ${invitePlaybook.label.toLowerCase()}`)
+        return
+      } catch {
+        // Fall through to error toast below.
+      }
+    }
+
+    toast.error('Failed to create invite link')
   }
 
   return (
@@ -130,9 +165,9 @@ function LoggedInHeader() {
         <Button variant="ghost" size="sm" className="h-8 text-xs text-muted-foreground" onClick={handleFeedback}>
           Feedback
         </Button>
-        <Button variant="ghost" size="sm" className="h-8 gap-1.5 text-xs text-muted-foreground" onClick={handleRefer}>
+        <Button variant="ghost" size="sm" className="h-8 gap-1.5 text-xs text-muted-foreground" onClick={handleInvite}>
           <GiftIcon size={14} />
-          Refer
+          Invite
         </Button>
         <Button variant="ghost" size="sm" className="h-8 gap-1.5 text-xs text-muted-foreground" asChild>
           <Link to="/usage">

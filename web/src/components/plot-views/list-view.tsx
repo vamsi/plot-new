@@ -38,7 +38,7 @@ import {
 } from '@/components/ui/popover'
 import { TASK_ROW_HEIGHT } from '@/constants'
 import { ChevronRightIcon, PlusIcon } from '@/components/icons'
-import { MoreHorizontal, Paperclip, Expand, Sparkles } from 'lucide-react'
+import { MoreHorizontal, Paperclip, MessageSquare, Expand, Sparkles } from 'lucide-react'
 import { ArtifactPreviewModal } from './shared'
 import { cn } from '@/lib/utils'
 import type { Task, PlotCollaborator, PropertyDefinition } from '@/types'
@@ -285,6 +285,12 @@ function TaskRow({
             <Paperclip className="w-3 h-3 opacity-60" />
             <span className="text-[10px]">{artifactCount}</span>
           </button>
+        )}
+        {(task.comment_count ?? 0) > 0 && (
+          <span className="flex items-center gap-0.5 text-muted-foreground flex-shrink-0">
+            <MessageSquare className="w-3 h-3 opacity-60" />
+            <span className="text-[10px]">{task.comment_count}</span>
+          </span>
         )}
 
         {/* More menu — hover-only */}

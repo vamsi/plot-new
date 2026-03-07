@@ -31,6 +31,8 @@ interface User {
   isOnboarded: boolean
   role?: string
   company?: string
+  companySize?: string
+  useCase?: string
 }
 
 type AuthStep = 'email' | 'code' | 'authenticated'
@@ -93,6 +95,8 @@ function mapUserResponse(user: UserResponse): User {
     isOnboarded: user.is_onboarded,
     role: user.role || undefined,
     company: user.company || undefined,
+    companySize: user.company_size || undefined,
+    useCase: user.use_case || undefined,
   }
 }
 

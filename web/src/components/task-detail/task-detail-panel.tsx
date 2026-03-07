@@ -7,9 +7,10 @@ import { useCallback, useState, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { XIcon } from '@/components/icons'
 import { TaskDetails } from './task-details'
-import { taskToTaskDetail } from './inline-task-detail'
+import { taskToTaskDetail, buildChecklistUpdate } from './inline-task-detail'
 import { api } from '@/lib/api'
 import { useActivePlotStore } from '@/stores/active-plot-store'
+import { useCommentStore } from '@/stores/comment-store'
 import { toast } from 'sonner'
 import { Maximize2 } from 'lucide-react'
 import { getStatusCSSColor } from '@/components/plot-views/shared/utils'
@@ -73,6 +74,12 @@ export function TaskDetailPanel({
     if ('status' in updates) apiUpdates.status = updates.status
     if ('priority' in updates) apiUpdates.priority = updates.priority
     if ('dueDate' in updates) apiUpdates.due_date = updates.dueDate || null
+    if ('checklist' in updates) {
+      const currentTask = useActivePlotStore.getState().tasks.find(t => t.id === taskId)
+      if (currentTask) {
+        apiUpdates.ai_suggestions = buildChecklistUpdate(currentTask.ai_suggestions, updates.checklist || [])
+      }
+    }
     if (Object.keys(apiUpdates).length === 0) return
 
     // Optimistic update
@@ -82,6 +89,7 @@ export function TaskDetailPanel({
     try {
       const updated = await api.updateTask(taskId, apiUpdates)
       useActivePlotStore.getState().updateTask(taskId, updated)
+      useCommentStore.getState().refreshTimeline()
     } catch {
       toast.error('Failed to update task')
       // Revert optimistic update by re-fetching

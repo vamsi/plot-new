@@ -45,10 +45,13 @@ async def engine():
     """Create a session-scoped async engine and set up / tear down tables."""
     eng = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
     async with eng.begin() as conn:
+        await conn.exec_driver_sql("DROP SCHEMA IF EXISTS public CASCADE")
+        await conn.exec_driver_sql("CREATE SCHEMA public")
         await conn.run_sync(Base.metadata.create_all)
     yield eng
     async with eng.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all)
+        await conn.exec_driver_sql("DROP SCHEMA IF EXISTS public CASCADE")
+        await conn.exec_driver_sql("CREATE SCHEMA public")
     await eng.dispose()
 
 
@@ -133,7 +136,7 @@ async def test_plot(db: AsyncSession, test_user: User) -> Plot:
         id=uuid.uuid4(),
         name="Test Plot",
         slug=str(uuid.uuid4()),
-        key=f"TP{uuid.uuid4().hex[:3].upper()}",
+        key=f"TP{uuid.uuid4().hex[:8].upper()}",
         description="A plot for testing",
         created_by_id=test_user.id,
         is_public=False,

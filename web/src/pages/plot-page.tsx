@@ -42,6 +42,7 @@ import { Drawer, DrawerContent, DrawerTitle } from '@/components/ui/drawer'
 import { useActivePlotStore } from '@/stores/active-plot-store'
 import { usePlotCollaborationStore } from '@/stores/plot-collaboration-store'
 import { usePlotConfigStore } from '@/stores/plot-config-store'
+import { useCommentStore } from '@/stores/comment-store'
 import { api } from '@/lib/api'
 import { useOutlineNotes } from '@/hooks/use-outline-notes'
 import { exportPlotAsCSV, exportPlotAsMarkdown } from '@/lib/export'
@@ -509,6 +510,8 @@ export function PlotPage() {
     } else {
       await usePlotConfigStore.getState().setPropertyValue(taskId, propertyId, data as { value_option_id?: string; value_text?: string; value_number?: number; value_date?: string; value_bool?: boolean })
     }
+    // Refresh timeline so the activity tab picks up property changes
+    useCommentStore.getState().refreshTimeline()
   }, [plotId])
 
   // Handle task update - persist to API
@@ -518,6 +521,7 @@ export function PlotPage() {
 
     try {
       await api.updateTask(taskId, updates)
+      useCommentStore.getState().refreshTimeline()
 
       // If status changed, refresh plot to get updated completed_tasks counter
       if ('status' in updates && plotId) {

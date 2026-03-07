@@ -233,39 +233,42 @@ export const usePlotLibraryStore = create<PlotLibraryState & PlotLibraryActions>
       const { plots, favorites } = get()
       const active = useActivePlotStore.getState()
       const { currentPlot } = active
-      const plot = plots.find((p) => p.id === plotId) || currentPlot
+      // plotId may be a UUID or a plot key (from URL params) — match both
+      const plot = plots.find((p) => p.id === plotId || p.key === plotId) || currentPlot
       if (!plot) return false
 
+      // Normalize to UUID for all subsequent comparisons
+      const id = plot.id
       const newValue = !plot.is_favorite
-      const updater = (p: Plot) => p.id === plotId ? { ...p, is_favorite: newValue } : p
+      const updater = (p: Plot) => p.id === id ? { ...p, is_favorite: newValue } : p
 
       // Optimistic update — library state
       set({
         plots: plots.map(updater),
         favorites: newValue
           ? [...favorites, { ...plot, is_favorite: true }]
-          : favorites.filter((f) => f.id !== plotId),
+          : favorites.filter((f) => f.id !== id),
       })
       // Optimistic update — active plot state
-      if (currentPlot?.id === plotId) {
+      if (currentPlot?.id === id) {
         active.setCurrentPlot({ ...currentPlot, is_favorite: newValue })
       }
 
       try {
-        await api.toggleFavorite(plotId)
+        await api.toggleFavorite(id)
         return true
       } catch {
         // Revert library state
-        const revert = (p: Plot) => p.id === plotId ? { ...p, is_favorite: !newValue } : p
+        const revert = (p: Plot) => p.id === id ? { ...p, is_favorite: !newValue } : p
         set({
           plots: get().plots.map(revert),
           favorites: !newValue
             ? [...get().favorites, { ...plot, is_favorite: true }]
-            : get().favorites.filter((f) => f.id !== plotId),
+            : get().favorites.filter((f) => f.id !== id),
         })
         // Revert active plot state
         const activeNow = useActivePlotStore.getState()
-        if (activeNow.currentPlot?.id === plotId) {
+        if (activeNow.currentPlot?.id === id) {
           activeNow.setCurrentPlot({ ...activeNow.currentPlot, is_favorite: !newValue })
         }
         return false

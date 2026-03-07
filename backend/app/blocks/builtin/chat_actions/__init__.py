@@ -17,6 +17,7 @@ def register_all():
     from app.blocks.builtin.chat_actions.update_description import handler as update_description_handler
     from app.blocks.builtin.chat_actions.generate_artifact import handler as generate_artifact_handler
     from app.blocks.builtin.chat_actions.update_due_date import handler as update_due_date_handler
+    from app.blocks.builtin.chat_actions.post_comment import handler as post_comment_handler
 
     block_registry.register_chat_action(ChatActionBlock(
         action_name="update_status",
@@ -52,4 +53,9 @@ def register_all():
         action_name="update_due_date",
         description="Set or update the due date",
         handler=update_due_date_handler,
+    ))
+    block_registry.register_chat_action(ChatActionBlock(
+        action_name="post_comment",
+        description="Post a visible comment on the task",
+        handler=post_comment_handler,
     ))

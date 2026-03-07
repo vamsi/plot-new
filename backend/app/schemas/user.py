@@ -33,6 +33,8 @@ class UserResponse(BaseResponseSchema):
     is_onboarded: bool = False
     role: Optional[str] = None
     company: Optional[str] = None
+    company_size: Optional[str] = None
+    use_case: Optional[str] = None
 
 
 class UserProfileResponse(UserResponse):

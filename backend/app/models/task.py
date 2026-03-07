@@ -55,6 +55,7 @@ class Task(BaseModel):
     activities = relationship("TaskActivity", back_populates="task", lazy="dynamic", cascade="all, delete-orphan")
     threads = relationship("Thread", back_populates="task", lazy="dynamic", cascade="all, delete-orphan")
     artifacts = relationship("Artifact", back_populates="task", lazy="dynamic", cascade="all, delete-orphan")
+    comments = relationship("TaskComment", back_populates="task", lazy="dynamic", cascade="all, delete-orphan")
     property_values = relationship("PropertyValue", back_populates="task", cascade="all, delete-orphan", lazy="selectin")
     multi_select_values = relationship("MultiSelectValue", back_populates="task", cascade="all, delete-orphan", lazy="selectin")
 
@@ -101,6 +102,9 @@ class TaskActivity(BaseModel):
     """Activity log for a task."""
 
     __tablename__ = "task_activities"
+    __table_args__ = (
+        Index("ix_task_activities_task_created_id", "task_id", "created_at", "id"),
+    )
 
     task_id = Column(uuid_fk_type, ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False, index=True)
     user_id = Column(uuid_fk_type, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)

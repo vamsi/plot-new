@@ -36,6 +36,7 @@ from app.models.property_value import PropertyValue
 from app.models.multi_select_value import MultiSelectValue
 from app.models.select_option import SelectOption
 from app.models.integration_instance import IntegrationInstance
+from app.models.task_comment import TaskComment
 from app.models.enum import CollaboratorRole
 
 from app.lib.eager_loading import TASK_FULL, plot_property_options
@@ -414,6 +415,22 @@ _get_select_option, _get_select_option_write = _make_dep_pair(
 
 SelectOptionDep = Annotated[SelectOption, Depends(_get_select_option)]
 SelectOptionWriteDep = Annotated[SelectOption, Depends(_get_select_option_write)]
+
+
+# ── Task Comment ──
+
+_get_comment, _get_comment_write = _make_dep_pair(
+    TaskComment,
+    join_chain=[
+        (Task, TaskComment.task_id == Task.id),
+        (Plot, Task.plot_id == Plot.id),
+    ],
+    param_name="comment_id",
+    not_found_msg="Comment not found",
+)
+
+CommentDep = Annotated[TaskComment, Depends(_get_comment)]
+CommentWriteDep = Annotated[TaskComment, Depends(_get_comment_write)]
 
 
 # =============================================================================

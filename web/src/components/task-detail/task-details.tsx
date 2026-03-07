@@ -32,6 +32,7 @@ import { ExtendedProperties } from './extended-properties'
 import { ArtifactGrid } from '@/components/artifacts'
 import { ResearchPanel } from './research-panel'
 import { DependencySection } from './dependency-section'
+import { TaskTimeline } from './task-timeline'
 import { useArtifactGeneration } from '@/hooks/use-artifact-generation'
 import { GenerationConfirmDialog } from '@/components/plot/generation-confirm-dialog'
 import type { TaskDetail, ChecklistItem as ChecklistItemType, Artifact, PropertyDefinition, PlotCollaborator, Task, ResearchResult } from '@/types'
@@ -336,7 +337,7 @@ function ChecklistSection({
                       item.checked ? 'bg-primary border-primary' : 'border-border hover:border-primary/60'
                     )}
                   >
-                    {item.checked && <CheckIcon size={11} className="text-white" />}
+                    {item.checked && <CheckIcon size={11} className="text-primary-foreground" />}
                   </button>
                   {editingId === item.id ? (
                     <input
@@ -616,6 +617,15 @@ export function TaskDetails({
           />
         )}
       </div>
+
+      {/* 8. COMMENTS & TIMELINE — unified comment stream */}
+      {taskId && (
+        <TaskTimeline
+          taskId={taskId}
+          plotId={plotId}
+          collaborators={collaborators}
+        />
+      )}
     </div>
   )
 }

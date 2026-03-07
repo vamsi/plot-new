@@ -2,19 +2,21 @@
 // AUTH PAGE - Passwordless Authentication
 // =============================================================================
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom'
 import { useAuthStore } from '@/stores/auth-store'
 import { api } from '@/lib/api'
+import { getTemplateById } from '@/data'
 import { getPreview, clearPreview } from '@/lib/preview-storage'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { AlertCircle, Loader2, ArrowLeft, Mail } from 'lucide-react'
+import { AlertCircle, ArrowLeft, Loader2, Mail, Sparkles, Users } from 'lucide-react'
 import { toast } from 'sonner'
 
 export function AuthPage() {
   const navigate = useNavigate()
   const location = useLocation()
+  const [searchParams] = useSearchParams()
   const isSignup = location.pathname === '/signup'
   const {
     authStep,
@@ -33,13 +35,29 @@ export function AuthPage() {
   const [code, setCode] = useState('')
   const [countdown, setCountdown] = useState<number | null>(null)
   const codeInputRef = useRef<HTMLInputElement>(null)
+  const templateId = searchParams.get('template') || (location.state?.templateId as string | undefined)
+  const selectedTemplate = getTemplateById(templateId)
+  const referrerId = searchParams.get('referrer') || (location.state?.referrerId as string | undefined)
+  const source = searchParams.get('source') || (location.state?.source as string | undefined)
+  const starterUseCase = searchParams.get('use_case')
+    || selectedTemplate?.useCase
+    || (location.state?.starterUseCase as string | undefined)
+  const postAuthState = useMemo(() => ({
+    templateId: selectedTemplate?.id || templateId,
+    templateName: selectedTemplate?.name || (location.state?.templateName as string | undefined),
+    starterUseCase,
+    starterPrompt: selectedTemplate?.prompt || (location.state?.starterPrompt as string | undefined),
+    referralSourceHint: referrerId ? 'friend' : (location.state?.referralSourceHint as string | undefined),
+    referrerId,
+    source,
+  }), [location.state, referrerId, selectedTemplate, source, starterUseCase, templateId])
 
   // Redirect if already authenticated
   useEffect(() => {
     if (isAuthenticated) {
-      navigate('/')
+      navigate('/', { state: postAuthState, replace: true })
     }
-  }, [isAuthenticated, navigate])
+  }, [isAuthenticated, navigate, postAuthState])
 
   // Handle rate limit countdown
   useEffect(() => {
@@ -79,8 +97,6 @@ export function AuthPage() {
     await sendCode(email)
   }
 
-  const [searchParams] = useSearchParams()
-
   const handleVerifyCode = async (e: React.FormEvent) => {
     e.preventDefault()
     if (countdown && countdown > 0) return
@@ -90,7 +106,7 @@ export function AuthPage() {
       const { user } = useAuthStore.getState()
       // Redirect to onboarding if new user
       if (user && !user.isOnboarded) {
-        navigate('/onboarding')
+        navigate('/onboarding', { state: postAuthState })
         return
       }
 
@@ -129,9 +145,9 @@ export function AuthPage() {
 
       // Default redirect
       if (redirectTo) {
-        navigate(redirectTo)
+        navigate(redirectTo, { state: postAuthState })
       } else {
-        navigate('/')
+        navigate('/', { state: postAuthState })
       }
     }
   }
@@ -172,6 +188,42 @@ export function AuthPage() {
             <p className="mt-2 text-sm text-muted-foreground text-center">
               {isSignup ? 'Get started with Plot' : 'Log in to your account'}
             </p>
+
+            {(selectedTemplate || referrerId || source === 'explore') && (
+              <div className="mt-5 rounded-xl border border-border bg-card p-4 text-left">
+                {selectedTemplate ? (
+                  <div className="flex items-start gap-3">
+                    <Sparkles className="mt-0.5 h-4 w-4 text-primary shrink-0" />
+                    <div>
+                      <div className="text-sm font-medium text-foreground">You&apos;ll start from {selectedTemplate.name}</div>
+                      <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                        We&apos;ll carry this template into your first plot so you land in an execution-ready workflow, not a blank page.
+                      </p>
+                    </div>
+                  </div>
+                ) : referrerId ? (
+                  <div className="flex items-start gap-3">
+                    <Users className="mt-0.5 h-4 w-4 text-primary shrink-0" />
+                    <div>
+                      <div className="text-sm font-medium text-foreground">You were invited by someone already using Plot</div>
+                      <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                        Sign up and we&apos;ll tune your onboarding around shared launch and execution workflows.
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-start gap-3">
+                    <Sparkles className="mt-0.5 h-4 w-4 text-primary shrink-0" />
+                    <div>
+                      <div className="text-sm font-medium text-foreground">Exploring proven workflows</div>
+                      <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                        We&apos;ll guide you into a launch, build, or campaign flow instead of a generic planner setup.
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             <form onSubmit={handleSendCode} className="mt-6 space-y-4">
               {error && (
@@ -292,9 +344,9 @@ export function AuthPage() {
         {/* Toggle between login/signup */}
         <p className="mt-6 text-center text-sm text-muted-foreground">
           {isSignup ? (
-            <>Already have an account?{' '}<Link to="/login" className="font-medium text-primary hover:underline">Log in</Link></>
+            <>Already have an account?{' '}<Link to={`/login${location.search}`} className="font-medium text-primary hover:underline">Log in</Link></>
           ) : (
-            <>Don't have an account?{' '}<Link to="/signup" className="font-medium text-primary hover:underline">Sign up</Link></>
+            <>Don't have an account?{' '}<Link to={`/signup${location.search}`} className="font-medium text-primary hover:underline">Sign up</Link></>
           )}
         </p>
 

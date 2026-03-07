@@ -4,18 +4,22 @@ Task Endpoints
 All task operations. Plot-first architecture.
 """
 
+from copy import deepcopy
+from datetime import datetime
+from enum import Enum
+
 from app.models.base import utcnow
 from typing import List, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 
 from app.core.auth_context import AuthContext, require_auth
 from app.models.task import Task, TaskActivity, TaskDependency
 from app.models.plot import Plot
 from app.endpoints.dependencies import PlotDep, PlotWriteDep, TaskDep, TaskWriteDep, _plot_access_filter, TASK_EAGER_OPTIONS
-from app.lib.query_helpers import artifact_count_subquery, last_ai_message_subquery
+from app.lib.query_helpers import artifact_count_subquery, comment_count_subquery, last_ai_message_subquery
 from app.schemas import (
     TaskCreate,
     TaskUpdate,
@@ -23,9 +27,11 @@ from app.schemas import (
     TaskListResponse,
     TaskListWithContext,
     TaskActivityResponse,
+    TaskActivityPageResponse,
     DependencyInfo,
     AddDependencyRequest,
 )
+from app.models.enum import ActivityType
 from app.services.events import emit_event
 
 router = APIRouter()
@@ -44,6 +50,19 @@ LAST_AI_MSG_SUBQUERY = last_ai_message_subquery()
 # =============================================================================
 
 from app.services.system_properties import extract_priority as _extract_priority
+
+TASK_ACTIVITY_TRACKED_FIELDS = (
+    "title",
+    "description",
+    "status",
+    "order",
+    "start_date",
+    "due_date",
+    "assigned_to_id",
+    "settings",
+    "ai_suggestions",
+)
+TASK_ACTIVITY_SUPPRESSED_FIELDS = {"title", "description", "order", "sequence_number"}
 
 
 def build_properties_dict(task: Task) -> dict:
@@ -137,6 +156,75 @@ def _task_key(task: Task, plot_key: str | None = None) -> str:
     )
 
 
+def _normalize_activity_value(value):
+    if isinstance(value, Enum):
+        return value.value
+    if isinstance(value, (dict, list)):
+        return deepcopy(value)
+    return value
+
+
+def _task_activity_snapshot(task: Task) -> dict:
+    snapshot = {
+        field: _normalize_activity_value(getattr(task, field))
+        for field in TASK_ACTIVITY_TRACKED_FIELDS
+    }
+    snapshot["ai_generated"] = task.ai_generated
+    snapshot["priority"] = _extract_priority(task)
+    return snapshot
+
+
+def _changed_task_fields(task: Task, original_snapshot: dict, requested_fields: set[str]) -> set[str]:
+    return {
+        field
+        for field in requested_fields
+        if original_snapshot.get(field) != _normalize_activity_value(getattr(task, field))
+    }
+
+
+def _encode_activity_cursor(created_at: datetime, activity_id: UUID) -> str:
+    return f"{created_at.isoformat()}|{activity_id}"
+
+
+def _parse_activity_cursor(cursor: str) -> tuple[datetime, UUID]:
+    parts = cursor.split("|", 1)
+    if len(parts) != 2:
+        raise HTTPException(status_code=400, detail="Invalid cursor format")
+
+    try:
+        return datetime.fromisoformat(parts[0]), UUID(parts[1])
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail="Invalid cursor format") from exc
+
+
+def _apply_activity_cursor(query, cursor_data: tuple[datetime, UUID] | None):
+    if cursor_data is None:
+        return query
+
+    cursor_dt, cursor_id = cursor_data
+    return query.where(
+        or_(
+            TaskActivity.created_at < cursor_dt,
+            and_(TaskActivity.created_at == cursor_dt, TaskActivity.id < cursor_id),
+        )
+    )
+
+
+def _task_activity_to_response(activity: TaskActivity) -> TaskActivityResponse:
+    return TaskActivityResponse(
+        id=activity.id,
+        task_id=activity.task_id,
+        user_id=activity.user_id,
+        activity_type=activity.activity_type,
+        description=activity.description,
+        old_value=activity.old_value,
+        new_value=activity.new_value,
+        metadata=activity.extra_data or {},
+        created_at=activity.created_at,
+        updated_at=activity.updated_at,
+    )
+
+
 def task_to_response(task: Task, plot_key: str | None = None) -> TaskResponse:
     return TaskResponse(
         id=task.id,
@@ -164,7 +252,7 @@ def task_to_response(task: Task, plot_key: str | None = None) -> TaskResponse:
     )
 
 
-def task_to_list_response(task: Task, artifact_count: int = 0, last_ai_message: str | None = None, plot_key: str | None = None) -> TaskListResponse:
+def task_to_list_response(task: Task, artifact_count: int = 0, comment_count: int = 0, last_ai_message: str | None = None, plot_key: str | None = None) -> TaskListResponse:
     return TaskListResponse(
         id=task.id,
         title=task.title,
@@ -180,6 +268,7 @@ def task_to_list_response(task: Task, artifact_count: int = 0, last_ai_message: 
         assigned_to_id=task.assigned_to_id,
         dependency_count=len(task.dependencies) if task.dependencies else 0,
         artifact_count=artifact_count,
+        comment_count=comment_count,
         last_ai_message=last_ai_message,
         blocked_by=build_dep_list(task.blocked_by_links, "depends_on_ref"),
         blocking=build_dep_list(task.blocking_links, "task_ref"),
@@ -203,7 +292,7 @@ async def list_tasks(
 ):
     """List all tasks in a plot."""
     query = (
-        select(Task, artifact_count_subquery(), LAST_AI_MSG_SUBQUERY)
+        select(Task, artifact_count_subquery(), comment_count_subquery(), LAST_AI_MSG_SUBQUERY)
         .options(*TASK_EAGER_OPTIONS)
         .where(Task.plot_id == plot.id, Task.trashed_at.is_(None))
     )
@@ -216,7 +305,7 @@ async def list_tasks(
     result = await auth.db.execute(query)
     rows = result.all()
 
-    return [task_to_list_response(row[0], artifact_count=row[1], last_ai_message=row[2], plot_key=plot.key) for row in rows]
+    return [task_to_list_response(row[0], artifact_count=row[1], comment_count=row[2], last_ai_message=row[3], plot_key=plot.key) for row in rows]
 
 
 @router.post("/plots/{plot_id}/tasks", response_model=TaskResponse, status_code=201)
@@ -356,14 +445,8 @@ async def update_task(
     old_due_date = task.due_date
     update_data = data.model_dump(exclude_unset=True)
 
-    # Snapshot original fields for memory capture
-    original_snapshot = {
-        "title": task.title,
-        "description": task.description,
-        "priority": _extract_priority(task),
-        "status": task.status,
-        "ai_generated": task.ai_generated,
-    }
+    # Snapshot original fields before mutation so no-op writes stay silent.
+    original_snapshot = _task_activity_snapshot(task)
 
     # Pop priority from update_data — handled through property system
     priority_value = update_data.pop("priority", None)
@@ -371,6 +454,9 @@ async def update_task(
 
     for field, value in update_data.items():
         setattr(task, field, value)
+
+    changed_column_fields = _changed_task_fields(task, original_snapshot, set(update_data.keys()))
+    priority_changed = priority_was_set and original_snapshot["priority"] != priority_value
 
     # Update plot.completed_tasks if done-ness changed
     now_done = (task.status == "done")
@@ -383,23 +469,81 @@ async def update_task(
     from app.services.system_properties import sync_task_columns_to_properties, set_priority_property_value, clear_priority_property_value
     await sync_task_columns_to_properties(
         db=auth.db, task=task, plot_id=task.plot_id,
-        changed_fields=set(update_data.keys()),
+        changed_fields=changed_column_fields,
     )
 
     # Route priority through property system
-    if priority_was_set:
+    if priority_changed:
         if priority_value:
             await set_priority_property_value(db=auth.db, task_id=task.id, plot_id=task.plot_id, priority_value=priority_value)
         else:
             await clear_priority_property_value(db=auth.db, task_id=task.id, plot_id=task.plot_id)
 
     # Cascade due_date changes to dependent tasks
-    if "due_date" in update_data and task.due_date and old_due_date:
+    if "due_date" in changed_column_fields and task.due_date and old_due_date:
         from app.services.dependency_cascade import cascade_due_date_change
         await cascade_due_date_change(auth.db, task, old_due_date, task.due_date)
 
     # Detect status change for conditional event
-    status_changed = "status" in update_data
+    changed = set(changed_column_fields)
+    if priority_changed:
+        changed.add("priority")
+    status_changed = "status" in changed
+    activity_fields = set(changed)
+
+    # Log activity for changed fields
+    if "status" in activity_fields:
+        auth.db.add(TaskActivity(
+            task_id=task.id, user_id=auth.user_id,
+            activity_type=ActivityType.STATUS_CHANGED,
+            description=f"Changed status to {task.status}",
+            old_value={"status": original_snapshot["status"]},
+            new_value={"status": str(task.status)},
+        ))
+        activity_fields.discard("status")
+    if "assigned_to_id" in activity_fields:
+        auth.db.add(TaskActivity(
+            task_id=task.id, user_id=auth.user_id,
+            activity_type=ActivityType.ASSIGNED,
+            description="Updated assignee",
+        ))
+        activity_fields.discard("assigned_to_id")
+    if "ai_suggestions" in activity_fields:
+        # Detect checklist changes
+        old_checklist = (original_snapshot.get("ai_suggestions") or {}).get("checklist", []) if isinstance(original_snapshot.get("ai_suggestions"), dict) else []
+        new_checklist = (task.ai_suggestions or {}).get("checklist", []) if isinstance(task.ai_suggestions, dict) else []
+        old_count = len(old_checklist)
+        new_count = len(new_checklist)
+        old_done = sum(1 for i in old_checklist if isinstance(i, dict) and i.get("checked"))
+        new_done = sum(1 for i in new_checklist if isinstance(i, dict) and i.get("checked"))
+        if new_count != old_count:
+            if new_count > old_count:
+                desc = f"Added a sub-task ({new_count} total)"
+            else:
+                desc = f"Removed a sub-task ({new_count} total)"
+        elif new_done != old_done:
+            desc = f"Completed a sub-task ({new_done}/{new_count})"
+        else:
+            desc = f"Updated sub-tasks"
+        auth.db.add(TaskActivity(
+            task_id=task.id, user_id=auth.user_id,
+            activity_type=ActivityType.UPDATED,
+            description=desc,
+            new_value={"subtasks_done": new_done, "subtasks_total": new_count},
+        ))
+        activity_fields.discard("ai_suggestions")
+    remaining = activity_fields - TASK_ACTIVITY_SUPPRESSED_FIELDS
+    if remaining:
+        auth.db.add(TaskActivity(
+            task_id=task.id, user_id=auth.user_id,
+            activity_type=ActivityType.UPDATED,
+            description=f"Updated {', '.join(sorted(remaining))}",
+            old_value={k: original_snapshot.get(k) for k in remaining if k in original_snapshot},
+            new_value={
+                k: (priority_value if k == "priority" else _normalize_activity_value(getattr(task, k)))
+                for k in remaining
+            },
+        ))
 
     await auth.db.commit()
     await auth.db.refresh(task)
@@ -409,29 +553,44 @@ async def update_task(
     plot_info = {"id": str(task.plot_id), "name": plot.name if plot else ""}
     task_info = {"id": str(task.id), "title": task.title, "status": str(task.status)}
 
-    await emit_event(
-        db=auth.db, event_type="task.updated", plot_id=task.plot_id,
-        task_id=task.id, user_id=auth.user_id,
-        payload={"task": task_info, "plot": plot_info, "changed_fields": list(update_data.keys())},
-    )
-    if status_changed:
+    if changed:
         await emit_event(
-            db=auth.db, event_type="task.status_changed", plot_id=task.plot_id,
+            db=auth.db, event_type="task.updated", plot_id=task.plot_id,
             task_id=task.id, user_id=auth.user_id,
-            payload={"task": task_info, "plot": plot_info, "new_status": str(task.status)},
+            payload={"task": task_info, "plot": plot_info, "changed_fields": sorted(changed)},
         )
+        if status_changed:
+            await emit_event(
+                db=auth.db, event_type="task.status_changed", plot_id=task.plot_id,
+                task_id=task.id, user_id=auth.user_id,
+                payload={"task": task_info, "plot": plot_info, "new_status": str(task.status)},
+            )
 
     # Capture edit signals for agent memory (fire-and-forget, never blocks)
     try:
         from app.services.agent_memory import capture_task_edit
+        effective_update_data = {
+            field: update_data[field]
+            for field in changed_column_fields
+            if field in update_data
+        }
+        if priority_changed:
+            effective_update_data["priority"] = priority_value
         stored = await capture_task_edit(
             db=auth.db, user_id=auth.user_id, plot_id=task.plot_id,
-            original_data=original_snapshot, updated_data=update_data,
+            original_data=original_snapshot, updated_data=effective_update_data,
         )
         if stored > 0:
             await auth.db.commit()
     except Exception:
         pass
+
+    result = await auth.db.execute(
+        select(Task)
+        .options(*TASK_EAGER_OPTIONS)
+        .where(Task.id == task.id)
+    )
+    task = result.scalar_one()
 
     return task_to_response(task)
 
@@ -542,34 +701,34 @@ async def restore_task(
 # ACTIVITIES
 # =============================================================================
 
-@router.get("/tasks/{task_id}/activities", response_model=List[TaskActivityResponse])
+@router.get("/tasks/{task_id}/activities", response_model=TaskActivityPageResponse)
 async def list_task_activities(
     task: TaskDep,
     auth: AuthContext = Depends(require_auth),
+    limit: int = Query(50, ge=1, le=200),
+    cursor: Optional[str] = None,
 ):
-    """List activities for a task."""
-    result = await auth.db.execute(
-        select(TaskActivity)
-        .where(TaskActivity.task_id == task.id)
-        .order_by(TaskActivity.created_at.desc())
+    """List activities for a task with cursor pagination."""
+    cursor_data = _parse_activity_cursor(cursor) if cursor else None
+    query = _apply_activity_cursor(
+        select(TaskActivity).where(TaskActivity.task_id == task.id),
+        cursor_data,
     )
+    query = query.order_by(TaskActivity.created_at.desc(), TaskActivity.id.desc()).limit(limit + 1)
+    result = await auth.db.execute(query)
     activities = result.scalars().all()
+    has_more = len(activities) > limit
+    page_activities = activities[:limit]
+    next_cursor = None
+    if has_more and page_activities:
+        last_activity = page_activities[-1]
+        next_cursor = _encode_activity_cursor(last_activity.created_at, last_activity.id)
 
-    return [
-        TaskActivityResponse(
-            id=a.id,
-            task_id=a.task_id,
-            user_id=a.user_id,
-            activity_type=a.activity_type,
-            description=a.description,
-            old_value=a.old_value,
-            new_value=a.new_value,
-            metadata=a.extra_data or {},
-            created_at=a.created_at,
-            updated_at=a.updated_at,
-        )
-        for a in activities
-    ]
+    return TaskActivityPageResponse(
+        entries=[_task_activity_to_response(a) for a in page_activities],
+        has_more=has_more,
+        next_cursor=next_cursor,
+    )
 
 
 # =============================================================================
@@ -613,6 +772,12 @@ async def add_dependency(
     # Create dependency
     dep = TaskDependency(task_id=task.id, depends_on_id=data.depends_on_id)
     auth.db.add(dep)
+    auth.db.add(TaskActivity(
+        task_id=task.id, user_id=auth.user_id,
+        activity_type=ActivityType.DEPENDENCY_ADDED,
+        description=f"Added dependency on \"{target_task.title}\"",
+        new_value={"depends_on_id": str(data.depends_on_id), "depends_on_title": target_task.title},
+    ))
 
     # Auto date cascade
     if target_task.due_date and task.due_date and task.due_date <= target_task.due_date:
@@ -663,5 +828,13 @@ async def remove_dependency(
     if not dep:
         raise HTTPException(status_code=404, detail="Dependency not found")
 
+    # Get target task title for the activity description
+    target_result = await auth.db.execute(select(Task.title).where(Task.id == depends_on_id))
+    target_title = target_result.scalar_one_or_none() or "Unknown"
+    auth.db.add(TaskActivity(
+        task_id=task.id, user_id=auth.user_id,
+        activity_type=ActivityType.UPDATED,
+        description=f"Removed dependency on \"{target_title}\"",
+    ))
     await auth.db.delete(dep)
     await auth.db.commit()

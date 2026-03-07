@@ -2,9 +2,10 @@
 // HOME PAGE — Prompt box + Recents
 // =============================================================================
 
-import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
+import { useState, useRef, useEffect, useCallback } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { usePlotLibraryStore } from '@/stores/plot-library-store'
+import { useAuthStore } from '@/stores/auth-store'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -15,9 +16,11 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { SparkIcon, ChevronDownIcon } from '@/components/icons'
 import { cn } from '@/lib/utils'
-import { CATEGORIES, TAGLINES, COMPLEXITY_OPTIONS } from '@/data'
+import { CATEGORIES, COMPLEXITY_OPTIONS, getTemplateById } from '@/data'
+import { getStarterPlaybook } from '@/data/starter-playbooks'
 import type { Complexity } from '@/data'
 import {
+  Sparkles,
   FileText,
   Calendar,
   MoreHorizontal,
@@ -103,6 +106,20 @@ function formatRelativeTime(dateStr: string): string {
   return date.toLocaleDateString()
 }
 
+function getDefaultIntent(useCase?: string | null): string {
+  switch (useCase) {
+    case 'mvp-build':
+      return 'build'
+    case 'product-launch':
+    case 'growth-campaign':
+      return 'launch'
+    case 'client-delivery':
+      return 'organize'
+    default:
+      return 'build'
+  }
+}
+
 // =============================================================================
 // HOME PAGE
 // =============================================================================
@@ -110,6 +127,7 @@ function formatRelativeTime(dateStr: string): string {
 export function HomePage() {
   const navigate = useNavigate()
   const location = useLocation()
+  const user = useAuthStore((state) => state.user)
 
   const {
     recentPlots,
@@ -121,17 +139,21 @@ export function HomePage() {
   } = usePlotLibraryStore()
 
   // Check if coming from templates
-  const templateName = location.state?.templateName as string | undefined
+  const templateId = location.state?.templateId as string | undefined
+  const selectedTemplate = getTemplateById(templateId)
+  const templateName = selectedTemplate?.name || (location.state?.templateName as string | undefined)
+  const starterPrompt = location.state?.starterPrompt as string | undefined
+  const starterUseCase = (location.state?.starterUseCase as string | undefined) || selectedTemplate?.useCase || user?.useCase
+  const recommendedPlaybook = getStarterPlaybook(starterUseCase)
+  const defaultIntent = getDefaultIntent(starterUseCase)
 
-  const [value, setValue] = useState(templateName ? `Create a ${templateName}` : '')
+  const [value, setValue] = useState(starterPrompt || selectedTemplate?.prompt || (templateName ? `Create a ${templateName}` : ''))
   const [complexity, setComplexity] = useState<Complexity>('auto')
-  const [expandedIntent, setExpandedIntent] = useState<string | null>(null)
   const [isFocused, setIsFocused] = useState(false)
   const [isVisible, setIsVisible] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [expandedIntent, setExpandedIntent] = useState<string | null>(defaultIntent)
   const inputRef = useRef<HTMLTextAreaElement>(null)
-
-  const tagline = useMemo(() => TAGLINES[Math.floor(Math.random() * TAGLINES.length)], [])
 
   useEffect(() => {
     fetchRecentPlots()
@@ -145,6 +167,20 @@ export function HomePage() {
       clearTimeout(focusTimer)
     }
   }, [])
+
+  useEffect(() => {
+    if (starterPrompt) {
+      setValue(starterPrompt)
+    } else if (selectedTemplate?.prompt) {
+      setValue(selectedTemplate.prompt)
+    } else if (templateName) {
+      setValue(`Create a ${templateName}`)
+    }
+  }, [starterPrompt, selectedTemplate?.prompt, templateName])
+
+  useEffect(() => {
+    setExpandedIntent(defaultIntent)
+  }, [defaultIntent])
 
   const handleSubmit = () => {
     if (value.trim() && !isSubmitting) {
@@ -195,11 +231,18 @@ export function HomePage() {
           {/* Prompt Section */}
           <div className="text-center">
             <h1 className="display-title mb-3">
-              What do you want to plot?
+              What are you shipping next?
             </h1>
             <p className="display-subtitle mb-8 max-w-[480px] mx-auto">
-              {tagline}
+              Start from a proven launch, build, campaign, or client delivery motion, then make it your own.
             </p>
+
+            {templateName && (
+              <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 text-xs text-muted-foreground">
+                Using template:
+                <span className="font-medium text-foreground">{templateName}</span>
+              </div>
+            )}
 
             {/* Input */}
             <div
@@ -215,7 +258,7 @@ export function HomePage() {
                 onFocus={() => setIsFocused(true)}
                 onBlur={() => setIsFocused(false)}
                 onKeyDown={handleKeyDown}
-                placeholder="Launch a product, plan a trip, write a book, prep for a certification..."
+                placeholder="Plan a product launch, MVP build, growth campaign, or client delivery workflow..."
                 rows={2}
                 className="w-full bg-transparent border-none outline-hidden text-foreground text-sm leading-relaxed px-4 py-3 resize-none placeholder:text-muted-foreground"
               />
@@ -238,75 +281,80 @@ export function HomePage() {
               </div>
             </div>
 
-            {/* Intent category pills */}
-            <div className="mt-4">
-              <div className="flex flex-wrap justify-center gap-1.5">
-                {CATEGORIES.map((cat) => {
-                  const Icon = cat.icon
-                  const isExpanded = expandedIntent === cat.value
+            <div className="mt-3 text-left">
+              <div className="mb-2 flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                <Sparkles className="h-3.5 w-3.5 text-primary" />
+                Explore more examples
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {CATEGORIES.map((category) => {
+                  const Icon = category.icon
+                  const isExpanded = expandedIntent === category.value
+
                   return (
                     <button
-                      key={cat.value}
-                      onClick={() => {
-                        if (isExpanded) {
-                          setExpandedIntent(null)
-                        } else {
-                          setExpandedIntent(cat.value)
-                        }
-                      }}
+                      key={category.value}
+                      type="button"
+                      onClick={() => setExpandedIntent(isExpanded ? null : category.value)}
                       className={cn(
-                        'flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs transition-all duration-150',
-                        'border',
+                        'flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs transition-all duration-150',
                         isExpanded
                           ? 'bg-foreground text-background border-foreground font-medium'
                           : 'bg-transparent text-muted-foreground border-border hover:border-border-hover hover:text-foreground'
                       )}
                     >
-                      <Icon className="w-3 h-3" />
-                      {cat.label}
+                      <Icon className="h-3 w-3" />
+                      {category.label}
                     </button>
                   )
                 })}
               </div>
-            </div>
 
-            {/* Expanded examples panel */}
-            {expandedIntent && (() => {
-              const cat = CATEGORIES.find(c => c.value === expandedIntent)
-              if (!cat) return null
-              const Icon = cat.icon
-              return (
-                <div className="mt-3 border border-border rounded-xl bg-card overflow-hidden animate-in">
-                  <div className="flex items-center justify-between px-4 py-3 border-b border-border">
-                    <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-                      <Icon className="w-4 h-4" />
-                      {cat.label}
-                    </div>
-                    <button
-                      onClick={() => setExpandedIntent(null)}
-                      className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                  <div>
-                    {cat.examples.map((example, i) => (
+              {expandedIntent && (() => {
+                const category = CATEGORIES.find((item) => item.value === expandedIntent)
+                if (!category) return null
+                const Icon = category.icon
+
+                return (
+                  <div className="mt-3 overflow-hidden rounded-xl border border-border bg-card animate-in">
+                    <div className="flex items-center justify-between border-b border-border px-4 py-3">
+                      <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                        <Icon className="h-4 w-4" />
+                        {category.label}
+                      </div>
                       <button
-                        key={i}
-                        onClick={() => {
-                          setValue(example)
-                          setExpandedIntent(null)
-                          inputRef.current?.focus()
-                        }}
-                        className="w-full text-left px-4 py-3 text-sm text-muted-foreground hover:text-foreground hover:bg-accent transition-colors border-b border-border last:border-b-0"
+                        type="button"
+                        onClick={() => setExpandedIntent(null)}
+                        className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                       >
-                        {example}
+                        <X className="h-3.5 w-3.5" />
                       </button>
-                    ))}
+                    </div>
+                    <div>
+                      {category.examples.map((example) => (
+                        <button
+                          key={example}
+                          type="button"
+                          onClick={() => {
+                            setValue(example)
+                            inputRef.current?.focus()
+                          }}
+                          className="w-full border-b border-border px-4 py-3 text-left text-sm text-muted-foreground transition-colors last:border-b-0 hover:bg-accent hover:text-foreground"
+                        >
+                          {example}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              )
-            })()}
+                )
+              })()}
+
+              {recommendedPlaybook && (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {recommendedPlaybook.audience}
+                </p>
+              )}
+            </div>
           </div>
 
           {/* Recents Section — max 4 */}

@@ -15,8 +15,9 @@ from sqlalchemy import select
 
 from app.core.auth_context import AuthContext, require_auth
 from app.models.artifact import Artifact
-from app.models.task import Task
+from app.models.task import Task, TaskActivity
 from app.models.plot import Plot
+from app.models.enum import ActivityType
 from app.endpoints.dependencies import TaskDep, TaskWriteDep, ArtifactDep, ArtifactWriteDep, PlotDep, _plot_access_filter, _plot_write_filter
 from app.schemas import (
     ArtifactCreate,
@@ -216,6 +217,13 @@ async def create_artifact(
         created_by_id=auth.user_id,
     )
     auth.db.add(artifact)
+    auth.db.add(TaskActivity(
+        task_id=task.id,
+        user_id=auth.user_id,
+        activity_type=ActivityType.ARTIFACT_ADDED,
+        description=f"Added artifact \"{data.title}\"",
+        new_value={"artifact_type": data.artifact_type.value, "title": data.title},
+    ))
     await auth.db.flush()
     await auth.db.commit()
     await auth.db.refresh(artifact)
@@ -267,6 +275,12 @@ async def delete_artifact(
     auth: AuthContext = Depends(require_auth),
 ):
     """Delete an artifact."""
+    auth.db.add(TaskActivity(
+        task_id=artifact.task_id,
+        user_id=auth.user_id,
+        activity_type=ActivityType.ARTIFACT_ADDED,
+        description=f"Removed artifact \"{artifact.title}\"",
+    ))
     await auth.db.delete(artifact)
     await auth.db.commit()
 

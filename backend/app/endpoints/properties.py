@@ -16,7 +16,8 @@ from app.models.property_definition import PropertyDefinition
 from app.models.select_option import SelectOption
 from app.models.property_value import PropertyValue
 from app.models.multi_select_value import MultiSelectValue
-from app.models.task import Task
+from app.models.task import Task, TaskActivity
+from app.models.enum import ActivityType
 from app.models.plot import Plot
 from app.endpoints.dependencies import (
     PlotDep,
@@ -43,6 +44,14 @@ from app.schemas.property import (
 )
 
 router = APIRouter()
+PROPERTY_VALUE_FIELDS = (
+    "value_text",
+    "value_number",
+    "value_date",
+    "value_bool",
+    "value_option_id",
+    "value_user_id",
+)
 
 
 # =============================================================================
@@ -100,6 +109,63 @@ def propdef_to_response(pd: PropertyDefinition) -> PropertyDefinitionResponse:
         created_at=pd.created_at,
         updated_at=pd.updated_at,
     )
+
+
+async def _property_display_value(db, pv: PropertyValue | None, prop_def: PropertyDefinition) -> str | None:
+    """Return a human-readable display string for a property value."""
+    if pv is None:
+        return None
+    if pv.value_option_id:
+        result = await db.execute(
+            select(SelectOption.label).where(SelectOption.id == pv.value_option_id)
+        )
+        label = result.scalar_one_or_none()
+        return label or "Unknown"
+    if pv.value_user_id is not None:
+        from app.models.user.user import User
+        result = await db.execute(
+            select(User.full_name, User.email).where(User.id == pv.value_user_id)
+        )
+        row = result.one_or_none()
+        if row:
+            return row[0] or row[1]
+        return "Unknown user"
+    if pv.value_text is not None:
+        return pv.value_text
+    if pv.value_number is not None:
+        return str(pv.value_number)
+    if pv.value_date is not None:
+        return str(pv.value_date)
+    if pv.value_bool is not None:
+        return "Yes" if pv.value_bool else "No"
+    return None
+
+
+def _property_value_state(pv: PropertyValue | None) -> dict[str, object | None]:
+    return {
+        field: getattr(pv, field) if pv else None
+        for field in PROPERTY_VALUE_FIELDS
+    }
+
+
+def _dedupe_uuid_list(values: list[UUID]) -> list[UUID]:
+    deduped: list[UUID] = []
+    seen: set[UUID] = set()
+    for value in values:
+        if value in seen:
+            continue
+        seen.add(value)
+        deduped.append(value)
+    return deduped
+
+
+async def _option_labels(db, option_ids: list[UUID]) -> list[str]:
+    if not option_ids:
+        return []
+    result = await db.execute(
+        select(SelectOption.label).where(SelectOption.id.in_(option_ids))
+    )
+    return [row[0] for row in result.all()]
 
 
 # =============================================================================
@@ -374,6 +440,10 @@ async def set_property_value(
         )
     )
     pv = result.scalar_one_or_none()
+    original_state = _property_value_state(pv)
+
+    # Capture old display value before mutation
+    old_display = await _property_display_value(auth.db, pv, prop_def) if pv else None
 
     if pv:
         for field, value in fields.items():
@@ -386,13 +456,33 @@ async def set_property_value(
         )
         auth.db.add(pv)
 
+    # Flush so pv has its values set for display resolution
+    await auth.db.flush()
+
+    # Capture new display value
+    new_display = await _property_display_value(auth.db, pv, prop_def)
+    value_changed = original_state != _property_value_state(pv)
+
     # Dual-write: sync system properties to task columns (priority excluded — property-only)
-    if prop_def.system_key in ("status", "due_date", "assigned_to"):
+    if value_changed and prop_def.system_key in ("status", "due_date", "assigned_to"):
         from app.services.system_properties import sync_property_to_task_column
         await sync_property_to_task_column(
             db=auth.db, task=task, prop_def=prop_def,
             value_data=fields,
         )
+
+    # Log activity with old/new display values
+    if value_changed:
+        activity_old = {"property": prop_def.name, "display": old_display} if old_display else None
+        activity_new: dict = {"property": prop_def.name, "property_id": str(prop_def.id), "display": new_display}
+        auth.db.add(TaskActivity(
+            task_id=task.id,
+            user_id=auth.user_id,
+            activity_type=ActivityType.UPDATED,
+            description=f"Changed {prop_def.name}",
+            old_value=activity_old,
+            new_value=activity_new,
+        ))
 
     await auth.db.commit()
     await auth.db.refresh(pv)
@@ -423,8 +513,28 @@ async def clear_property_value(
         )
     )
     pv = result.scalar_one_or_none()
+    old_display = await _property_display_value(auth.db, pv, prop_def) if pv else None
     if pv:
         await auth.db.delete(pv)
+
+    multi_result = await auth.db.execute(
+        select(MultiSelectValue.option_id).where(
+            MultiSelectValue.task_id == task.id,
+            MultiSelectValue.property_id == prop_def.id,
+        )
+    )
+    existing_option_ids = [row[0] for row in multi_result.all()]
+    if old_display is None and existing_option_ids:
+        labels = await _option_labels(auth.db, existing_option_ids)
+        old_display = ", ".join(labels) if labels else None
+
+    task_value_changed = False
+    if prop_def.system_key == "status":
+        task_value_changed = task.status != "todo"
+    elif prop_def.system_key == "due_date":
+        task_value_changed = task.due_date is not None
+    elif prop_def.system_key == "assigned_to":
+        task_value_changed = task.assigned_to_id is not None
 
     # Dual-write: if this is a system property, clear the task column
     if prop_def.system_key == "status":
@@ -442,6 +552,16 @@ async def clear_property_value(
             MultiSelectValue.property_id == prop_def.id,
         )
     )
+
+    value_changed = pv is not None or bool(existing_option_ids) or task_value_changed
+    if value_changed:
+        auth.db.add(TaskActivity(
+            task_id=task.id,
+            user_id=auth.user_id,
+            activity_type=ActivityType.UPDATED,
+            description=f"Cleared {prop_def.name}",
+            old_value={"property": prop_def.name, "display": old_display} if old_display else {"property": prop_def.name},
+        ))
 
     await auth.db.commit()
 
@@ -464,35 +584,60 @@ async def set_multi_select_values(
             detail="This endpoint is only for multi_select properties",
         )
 
-    # Delete existing multi-select values for this task+property
-    await auth.db.execute(
-        sql_delete(MultiSelectValue).where(
+    option_ids = _dedupe_uuid_list(data.option_ids)
+    existing_result = await auth.db.execute(
+        select(MultiSelectValue.option_id).where(
             MultiSelectValue.task_id == task.id,
             MultiSelectValue.property_id == prop_def.id,
         )
     )
+    existing_option_ids = [row[0] for row in existing_result.all()]
+    value_changed = set(existing_option_ids) != set(option_ids)
 
-    # Insert new rows
-    for opt_id in data.option_ids:
-        msv = MultiSelectValue(
-            task_id=task.id,
-            property_id=prop_def.id,
-            option_id=opt_id,
+    if value_changed:
+        # Delete existing multi-select values for this task+property
+        await auth.db.execute(
+            sql_delete(MultiSelectValue).where(
+                MultiSelectValue.task_id == task.id,
+                MultiSelectValue.property_id == prop_def.id,
+            )
         )
-        auth.db.add(msv)
+
+        # Insert new rows
+        for opt_id in option_ids:
+            msv = MultiSelectValue(
+                task_id=task.id,
+                property_id=prop_def.id,
+                option_id=opt_id,
+            )
+            auth.db.add(msv)
+
+    # Load option labels for activity log
+    old_labels = await _option_labels(auth.db, existing_option_ids) if value_changed else []
+    new_labels = await _option_labels(auth.db, option_ids)
+
+    if value_changed:
+        auth.db.add(TaskActivity(
+            task_id=task.id,
+            user_id=auth.user_id,
+            activity_type=ActivityType.UPDATED,
+            description=f"Changed {prop_def.name}",
+            old_value={"property": prop_def.name, "display": ", ".join(old_labels) if old_labels else None} if old_labels else None,
+            new_value={"property": prop_def.name, "display": ", ".join(new_labels) if new_labels else None},
+        ))
 
     await auth.db.commit()
 
     # Load the options for response
     result = await auth.db.execute(
         select(SelectOption).where(
-            SelectOption.id.in_(data.option_ids)
+            SelectOption.id.in_(option_ids)
         )
     )
     options = result.scalars().all()
 
     return MultiSelectValueResponse(
         property_id=prop_def.id,
-        option_ids=data.option_ids,
+        option_ids=option_ids,
         options=[option_to_response(o) for o in options],
     )

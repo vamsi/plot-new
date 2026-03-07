@@ -7,9 +7,16 @@ Wraps a single MCP server connection. Handles connect, tool discovery, and tool 
 import logging
 import re
 from dataclasses import dataclass, field
+from typing import Any
 
-from mcp import ClientSession
-from mcp.client.streamable_http import streamablehttp_client
+try:
+    from mcp import ClientSession
+    from mcp.client.streamable_http import streamablehttp_client
+    _MCP_IMPORT_ERROR: ModuleNotFoundError | None = None
+except ModuleNotFoundError as exc:
+    ClientSession = Any  # type: ignore[assignment]
+    streamablehttp_client = None
+    _MCP_IMPORT_ERROR = exc
 
 logger = logging.getLogger("app.ai.mcp.client")
 
@@ -56,6 +63,11 @@ class MCPClient:
 
     async def connect(self) -> list[MCPToolDefinition]:
         """Connect to the MCP server and discover available tools."""
+        if _MCP_IMPORT_ERROR is not None:
+            raise RuntimeError(
+                "MCP support is unavailable because the optional 'mcp' dependency is not installed"
+            ) from _MCP_IMPORT_ERROR
+
         try:
             if self.config.transport == "sse":
                 from mcp.client.sse import sse_client

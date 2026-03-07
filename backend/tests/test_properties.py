@@ -3,11 +3,12 @@ import uuid
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.user.user import User
 from app.models.plot import Plot
-from app.models.task import Task
+from app.models.task import Task, TaskActivity
 from app.models.property_definition import PropertyDefinition
 from app.models.select_option import SelectOption
 from app.models.plot_collaborator import PlotCollaborator
@@ -426,6 +427,45 @@ class TestSetPropertyValue:
         assert resp2.status_code == 200
         assert resp2.json()["value_text"] == "Second"
 
+    async def test_setting_same_value_twice_does_not_add_second_activity(
+        self,
+        client: AsyncClient,
+        db: AsyncSession,
+        test_user: User,
+        test_plot: Plot,
+        test_task: Task,
+    ):
+        """Repeating the same property value should not append another activity row."""
+        prop = await _create_property_via_api(
+            client, test_plot.id, test_user,
+            name="Stable Notes",
+            property_type="text",
+        )
+
+        first = await client.put(
+            f"/api/tasks/{test_task.id}/properties/{prop['id']}",
+            json={"value_text": "No change"},
+            headers=auth_headers(test_user),
+        )
+        assert first.status_code == 200
+
+        first_count = await db.execute(
+            select(TaskActivity).where(TaskActivity.task_id == test_task.id)
+        )
+        assert len(first_count.scalars().all()) == 1
+
+        second = await client.put(
+            f"/api/tasks/{test_task.id}/properties/{prop['id']}",
+            json={"value_text": "No change"},
+            headers=auth_headers(test_user),
+        )
+        assert second.status_code == 200
+
+        second_count = await db.execute(
+            select(TaskActivity).where(TaskActivity.task_id == test_task.id)
+        )
+        assert len(second_count.scalars().all()) == 1
+
 
 # =============================================================================
 # DELETE /api/tasks/{task_id}/properties/{property_id} -- clear value
@@ -474,3 +514,78 @@ class TestClearPropertyValue:
             headers=auth_headers(test_user),
         )
         assert resp.status_code == 204
+
+    async def test_clear_nonexistent_value_does_not_add_activity(
+        self,
+        client: AsyncClient,
+        db: AsyncSession,
+        test_user: User,
+        test_plot: Plot,
+        test_task: Task,
+    ):
+        """Clearing a value that does not exist should not create activity noise."""
+        prop = await _create_property_via_api(
+            client, test_plot.id, test_user,
+            name="Still Empty",
+            property_type="text",
+        )
+
+        resp = await client.delete(
+            f"/api/tasks/{test_task.id}/properties/{prop['id']}",
+            headers=auth_headers(test_user),
+        )
+        assert resp.status_code == 204
+
+        activities = await db.execute(
+            select(TaskActivity).where(TaskActivity.task_id == test_task.id)
+        )
+        assert activities.scalars().all() == []
+
+
+class TestMultiSelectActivityNoise:
+    """Tests that multi-select no-ops do not create duplicate activity rows."""
+
+    async def test_setting_same_multi_select_values_twice_does_not_add_activity(
+        self,
+        client: AsyncClient,
+        db: AsyncSession,
+        test_user: User,
+        test_plot: Plot,
+        test_task: Task,
+    ):
+        prop = await _create_property_via_api(
+            client,
+            test_plot.id,
+            test_user,
+            name="Tags",
+            property_type="multi_select",
+            options=[
+                {"value": "alpha", "label": "Alpha", "color": "#111111"},
+                {"value": "beta", "label": "Beta", "color": "#222222"},
+            ],
+        )
+        option_ids = [prop["options"][0]["id"], prop["options"][1]["id"]]
+
+        first = await client.put(
+            f"/api/tasks/{test_task.id}/properties/{prop['id']}/multi",
+            json={"option_ids": option_ids},
+            headers=auth_headers(test_user),
+        )
+        assert first.status_code == 200
+
+        first_count = await db.execute(
+            select(TaskActivity).where(TaskActivity.task_id == test_task.id)
+        )
+        assert len(first_count.scalars().all()) == 1
+
+        second = await client.put(
+            f"/api/tasks/{test_task.id}/properties/{prop['id']}/multi",
+            json={"option_ids": list(reversed(option_ids))},
+            headers=auth_headers(test_user),
+        )
+        assert second.status_code == 200
+
+        second_count = await db.execute(
+            select(TaskActivity).where(TaskActivity.task_id == test_task.id)
+        )
+        assert len(second_count.scalars().all()) == 1

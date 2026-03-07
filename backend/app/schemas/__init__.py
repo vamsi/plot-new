@@ -35,6 +35,7 @@ from app.schemas.task import (
     TaskListResponse,
     TaskListWithContext,
     TaskActivityResponse,
+    TaskActivityPageResponse,
     TaskDependencyUpdate,
     DependencyInfo,
     AddDependencyRequest,
@@ -70,6 +71,16 @@ from app.schemas.integration import (
     IntegrationInstanceResponse,
     WebhookDeliveryResponse,
     TestEventRequest,
+)
+from app.schemas.task_comment import (
+    CommentCreate,
+    CommentUpdate,
+    CommentResponse,
+    CommentAuthor,
+    AgentCommentCreate,
+    TimelineResponse,
+    ActivityEntry,
+    CommentEntry,
 )
 from app.schemas.property import (
     PropertyDefinitionResponse,
@@ -116,6 +127,7 @@ __all__ = [
     "TaskListResponse",
     "TaskListWithContext",
     "TaskActivityResponse",
+    "TaskActivityPageResponse",
     "TaskDependencyUpdate",
     "DependencyInfo",
     "AddDependencyRequest",
@@ -149,6 +161,15 @@ __all__ = [
     "PropertyValueSet",
     "PropertyValueResponse",
     "PropertyReorderItem",
+    # Comment
+    "CommentCreate",
+    "CommentUpdate",
+    "CommentResponse",
+    "CommentAuthor",
+    "AgentCommentCreate",
+    "TimelineResponse",
+    "ActivityEntry",
+    "CommentEntry",
     # Integration
     "IntegrationProviderResponse",
     "IntegrationProviderListResponse",

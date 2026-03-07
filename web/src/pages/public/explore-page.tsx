@@ -2,15 +2,15 @@
 // EXPLORE PAGE — Public gallery of shared plots
 // =============================================================================
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Search, Clock, LayoutGrid, Eye, Loader2, Sparkles } from 'lucide-react'
+import { ArrowRight, Clock, Eye, LayoutGrid, Loader2, Search, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Logo, SparkIcon } from '@/components/icons'
 import { api } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth-store'
-import { CATEGORIES } from '@/data'
+import { CATEGORIES, getStarterPlaybook } from '@/data'
 import { toast } from 'sonner'
 import type { ExplorePlot } from '@/types'
 
@@ -43,6 +43,11 @@ const INTENT_COLORS: Record<string, string> = {
 }
 
 const PAGE_SIZE = 20
+const EXPLORE_USE_CASE_BY_TAB: Record<string, string> = {
+  build: 'mvp-build',
+  launch: 'product-launch',
+  organize: 'client-delivery',
+}
 
 // =============================================================================
 // PLOT CARD
@@ -154,25 +159,26 @@ export function ExplorePage() {
   const [search, setSearch] = useState('')
   const [searchInput, setSearchInput] = useState('')
 
-  // Get the backend intents for the selected tab
-  const activeTab = CATEGORY_TABS.find(t => t.value === selectedTab)
-  const activeIntents = activeTab?.backendIntents || []
+  const activeTab = useMemo(
+    () => CATEGORY_TABS.find((tab) => tab.value === selectedTab) ?? CATEGORY_TABS[0],
+    [selectedTab]
+  )
+  const activeIntents = activeTab.backendIntents
+  const intentParam = activeIntents[0]
+  const signupUseCase = EXPLORE_USE_CASE_BY_TAB[selectedTab] || 'product-launch'
+  const signupPlaybook = getStarterPlaybook(signupUseCase)
+  const signupHref = useMemo(() => {
+    const params = new URLSearchParams({ source: 'explore' })
+    params.set('use_case', signupUseCase)
+    return `/signup?${params.toString()}`
+  }, [signupUseCase])
 
-  const fetchPlots = useCallback(async (reset = false) => {
-    const isInitial = reset || plots.length === 0
+  const fetchPlots = useCallback(async ({ offset = 0, reset = false }: { offset?: number; reset?: boolean } = {}) => {
+    const isInitial = reset || offset === 0
     if (isInitial) setLoading(true)
     else setLoadingMore(true)
 
     try {
-      const offset = reset ? 0 : plots.length
-      // Pass the first backend intent for the API filter
-      // The API filters by single intent; for multi-intent tabs we pass the first one
-      // and let the server return results (backend intents overlap naturally)
-      const intentParam = activeIntents.length === 1
-        ? activeIntents[0]
-        : activeIntents.length > 1
-          ? activeIntents[0]
-          : undefined
       const result = await api.getExplorePlots({
         intent: intentParam,
         search: search || undefined,
@@ -191,25 +197,24 @@ export function ExplorePage() {
       setLoading(false)
       setLoadingMore(false)
     }
-  }, [activeIntents, search, plots.length])
+  }, [intentParam, search])
 
   // Fetch on filter change
   useEffect(() => {
     setPlots([])
     setHasMore(true)
-    fetchPlots(true)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedTab, search])
+    void fetchPlots({ reset: true, offset: 0 })
+  }, [fetchPlots])
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault()
     setSearch(searchInput)
   }
 
-  // Client-side filter: for multi-intent tabs, filter plots by any matching backend intent
-  const displayPlots = activeIntents.length > 1
-    ? plots.filter(p => !p.intent || activeIntents.includes(p.intent))
-    : plots
+  const displayPlots = useMemo(
+    () => (activeIntents.length > 1 ? plots.filter((plot) => !plot.intent || activeIntents.includes(plot.intent)) : plots),
+    [activeIntents, plots]
+  )
 
   return (
     <div className="min-h-dvh bg-background">
@@ -229,12 +234,12 @@ export function ExplorePage() {
             </Button>
           ) : (
             <div className="flex items-center gap-2">
-              <Button variant="ghost" size="sm" onClick={() => navigate('/login')}>
+              <Button variant="ghost" size="sm" onClick={() => navigate('/login?source=explore')}>
                 Log in
               </Button>
-              <Button size="sm" onClick={() => navigate('/signup')} className="gap-1.5">
+              <Button size="sm" onClick={() => navigate(signupHref)} className="gap-1.5">
                 <SparkIcon size={14} />
-                Get Started
+                Start with {signupPlaybook?.label || 'Launch'}
               </Button>
             </div>
           )}
@@ -243,10 +248,34 @@ export function ExplorePage() {
 
       {/* Hero */}
       <div className="max-w-6xl mx-auto px-5 pt-10 pb-6">
-        <h1 className="text-2xl font-bold text-foreground">Explore Plots</h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          Discover AI-generated plots from the community. Use any as a template for your own.
+        <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground">
+          <Sparkles className="h-3.5 w-3.5" />
+          Public workflows teams can borrow and adapt
+        </div>
+        <h1 className="mt-4 text-3xl font-semibold text-foreground">See how teams structure work that actually ships</h1>
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
+          Explore launch plans, builds, campaigns, and operating workflows from the community. Open one to learn the shape,
+          then start your own with the same motion instead of beginning from zero.
         </p>
+
+        <div className="mt-5 flex flex-wrap gap-2">
+          <div className="rounded-full bg-muted px-3 py-1.5 text-xs text-muted-foreground">Launch execution</div>
+          <div className="rounded-full bg-muted px-3 py-1.5 text-xs text-muted-foreground">MVP build plans</div>
+          <div className="rounded-full bg-muted px-3 py-1.5 text-xs text-muted-foreground">Campaign systems</div>
+          <div className="rounded-full bg-muted px-3 py-1.5 text-xs text-muted-foreground">Client delivery</div>
+        </div>
+
+        {!isAuthenticated && (
+          <div className="mt-5 flex flex-wrap gap-3">
+            <Button onClick={() => navigate(signupHref)} className="gap-2">
+              Start with {signupPlaybook?.label || 'Product Launch'}
+              <ArrowRight className="size-4" />
+            </Button>
+            <Button variant="outline" onClick={() => navigate('/templates')}>
+              Browse templates
+            </Button>
+          </div>
+        )}
 
         {/* Search */}
         <form onSubmit={handleSearch} className="mt-5 flex gap-2 max-w-md">
@@ -309,7 +338,7 @@ export function ExplorePage() {
               <div className="flex justify-center mt-8">
                 <Button
                   variant="outline"
-                  onClick={() => fetchPlots(false)}
+                  onClick={() => void fetchPlots({ offset: plots.length })}
                   disabled={loadingMore}
                 >
                   {loadingMore ? (
@@ -335,14 +364,14 @@ export function ExplorePage() {
             <span className="text-sm font-semibold text-foreground">Plot</span>
           </div>
           <p className="text-muted-foreground text-sm mb-5">
-            Describe any goal. Get a real plot with tasks and deadlines.
+            Stop starting from scratch. Take a proven launch or build workflow and turn it into your own execution plan.
           </p>
           <Link
-            to={isAuthenticated ? '/' : '/signup'}
+            to={isAuthenticated ? '/' : signupHref}
             className="inline-flex items-center gap-2 px-5 py-2.5 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:opacity-90 transition-opacity"
           >
             <SparkIcon size={14} />
-            Create your own plot
+            Start with {signupPlaybook?.label || 'Product Launch'}
           </Link>
         </div>
       </div>

@@ -10,6 +10,7 @@ import { TaskDetails } from './task-details'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { useActivePlotStore } from '@/stores/active-plot-store'
+import { useCommentStore } from '@/stores/comment-store'
 import { Loader2, Trash2 } from 'lucide-react'
 import type { Task, Artifact, TaskDetail, DependencyInfo } from '@/types'
 
@@ -122,6 +123,9 @@ export function InlineTaskDetail({
     if ('status' in updates) apiUpdates.status = updates.status
     if ('priority' in updates) apiUpdates.priority = updates.priority
     if ('dueDate' in updates) apiUpdates.due_date = updates.dueDate || null
+    if ('checklist' in updates) {
+      apiUpdates.ai_suggestions = buildChecklistUpdate(task.ai_suggestions, updates.checklist || [])
+    }
     if (Object.keys(apiUpdates).length === 0) return
 
     // Optimistic local update
@@ -132,6 +136,7 @@ export function InlineTaskDetail({
       const updatedTask = await api.updateTask(taskId, apiUpdates)
       setTask(updatedTask)
       useActivePlotStore.getState().updateTask(taskId, updatedTask)
+      useCommentStore.getState().refreshTimeline()
     } catch {
       toast.error('Failed to update task')
       setTask(task)
@@ -226,5 +231,19 @@ export function InlineTaskDetail({
   )
 }
 
+/**
+ * Build `ai_suggestions` update payload from task-detail checklist edits.
+ * Shared by InlineTaskDetail, TaskDetailPanel, and TaskFullPage.
+ */
+function buildChecklistUpdate(
+  currentSuggestions: Record<string, unknown> | null | undefined,
+  checklist: Array<{ text: string; checked: boolean }>,
+): Record<string, unknown> {
+  return {
+    ...(currentSuggestions || {}) as Record<string, unknown>,
+    checklist: checklist.map(item => ({ title: item.text, checked: item.checked })),
+  }
+}
+
 // Export helpers for external use
-export { taskToTaskDetail }
+export { taskToTaskDetail, buildChecklistUpdate }

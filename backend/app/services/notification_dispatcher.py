@@ -36,6 +36,7 @@ EVENT_NOTIFICATION_MAP: dict[str, str] = {
     "task.trashed": NotificationType.COLLABORATOR_ACTIVITY,
     "task.deleted": NotificationType.COLLABORATOR_ACTIVITY,
     "collaborator.added": NotificationType.COLLABORATOR_JOINED,
+    "comment.created": NotificationType.COMMENT_ADDED,
 }
 
 
@@ -107,6 +108,73 @@ async def _dispatch(db: AsyncSession, event_id: UUID, plot_id: UUID, event_type:
                 action_url=action_url,
             )
         await db.commit()
+        return
+
+    # Special case: comment.created — notify mentioned users + parent comment author
+    if event_type == "comment.created":
+        mentioned_ids = payload.get("mentioned_user_ids", [])
+        parent_comment_id = payload.get("parent_comment_id")
+        recipients_set: set[UUID] = set()
+        allowed_recipients = set(await _get_plot_recipients(db, plot_id, exclude_user_id=None))
+
+        # Mentioned users
+        for uid_str in mentioned_ids:
+            try:
+                recipients_set.add(UUID(uid_str))
+            except (ValueError, TypeError):
+                pass
+
+        # Parent comment author (reply notification)
+        if parent_comment_id:
+            from app.models.task_comment import TaskComment
+            parent_result = await db.execute(
+                select(TaskComment.user_id).where(TaskComment.id == UUID(parent_comment_id))
+            )
+            parent_author_id = parent_result.scalar_one_or_none()
+            if parent_author_id:
+                recipients_set.add(parent_author_id)
+
+        # Agent comments → also notify task assignee + plot owner
+        if payload.get("author_type") == "agent":
+            from app.models.task import Task
+
+            if task_id:
+                assignee_result = await db.execute(
+                    select(Task.assigned_to_id).where(Task.id == task_id)
+                )
+                assignee_id = assignee_result.scalar_one_or_none()
+                if assignee_id:
+                    recipients_set.add(assignee_id)
+
+            owner_result = await db.execute(
+                select(Plot.created_by_id).where(Plot.id == plot_id)
+            )
+            owner_id = owner_result.scalar_one_or_none()
+            if owner_id:
+                recipients_set.add(owner_id)
+
+        recipients_set.intersection_update(allowed_recipients)
+
+        # Exclude actor
+        if actor_id:
+            recipients_set.discard(actor_id)
+
+        for user_id in recipients_set:
+            await _create_notification_if_new(
+                db,
+                user_id=user_id,
+                plot_id=plot_id,
+                task_id=task_id,
+                actor_id=actor_id,
+                notif_type=notif_type,
+                title=title,
+                body=body,
+                action_label=action_label,
+                action_url=action_url,
+            )
+
+        if recipients_set:
+            await db.commit()
         return
 
     # For all other events: notify all users with plot access except the actor
@@ -185,6 +253,24 @@ def _build_notification_info(
             f"You were added to {plot_name}",
             f"You've been invited to collaborate on \"{plot_name}\".",
             "View plot",
+        )
+
+    if event_type == "comment.created":
+        author_type = payload.get("author_type", "user")
+        if author_type == "agent":
+            return (
+                NotificationType.COMMENT_ADDED,
+                f"Agent update on {task_title}",
+                f"Agent posted an update on \"{task_title}\".",
+                "View comment",
+            )
+        body_preview = payload.get("body_preview", "")
+        snippet = body_preview[:80] + "..." if len(body_preview) > 80 else body_preview
+        return (
+            NotificationType.COMMENT_ADDED,
+            f"New comment on {task_title}",
+            snippet or "Someone commented.",
+            "View comment",
         )
 
     return None

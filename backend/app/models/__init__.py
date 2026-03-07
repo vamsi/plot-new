@@ -8,6 +8,8 @@ from app.models.enum import (
     MessageRole,
     CollaboratorRole,
     PropertyType,
+    AuthorType,
+    ContentType,
 )
 from app.models.user import User, UserTokenAccount, UserCreditAccount, CreditTransaction
 from app.models.plot import Plot
@@ -30,6 +32,8 @@ from app.models.domain_event import DomainEvent
 from app.models.webhook_delivery import WebhookDelivery
 from app.models.agent_memory import AgentMemory
 from app.models.notification import Notification, NotificationType
+from app.models.task_comment import TaskComment
+from app.models.comment_reaction import CommentReaction
 
 __all__ = [
     # Base
@@ -44,6 +48,8 @@ __all__ = [
     "CollaboratorRole",
     "PropertyType",
     "NotificationType",
+    "AuthorType",
+    "ContentType",
     # User
     "User",
     "UserTokenAccount",
@@ -68,6 +74,8 @@ __all__ = [
     "ArtifactVersion",
     "Asset",
     "Notification",
+    "TaskComment",
+    "CommentReaction",
     # LLM
     "LLMUsage",
     "LLMPromptTemplate",

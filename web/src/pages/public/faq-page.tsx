@@ -3,7 +3,6 @@
 // =============================================================================
 
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
 import { Header } from '@/components/header'
 import { ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -26,7 +25,7 @@ const FAQS = [
       },
       {
         q: 'Who is Plot for?',
-        a: 'Plot is designed for anyone who needs to plan projects: entrepreneurs, product managers, marketers, event planners, freelancers, and teams of all sizes. If you have a goal and need a roadmap to achieve it, Plot can help.',
+        a: 'Plot is especially strong for product, growth, delivery, and founder-led teams that need to turn launches, builds, and campaigns into execution-ready plans. It can handle broader planning too, but the highest-value workflows are the ones with real coordination cost.',
       },
     ],
   },
@@ -47,7 +46,7 @@ const FAQS = [
       },
       {
         q: 'Can I collaborate with my team?',
-        a: 'Yes. Team and Enterprise plans include collaboration features. You can invite team members to workspaces, assign tasks, and work together on plans in real-time.',
+        a: 'Yes. You can invite collaborators to shared plots, assign work, and keep everyone aligned around the same plan. If you need help rolling Plot out across a larger team, contact us.',
       },
     ],
   },
@@ -56,19 +55,19 @@ const FAQS = [
     questions: [
       {
         q: 'Is there a free plan?',
-        a: 'Yes. Our free plan includes up to 3 plans per workspace with basic AI generation. It\'s perfect for individuals getting started or trying out the platform.',
+        a: 'Yes. Every new account starts with 5,000 free credits so you can generate a real plot, refine it, and test artifacts before paying.',
       },
       {
-        q: 'What\'s included in the Pro plan?',
-        a: 'Pro includes unlimited plans, advanced AI generation, custom templates, priority support, and export to all formats. It\'s ideal for professionals who need more power and flexibility.',
+        q: 'How does billing work?',
+        a: 'Plot uses credit packs for AI-heavy actions like generation, chat, artifact creation, research, and progress analysis. You start with free credits, then buy more only when you need them.',
       },
       {
-        q: 'Can I change plans later?',
-        a: 'Yes. You can upgrade or downgrade your plan at any time. If you upgrade, you\'ll be charged the prorated difference. If you downgrade, the change takes effect at your next billing cycle.',
+        q: 'What happens when I run out of credits?',
+        a: 'Your existing plots stay available. When you want to keep using AI features, you can buy another credit pack and continue where you left off.',
       },
       {
-        q: 'Do you offer refunds?',
-        a: 'We offer a 14-day money-back guarantee on all paid plans. If you\'re not satisfied, contact support within 14 days of your purchase for a full refund.',
+        q: 'Can my team buy larger volumes?',
+        a: 'Yes. If you are coordinating multiple launches, clients, or internal workstreams, reach out and we can help with higher-volume buying and onboarding support.',
       },
     ],
   },
@@ -77,11 +76,11 @@ const FAQS = [
     questions: [
       {
         q: 'Is my data secure?',
-        a: 'Yes. We use industry-standard encryption for data in transit and at rest. Your plans and workspace data are private by default and only accessible to you and your team members.',
+        a: 'Yes. We use industry-standard encryption for data in transit and at rest. Your plots are private by default and only accessible to the people you share them with.',
       },
       {
         q: 'Do you use my data to train AI models?',
-        a: 'No. We do not use your plans or any workspace content to train AI models. Your data remains private and is only used to provide the service.',
+        a: 'No. We do not use your plots or shared content to train AI models. Your data is used to provide the service itself, not to train foundation models.',
       },
     ],
   },
@@ -157,12 +156,12 @@ export function FaqPage() {
             <p className="text-sm text-muted-foreground mb-4">
               Can't find the answer you're looking for? We're here to help.
             </p>
-            <Link
-              to="/login"
+            <a
+              href="mailto:feedback@plane.so?subject=Plot%20support"
               className="text-sm text-primary hover:underline"
             >
-              Contact Support
-            </Link>
+              Contact support
+            </a>
           </div>
         </div>
       </main>

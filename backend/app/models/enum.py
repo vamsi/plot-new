@@ -87,3 +87,20 @@ class PropertyType(str, enum.Enum):
     CHECKBOX = "checkbox"
     URL = "url"
     PERSON = "person"
+
+
+class AuthorType(str, enum.Enum):
+    """Who authored a comment."""
+    USER = "user"
+    AGENT = "agent"
+    SYSTEM = "system"
+
+
+class ContentType(str, enum.Enum):
+    """Type of comment content — determines frontend renderer."""
+    TEXT = "text"
+    AGENT_UPDATE = "agent_update"
+    AGENT_SUGGESTION = "agent_suggestion"
+    AGENT_SUMMARY = "agent_summary"
+    AGENT_BLOCKER = "agent_blocker"
+    AGENT_ACTION_RESULT = "agent_action_result"

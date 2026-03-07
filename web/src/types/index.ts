@@ -154,6 +154,7 @@ export interface Task {
   blocked_by?: DependencyInfo[]
   blocking?: DependencyInfo[]
   artifact_count?: number
+  comment_count?: number
   last_ai_message?: string
   properties: Record<string, PropertyValueData>
   created_at: string
@@ -1027,4 +1028,91 @@ export interface CommunicationOutput {
   content: string
   audience: string
   key_points: string[]
+}
+
+// =============================================================================
+// COMMENT & TIMELINE TYPES
+// =============================================================================
+
+export type AuthorType = 'user' | 'agent' | 'system'
+export type CommentContentType = 'text' | 'agent_update' | 'agent_suggestion' | 'agent_summary' | 'agent_blocker' | 'agent_action_result'
+
+export interface ReactionGroup {
+  emoji: string
+  count: number
+  user_ids: string[]
+  has_reacted: boolean
+}
+
+export interface CommentAuthor {
+  id?: string
+  email?: string
+  full_name?: string
+  avatar_url?: string
+  author_type: AuthorType
+}
+
+export interface TaskComment {
+  id: string
+  body: string
+  body_html?: string
+  author_type: AuthorType
+  content_type: CommentContentType
+  structured_data?: Record<string, unknown>
+  mentioned_user_ids: string[]
+  mentions_agent: boolean
+  parent_comment_id?: string
+  deleted_at?: string
+  task_id: string
+  user_id?: string
+  author?: CommentAuthor
+  reply_count: number
+  replies: TaskComment[]
+  reactions: ReactionGroup[]
+  created_at: string
+  updated_at: string
+}
+
+export interface TimelineActivity {
+  id: string
+  type: 'activity'
+  task_id: string
+  user_id?: string
+  activity_type: string
+  description?: string
+  old_value?: Record<string, unknown>
+  new_value?: Record<string, unknown>
+  extra_data: Record<string, unknown>
+  created_at: string
+  updated_at: string
+}
+
+export interface TimelineComment {
+  id: string
+  type: 'comment'
+  body: string
+  body_html?: string
+  author_type: AuthorType
+  content_type: CommentContentType
+  structured_data?: Record<string, unknown>
+  mentioned_user_ids: string[]
+  mentions_agent: boolean
+  parent_comment_id?: string
+  deleted_at?: string
+  task_id: string
+  user_id?: string
+  author?: CommentAuthor
+  reply_count: number
+  replies: TaskComment[]
+  reactions: ReactionGroup[]
+  created_at: string
+  updated_at: string
+}
+
+export type TimelineEntry = TimelineActivity | TimelineComment
+
+export interface TimelineResponse {
+  entries: TimelineEntry[]
+  has_more: boolean
+  next_cursor?: string
 }

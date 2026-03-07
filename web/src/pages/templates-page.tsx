@@ -7,8 +7,8 @@ import { useNavigate } from 'react-router-dom'
 import { AppLayout } from '@/components/app-layout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Search, Sparkles } from 'lucide-react'
-import { TEMPLATE_CATEGORIES, TEMPLATES } from '@/data'
+import { ArrowRight, Search, Sparkles } from 'lucide-react'
+import { TEMPLATE_CATEGORIES, TEMPLATES, getStarterPlaybook, getTemplateById } from '@/data'
 
 // =============================================================================
 // COMPONENT
@@ -19,6 +19,7 @@ export function TemplatesPage() {
 
   const [search, setSearch] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('all')
+  const focusedTemplates = TEMPLATES.filter((template) => template.useCase).slice(0, 4)
 
   const filteredTemplates = TEMPLATES.filter((t) => {
     const matchesCategory = selectedCategory === 'all' || t.category === selectedCategory
@@ -29,8 +30,16 @@ export function TemplatesPage() {
     return matchesCategory && matchesSearch
   })
 
-  const handleUseTemplate = (_templateId: string, templateName: string) => {
-    navigate('/', { state: { templateName } })
+  const handleUseTemplate = (templateId: string, templateName: string) => {
+    const template = getTemplateById(templateId)
+    navigate('/', {
+      state: {
+        templateId,
+        templateName,
+        starterUseCase: template?.useCase,
+        starterPrompt: template?.prompt,
+      },
+    })
   }
 
   return (
@@ -39,7 +48,28 @@ export function TemplatesPage() {
         {/* Page Header */}
         <div className="mb-6">
           <h1 className="text-2xl font-semibold">Templates</h1>
-          <p className="text-muted-foreground">Start with a pre-built plot structure</p>
+          <p className="text-muted-foreground">Start from a launch, build, or campaign workflow that already has the right shape.</p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+          {focusedTemplates.map((template) => (
+            <button
+              key={template.id}
+              onClick={() => handleUseTemplate(template.id, template.name)}
+              className="rounded-2xl border border-border bg-card p-5 text-left hover:border-primary/40 hover:shadow-sm transition-all"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-sm font-medium text-foreground">{template.name}</div>
+                <ArrowRight className="h-4 w-4 text-muted-foreground" />
+              </div>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">{template.description}</p>
+              {template.useCase && (
+                <div className="mt-3 inline-flex rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-medium text-primary">
+                  {getStarterPlaybook(template.useCase)?.label}
+                </div>
+              )}
+            </button>
+          ))}
         </div>
 
         {/* Search and Filters */}
@@ -95,6 +125,11 @@ export function TemplatesPage() {
                       {template.popular && (
                         <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/10 text-primary font-medium">
                           Popular
+                        </span>
+                      )}
+                      {template.useCase && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground font-medium">
+                          {getStarterPlaybook(template.useCase)?.label}
                         </span>
                       )}
                     </div>
