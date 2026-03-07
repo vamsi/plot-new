@@ -17,15 +17,15 @@ const FAQS = [
     questions: [
       {
         q: 'What is Plot?',
-        a: 'Plot is an AI-powered planning tool that helps you create detailed, actionable plans for any project. Simply describe what you want to achieve, and Plot generates a complete plan with tasks, timelines, and dependencies.',
+        a: 'Plot is an autonomous execution platform where AI agents do real work. You describe missions — launches, builds, campaigns, operations — and agents break them into workstreams, generate artifacts, use tools, and keep executing.',
       },
       {
         q: 'Why was Plot created?',
-        a: 'We built Plot because creating comprehensive project plans is time-consuming and often overwhelming. Whether you\'re launching a startup, planning a marketing campaign, or organizing a team event, Plot helps you go from idea to actionable plan in minutes, not hours.',
+        a: 'Founders and small teams are drowning in execution. You know what needs to happen, but doing it takes all your time. Plot gives you AI agents that handle execution while you focus on strategy.',
       },
       {
         q: 'Who is Plot for?',
-        a: 'Plot is especially strong for product, growth, delivery, and founder-led teams that need to turn launches, builds, and campaigns into execution-ready plans. It can handle broader planning too, but the highest-value workflows are the ones with real coordination cost.',
+        a: 'Startup founders and small teams (2-20) who are wearing too many hats. If you\'re the founder who is also the marketer, PM, ops person, and content writer, Plot gives you agents for all of that.',
       },
     ],
   },
@@ -33,20 +33,24 @@ const FAQS = [
     category: 'Features',
     questions: [
       {
-        q: 'How does AI planning work?',
-        a: 'You describe your goal in natural language, and our AI analyzes your requirements to generate a structured plan. It breaks down your goal into actionable tasks, suggests timelines, identifies dependencies, and creates a visual roadmap you can customize.',
+        q: 'How does agent execution work?',
+        a: 'You describe a mission in plain language. Agents analyze the goal, break it into execution workstreams, assign themselves to tasks, generate artifacts like docs, briefs, and emails, and use tools to interact with external systems. You review output, redirect priorities, and agents keep shipping.',
       },
       {
-        q: 'Can I customize the generated plans?',
-        a: 'Yes. Every plan is fully editable. You can add, remove, or modify tasks, adjust timelines, change dependencies, and reorganize the structure. The AI gives you a starting point; you make it yours.',
+        q: 'Can I control what agents produce?',
+        a: 'Yes. Every mission is fully editable. You can add, remove, or modify tasks, redirect agents, change priorities, and reorganize the structure. Agents give you a running start; you steer the outcome.',
       },
       {
-        q: 'What templates are available?',
-        a: 'We offer templates for common use cases including product launches, marketing campaigns, startup MVPs, fundraising, team onboarding, and more. Templates give you a pre-built structure that you can customize to your needs.',
+        q: 'What mission types are available?',
+        a: 'We offer mission templates for launches, content engines, MVP builds, agent ops, team onboarding, and more. Templates give you a pre-built execution structure that agents start working on immediately.',
       },
       {
         q: 'Can I collaborate with my team?',
-        a: 'Yes. You can invite collaborators to shared plots, assign work, and keep everyone aligned around the same plan. If you need help rolling Plot out across a larger team, contact us.',
+        a: 'Yes. You can invite collaborators to shared plots, assign work, and keep everyone aligned around the same mission. If you need help rolling Plot out across a larger team, contact us.',
+      },
+      {
+        q: 'What are MCP tools?',
+        a: 'MCP (Model Context Protocol) tools let agents interact with external systems — sending messages, updating databases, pulling data from APIs, and more. This means agents don\'t just produce documents; they execute across your stack.',
       },
     ],
   },
@@ -55,19 +59,19 @@ const FAQS = [
     questions: [
       {
         q: 'Is there a free plan?',
-        a: 'Yes. Every new account starts with 5,000 free credits so you can generate a real plot, refine it, and test artifacts before paying.',
+        a: 'Yes. Every new account starts with 5,000 free credits so you can deploy agents on a real mission, see what they produce, and test artifacts before paying.',
       },
       {
         q: 'How does billing work?',
-        a: 'Plot uses credit packs for AI-heavy actions like generation, chat, artifact creation, research, and progress analysis. You start with free credits, then buy more only when you need them.',
+        a: 'Plot uses credit packs for agent execution — generation, artifact creation, tool usage, research, and progress analysis. You start with free credits, then buy more only when you need them.',
       },
       {
         q: 'What happens when I run out of credits?',
-        a: 'Your existing plots stay available. When you want to keep using AI features, you can buy another credit pack and continue where you left off.',
+        a: 'Your existing missions and artifacts stay available. When you want agents to keep executing, buy another credit pack and continue where you left off.',
       },
       {
         q: 'Can my team buy larger volumes?',
-        a: 'Yes. If you are coordinating multiple launches, clients, or internal workstreams, reach out and we can help with higher-volume buying and onboarding support.',
+        a: 'Yes. If you are running multiple missions, client engagements, or internal workstreams, reach out and we can help with higher-volume buying and onboarding support.',
       },
     ],
   },
@@ -76,11 +80,11 @@ const FAQS = [
     questions: [
       {
         q: 'Is my data secure?',
-        a: 'Yes. We use industry-standard encryption for data in transit and at rest. Your plots are private by default and only accessible to the people you share them with.',
+        a: 'Yes. We use industry-standard encryption for data in transit and at rest. Your missions are private by default and only accessible to the people you share them with.',
       },
       {
         q: 'Do you use my data to train AI models?',
-        a: 'No. We do not use your plots or shared content to train AI models. Your data is used to provide the service itself, not to train foundation models.',
+        a: 'No. We do not use your missions or shared content to train AI models. Your data is used to provide the service itself, not to train foundation models.',
       },
     ],
   },

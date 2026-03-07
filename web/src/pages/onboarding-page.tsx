@@ -74,7 +74,7 @@ export function OnboardingPage() {
     fullName: user?.name || '',
     role: '',
     useCase: starterUseCase || '',
-    firstOutput: 'task-breakdown',
+    firstOutput: 'agent-plan',
     referralSource: referralSourceHint || '',
     company: '',
     companySize: user?.companySize || '',
@@ -142,9 +142,9 @@ export function OnboardingPage() {
 
         <div className="space-y-6">
           <div>
-            <h1 className="text-2xl font-semibold">Set Plot up around what you need to ship.</h1>
+            <h1 className="text-2xl font-semibold">Set up your first agent mission.</h1>
             <p className="mt-2 text-muted-foreground">
-              Start with the motion you care about most. We&apos;ll use it to guide your first plan instead of dropping you onto a blank page.
+              Pick the mission that matters most. Agents start executing immediately instead of dropping you onto a blank page.
             </p>
           </div>
 
@@ -187,7 +187,7 @@ export function OnboardingPage() {
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm font-medium">What are you here to ship first?</label>
+              <label className="text-sm font-medium">What should agents execute first?</label>
               <div className="grid gap-2">
                 {STARTER_PLAYBOOKS.map((playbook) => {
                   const Icon = playbook.icon
@@ -342,7 +342,7 @@ export function OnboardingPage() {
               </>
             ) : (
               <>
-                Build my first plot
+                Deploy my first agents
                 <ArrowRight className="w-4 h-4 ml-2" />
               </>
             )}

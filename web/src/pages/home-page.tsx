@@ -108,12 +108,12 @@ function formatRelativeTime(dateStr: string): string {
 
 function getDefaultIntent(useCase?: string | null): string {
   switch (useCase) {
-    case 'mvp-build':
+    case 'ship-mvp':
       return 'build'
-    case 'product-launch':
-    case 'growth-campaign':
+    case 'launch-execution':
+    case 'content-engine':
       return 'launch'
-    case 'client-delivery':
+    case 'agent-ops':
       return 'organize'
     default:
       return 'build'

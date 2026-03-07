@@ -44,9 +44,9 @@ const INTENT_COLORS: Record<string, string> = {
 
 const PAGE_SIZE = 20
 const EXPLORE_USE_CASE_BY_TAB: Record<string, string> = {
-  build: 'mvp-build',
-  launch: 'product-launch',
-  organize: 'client-delivery',
+  build: 'ship-mvp',
+  launch: 'launch-execution',
+  organize: 'agent-ops',
 }
 
 // =============================================================================
@@ -165,7 +165,7 @@ export function ExplorePage() {
   )
   const activeIntents = activeTab.backendIntents
   const intentParam = activeIntents[0]
-  const signupUseCase = EXPLORE_USE_CASE_BY_TAB[selectedTab] || 'product-launch'
+  const signupUseCase = EXPLORE_USE_CASE_BY_TAB[selectedTab] || 'launch-execution'
   const signupPlaybook = getStarterPlaybook(signupUseCase)
   const signupHref = useMemo(() => {
     const params = new URLSearchParams({ source: 'explore' })
@@ -239,7 +239,7 @@ export function ExplorePage() {
               </Button>
               <Button size="sm" onClick={() => navigate(signupHref)} className="gap-1.5">
                 <SparkIcon size={14} />
-                Start with {signupPlaybook?.label || 'Launch'}
+                Start with {signupPlaybook?.label || 'Launch Execution'}
               </Button>
             </div>
           )}
@@ -250,12 +250,12 @@ export function ExplorePage() {
       <div className="max-w-6xl mx-auto px-5 pt-10 pb-6">
         <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground">
           <Sparkles className="h-3.5 w-3.5" />
-          Public workflows teams can borrow and adapt
+          Agent-powered workflows teams can borrow and adapt
         </div>
-        <h1 className="mt-4 text-3xl font-semibold text-foreground">See how teams structure work that actually ships</h1>
+        <h1 className="mt-4 text-3xl font-semibold text-foreground">See how teams deploy agents to ship real work</h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-          Explore launch plans, builds, campaigns, and operating workflows from the community. Open one to learn the shape,
-          then start your own with the same motion instead of beginning from zero.
+          Explore agent-powered launches, builds, campaigns, and operations from the community. Open one to see how agents
+          executed, then deploy your own with the same mission structure.
         </p>
 
         <div className="mt-5 flex flex-wrap gap-2">
@@ -268,7 +268,7 @@ export function ExplorePage() {
         {!isAuthenticated && (
           <div className="mt-5 flex flex-wrap gap-3">
             <Button onClick={() => navigate(signupHref)} className="gap-2">
-              Start with {signupPlaybook?.label || 'Product Launch'}
+              Start with {signupPlaybook?.label || 'Launch Execution'}
               <ArrowRight className="size-4" />
             </Button>
             <Button variant="outline" onClick={() => navigate('/templates')}>
@@ -364,14 +364,14 @@ export function ExplorePage() {
             <span className="text-sm font-semibold text-foreground">Plot</span>
           </div>
           <p className="text-muted-foreground text-sm mb-5">
-            Stop starting from scratch. Take a proven launch or build workflow and turn it into your own execution plan.
+            Stop starting from scratch. Deploy agents on a proven mission structure and start shipping immediately.
           </p>
           <Link
             to={isAuthenticated ? '/' : signupHref}
             className="inline-flex items-center gap-2 px-5 py-2.5 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:opacity-90 transition-opacity"
           >
             <SparkIcon size={14} />
-            Start with {signupPlaybook?.label || 'Product Launch'}
+            Start with {signupPlaybook?.label || 'Launch Execution'}
           </Link>
         </div>
       </div>

@@ -12,12 +12,12 @@ const PACKS = [
     name: 'Free Starter',
     price: '$0',
     unit: 'to start',
-    description: 'Best for trying Plot on a real workflow before you buy more usage.',
+    description: 'Best for deploying agents on a real mission before you buy more capacity.',
     highlight: '5,000 credits included on signup',
     features: [
-      'Generate and save your first execution-ready plot',
-      'Refine scope with AI chat and guided prompts',
-      'Share plots and explore public templates',
+      'Deploy agents on your first mission and see what they produce',
+      'Refine scope with agent chat and guided prompts',
+      'Share missions and explore community templates',
     ],
     cta: 'Start Free',
     href: '/signup',
@@ -27,12 +27,12 @@ const PACKS = [
     name: 'Pro Pack',
     price: '$20',
     unit: 'one-time',
-    description: 'Best for frequent launches, product work, and recurring campaign planning.',
+    description: 'Best for running multiple missions across launches, builds, and campaigns.',
     highlight: '25,000 credits',
     features: [
-      'Plan generation, refinements, and task-level AI chat',
+      'Agent execution, refinements, and task-level chat',
       'Artifact generation for briefs, docs, checklists, and emails',
-      'Progress insights and communication outputs',
+      'Progress reporting and automated status updates',
     ],
     cta: 'Start With Free Credits',
     href: '/signup',
@@ -42,11 +42,11 @@ const PACKS = [
     name: 'Scale Pack',
     price: '$50',
     unit: 'one-time',
-    description: 'Best for agencies, heavier teams, or multiple concurrent plots.',
+    description: 'Best for agencies, heavier teams, or running agents across multiple missions.',
     highlight: '100,000 credits',
     features: [
-      'Best effective price for high-volume AI usage',
-      'Use across launches, client delivery, and multiple workstreams',
+      'Best effective price for high-volume agent execution',
+      'Deploy agents across launches, client work, and parallel missions',
       'Credits never expire, so you can buy ahead of demand',
     ],
     cta: 'Buy When Ready',
@@ -57,18 +57,18 @@ const PACKS = [
 
 const HOW_IT_WORKS = [
   {
-    title: 'Start with free usage',
-    body: 'Every new account gets 5,000 credits so you can generate a real plot and see how the workflow fits your team.',
+    title: 'Deploy agents for free',
+    body: 'Every new account gets 5,000 credits. Deploy agents on a real mission and see what they produce before you spend a dollar.',
     icon: Sparkles,
   },
   {
-    title: 'Buy more only when needed',
-    body: 'Plot charges for AI-heavy actions like generation, artifact creation, research, and progress analysis. Editing your plots stays available.',
+    title: 'Buy capacity when agents prove value',
+    body: 'Credits power agent execution — generation, artifacts, tools, and reporting. Editing your missions stays available.',
     icon: Coins,
   },
   {
-    title: 'Scale with your team',
-    body: 'Use shared plots and collaboration today. If you need higher-volume buying or team onboarding help, talk to us.',
+    title: 'Scale execution with your team',
+    body: 'Use shared missions and collaboration today. If you need higher-volume agent capacity or team onboarding, talk to us.',
     icon: Users,
   },
 ] as const
@@ -83,14 +83,14 @@ export function PricingPage() {
           <div className="mx-auto max-w-2xl text-center">
             <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground">
               <Layers3 className="h-3.5 w-3.5" />
-              Pricing for teams that actually ship work
+              Pricing for teams that deploy agents
             </div>
             <h1 className="mt-4 text-4xl font-semibold tracking-tight text-foreground">
-              Start free, then buy AI capacity when Plot proves it can save time.
+              Start free. Buy agent capacity when they prove they can ship for you.
             </h1>
             <p className="mt-4 text-base leading-7 text-muted-foreground">
-              Plot already gives new users 5,000 free credits. When you need more generation,
-              artifacts, research, or updates, buy another pack. No monthly contract required.
+              Deploy agents on a real mission with 5,000 free credits. When you need more
+              execution, artifacts, and tools, buy another pack. No subscription, seats, or contracts.
             </p>
           </div>
 
@@ -146,8 +146,8 @@ export function PricingPage() {
             <div className="max-w-2xl">
               <h2 className="text-xl font-semibold text-foreground">How billing works</h2>
               <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                Plot is meant to earn trust first. The free allocation gets a team through real usage,
-                and packs let you scale AI-heavy work without forcing seats or subscriptions too early.
+                Plot earns trust before asking for money. The free allocation lets agents prove they
+                can ship for you, and packs let you scale execution without seats or subscriptions.
               </p>
             </div>
 

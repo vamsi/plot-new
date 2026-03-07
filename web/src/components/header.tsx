@@ -128,7 +128,7 @@ function LoggedInHeader() {
       inviteUrl.searchParams.set('referrer', user.id)
     }
 
-    const shareText = `Join me on Plot to run a ${invitePlaybook.label.toLowerCase()} workflow without starting from scratch.`
+    const shareText = `Join me on Plot — agents handle ${invitePlaybook.label.toLowerCase()} execution so we don't have to.`
 
     if (navigator.share) {
       try {
