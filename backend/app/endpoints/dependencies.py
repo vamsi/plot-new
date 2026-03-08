@@ -39,6 +39,10 @@ from app.models.integration_instance import IntegrationInstance
 from app.models.task_comment import TaskComment
 from app.models.custom_agent import CustomAgent
 from app.models.enum import CollaboratorRole
+from app.models.space import Space
+from app.models.space_section import SpaceSection
+from app.models.space_plot import SpacePlot
+from app.models.space_collaborator import SpaceCollaborator
 
 from app.lib.eager_loading import TASK_FULL, plot_property_options
 
@@ -104,7 +108,7 @@ async def _resolve_task_id(task_ref: str, db: AsyncSession) -> UUID:
 # =============================================================================
 
 def _plot_access_filter(user_id: UUID) -> list:
-    """WHERE clauses: user is owner OR collaborator."""
+    """WHERE clauses: user is owner OR collaborator OR has access via a space."""
     return [or_(
         Plot.created_by_id == user_id,
         Plot.id.in_(
@@ -112,11 +116,23 @@ def _plot_access_filter(user_id: UUID) -> list:
                 PlotCollaborator.user_id == user_id
             )
         ),
+        # Derived access: plot is in a space the user owns or collaborates on
+        Plot.id.in_(
+            select(SpacePlot.plot_id)
+            .join(Space, SpacePlot.space_id == Space.id)
+            .where(or_(
+                Space.created_by_id == user_id,
+                Space.id.in_(
+                    select(SpaceCollaborator.space_id)
+                    .where(SpaceCollaborator.user_id == user_id)
+                ),
+            ))
+        ),
     )]
 
 
 def _plot_write_filter(user_id: UUID) -> list:
-    """Same but requires owner or EDITOR collaborator."""
+    """Same but requires owner, EDITOR collaborator, or space-derived EDITOR access."""
     return [or_(
         Plot.created_by_id == user_id,
         Plot.id.in_(
@@ -124,6 +140,21 @@ def _plot_write_filter(user_id: UUID) -> list:
                 PlotCollaborator.user_id == user_id,
                 PlotCollaborator.role == CollaboratorRole.EDITOR,
             )
+        ),
+        # Derived write access: space owner or EDITOR space collaborator
+        Plot.id.in_(
+            select(SpacePlot.plot_id)
+            .join(Space, SpacePlot.space_id == Space.id)
+            .where(or_(
+                Space.created_by_id == user_id,
+                Space.id.in_(
+                    select(SpaceCollaborator.space_id)
+                    .where(
+                        SpaceCollaborator.user_id == user_id,
+                        SpaceCollaborator.role == CollaboratorRole.EDITOR,
+                    )
+                ),
+            ))
         ),
     )]
 
@@ -560,3 +591,162 @@ def require_credits(operation: str):
             )
 
     return Depends(_check)
+
+
+# =============================================================================
+# SPACE ACCESS FILTERS
+# =============================================================================
+
+def _space_access_filter(user_id: UUID) -> list:
+    """WHERE clauses: user is owner OR space collaborator."""
+    return [or_(
+        Space.created_by_id == user_id,
+        Space.id.in_(
+            select(SpaceCollaborator.space_id).where(
+                SpaceCollaborator.user_id == user_id
+            )
+        ),
+    )]
+
+
+def _space_write_filter(user_id: UUID) -> list:
+    """Same but requires owner or EDITOR space collaborator."""
+    return [or_(
+        Space.created_by_id == user_id,
+        Space.id.in_(
+            select(SpaceCollaborator.space_id).where(
+                SpaceCollaborator.user_id == user_id,
+                SpaceCollaborator.role == CollaboratorRole.EDITOR,
+            )
+        ),
+    )]
+
+
+# =============================================================================
+# SPACE DEPENDENCIES
+# =============================================================================
+
+async def _get_space(
+    space_id: UUID = Path(...),
+    auth: AuthContext = Depends(require_auth),
+) -> Space:
+    """Validate user has access to space."""
+    result = await auth.db.execute(
+        select(Space).where(
+            Space.id == space_id,
+            *_space_access_filter(auth.user_id),
+        )
+    )
+    space = result.scalar_one_or_none()
+    if not space:
+        raise HTTPException(status_code=404, detail="Space not found")
+    return space
+
+
+async def _get_space_write(
+    space_id: UUID = Path(...),
+    auth: AuthContext = Depends(require_auth),
+) -> Space:
+    """Validate user has write access to space."""
+    result = await auth.db.execute(
+        select(Space).where(
+            Space.id == space_id,
+            *_space_write_filter(auth.user_id),
+        )
+    )
+    space = result.scalar_one_or_none()
+    if not space:
+        raise HTTPException(status_code=404, detail="Space not found")
+    return space
+
+
+SpaceDep = Annotated[Space, Depends(_get_space)]
+SpaceWriteDep = Annotated[Space, Depends(_get_space_write)]
+
+
+# ── Space Section ──
+
+async def _get_space_section(
+    section_id: UUID = Path(...),
+    auth: AuthContext = Depends(require_auth),
+) -> SpaceSection:
+    """Validate section belongs to an accessible space."""
+    result = await auth.db.execute(
+        select(SpaceSection)
+        .join(Space, SpaceSection.space_id == Space.id)
+        .where(
+            SpaceSection.id == section_id,
+            *_space_access_filter(auth.user_id),
+        )
+    )
+    section = result.scalar_one_or_none()
+    if not section:
+        raise HTTPException(status_code=404, detail="Section not found")
+    return section
+
+
+async def _get_space_section_write(
+    section_id: UUID = Path(...),
+    auth: AuthContext = Depends(require_auth),
+) -> SpaceSection:
+    """Validate section belongs to a writable space."""
+    result = await auth.db.execute(
+        select(SpaceSection)
+        .join(Space, SpaceSection.space_id == Space.id)
+        .where(
+            SpaceSection.id == section_id,
+            *_space_write_filter(auth.user_id),
+        )
+    )
+    section = result.scalar_one_or_none()
+    if not section:
+        raise HTTPException(status_code=404, detail="Section not found")
+    return section
+
+
+SpaceSectionDep = Annotated[SpaceSection, Depends(_get_space_section)]
+SpaceSectionWriteDep = Annotated[SpaceSection, Depends(_get_space_section_write)]
+
+
+# ── Space Collaborator ──
+
+async def _get_space_collaborator(
+    collaborator_id: UUID = Path(..., alias="collaborator_id"),
+    auth: AuthContext = Depends(require_auth),
+) -> SpaceCollaborator:
+    """Validate space collaborator belongs to an accessible space."""
+    result = await auth.db.execute(
+        select(SpaceCollaborator)
+        .join(Space, SpaceCollaborator.space_id == Space.id)
+        .where(
+            SpaceCollaborator.id == collaborator_id,
+            *_space_access_filter(auth.user_id),
+        )
+    )
+    collab = result.scalar_one_or_none()
+    if not collab:
+        raise HTTPException(status_code=404, detail="Collaborator not found")
+    return collab
+
+
+async def _get_space_collaborator_write(
+    collaborator_id: UUID = Path(..., alias="collaborator_id"),
+    auth: AuthContext = Depends(require_auth),
+) -> SpaceCollaborator:
+    """Validate space collaborator belongs to a writable space."""
+    result = await auth.db.execute(
+        select(SpaceCollaborator)
+        .join(Space, SpaceCollaborator.space_id == Space.id)
+        .where(
+            SpaceCollaborator.id == collaborator_id,
+            *_space_write_filter(auth.user_id),
+        )
+    )
+    collab = result.scalar_one_or_none()
+    if not collab:
+        raise HTTPException(status_code=404, detail="Collaborator not found")
+    return collab
+
+
+SpaceCollaboratorDep = Annotated[SpaceCollaborator, Depends(_get_space_collaborator)]
+SpaceCollaboratorWriteDep = Annotated[SpaceCollaborator, Depends(_get_space_collaborator_write)]

@@ -57,6 +57,13 @@ import type {
   CreateAgentData,
   UpdateAgentData,
   AgentExecution,
+  Space,
+  SpaceListItem,
+  SpaceSection,
+  SpacePlotInfo,
+  SpaceCollaborator,
+  CreateSpaceData,
+  UpdateSpaceData,
 } from '@/types'
 
 // =============================================================================
@@ -1992,6 +1999,108 @@ class ApiClient {
     if (params?.offset) query.set('offset', String(params.offset))
     const qs = query.toString()
     return this.request<AgentExecution[]>(`/agents/${agentId}/executions${qs ? `?${qs}` : ''}`)
+  }
+
+  // ===========================================================================
+  // SPACES
+  // ===========================================================================
+
+  async getSpaces(): Promise<SpaceListItem[]> {
+    return this.request<SpaceListItem[]>('/spaces')
+  }
+
+  async getSpace(spaceId: string): Promise<Space> {
+    return this.request<Space>(`/spaces/${spaceId}`)
+  }
+
+  async createSpace(data: CreateSpaceData): Promise<Space> {
+    return this.request<Space>('/spaces', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  }
+
+  async updateSpace(spaceId: string, data: UpdateSpaceData): Promise<Space> {
+    return this.request<Space>(`/spaces/${spaceId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    })
+  }
+
+  async deleteSpace(spaceId: string): Promise<void> {
+    await this.request(`/spaces/${spaceId}`, { method: 'DELETE' })
+  }
+
+  async toggleSpaceFavorite(spaceId: string): Promise<Space> {
+    return this.request<Space>(`/spaces/${spaceId}/favorite`, { method: 'POST' })
+  }
+
+  // Sections
+  async createSection(spaceId: string, data: { name: string; position?: number }): Promise<SpaceSection> {
+    return this.request<SpaceSection>(`/spaces/${spaceId}/sections`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  }
+
+  async updateSection(sectionId: string, data: { name?: string; position?: number }): Promise<SpaceSection> {
+    return this.request<SpaceSection>(`/sections/${sectionId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    })
+  }
+
+  async deleteSection(sectionId: string): Promise<void> {
+    await this.request(`/sections/${sectionId}`, { method: 'DELETE' })
+  }
+
+  async reorderSections(spaceId: string, sections: Array<{ id: string; position: number }>): Promise<void> {
+    await this.request(`/spaces/${spaceId}/sections/reorder`, {
+      method: 'POST',
+      body: JSON.stringify({ sections }),
+    })
+  }
+
+  // Plot membership
+  async addPlotToSpace(spaceId: string, data: { plot_id: string; section_id?: string; position?: number }): Promise<SpacePlotInfo> {
+    return this.request<SpacePlotInfo>(`/spaces/${spaceId}/plots`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  }
+
+  async movePlotInSpace(spaceId: string, plotId: string, data: { section_id?: string | null; position?: number }): Promise<SpacePlotInfo> {
+    return this.request<SpacePlotInfo>(`/spaces/${spaceId}/plots/${plotId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    })
+  }
+
+  async removePlotFromSpace(spaceId: string, plotId: string): Promise<void> {
+    await this.request(`/spaces/${spaceId}/plots/${plotId}`, { method: 'DELETE' })
+  }
+
+  // Space collaborators
+  async getSpaceCollaborators(spaceId: string): Promise<SpaceCollaborator[]> {
+    return this.request<SpaceCollaborator[]>(`/spaces/${spaceId}/collaborators`)
+  }
+
+  async addSpaceCollaborator(spaceId: string, data: { email: string; role?: string }): Promise<SpaceCollaborator> {
+    return this.request<SpaceCollaborator>(`/spaces/${spaceId}/collaborators`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  }
+
+  async updateSpaceCollaborator(spaceId: string, collaboratorId: string, data: { role: string }): Promise<SpaceCollaborator> {
+    return this.request<SpaceCollaborator>(`/spaces/${spaceId}/collaborators/${collaboratorId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    })
+  }
+
+  async removeSpaceCollaborator(spaceId: string, collaboratorId: string): Promise<void> {
+    await this.request(`/spaces/${spaceId}/collaborators/${collaboratorId}`, { method: 'DELETE' })
   }
 }
 

@@ -42,6 +42,7 @@ import {
   Loader,
   Bell,
   Bot,
+  Layers,
 } from 'lucide-react'
 import { usePWAInstall } from '@/hooks/use-pwa-install'
 import { useGenerationStore } from '@/stores/generation-store'
@@ -90,6 +91,7 @@ export function AppSidebar({ onNavigate, inSheet }: AppSidebarProps = {}) {
   const isTasks = location.pathname === '/tasks' || location.pathname.startsWith('/tasks/')
   const isArtifacts = location.pathname === '/artifacts'
   const isGenerations = location.pathname === '/generations'
+  const isSpaces = location.pathname.startsWith('/spaces')
   const isAgents = location.pathname.startsWith('/agents')
   const isNotifications = location.pathname === '/notifications'
   const notifUnreadCount = useNotificationStore((s) => s.unreadCount)
@@ -258,6 +260,13 @@ export function AppSidebar({ onNavigate, inSheet }: AppSidebarProps = {}) {
               collapsed={effectiveCollapsed}
               active={isArtifacts}
               onClick={() => goTo('/artifacts')}
+            />
+            <NavItem
+              icon={Layers}
+              label="Spaces"
+              collapsed={effectiveCollapsed}
+              active={isSpaces}
+              onClick={() => goTo('/spaces')}
             />
             <NavItem
               icon={Loader}

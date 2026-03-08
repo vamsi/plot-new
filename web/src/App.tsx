@@ -33,6 +33,8 @@ const GenerationsPage = lazy(() => import('@/pages/generations-page').then(m => 
 const NotificationsPage = lazy(() => import('@/pages/notifications-page').then(m => ({ default: m.NotificationsPage })))
 const AgentsPage = lazy(() => import('@/pages/agents-page').then(m => ({ default: m.AgentsPage })))
 const AgentDetailPage = lazy(() => import('@/pages/agent-detail-page').then(m => ({ default: m.AgentDetailPage })))
+const SpacesPage = lazy(() => import('@/pages/spaces-page').then(m => ({ default: m.SpacesPage })))
+const SpacePage = lazy(() => import('@/pages/space-page').then(m => ({ default: m.SpacePage })))
 
 // Public pages (no auth required) - in pages/public/
 const PublicTemplatesPage = lazy(() => import('@/pages/public/templates-page').then(m => ({ default: m.TemplatesPage })))
@@ -146,6 +148,8 @@ function App() {
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/agents" element={<AgentsPage />} />
             <Route path="/agents/:agentId" element={<AgentDetailPage />} />
+            <Route path="/spaces" element={<SpacesPage />} />
+            <Route path="/spaces/:spaceId" element={<SpacePage />} />
             <Route path="/usage" element={<UsagePage />} />
             <Route path="/billing" element={<BillingPage />} />
             <Route path="/plots/:plotId" element={<PlotPage />} />

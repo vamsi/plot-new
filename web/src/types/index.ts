@@ -1181,3 +1181,95 @@ export interface TimelineResponse {
   has_more: boolean
   next_cursor?: string
 }
+
+// =============================================================================
+// SPACE TYPES
+// =============================================================================
+
+export interface SpacePlotInfo {
+  id: string
+  plot_id: string
+  section_id: string | null
+  position: number
+  name: string
+  slug: string
+  key: string
+  description?: string
+  icon?: string
+  total_tasks: number
+  completed_tasks: number
+  created_at: string
+  updated_at: string
+}
+
+export interface SpaceSection {
+  id: string
+  name: string
+  position: number
+  space_id: string
+  plots: SpacePlotInfo[]
+  created_at: string
+  updated_at: string
+}
+
+export interface Space {
+  id: string
+  name: string
+  slug: string
+  description?: string
+  icon?: string
+  cover_image_url?: string
+  is_favorite: boolean
+  settings?: Record<string, unknown>
+  created_by_id: string
+  created_by_name?: string
+  created_by_avatar_url?: string
+  sections: SpaceSection[]
+  unsectioned_plots: SpacePlotInfo[]
+  collaborator_count: number
+  plot_count: number
+  created_at: string
+  updated_at: string
+}
+
+export interface SpaceListItem {
+  id: string
+  name: string
+  slug: string
+  description?: string
+  icon?: string
+  cover_image_url?: string
+  is_favorite: boolean
+  created_by_id: string
+  plot_count: number
+  collaborator_count: number
+  created_at: string
+  updated_at: string
+}
+
+export interface SpaceCollaborator {
+  id: string
+  space_id: string
+  user_id: string | null
+  email: string
+  role: CollaboratorRole
+  added_by_id?: string
+  is_pending: boolean
+  user: CollaboratorUser | null
+  created_at: string
+  updated_at: string
+}
+
+export interface CreateSpaceData {
+  name: string
+  description?: string
+  icon?: string
+}
+
+export interface UpdateSpaceData {
+  name?: string
+  description?: string
+  icon?: string
+  cover_image_url?: string
+  settings?: Record<string, unknown>
+}

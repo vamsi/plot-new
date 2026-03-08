@@ -35,6 +35,11 @@ from app.models.notification import Notification, NotificationType
 from app.models.task_comment import TaskComment
 from app.models.comment_reaction import CommentReaction
 from app.models.custom_agent import CustomAgent, AgentExecution
+from app.models.space import Space
+from app.models.space_section import SpaceSection
+from app.models.space_plot import SpacePlot
+from app.models.space_collaborator import SpaceCollaborator
+from app.models.space_favorite import SpaceFavorite
 
 __all__ = [
     # Base
@@ -90,4 +95,10 @@ __all__ = [
     # Custom Agents
     "CustomAgent",
     "AgentExecution",
+    # Spaces
+    "Space",
+    "SpaceSection",
+    "SpacePlot",
+    "SpaceCollaborator",
+    "SpaceFavorite",
 ]
