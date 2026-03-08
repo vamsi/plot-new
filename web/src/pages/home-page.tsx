@@ -20,7 +20,6 @@ import { CATEGORIES, COMPLEXITY_OPTIONS, getTemplateById } from '@/data'
 import { getStarterPlaybook } from '@/data/starter-playbooks'
 import type { Complexity } from '@/data'
 import {
-  Sparkles,
   FileText,
   Calendar,
   MoreHorizontal,
@@ -282,10 +281,6 @@ export function HomePage() {
             </div>
 
             <div className="mt-3 text-left">
-              <div className="mb-2 flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                <Sparkles className="h-3.5 w-3.5 text-primary" />
-                Explore more examples
-              </div>
               <div className="flex flex-wrap gap-1.5">
                 {CATEGORIES.map((category) => {
                   const Icon = category.icon

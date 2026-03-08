@@ -58,6 +58,7 @@ import {
   AssigneeEditor,
   CustomPropertyEditor,
   EmptyGroupState,
+  ViewInfoBar,
 } from './shared'
 import { CreateTaskDialog, type CreateTaskFormData } from './create-task-dialog'
 import { useVirtualList } from './use-virtual-list'
@@ -773,6 +774,8 @@ export function ListView({
     overscan: 20,
   })
 
+  const doneCount = useMemo(() => localTasks.filter(t => t.status === 'done').length, [localTasks])
+
   return (
     <DndContext
       sensors={sensors}
@@ -781,8 +784,10 @@ export function ListView({
       onDragOver={handleDragOver}
       onDragEnd={handleDragEnd}
     >
+      <div className="h-full flex flex-col">
+        <ViewInfoBar taskCount={localTasks.length} doneCount={doneCount} />
       {isNoneGrouping ? (
-        <div ref={parentRef} className="h-full overflow-auto">
+        <div ref={parentRef} className="flex-1 min-h-0 overflow-auto">
           <div className="p-4 pb-8">
             <SortableContext items={flatTasks.map(c => c.id)} strategy={verticalListSortingStrategy}>
               <div style={{ height: totalSize, position: 'relative' }}>
@@ -821,7 +826,7 @@ export function ListView({
           </div>
         </div>
       ) : (
-        <ScrollArea className="h-full">
+        <ScrollArea className="flex-1 min-h-0">
           <div className="p-4 pb-8">
             {groups.map(group => (
               <GroupSection
@@ -846,7 +851,8 @@ export function ListView({
             ))}
           </div>
         </ScrollArea>
-      )}
+        )}
+      </div>
 
       {/* Drag Overlay */}
       <DragOverlay>

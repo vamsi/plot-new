@@ -32,6 +32,7 @@ import {
   CustomPropertyEditor,
   PropertyColumnHeader,
   AddPropertyPopover,
+  ViewInfoBar,
 } from './shared'
 
 // =============================================================================
@@ -793,7 +794,7 @@ export function GridView({
       tabIndex={0}
       ref={gridRef}
     >
-      {/* Bulk Actions Bar */}
+      {/* Bulk Actions Bar or Info Bar */}
       {someSelected ? (
         <div className="px-5 py-2 border-b border-border bg-primary/5 flex items-center gap-3 flex-shrink-0">
           <span className="text-xs font-medium text-primary">{selectedRows.size} selected</span>
@@ -808,11 +809,7 @@ export function GridView({
           </button>
         </div>
       ) : (
-        <div className="px-5 py-3 border-b border-border flex items-center gap-4 flex-shrink-0">
-          <span className="text-xs text-muted-foreground">{tasks.length} tasks</span>
-          <span className="text-xs text-muted-foreground">·</span>
-          <span className="text-xs text-status-done">{stats.done} done</span>
-        </div>
+        <ViewInfoBar taskCount={tasks.length} doneCount={stats.done} />
       )}
 
       {/* Table */}

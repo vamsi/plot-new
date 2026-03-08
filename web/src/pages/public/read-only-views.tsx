@@ -33,11 +33,6 @@ export interface ReadOnlyViewProps {
   artifacts?: SharedArtifact[]
 }
 
-function getStatusDotClass(status: string): string {
-  const cfg = getStatusConfig(status)
-  return `status-dot ${cfg.dotClass}`
-}
-
 /** CSS variable colors for calendar task bars */
 const STATUS_BAR_COLORS: Record<string, string> = {
   done: 'var(--status-done)',
@@ -136,7 +131,10 @@ export function ReadOnlyListView({
                 {group.color && (
                   <div className="w-2.5 h-2.5 rounded-md flex-shrink-0" style={{ backgroundColor: group.color }} />
                 )}
-                <h3 className="text-[13px] font-semibold tracking-tight text-foreground">{group.label}</h3>
+                <h3
+                  className="text-[13px] font-semibold tracking-tight text-foreground"
+                  style={group.color ? { color: group.color } : undefined}
+                >{group.label}</h3>
                 <span className="text-[11px] text-muted-foreground bg-muted/50 rounded-full px-1.5 py-0.5 tabular-nums">
                   {group.tasks.length}
                 </span>
@@ -144,8 +142,8 @@ export function ReadOnlyListView({
                 <div className="ml-auto flex items-center gap-2">
                   <div className="w-24 h-1.5 rounded-full bg-border/40 overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-status-done transition-all"
-                      style={{ width: `${group.progress}%` }}
+                      className={cn('h-full rounded-full transition-all', !group.color && 'bg-status-done')}
+                      style={{ width: `${group.progress}%`, ...(group.color ? { backgroundColor: group.color } : {}) }}
                     />
                   </div>
                   <span className="text-[10px] text-muted-foreground tabular-nums w-8 text-right">
@@ -178,7 +176,9 @@ export function ReadOnlyListView({
                         )}
                         style={{ height: TASK_ROW_HEIGHT }}
                       >
-                        <div className={getStatusDotClass(task.status)} />
+                        <span className={cn('status-badge', getStatusConfig(task.status).badgeClass)}>
+                          {getStatusConfig(task.status).label}
+                        </span>
                         <span className={cn(
                           'text-[13px] text-foreground flex-1 truncate',
                           isDone && 'line-through text-muted-foreground',
@@ -606,7 +606,9 @@ export function ReadOnlyTimelineView({
                           )}
                           style={{ height: ROW_H }}
                         >
-                          <div className={getStatusDotClass(task.status)} />
+                          <span className={cn('status-badge', getStatusConfig(task.status).badgeClass)}>
+                            {getStatusConfig(task.status).label}
+                          </span>
                           <span className={cn(
                             'task-title truncate flex-1 min-w-0',
                             isDone && 'task-title-done',
@@ -797,10 +799,7 @@ function renderSystemCell(task: SharedTask, systemKey: string) {
     case 'status': {
       const cfg = getStatusConfig(task.status)
       return (
-        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <span className={`status-dot ${cfg.dotClass}`} />
-          <span>{cfg.label}</span>
-        </span>
+        <span className={cn('status-badge', cfg.badgeClass)}>{cfg.label}</span>
       )
     }
     case 'priority': {

@@ -53,6 +53,7 @@ import {
   DoneCheckbox,
   CustomPropertyEditor,
   EmptyGroupState,
+  ViewInfoBar,
 } from './shared'
 import { CreateTaskDialog, type CreateTaskFormData } from './create-task-dialog'
 import { useVirtualList } from './use-virtual-list'
@@ -667,6 +668,8 @@ export function BoardView({ tasks, onTaskClick, highlightedTaskId, onTaskUpdate:
 
   const isNoneGrouping = currentGroupBy === 'none' || (groups.length === 1 && groups[0].id === '__all__')
 
+  const doneCount = useMemo(() => localTasks.filter(t => t.status === 'done').length, [localTasks])
+
   return (
     <DndContext
       sensors={sensors}
@@ -675,7 +678,9 @@ export function BoardView({ tasks, onTaskClick, highlightedTaskId, onTaskUpdate:
       onDragOver={handleDragOver}
       onDragEnd={handleDragEnd}
     >
-      <ScrollArea className="h-full">
+      <div className="h-full flex flex-col">
+        <ViewInfoBar taskCount={localTasks.length} doneCount={doneCount} />
+        <ScrollArea className="flex-1 min-h-0">
         <div className="p-4 pb-8">
           <div className="flex gap-4">
             {groups.map(group => (
@@ -701,7 +706,8 @@ export function BoardView({ tasks, onTaskClick, highlightedTaskId, onTaskUpdate:
           </div>
         </div>
         <ScrollBar orientation="horizontal" />
-      </ScrollArea>
+        </ScrollArea>
+      </div>
 
       {/* Drag Overlay */}
       <DragOverlay>

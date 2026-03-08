@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils'
 import { useMobile } from '@/hooks/use-mobile'
 import type { Task } from '@/types'
 import type { LayoutProps } from '../shared'
-import { groupTasks } from '../shared'
+import { groupTasks, ViewInfoBar } from '../shared'
 import { ZOOM_CONFIGS } from './timeline-types'
 import type { ZoomLevel } from './timeline-types'
 import { resolveAnchor, addDays, daysBetween, buildDays, buildHeaderSpans, buildMonthDividers } from './timeline-utils'
@@ -209,49 +209,46 @@ export function TimelineView({
         ? (dragState.type === 'move' ? 'grabbing' : 'ew-resize')
         : undefined
 
+  const doneCount = useMemo(() => localTasks.filter(t => t.status === 'done').length, [localTasks])
+
   return (
     <div
       ref={containerRef}
       className={cn('h-full flex flex-col bg-background', isInteracting && 'select-none')}
       style={{ cursor }}
     >
-      {/* Toolbar */}
-      <div className="flex items-center justify-between px-3 md:px-5 py-2 md:py-2.5 border-b border-border flex-shrink-0 overflow-x-auto scrollbar-hide">
-        <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon-sm" onClick={() => setNavOffset(o => o - navStep)}>
-            <ChevronLeftIcon size={14} />
-          </Button>
-          <Button variant="ghost" size="sm" className="text-xs h-7 px-2" onClick={scrollToToday}>
-            Today
-          </Button>
-          <Button variant="ghost" size="icon-sm" onClick={() => setNavOffset(o => o + navStep)}>
-            <ChevronRightIcon size={14} />
-          </Button>
+      <ViewInfoBar taskCount={localTasks.length} doneCount={doneCount}>
+        <Button variant="ghost" size="icon-sm" onClick={() => setNavOffset(o => o - navStep)}>
+          <ChevronLeftIcon size={14} />
+        </Button>
+        <Button variant="ghost" size="sm" className="text-xs h-7 px-2" onClick={scrollToToday}>
+          Today
+        </Button>
+        <Button variant="ghost" size="icon-sm" onClick={() => setNavOffset(o => o + navStep)}>
+          <ChevronRightIcon size={14} />
+        </Button>
 
-          <Separator orientation="vertical" className="mx-2 h-5" />
+        <Separator orientation="vertical" className="mx-2 h-5" />
 
-          {/* Zoom selector */}
-          {ZOOM_LEVELS.map(level => (
-            <Button
-              key={level}
-              variant={zoom === level ? 'secondary' : 'ghost'}
-              size="sm"
-              className="text-xs h-7 px-2"
-              onClick={() => handleZoomChange(level)}
-            >
-              {ZOOM_LABELS[level]}
-            </Button>
-          ))}
-        </div>
-        <div className="flex items-center gap-3 text-xs text-muted-foreground">
-          <span>{localTasks.length} tasks</span>
-          {dragState && (
-            <span className="text-primary font-medium">
-              {dragState.type === 'move' ? 'Moving...' : 'Resizing...'}
-            </span>
-          )}
-        </div>
-      </div>
+        {/* Zoom selector */}
+        {ZOOM_LEVELS.map(level => (
+          <Button
+            key={level}
+            variant={zoom === level ? 'secondary' : 'ghost'}
+            size="sm"
+            className="text-xs h-7 px-2"
+            onClick={() => handleZoomChange(level)}
+          >
+            {ZOOM_LABELS[level]}
+          </Button>
+        ))}
+
+        {dragState && (
+          <span className="text-xs text-primary font-medium ml-2">
+            {dragState.type === 'move' ? 'Moving...' : 'Resizing...'}
+          </span>
+        )}
+      </ViewInfoBar>
 
       {/* Scrollable Content */}
       <ScrollArea className="flex-1 min-h-0">

@@ -34,6 +34,7 @@ const DAYS_NARROW = ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as const
 import {
   type LayoutProps,
   ArtifactPreviewModal,
+  ViewInfoBar,
   formatDateKey,
   toISODateString,
   getStatusCSSColor,
@@ -452,54 +453,29 @@ export function CalendarView({ tasks, onTaskClick, onTaskUpdate }: LayoutProps) 
   // Stats
   // ─────────────────────────────────────────────────────────────────────────────
 
-  const monthStats = useMemo(() => {
-    const tasksThisMonth = localTasks.filter((task) => {
-      if (!task.due_date) return false
-      const d = new Date(task.due_date)
-      return d.getMonth() === month && d.getFullYear() === year
-    })
-    return {
-      total: tasksThisMonth.length,
-      done: tasksThisMonth.filter((c) => c.status === 'done').length,
-    }
-  }, [localTasks, month, year])
-
   // ─────────────────────────────────────────────────────────────────────────────
   // Render
   // ─────────────────────────────────────────────────────────────────────────────
 
+  const doneCount = useMemo(() => localTasks.filter(t => t.status === 'done').length, [localTasks])
+
   return (
     <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
       <div className="h-full flex flex-col">
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3 border-b border-border/50 flex-shrink-0">
-          <div className="flex items-center gap-4">
-            <h2 className="text-sm font-semibold tracking-tight text-foreground">
-              {MONTHS[month]} {year}
-            </h2>
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <span>{monthStats.total} tasks</span>
-              {monthStats.done > 0 && (
-                <>
-                  <span>·</span>
-                  <span className="text-status-done">{monthStats.done} done</span>
-                </>
-              )}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1">
-            <Button variant="ghost" size="icon-sm" onClick={goToPrevMonth}>
-              <ChevronLeftIcon size={16} />
-            </Button>
-            <Button variant="ghost" size="sm" onClick={goToToday} className="text-xs h-7 px-2">
-              Today
-            </Button>
-            <Button variant="ghost" size="icon-sm" onClick={goToNextMonth}>
-              <ChevronRightIcon size={16} />
-            </Button>
-          </div>
-        </div>
+        <ViewInfoBar taskCount={localTasks.length} doneCount={doneCount}>
+          <span className="text-xs font-medium text-foreground mr-2">
+            {MONTHS[month]} {year}
+          </span>
+          <Button variant="ghost" size="icon-sm" onClick={goToPrevMonth}>
+            <ChevronLeftIcon size={16} />
+          </Button>
+          <Button variant="ghost" size="sm" onClick={goToToday} className="text-xs h-7 px-2">
+            Today
+          </Button>
+          <Button variant="ghost" size="icon-sm" onClick={goToNextMonth}>
+            <ChevronRightIcon size={16} />
+          </Button>
+        </ViewInfoBar>
 
         <ScrollArea className="flex-1">
           <div className="p-5">

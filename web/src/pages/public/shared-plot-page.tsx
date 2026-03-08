@@ -311,11 +311,23 @@ function ReadOnlyBoardView({
           {groups.map(group => {
             const groupColor = group.color
               || (group.meta?.badgeClass ? undefined : 'var(--muted-foreground)')
+            // Only apply tinted backgrounds when color is a real hex value
+            // (not a CSS variable like 'var(--muted-foreground)' where appending '0A' is invalid)
+            const isHexColor = groupColor?.startsWith('#')
             return (
               <div
                 key={group.id}
-                className="flex-shrink-0 rounded-xl border border-border/40 bg-card/80 backdrop-blur-sm p-3"
-                style={{ width: TASK.COLUMN_WIDTH }}
+                className={cn(
+                  'flex-shrink-0 rounded-xl border border-border/40 p-3',
+                  !isHexColor && 'bg-card/80 backdrop-blur-sm',
+                )}
+                style={{
+                  width: TASK.COLUMN_WIDTH,
+                  ...(isHexColor ? {
+                    backgroundColor: `${groupColor}0A`,
+                    borderColor: `${groupColor}25`,
+                  } : {}),
+                }}
               >
                 <div className="flex items-center gap-2 mb-3 px-0.5">
                   {groupColor && (
