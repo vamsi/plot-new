@@ -33,9 +33,14 @@ TASK_TITLE_RULES_CONTENT = (
 )
 
 
-def get_task_title_rules(content_mode: bool) -> str:
-    """Return the appropriate task title rules based on content_mode."""
-    return TASK_TITLE_RULES_CONTENT if content_mode else TASK_TITLE_RULES_ACTION
+def get_task_title_rules(content_mode_or_depth: bool | str) -> str:
+    """Return the appropriate task title rules.
+
+    Accepts bool (legacy content_mode) or str (generation_depth).
+    """
+    if isinstance(content_mode_or_depth, str):
+        return TASK_TITLE_RULES_CONTENT if content_mode_or_depth in ("curate", "produce") else TASK_TITLE_RULES_ACTION
+    return TASK_TITLE_RULES_CONTENT if content_mode_or_depth else TASK_TITLE_RULES_ACTION
 
 
 # =============================================================================
@@ -58,9 +63,51 @@ DEPENDENCY_RULES_CONTENT = (
 )
 
 
-def get_dependency_rules(content_mode: bool) -> str:
-    """Return the appropriate dependency rules based on content_mode."""
-    return DEPENDENCY_RULES_CONTENT if content_mode else DEPENDENCY_RULES_ACTION
+def get_dependency_rules(content_mode_or_depth: bool | str) -> str:
+    """Return the appropriate dependency rules.
+
+    Accepts bool (legacy content_mode) or str (generation_depth).
+    """
+    if isinstance(content_mode_or_depth, str):
+        return DEPENDENCY_RULES_CONTENT if content_mode_or_depth in ("curate", "produce") else DEPENDENCY_RULES_ACTION
+    return DEPENDENCY_RULES_CONTENT if content_mode_or_depth else DEPENDENCY_RULES_ACTION
+
+
+# =============================================================================
+# ARTIFACT HINT RULES (produce mode vs default)
+# =============================================================================
+
+ARTIFACT_HINT_RULES_PRODUCE = (
+    "ARTIFACT_HINTS: EVERY task MUST have exactly 1 artifact_hint — the artifact IS the deliverable.\n"
+    "   Match the artifact type to the content domain:\n"
+    "   - Blog posts, articles, essays, reports, proposals → type: 'document'\n"
+    "   - Emails, newsletters, outreach messages → type: 'email'\n"
+    "   - Recipes, meal plans with ingredients → type: 'document'\n"
+    "   - Spreadsheets, data tables, comparisons → type: 'spreadsheet'\n"
+    "   - Code snippets, scripts, configs → type: 'code'\n"
+    "   - Checklists, SOPs, step-by-step guides → type: 'checklist'\n"
+    "   The artifact title should be descriptive and more specific than the task title.\n"
+    '   Task: "The Hidden Costs of AI Alignment"\n'
+    '   Artifact: {type: "document", title: "Blog Post: The Hidden Costs of AI Alignment"}'
+)
+
+ARTIFACT_HINT_RULES_DEFAULT = (
+    "ARTIFACT_HINTS: 0-2 suggested artifacts per task. Optional.\n"
+    "   - type: one of spreadsheet, document, checklist, email, code, visual\n"
+    "   - title: descriptive name that specifies what the document contains\n"
+    "   - GOOD titles: \"Vendor Comparison Matrix\", \"Launch Readiness Checklist\", \"Client Pitch Email\"\n"
+    "   - BAD titles: \"Document\", \"Spreadsheet\", \"Plan\"\n"
+    "   - Only suggest artifacts that would genuinely help execute this task\n"
+    "   - Prefer document and spreadsheet for most artifacts\n"
+    "   - Use email only for actual communications/drafts, code only for scripts/configs"
+)
+
+
+def get_artifact_hint_rules(generation_depth: str = "plan") -> str:
+    """Return the appropriate artifact hint rules based on generation_depth."""
+    if generation_depth == "produce":
+        return ARTIFACT_HINT_RULES_PRODUCE
+    return ARTIFACT_HINT_RULES_DEFAULT
 
 
 # =============================================================================
@@ -172,66 +219,70 @@ OUTPUT SHAPE EXAMPLES:
 - "Create a marketing strategy document" → document
 - "Write a pitch deck outline" → document
 
-CONTENT MODE: Determine whether the user wants tasks to BE the actual items/decisions/recommendations rather than action steps.
+GENERATION DEPTH: Determine whether the user wants action steps or curated items.
 
-Set content_mode=true when the user is asking you to DECIDE or RECOMMEND specific items. The tasks themselves should be the answers.
-Set content_mode=false (default) when the user wants a plan of action steps to execute.
+Two depths (NEVER output "produce" — it is set on-demand by the user, not inferred):
+- "plan": User wants a PROCESS — action steps to accomplish a goal.
+  Tasks are verb-first actions: "Research venues", "Draft proposal", "Set up analytics"
+  content_mode=false.
 
-CONTENT MODE EXAMPLES:
-- "Plan my meals for the next 7 days" → content_mode=true (tasks should be actual meals like "Oatmeal with berries", "Rice and dal", not "Research breakfast options")
-- "7 books to read this summer" → content_mode=true (tasks should be actual book titles like "Atomic Habits by James Clear")
-- "Plan a 5-day trip to Japan" → content_mode=true (tasks should be specific places/activities like "Visit Fushimi Inari Shrine", "Sushi at Tsukiji Outer Market")
-- "Create a workout routine" → content_mode=true (tasks should be specific exercises like "Barbell Squats — 4x8", "Bench Press — 3x10")
-- "Movies to watch this month" → content_mode=true (tasks should be actual movie titles)
-- "Gift ideas for mom's birthday" → content_mode=true (tasks should be specific gift ideas)
-- "20 behavioral interview questions for a PM role" → content_mode=true (tasks should be the actual questions like "Tell me about a time you had to make a decision with incomplete data")
-- "Startup ideas for a solo developer" → content_mode=true (tasks should be actual ideas like "AI-powered resume reviewer SaaS")
-- "Best tools for remote team collaboration" → content_mode=true (tasks should be actual tools like "Notion — wiki and docs", "Linear — issue tracking")
-- "Team building activities for a remote team" → content_mode=true (tasks should be actual activities like "Virtual escape room — 60 min", "Show and tell — hobbies edition")
-- "Build a marketing website" → content_mode=false (action steps: "Design landing page", "Implement contact form")
-- "Plan my wedding" → content_mode=false (action steps: "Book venue", "Hire photographer")
-- "Launch our new product" → content_mode=false (action steps: "Set up analytics", "Write press release")
-- "SOC 2 certification" → content_mode=false (action steps: "Document access policies", "Configure audit logging")
-- "Compare 5 CRM tools" → content_mode=false (action steps: "Define evaluation criteria", "Score each tool")
-- "Write 10 blogs on AI safety" → content_mode=true (tasks should be blog titles like "The Hidden Costs of AI Alignment")
-- "10 email subject lines for a product launch" → content_mode=true (tasks should be actual subject lines)
-- "15 social media post ideas for our brand" → content_mode=true (tasks should be actual post ideas/hooks)
-- "Top 10 productivity tips for remote workers" → content_mode=true (tasks should be the actual tips)
-- "5 headline options for our landing page" → content_mode=true (tasks should be the actual headlines)
-- "Write a blog post about AI safety" → content_mode=false (action steps to produce ONE blog post)
-- "Create and publish a newsletter" → content_mode=false (action steps: "Draft content", "Design template", "Send")
-- "Help me write 10 blogs" → content_mode=false (the word "help" signals they want a production plan)
+- "curate": User wants a LIST OF ITEMS decided for them.
+  Tasks ARE the items: "Atomic Habits by James Clear", "Oatmeal with berries"
+  The task title is the answer. No action steps needed.
+  content_mode=true.
 
-DISAMBIGUATION RULES (for ambiguous prompts):
+DEPTH DETECTION RULES (apply in order):
 
-When a prompt could mean EITHER "give me the items" OR "give me a plan to create the items", apply these rules in order:
+1. PROCESS LANGUAGE → "plan"
+   "How do I...", "What's the process for...", "Steps to achieve..."
+   Singular output: "Write a blog post" (one thing, need a process to create it)
+   "Plan my wedding", "Build a marketing website", "SOC 2 certification"
 
-1. QUANTITY + PLURAL NOUN: If the user specifies a number with a plural noun ("10 blogs", "5 recipes", "20 questions", "15 ideas"), they want that many ITEMS as output → content_mode=true.
-   - "10 blogs on AI" → 10 blog titles (content_mode=true)
-   - "5 email subject lines" → 5 actual subject lines (content_mode=true)
-   - "20 interview questions" → 20 actual questions (content_mode=true)
+2. QUANTITY + NOUNS (items, content, ideas) → "curate"
+   "10 blog posts", "100 topic suggestions", "5 book recommendations"
+   "Best tools for...", "Gift ideas for...", "Movies to watch"
+   "Write 50 social media posts", "7 recipes for the week"
+   Whether the user wants titles or full content is decided LATER via the Run button — not here.
 
-2. SINGULAR + PROCESS: A singular noun or process language means they want a plan to produce ONE thing → content_mode=false.
-   - "Write a blog post" → plan to write one blog (content_mode=false)
-   - "Create a newsletter" → plan to create one newsletter (content_mode=false)
-   - "Develop a course" → plan to build one course (content_mode=false)
+3. "HELP ME" → depends on what follows
+   "Help me find 10 gift ideas" → "curate" (they want items)
+   "Help me plan my wedding" → "plan" (they want a process)
+   "Help me write 10 blog posts" → "curate" (they want items listed)
 
-3. "HELP ME" / "HOW TO" / PROCESS VERBS: Words like "help", "how to", "plan to", or process verbs (outline, draft, edit, review, publish, coordinate, manage) signal they want a production plan → content_mode=false.
-   - "Help me write 10 articles" → production plan (content_mode=false)
-   - "How to create a content calendar" → action plan (content_mode=false)
+4. RECOMMENDATION / DECISION → "curate"
+   "Best 5 CRM tools" → curate (just tell me which ones)
+   "Compare 5 CRM tools" → plan (evaluation process with steps)
+   "Which CRM should I use?" → curate (give me the answer)
 
-4. "GIVE ME" / "LIST" / "TOP" / "BEST": These signal they want items → content_mode=true.
-   - "Give me 10 blog ideas" → 10 ideas (content_mode=true)
-   - "Top 5 marketing strategies" → 5 strategies (content_mode=true)
+5. DEFAULT: When still ambiguous → "curate". Users more often want answers than meta-plans.
 
-5. DEFAULT: When still ambiguous after all rules, prefer content_mode=true. Users more often want the actual output than a meta-plan about producing it.
+EXAMPLES:
+- "Plan my wedding" → generation_depth="plan"
+- "Build a marketing website" → generation_depth="plan"
+- "SOC 2 certification" → generation_depth="plan"
+- "Write a business plan" → generation_depth="plan" (process to write one document)
+- "Launch our new product" → generation_depth="plan"
+- "Compare 5 CRM tools" → generation_depth="plan" (evaluation process)
+- "7 books to read this summer" → generation_depth="curate"
+- "Gift ideas for mom" → generation_depth="curate"
+- "100 blog post ideas" → generation_depth="curate"
+- "Best tools for remote teams" → generation_depth="curate"
+- "20 interview questions for PM role" → generation_depth="curate"
+- "Meal plan for the week" → generation_depth="curate"
+- "Startup ideas for solo dev" → generation_depth="curate"
+- "Write 100 blog posts about AI" → generation_depth="curate"
+- "10 emails for a drip campaign" → generation_depth="curate"
+- "7 recipes for meal prep" → generation_depth="curate"
+- "Social media content for Q1" → generation_depth="curate"
+- "Help me write 10 blog posts" → generation_depth="curate"
 
-SHAPE + CONTENT_MODE INTERACTION:
-- content_mode=true + quantity → shape=checklist (flat list of items) or calendar (if scheduling matters)
-- content_mode=true + no quantity → shape depends on intent (curriculum for learn, routine for fitness, etc.)
-- content_mode=false → shape=project (most common) or other shape based on domain
-
-KEY DISTINCTION: If the user is asking "what should I [eat/read/watch/visit/do/use/ask/try/write about]?" → content_mode=true. If they are asking "how do I accomplish [goal]?" → content_mode=false."""
+SHAPE + DEPTH INTERACTION:
+- curate + quantity → shape=checklist (flat list of items) or calendar (if scheduling matters)
+- curate + no quantity → shape depends on intent (curriculum for learn, routine for fitness, etc.)
+- plan → shape=project (most common) or other shape based on domain
+- document shape → always plan (writing one cohesive doc is a process)
+- comparison shape → always plan (analysis workflows)
+- tracker shape → always plan (status management workflows)"""
 
 
 # =============================================================================
@@ -462,14 +513,7 @@ FOR EACH TASK, provide:
 
 8. ROLE: Who does this (engineer, designer, pm, vendor, you, etc.)
 
-9. ARTIFACT_HINTS: 0-2 suggested artifacts per task
-    - type: one of spreadsheet, document, checklist, email, code, visual
-    - title: descriptive name that specifies what the document contains
-    - GOOD titles: "Vendor Comparison Matrix", "Launch Readiness Checklist", "Client Pitch Email"
-    - BAD titles: "Document", "Spreadsheet", "Plan"
-    - Only suggest artifacts that would genuinely help execute this task
-    - Prefer document and spreadsheet for most artifacts
-    - Use email only for actual communications/drafts, code only for scripts/configs
+9. {artifact_hint_rules}
 
 10. CUSTOM_PROPERTY_VALUES: You MUST set EVERY custom property for EVERY task — no exceptions.
     - Use the property slug as the key
@@ -582,14 +626,7 @@ TASK DETAIL RULES (for EVERY task)
 
 8. ROLE: Who does this (engineer, designer, pm, vendor, you, etc.)
 
-9. ARTIFACT_HINTS: 0-2 suggested artifacts per task
-    - type: one of spreadsheet, document, checklist, email, code, visual
-    - title: descriptive name that specifies what the document contains
-    - GOOD titles: "Vendor Comparison Matrix", "Launch Readiness Checklist", "Client Pitch Email"
-    - BAD titles: "Document", "Spreadsheet", "Plan"
-    - Only suggest artifacts that would genuinely help execute this task
-    - Prefer document and spreadsheet for most artifacts
-    - Use email only for actual communications/drafts, code only for scripts/configs
+9. {artifact_hint_rules}
 
 ═══════════════════════════════════════
 CUSTOM PROPERTIES

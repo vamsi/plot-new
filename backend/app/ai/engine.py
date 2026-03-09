@@ -47,7 +47,7 @@ from app.ai.agents import (
     SkillTargetResolver,
 )
 from app.ai.schemas import Classification
-from app.ai.shapes import get_shape_spec, infer_output_shape, infer_content_mode
+from app.ai.shapes import get_shape_spec, infer_output_shape, infer_generation_depth, derive_depth_from_settings
 from app.ai.views import generate_views
 from app.ai.config import COMPLEXITY_TARGETS, MAX_CONTEXT_TASKS, compute_time_horizon, TEMP_CLASSIFICATION
 
@@ -473,21 +473,23 @@ class DecompositionEngine:
 
         if complexity and intent:
             # Build synthetic classification from pre-selected values
-            from app.ai.shapes import _SHAPE_CONTENT_MODE_FORCE
+            from app.ai.shapes import _SHAPE_DEPTH_FORCE, infer_generation_depth, validate_classification_depth
             default_tasks, default_groups = COMPLEXITY_TARGETS.get(complexity, (20, 4))
             final_task_target = task_target or default_tasks
 
             if output_shape:
                 inferred_shape = output_shape
-                if output_shape in _SHAPE_CONTENT_MODE_FORCE:
-                    inferred_content_mode = _SHAPE_CONTENT_MODE_FORCE[output_shape]
-                elif output_shape in ("checklist", "calendar"):
-                    inferred_content_mode = True
+                if output_shape in _SHAPE_DEPTH_FORCE:
+                    inferred_depth = _SHAPE_DEPTH_FORCE[output_shape]
                 else:
-                    inferred_content_mode = False
+                    inferred_depth = infer_generation_depth(intent, prompt)
             else:
                 inferred_shape = infer_output_shape(intent, prompt, complexity)
-                inferred_content_mode = infer_content_mode(intent, prompt)
+                inferred_depth = infer_generation_depth(intent, prompt)
+
+            inferred_shape, inferred_depth = validate_classification_depth(
+                intent, inferred_shape, inferred_depth,
+            )
 
             classification = Classification(
                 intent=intent,
@@ -501,9 +503,9 @@ class DecompositionEngine:
                 summary=prompt[:200],
                 assumptions=[],
                 output_shape=inferred_shape,
-                content_mode=inferred_content_mode,
+                generation_depth=inferred_depth,
             )
-            logger.info(f"[Engine] Using pre-selected: intent={intent}, complexity={complexity}, shape={inferred_shape}, tasks={final_task_target}")
+            logger.info(f"[Engine] Using pre-selected: intent={intent}, complexity={complexity}, shape={inferred_shape}, depth={inferred_depth}, tasks={final_task_target}")
         else:
             classification = await self.router.run(
                 prompt=prompt,
@@ -512,14 +514,12 @@ class DecompositionEngine:
             )
             # User-selected shape overrides LLM inference
             if output_shape:
-                from app.ai.shapes import _SHAPE_CONTENT_MODE_FORCE
+                from app.ai.shapes import _SHAPE_DEPTH_FORCE
                 classification.output_shape = output_shape
-                if output_shape in _SHAPE_CONTENT_MODE_FORCE:
-                    classification.content_mode = _SHAPE_CONTENT_MODE_FORCE[output_shape]
-                elif output_shape in ("checklist", "calendar"):
-                    classification.content_mode = True
-                else:
-                    classification.content_mode = False
+                # Only force depth for truly incompatible shapes (document)
+                if output_shape in _SHAPE_DEPTH_FORCE:
+                    classification.generation_depth = _SHAPE_DEPTH_FORCE[output_shape]
+                # Otherwise trust the LLM's classification
 
         # ── Step 2: Plan (single-pass: grouping + detailed tasks) ──
         from app.services.agent_memory import get_memory_context
@@ -701,10 +701,8 @@ class DecompositionEngine:
         except Exception:
             logger.warning("[Engine] Failed to load custom properties for surgeon", exc_info=True)
 
-        # Retrieve content_mode from plot settings
-        plot_settings = plot.settings or {}
-        plot_classification = plot_settings.get("classification", {})
-        content_mode = plot_classification.get("content_mode", False)
+        plot_classification = (plot.settings or {}).get("classification", {})
+        generation_depth, content_mode = derive_depth_from_settings(plot_classification)
 
         # Run unified surgeon (1 LLM call instead of 3)
         with track_usage() as tracker:
@@ -1995,10 +1993,8 @@ class DecompositionEngine:
         scoped_tasks = [t for t in tasks if not group_scope or task_grouping_names.get(t.id, "unknown") == group_scope]
         max_order = max((t.order or 0 for t in tasks), default=0)
 
-        # Retrieve content_mode from plot settings (stored during generation)
-        plot_settings = plot.settings or {}
-        plot_classification = plot_settings.get("classification", {})
-        content_mode = plot_classification.get("content_mode", False)
+        plot_classification = (plot.settings or {}).get("classification", {})
+        generation_depth, content_mode = derive_depth_from_settings(plot_classification)
 
         result = await self.unified_surgeon.run(
             plot_title=plot.name,
@@ -2229,10 +2225,8 @@ class DecompositionEngine:
 
         related_titles = [t.title for t in tasks if t.id != task.id]
 
-        # Retrieve content_mode from plot settings
-        plot_settings = plot.settings or {}
-        plot_classification = plot_settings.get("classification", {})
-        content_mode = plot_classification.get("content_mode", False)
+        plot_classification = (plot.settings or {}).get("classification", {})
+        generation_depth, content_mode = derive_depth_from_settings(plot_classification)
 
         research = await self.research_agent.run(
             plot_title=plot.name,
@@ -2864,7 +2858,8 @@ Keep it under 250 words.""",
                 "certainty": classification.certainty,
                 "is_work": classification.is_work,
                 "output_shape": classification.output_shape,
-                "content_mode": classification.content_mode,
+                "generation_depth": classification.generation_depth,
+                "content_mode": classification.content_mode,  # backward compat
             },
             "assumptions": classification.assumptions,
         }
@@ -3339,10 +3334,8 @@ Keep it under 250 words.""",
 
         memory_context = await get_memory_context(db, user_id, task.plot_id)
 
-        # Retrieve content_mode from plot settings
-        plot_settings = plot.settings or {}
-        plot_classification = plot_settings.get("classification", {})
-        content_mode = plot_classification.get("content_mode", False)
+        plot_classification = (plot.settings or {}).get("classification", {})
+        generation_depth, content_mode = derive_depth_from_settings(plot_classification)
 
         with track_usage() as tracker:
             research = await self.research_agent.run(

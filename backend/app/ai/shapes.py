@@ -133,8 +133,28 @@ _PROMPT_SHAPE_PATTERNS: list[tuple[str, str]] = [
 ]
 
 
-# Prompt patterns that indicate content/recommendation mode (tasks = items, not actions)
-_CONTENT_MODE_PATTERNS: list[str] = [
+# =============================================================================
+# GENERATION DEPTH INFERENCE (plan / curate)
+# =============================================================================
+# "produce" is never auto-inferred — it is set on-demand via Run.
+
+# Explicit PLAN signals: user wants a process/workflow, not items.
+# Checked FIRST — most specific signal.
+_PLAN_PATTERNS: list[str] = [
+    # Explicit process questions
+    r"\b(how\s+do\s+i|how\s+to|what'?s\s+the\s+(process|steps?)\s+for)",
+    r"\b(guide\s+(me|us)\s+through|walk\s+me\s+through|steps?\s+to\s+(achieve|accomplish|complete))",
+    # "help me" + process verbs (plan/build/launch/organize/manage)
+    r"\b(help\s+me|help\s+us)\s+(plan|build|launch|organize|manage|coordinate|set\s+up)\b",
+    # Singular + process verb → plan to create ONE thing (not items)
+    # Excludes nouns that are typically curate targets (list, recipe, menu, routine, etc.)
+    r"\b(write|create|build|develop|design|draft|launch|ship)\s+(a|an|my|the|our)\s+(?!list|recipe|menu|routine|workout|meal|playlist|reading)\w+\b(?!\s+\d)",
+    # Production/pipeline language
+    r"\b(pipeline|workflow|process|system)\s+(for|to)\b",
+]
+
+# "Curate" patterns: user wants a list of items/recommendations decided for them.
+_CURATE_PATTERNS: list[str] = [
     # Meal / food planning
     r"\b(meals?\s+plan|meals?\s+for|menu|what\s+to\s+(eat|cook)|breakfast|lunch|dinner|snack|recipe|diet\s+plan|food\s+plan)",
     # Reading / watching / listening
@@ -157,50 +177,37 @@ _CONTENT_MODE_PATTERNS: list[str] = [
     r"\b(recommend|suggestion|idea.?\s+for|pick.?\s+for|best\s+\w+\s+for)",
     # "give me" / "list of" / "what are" patterns
     r"\b(give\s+me|list\s+of|what\s+(are|should)|suggest)\b.*\b(meal|recipe|book|movie|show|place|exercise|gift|idea|name|song|podcast|restaurant|activity|game|app|tool|question|theme|topic|blog|article|email|tweet|headline|tip|hack|example)",
-    # Blog / article / post titles (quantity signals content items)
-    r"\b\d+\s+(blog|article|post|essay|piece|column|editorial|op[\s-]?ed|story|storie)s?\b",
-    # Email / newsletter subjects
-    r"\b\d+\s+(email|subject\s+line|newsletter|drip\s+(email|sequence)|cold\s+email)s?\b",
-    # Social media content ideas
-    r"\b\d+\s+(tweet|reel|stor(y|ies)|caption|hook|headline|tagline|slogan|tiktok|instagram\s+post|linkedin\s+post)s?\b",
-    # Creative titles / topics / themes
-    r"\b\d+\s+(title|topic|theme|prompt|concept|pitch|angle|talking\s+point)s?\b",
+    # Quantity + any noun → curate (items, content nouns, ideas — all become curate titles)
+    r"\b\d+\s+(?:\w+\s+){0,3}(ideas?|topics?|titles?|concepts?|suggestions?|prompts?|angles?|pitches?|talking\s+points?|subject\s+lines?|headlines?|taglines?|slogans?|blog\s*posts?|articles?|essays?|emails?|newsletters?|recipes?|posts?|tweets?|reels?|captions?|hooks?)\b",
     # Generic "N things" — tips, tricks, hacks, ways, reasons, etc.
-    r"\b\d+\s+(?:\w+\s+){0,3}(idea|tip|trick|hack|way|reason|example|strateg(?:y|ies)|tactic|step|lesson|rule|principle|mistake|myth|fact|stat|quote|insight|takeaway|benefit|feature|use\s+case)s?\b",
+    r"\b\d+\s+(?:\w+\s+){0,3}(idea|tip|trick|hack|way|reason|example|strateg(?:y|ies)|tactic|lesson|rule|principle|mistake|myth|fact|stat|quote|insight|takeaway|benefit|feature|use\s+case)s?\b",
     # "top N" / "best N" / "list of N" — strong content-list signals
     r"\b(list\s+of\s+\d+|top\s+\d+|best\s+\d+|\d+\s+best)\b",
 ]
 
 
-# Phrases that signal action/process mode even when quantity patterns match.
-# Checked BEFORE content patterns — if present, force content_mode=false.
-_ACTION_MODE_OVERRIDES: list[str] = [
-    r"\b(help\s+me|help\s+us|how\s+to|how\s+do\s+i|plan\s+to|guide\s+me|walk\s+me\s+through)",
-    r"\b(outline|draft|edit|review|publish|coordinate|manage|organize|schedule)\s+.{0,20}\d+\s+\w+",
-]
+def infer_generation_depth(intent: str, prompt: str) -> str:
+    """Infer generation depth from prompt when Router is skipped.
 
+    Returns: "plan" or "curate" (never "produce" — produce is on-demand via Run).
 
-def infer_content_mode(intent: str, prompt: str) -> bool:
-    """Infer whether the prompt wants content/item tasks vs action tasks.
-
-    Content mode = tasks ARE the items (meals, books, exercises, places).
-    Action mode = tasks are steps to accomplish a goal.
-
-    Process-word overrides (e.g. "help me write 10 blogs") force action mode
-    even when quantity patterns would otherwise trigger content mode.
+    Curate = user wants ITEM TITLES/RECOMMENDATIONS (ideas, book titles, blog posts).
+    Plan   = user wants ACTION STEPS (a workflow to accomplish a goal).
     """
     prompt_lower = prompt.lower()
 
-    # Check for action/process overrides first
-    for pattern in _ACTION_MODE_OVERRIDES:
+    # 1. Check explicit plan signals FIRST
+    for pattern in _PLAN_PATTERNS:
         if re.search(pattern, prompt_lower):
-            return False
+            return "plan"
 
-    for pattern in _CONTENT_MODE_PATTERNS:
+    # 2. Check curate patterns
+    for pattern in _CURATE_PATTERNS:
         if re.search(pattern, prompt_lower):
-            return True
+            return "curate"
 
-    return False
+    # 3. Default: plan
+    return "plan"
 
 
 def infer_output_shape(intent: str, prompt: str, complexity: str = "medium") -> str:
@@ -229,20 +236,20 @@ def infer_output_shape(intent: str, prompt: str, complexity: str = "medium") -> 
 
 
 # =============================================================================
-# CLASSIFICATION GUARDRAIL: Shape × Intent × Content Mode compatibility
+# CLASSIFICATION GUARDRAIL: Shape × Intent × Depth compatibility
 # =============================================================================
 
-# Shapes that ALWAYS force a specific content_mode regardless of inference.
-_SHAPE_CONTENT_MODE_FORCE: dict[str, bool] = {
-    "document": False,     # Documents are structured writing, not item lists
-    "comparison": False,   # Comparisons are analysis workflows
-    "tracker": False,      # Trackers manage items through status stages
+# Shapes that ALWAYS force plan depth (can never be curate/produce).
+_SHAPE_DEPTH_FORCE: dict[str, str] = {
+    "document": "plan",     # Documents are structured writing, not item lists
+    "comparison": "plan",   # Comparisons are analysis workflows
+    "tracker": "plan",      # Trackers manage items through status stages
 }
 
 # (intent, content_mode) → preferred shapes in priority order.
 # If the current shape isn't in this list, it gets corrected to the first entry.
 _PREFERRED_SHAPES: dict[tuple[str, bool], list[str]] = {
-    # Content mode (tasks = items)
+    # Content mode (tasks = items) — applies to both curate and produce
     ("create", True):    ["checklist", "calendar"],
     ("learn", True):     ["checklist", "curriculum"],
     ("research", True):  ["checklist"],
@@ -268,24 +275,44 @@ _PREFERRED_SHAPES: dict[tuple[str, bool], list[str]] = {
 }
 
 
-def validate_classification(
+def validate_classification_depth(
     intent: str,
     output_shape: str,
-    content_mode: bool,
-) -> tuple[str, bool]:
-    """Correct contradictory shape × intent × content_mode combinations.
+    generation_depth: str,
+) -> tuple[str, str]:
+    """Correct contradictory shape × intent × generation_depth combinations.
 
-    Returns (corrected_shape, corrected_content_mode). If the combination is
-    already valid, returns the inputs unchanged.
+    Returns (corrected_shape, corrected_depth).
     """
-    # 1. Shape-forced content_mode overrides
-    if output_shape in _SHAPE_CONTENT_MODE_FORCE:
-        content_mode = _SHAPE_CONTENT_MODE_FORCE[output_shape]
+    # 1. Shape-forced depth overrides
+    if output_shape in _SHAPE_DEPTH_FORCE:
+        generation_depth = _SHAPE_DEPTH_FORCE[output_shape]
 
     # 2. Check if current shape is compatible with (intent, content_mode)
+    content_mode = generation_depth in ("curate", "produce")
     key = (intent, content_mode)
     allowed = _PREFERRED_SHAPES.get(key)
     if allowed and output_shape not in allowed:
         output_shape = allowed[0]
 
-    return output_shape, content_mode
+    return output_shape, generation_depth
+
+
+# =============================================================================
+# UTILITY: derive depth from plot settings (backward compat)
+# =============================================================================
+
+def derive_depth_from_settings(plot_classification: dict) -> tuple[str, bool]:
+    """Extract generation_depth and content_mode from plot settings.
+
+    Handles backward compat: old plots only have content_mode (bool),
+    new plots have generation_depth (str).
+
+    Returns (generation_depth, content_mode).
+    """
+    generation_depth = plot_classification.get(
+        "generation_depth",
+        "curate" if plot_classification.get("content_mode", False) else "plan",
+    )
+    content_mode = generation_depth in ("curate", "produce")
+    return generation_depth, content_mode

@@ -335,6 +335,8 @@ export interface AIGeneratePlotRequest {
   output_shape?: string
 }
 
+export type GenerationDepth = 'plan' | 'curate' | 'produce'
+
 export interface AIClassification {
   intent: string
   complexity: string
@@ -343,6 +345,7 @@ export interface AIClassification {
   task_target: number
   group_target: number
   assumptions: string[]
+  generation_depth?: GenerationDepth
 }
 
 export interface AIGroupingOption {

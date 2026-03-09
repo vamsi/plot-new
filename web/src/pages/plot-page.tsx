@@ -51,7 +51,19 @@ import { useGenerationStore } from '@/stores/generation-store'
 import { GenerationBanner } from '@/components/plot/generation-banner'
 import { RunView } from '@/components/run-panel'
 import { useRunStore } from '@/stores/run-store'
-import type { Task, Artifact, CommunicationOutput } from '@/types'
+import type { Task, Artifact, CommunicationOutput, GenerationDepth } from '@/types'
+
+// =============================================================================
+// HELPERS
+// =============================================================================
+
+function getPlotDepth(settings?: Record<string, unknown>): GenerationDepth | undefined {
+  const classification = settings?.classification as Record<string, unknown> | undefined
+  if (!classification) return undefined
+  const raw = classification.generation_depth as string | undefined
+  if (raw === 'plan' || raw === 'curate' || raw === 'produce') return raw
+  return 'plan'
+}
 
 // =============================================================================
 // LAYOUT COMPONENTS MAP
@@ -253,6 +265,25 @@ export function PlotPage() {
       setCommError('Failed to generate communication. Try again.')
     } finally {
       setCommLoading(false)
+    }
+  }, [plotId])
+
+  // Generation depth change handler (self-correction)
+  const handleDepthChange = useCallback(async (depth: 'plan' | 'curate' | 'produce') => {
+    if (!plotId) return
+    try {
+      const result = await api.changeGenerationDepth(plotId, depth)
+      if (result.status === 'updated') {
+        // Refetch plot to get updated settings
+        useActivePlotStore.getState().fetchPlot(plotId)
+        if (depth === 'produce' && result.hints_added > 0) {
+          toast.success(`Switched to Produce mode — ${result.hints_added} artifact hints added. Use "Artifacts" to generate them.`)
+        } else {
+          toast.success(`Switched to ${depth.charAt(0).toUpperCase() + depth.slice(1)} mode`)
+        }
+      }
+    } catch {
+      toast.error('Failed to change generation depth')
     }
   }, [plotId])
 
@@ -615,6 +646,8 @@ export function PlotPage() {
         tasksComplete={tasksComplete}
         totalTasks={totalTasks}
         isFavorite={currentPlot?.is_favorite ?? false}
+        generationDepth={getPlotDepth(currentPlot?.settings)}
+        onDepthChange={handleDepthChange}
         onLogoClick={handleLogoClick}
         onFavoriteToggle={() => plotId && toggleFavorite(plotId)}
         onSettings={() => setShowPlotSettings(true)}

@@ -5,8 +5,8 @@ Internal Pydantic models for LLM structured output.
 These are NOT API schemas — they map LLM output → your existing DB models.
 """
 
-from typing import Annotated
-from pydantic import BaseModel, Field, BeforeValidator
+from typing import Annotated, Literal
+from pydantic import BaseModel, Field, BeforeValidator, model_validator
 
 
 # =============================================================================
@@ -55,15 +55,39 @@ class Classification(BaseModel):
         default="",
         description="Single emoji that represents this plot (e.g. 🚀, 💒, 📱, 🎓)"
     )
-    content_mode: bool = Field(
-        default=False,
+    generation_depth: Literal["plan", "curate", "produce"] = Field(
+        default="plan",
         description=(
-            "True when the user wants tasks to BE the items/decisions/recommendations "
-            "(e.g. meal plans, reading lists, playlists, travel spots) rather than "
-            "action steps to create them. When true, task titles should be the actual "
-            "items (noun-based) not verb-first actions."
+            "One of: plan, curate, produce. "
+            "'plan' = tasks are action steps to accomplish a goal. "
+            "'curate' = tasks ARE the items/recommendations (titles only). "
+            "'produce' = curate + auto-generate artifact per task (on-demand via Run only)."
         ),
     )
+    content_mode: bool = Field(
+        default=False,
+        description="Derived from generation_depth. True when depth is 'curate' or 'produce'.",
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _coerce_depth(cls, data):
+        """Coerce invalid generation_depth values from LLM output."""
+        if isinstance(data, dict):
+            raw = data.get("generation_depth", "plan")
+            if raw not in ("plan", "curate", "produce"):
+                # LLM hallucinated an invalid value — map to closest match
+                data["generation_depth"] = "curate" if data.get("content_mode") else "plan"
+        return data
+
+    @model_validator(mode="after")
+    def _sync_content_mode(self):
+        """Keep content_mode in sync with generation_depth.
+        Also clamp 'produce' → 'curate' since produce is on-demand only."""
+        if self.generation_depth == "produce":
+            self.generation_depth = "curate"
+        self.content_mode = self.generation_depth in ("curate", "produce")
+        return self
 
 
 # =============================================================================

@@ -216,29 +216,24 @@ async def _run_generation(
 
             if complexity and intent:
                 # Pre-selected: instant classification + fast organization proposal (Haiku)
-                from app.ai.shapes import infer_output_shape, infer_content_mode, validate_classification, _SHAPE_CONTENT_MODE_FORCE
+                from app.ai.shapes import infer_output_shape, infer_generation_depth, validate_classification_depth, _SHAPE_DEPTH_FORCE
 
                 default_tasks, default_groups = COMPLEXITY_TARGETS.get(complexity, (20, 4))
                 final_task_target = task_target or default_tasks
 
                 if output_shape:
-                    # User explicitly selected a shape — skip inference
                     inferred_shape = output_shape
-                    # Derive content_mode: checklist/calendar default to True (content items),
-                    # shapes with forced modes use that, everything else defaults to False
-                    if output_shape in _SHAPE_CONTENT_MODE_FORCE:
-                        inferred_content_mode = _SHAPE_CONTENT_MODE_FORCE[output_shape]
-                    elif output_shape in ("checklist", "calendar"):
-                        inferred_content_mode = True
+                    if output_shape in _SHAPE_DEPTH_FORCE:
+                        inferred_depth = _SHAPE_DEPTH_FORCE[output_shape]
                     else:
-                        inferred_content_mode = False
+                        inferred_depth = infer_generation_depth(intent, prompt)
                 else:
                     inferred_shape = infer_output_shape(intent, prompt, complexity)
-                    inferred_content_mode = infer_content_mode(intent, prompt)
+                    inferred_depth = infer_generation_depth(intent, prompt)
 
-                # Guardrail: fix contradictory shape × intent × content_mode combos
-                inferred_shape, inferred_content_mode = validate_classification(
-                    intent, inferred_shape, inferred_content_mode,
+                # Guardrail: fix contradictory shape × intent × depth combos
+                inferred_shape, inferred_depth = validate_classification_depth(
+                    intent, inferred_shape, inferred_depth,
                 )
 
                 classification = Classification(
@@ -254,7 +249,7 @@ async def _run_generation(
                     assumptions=[],
                     output_shape=inferred_shape,
                     icon=INTENT_ICONS.get(intent, "📋"),
-                    content_mode=inferred_content_mode,
+                    generation_depth=inferred_depth,
                 )
 
                 shape_spec = get_shape_spec(classification.output_shape)
@@ -322,19 +317,17 @@ async def _run_generation(
 
                     # User-selected shape overrides LLM inference
                     if output_shape:
-                        from app.ai.shapes import _SHAPE_CONTENT_MODE_FORCE
+                        from app.ai.shapes import _SHAPE_DEPTH_FORCE
                         cls.output_shape = output_shape
-                        if output_shape in _SHAPE_CONTENT_MODE_FORCE:
-                            cls.content_mode = _SHAPE_CONTENT_MODE_FORCE[output_shape]
-                        elif output_shape in ("checklist", "calendar"):
-                            cls.content_mode = True
-                        else:
-                            cls.content_mode = False
+                        # Only force depth for truly incompatible shapes (document)
+                        if output_shape in _SHAPE_DEPTH_FORCE:
+                            cls.generation_depth = _SHAPE_DEPTH_FORCE[output_shape]
+                        # Otherwise trust the LLM's classification
 
-                    # Guardrail: fix contradictory shape × intent × content_mode combos
-                    from app.ai.shapes import validate_classification
-                    cls.output_shape, cls.content_mode = validate_classification(
-                        cls.intent, cls.output_shape, cls.content_mode,
+                    # Guardrail: fix contradictory shape × intent × depth combos
+                    from app.ai.shapes import validate_classification_depth
+                    cls.output_shape, cls.generation_depth = validate_classification_depth(
+                        cls.intent, cls.output_shape, cls.generation_depth,
                     )
 
                     _shape_spec = get_shape_spec(cls.output_shape)
@@ -826,7 +819,7 @@ async def _run_generation(
                 from app.ai.engine import _build_custom_properties_block
                 _custom_props_block = _build_custom_properties_block(proposed_custom_properties) if proposed_custom_properties else ""
 
-                from app.ai.prompts import get_dependency_rules, DOCUMENT_ENRICHER_ADDENDUM
+                from app.ai.prompts import get_dependency_rules, get_artifact_hint_rules, DOCUMENT_ENRICHER_ADDENDUM
                 enricher_system = ENRICHER_SYSTEM.format(
                     prompt=prompt,
                     intent=classification.intent,
@@ -839,6 +832,7 @@ async def _run_generation(
                     memory_context=memory_context,
                     custom_properties_block=_custom_props_block,
                     dependency_rules=get_dependency_rules(classification.content_mode),
+                    artifact_hint_rules=get_artifact_hint_rules(classification.generation_depth),
                 )
                 if classification.output_shape == "document":
                     enricher_system += DOCUMENT_ENRICHER_ADDENDUM
@@ -1223,7 +1217,7 @@ async def _run_generation(
                     logger.warning(f"[BG] Failed to record usage for {req_type}: {e}")
             await db.commit()
 
-            # ── Select starter artifacts before emitting complete ──
+            # ── Select starter artifacts (produce-mode bulk generation is on-demand via Run) ──
             starter_artifact_hints = _select_starter_artifacts(task_data_list)
 
             # ── Document shape fallback: ensure hero artifact exists ──
@@ -1263,6 +1257,7 @@ async def _run_generation(
                     "warnings": validation.warnings,
                     "risks": validation.risks,
                     "starter_artifact_total": len(starter_artifact_hints),
+                    "generation_depth": classification.generation_depth,
                 },
             })
 
@@ -1566,6 +1561,7 @@ def _select_starter_artifacts(task_data_list: list[dict], max_artifacts: int = 1
         selected.append(c)
 
     return selected
+
 
 
 def _cleanup_old_tasks():

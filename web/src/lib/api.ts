@@ -1701,6 +1701,19 @@ class ApiClient {
     })
   }
 
+  // GENERATION DEPTH (self-correction)
+  // ===========================================================================
+
+  async changeGenerationDepth(
+    plotId: string,
+    generationDepth: 'plan' | 'curate' | 'produce',
+  ): Promise<{ generation_depth: string; hints_added: number; status: string }> {
+    return this.request(`/ai/plots/${plotId}/generation-depth`, {
+      method: 'POST',
+      body: JSON.stringify({ generation_depth: generationDepth }),
+    })
+  }
+
   // BATCH ARTIFACT GENERATION
   // ===========================================================================
 

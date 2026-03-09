@@ -18,12 +18,19 @@ import {
   DropdownMenuSubContent,
 } from '@/components/ui/dropdown-menu'
 import { Logo } from '@/components/icons'
-import { Star, Send, Settings, Download, Table, FileCode, Archive, BarChart3, Layers, MessageSquare, BookTemplate, MoreHorizontal, Bot, Play } from 'lucide-react'
+import { Star, Send, Settings, Download, Table, FileCode, Archive, BarChart3, Layers, MessageSquare, BookTemplate, MoreHorizontal, Bot, Play, ListChecks, Library, FileEdit } from 'lucide-react'
+import type { GenerationDepth } from '@/types'
 import { useMobile } from '@/hooks/use-mobile'
 
 // =============================================================================
 // PROPS
 // =============================================================================
+
+const DEPTH_CONFIG: Record<GenerationDepth, { label: string; icon: typeof ListChecks; color: string }> = {
+  plan: { label: 'Plan', icon: ListChecks, color: 'text-blue-500' },
+  curate: { label: 'Curate', icon: Library, color: 'text-amber-500' },
+  produce: { label: 'Produce', icon: FileEdit, color: 'text-emerald-500' },
+}
 
 interface PlotHeaderProps {
   plotName: string
@@ -31,6 +38,8 @@ interface PlotHeaderProps {
   tasksComplete: number
   totalTasks: number
   isFavorite: boolean
+  generationDepth?: GenerationDepth
+  onDepthChange?: (depth: GenerationDepth) => void
   onLogoClick: () => void
   onFavoriteToggle: () => void
   onSettings?: () => void
@@ -49,6 +58,50 @@ interface PlotHeaderProps {
 }
 
 // =============================================================================
+// DEPTH PICKER (shared between mobile and desktop)
+// =============================================================================
+
+function DepthPicker({
+  depth,
+  onChange,
+  size = 'default',
+}: {
+  depth: GenerationDepth
+  onChange: (d: GenerationDepth) => void
+  size?: 'compact' | 'default'
+}) {
+  const cfg = DEPTH_CONFIG[depth]
+  const Icon = cfg.icon
+  const isCompact = size === 'compact'
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button className={cn(
+          'flex items-center font-medium bg-muted/50 hover:bg-muted transition-colors rounded',
+          isCompact ? 'gap-1 px-1.5 py-0.5 text-[10px]' : 'gap-1.5 px-2 py-1 text-xs rounded-md',
+        )}>
+          <Icon className={cn(isCompact ? 'size-3' : 'size-3.5', cfg.color)} />
+          <span className="text-muted-foreground">{cfg.label}</span>
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className={isCompact ? 'w-40' : 'w-44'}>
+        {(Object.keys(DEPTH_CONFIG) as GenerationDepth[]).map(d => {
+          const c = DEPTH_CONFIG[d]
+          const DIcon = c.icon
+          return (
+            <DropdownMenuItem key={d} onClick={() => onChange(d)} className={cn(d === depth && 'bg-accent')}>
+              <DIcon size={14} className={cn('mr-2', c.color)} />
+              {c.label}
+            </DropdownMenuItem>
+          )
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+// =============================================================================
 // COMPONENT
 // =============================================================================
 
@@ -58,6 +111,8 @@ export const PlotHeader = memo(function PlotHeader({
   tasksComplete,
   totalTasks,
   isFavorite,
+  generationDepth,
+  onDepthChange,
   onLogoClick,
   onFavoriteToggle,
   onSettings,
@@ -99,6 +154,9 @@ export const PlotHeader = memo(function PlotHeader({
           <Badge variant="muted" className="text-[10px]">
             {tasksComplete}/{totalTasks}
           </Badge>
+          {generationDepth && onDepthChange && (
+            <DepthPicker depth={generationDepth} onChange={onDepthChange} size="compact" />
+          )}
         </div>
 
         {/* Share — icon only on mobile */}
@@ -221,6 +279,9 @@ export const PlotHeader = memo(function PlotHeader({
         <Badge variant="muted" aria-label={`${tasksComplete} of ${totalTasks} tasks complete`}>
           {tasksComplete}/{totalTasks}
         </Badge>
+        {generationDepth && onDepthChange && (
+          <DepthPicker depth={generationDepth} onChange={onDepthChange} />
+        )}
       </div>
 
       {/* Plot-level actions — grouped by intent */}

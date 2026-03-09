@@ -492,6 +492,73 @@ async def reject_changes(
 
 
 # =============================================================================
+# GENERATION DEPTH (self-correction)
+# =============================================================================
+
+class ChangeDepthRequest(BaseModel):
+    generation_depth: Literal["plan", "curate", "produce"] = Field(..., description="One of: plan, curate, produce")
+
+
+@router.post("/ai/plots/{plot_id}/generation-depth")
+async def change_generation_depth(
+    data: ChangeDepthRequest,
+    plot: PlotWriteDep,
+    auth: AuthContext = Depends(require_auth),
+):
+    """Change generation_depth on an existing plot.
+
+    If switching TO 'produce', adds a default artifact hint to every task
+    that doesn't already have one, so the batch artifact endpoint can
+    generate content for all tasks.
+    """
+    from app.models.task import Task
+    from sqlalchemy.orm.attributes import flag_modified
+
+    # Read current depth
+    settings = dict(plot.settings or {})
+    classification = dict(settings.get("classification", {}))
+    old_depth = classification.get("generation_depth", "plan")
+
+    if old_depth == data.generation_depth:
+        return {"generation_depth": old_depth, "hints_added": 0, "status": "unchanged"}
+
+    # Update classification
+    classification["generation_depth"] = data.generation_depth
+    classification["content_mode"] = data.generation_depth in ("curate", "produce")
+    settings["classification"] = classification
+    plot.settings = settings
+    flag_modified(plot, "settings")
+
+    hints_added = 0
+
+    # If switching TO produce, ensure every task has an artifact hint
+    if data.generation_depth == "produce":
+        result = await auth.db.execute(
+            select(Task).where(Task.plot_id == plot.id, Task.trashed_at.is_(None))
+        )
+        tasks = result.scalars().all()
+        for task in tasks:
+            suggestions = dict(task.ai_suggestions or {})
+            hints = suggestions.get("artifact_hints", [])
+            if not hints:
+                # Synthesize a default artifact hint from the task title
+                suggestions["artifact_hints"] = [
+                    {"type": "document", "title": task.title}
+                ]
+                task.ai_suggestions = suggestions
+                flag_modified(task, "ai_suggestions")
+                hints_added += 1
+
+    await auth.db.commit()
+
+    return {
+        "generation_depth": data.generation_depth,
+        "hints_added": hints_added,
+        "status": "updated",
+    }
+
+
+# =============================================================================
 # BATCH ARTIFACT GENERATION
 # =============================================================================
 

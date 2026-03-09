@@ -38,6 +38,7 @@ from app.ai.prompts import (
     _DEFAULT_TYPE_INSTRUCTIONS,
     CHAT_SYSTEM,
     PLOT_INTENT_ROUTER_SYSTEM,
+    get_artifact_hint_rules,
     PLOT_READ_SYSTEM,
     UNIFIED_SURGEON_SYSTEM,
     PROGRESS_SYSTEM,
@@ -231,6 +232,7 @@ class EnricherAgent:
             memory_context=memory_context,
             custom_properties_block=custom_properties_block,
             dependency_rules=get_dependency_rules(classification.content_mode),
+            artifact_hint_rules=get_artifact_hint_rules(classification.generation_depth),
         )
 
         # Always use parallel processing for speed
@@ -399,6 +401,7 @@ class PlannerAgent:
             memory_context=memory_context,
             task_title_rules=get_task_title_rules(classification.content_mode),
             dependency_rules=get_dependency_rules(classification.content_mode),
+            artifact_hint_rules=get_artifact_hint_rules(classification.generation_depth),
         )
 
         result = await self.llm.generate_structured(
@@ -478,6 +481,7 @@ class PlannerAgent:
             memory_context=memory_context,
             custom_properties_block=custom_props_block,
             dependency_rules=get_dependency_rules(classification.content_mode),
+            artifact_hint_rules=get_artifact_hint_rules(classification.generation_depth),
         )
 
         semaphore = asyncio.Semaphore(5)
