@@ -93,6 +93,7 @@ class TaskListResponse(BaseResponseSchema):
     """Task list item response."""
 
     title: str
+    description: Optional[str] = None
     status: str
     priority: Optional[str] = None
     order: int

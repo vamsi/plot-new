@@ -19,6 +19,7 @@ import {
 } from './outline-shared'
 import { ARTIFACT_TYPE_CONFIG, getArtifactTypeConfig } from '@/components/artifacts/artifact-type-config'
 import { TaskBrief } from './task-brief'
+import { TaskSwipeDialog } from './task-swipe-dialog'
 import type { Plot, Task, Artifact } from '@/types'
 
 // =============================================================================
@@ -107,6 +108,7 @@ interface OutlineViewProps {
   artifacts?: Artifact[]
   onTaskClick?: (taskId: string) => void
   onArtifactsChanged?: () => void
+  onTaskUpdate?: (taskId: string, updates: Partial<Task>) => Promise<void>
 }
 
 // =============================================================================
@@ -120,10 +122,17 @@ export function OutlineView({
   artifacts,
   onTaskClick,
   onArtifactsChanged,
+  onTaskUpdate,
 }: OutlineViewProps) {
   const [artifactModal, setArtifactModal] = useState<{ taskTitle: string; artifacts: Artifact[] } | null>(null)
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null)
   const [briefArtifact, setBriefArtifact] = useState<Artifact | null>(null)
+  const [showSwipe, setShowSwipe] = useState(false)
+
+  const hasReviewableTasks = useMemo(
+    () => tasks.some((t) => t.status !== 'done' && t.status !== 'cancelled'),
+    [tasks],
+  )
   const { setCurrentPlot } = useActivePlotStore()
 
   // Quiet save — optimistic update, no isLoading toggle (avoids full-page spinner flash)
@@ -268,7 +277,25 @@ export function OutlineView({
               <th className="pb-3 pt-3 pr-2 pl-6 sm:pl-8 font-medium w-10 sticky top-0 bg-background z-10 border-b border-border"></th>
               <th className="pb-3 pt-3 pr-3 font-medium sticky top-0 bg-background z-10 border-b border-border">Task</th>
               <th className="pb-3 pt-3 pr-3 font-medium w-[140px] sticky top-0 bg-background z-10 border-b border-border">Artifacts</th>
-              <th className="pb-3 pt-3 pr-6 sm:pr-8 font-medium w-[80px] text-right sticky top-0 bg-background z-10 border-b border-border">Updated</th>
+              <th className="pb-3 pt-3 pr-6 sm:pr-8 font-medium w-[80px] text-right sticky top-0 bg-background z-10 border-b border-border">
+                <div className="flex items-center justify-end gap-2">
+                  <span>Updated</span>
+                  {hasReviewableTasks && onTaskUpdate && (
+                    <button
+                      onClick={() => setShowSwipe(true)}
+                      className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
+                      title="Review tasks"
+                      aria-label="Review tasks"
+                    >
+                      <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                        <rect x="3" y="1" width="10" height="12" rx="1.5" stroke="currentColor" strokeWidth="1.2" />
+                        <rect x="2" y="3" width="10" height="12" rx="1.5" stroke="currentColor" strokeWidth="1.2" fill="var(--background)" />
+                        <rect x="1" y="5" width="10" height="12" rx="1.5" stroke="currentColor" strokeWidth="1.2" fill="var(--background)" />
+                      </svg>
+                    </button>
+                  )}
+                </div>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -403,6 +430,19 @@ export function OutlineView({
           artifact={briefArtifact}
           open={!!briefArtifact}
           onClose={() => setBriefArtifact(null)}
+        />
+      )}
+
+      {/* Swipe review dialog */}
+      {onTaskUpdate && (
+        <TaskSwipeDialog
+          open={showSwipe}
+          onOpenChange={setShowSwipe}
+          tasks={tasks}
+          artifactsByTask={artifactsByTask}
+          onTaskUpdate={onTaskUpdate}
+          onArtifactsChanged={onArtifactsChanged}
+          plotId={plotId}
         />
       )}
     </div>

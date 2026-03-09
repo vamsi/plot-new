@@ -256,6 +256,7 @@ def task_to_list_response(task: Task, artifact_count: int = 0, comment_count: in
     return TaskListResponse(
         id=task.id,
         title=task.title,
+        description=task.description,
         status=task.status,
         priority=_extract_priority(task),
         order=task.order,

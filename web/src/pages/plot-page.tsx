@@ -813,6 +813,7 @@ export function PlotPage() {
                       artifacts={outlineArtifacts}
                       onTaskClick={handleTaskClick}
                       onArtifactsChanged={refetchOutlineArtifacts}
+                      onTaskUpdate={handleTaskUpdate}
                     />
                   </div>
                 ) : (
