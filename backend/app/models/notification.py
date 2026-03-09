@@ -23,6 +23,7 @@ class NotificationType(str, enum.Enum):
     COMMENT_ADDED = "comment_added"                     # Comment added to a thread (reserved)
     COLLABORATOR_JOINED = "collaborator_joined"         # New collaborator joined the plot
     PLOT_SHARED = "plot_shared"                         # Plot was shared with user (reserved)
+    AGENT_REPORT = "agent_report"                       # Agent run report / approval request
 
 
 class Notification(BaseModel):

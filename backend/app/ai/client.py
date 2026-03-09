@@ -241,7 +241,7 @@ def track_usage() -> Generator[UsageTracker, None, None]:
         _current_tracker.reset(token)
 
 
-def _record_usage(content: str, input_tokens: int, output_tokens: int, model: str):
+def record_usage(content: str, input_tokens: int, output_tokens: int, model: str):
     """Record usage in the current tracker if one is active."""
     tracker = _current_tracker.get()
     if tracker is not None:
@@ -346,7 +346,7 @@ class LLMClient:
             )
         )
         text = response.content[0].text
-        _record_usage(
+        record_usage(
             content=text,
             input_tokens=getattr(response.usage, 'input_tokens', 0),
             output_tokens=getattr(response.usage, 'output_tokens', 0),
@@ -368,7 +368,7 @@ class LLMClient:
         )
         text = response.choices[0].message.content
         usage = response.usage
-        _record_usage(
+        record_usage(
             content=text or "",
             input_tokens=getattr(usage, 'prompt_tokens', 0) if usage else 0,
             output_tokens=getattr(usage, 'completion_tokens', 0) if usage else 0,
@@ -424,7 +424,7 @@ class LLMClient:
                     )
                 )
 
-                _record_usage(
+                record_usage(
                     content="[structured]",
                     input_tokens=getattr(response.usage, 'input_tokens', 0),
                     output_tokens=getattr(response.usage, 'output_tokens', 0),
@@ -481,7 +481,7 @@ class LLMClient:
                 )
 
                 usage = response.usage
-                _record_usage(
+                record_usage(
                     content="[structured]",
                     input_tokens=getattr(usage, 'prompt_tokens', 0) if usage else 0,
                     output_tokens=getattr(usage, 'completion_tokens', 0) if usage else 0,
@@ -621,7 +621,7 @@ class LLMClient:
                     )
                 )
 
-                _record_usage(
+                record_usage(
                     content="[chat_structured]",
                     input_tokens=getattr(response.usage, 'input_tokens', 0),
                     output_tokens=getattr(response.usage, 'output_tokens', 0),
@@ -673,7 +673,7 @@ class LLMClient:
                 )
 
                 usage = response.usage
-                _record_usage(
+                record_usage(
                     content="[chat_structured]",
                     input_tokens=getattr(usage, 'prompt_tokens', 0) if usage else 0,
                     output_tokens=getattr(usage, 'completion_tokens', 0) if usage else 0,
@@ -738,7 +738,7 @@ class LLMClient:
             )
         )
         text = response.content[0].text
-        _record_usage(
+        record_usage(
             content=text,
             input_tokens=getattr(response.usage, 'input_tokens', 0),
             output_tokens=getattr(response.usage, 'output_tokens', 0),
@@ -758,7 +758,7 @@ class LLMClient:
         )
         text = response.choices[0].message.content
         usage = response.usage
-        _record_usage(
+        record_usage(
             content=text or "",
             input_tokens=getattr(usage, 'prompt_tokens', 0) if usage else 0,
             output_tokens=getattr(usage, 'completion_tokens', 0) if usage else 0,
@@ -797,7 +797,7 @@ class LLMClient:
                 async for text in stream.text_stream:
                     yield text
                 final = await stream.get_final_message()
-                _record_usage(
+                record_usage(
                     content="[chat_stream]",
                     input_tokens=getattr(final.usage, 'input_tokens', 0),
                     output_tokens=getattr(final.usage, 'output_tokens', 0),
@@ -823,7 +823,7 @@ class LLMClient:
                 if chunk.usage:
                     input_tokens = chunk.usage.prompt_tokens or 0
                     output_tokens = chunk.usage.completion_tokens or 0
-            _record_usage(
+            record_usage(
                 content="[chat_stream]",
                 input_tokens=input_tokens,
                 output_tokens=output_tokens,
@@ -890,7 +890,7 @@ class LLMClient:
                                 tool_inputs[event.index]["json_str"] += event.delta.partial_json
 
                 final = await stream.get_final_message()
-                _record_usage(
+                record_usage(
                     content="[chat_stream_tools]",
                     input_tokens=getattr(final.usage, 'input_tokens', 0),
                     output_tokens=getattr(final.usage, 'output_tokens', 0),
@@ -972,7 +972,7 @@ class LLMClient:
                     input_tokens = chunk.usage.prompt_tokens or 0
                     output_tokens = chunk.usage.completion_tokens or 0
 
-            _record_usage(
+            record_usage(
                 content="[chat_stream_tools]",
                 input_tokens=input_tokens,
                 output_tokens=output_tokens,
@@ -1064,7 +1064,7 @@ class LLMClient:
                 )
             )
 
-            _record_usage(
+            record_usage(
                 content="[tools_loop]",
                 input_tokens=getattr(response.usage, 'input_tokens', 0),
                 output_tokens=getattr(response.usage, 'output_tokens', 0),
@@ -1143,7 +1143,7 @@ class LLMClient:
             )
 
             usage = response.usage
-            _record_usage(
+            record_usage(
                 content="[tools_loop]",
                 input_tokens=getattr(usage, 'prompt_tokens', 0) if usage else 0,
                 output_tokens=getattr(usage, 'completion_tokens', 0) if usage else 0,
@@ -1241,7 +1241,7 @@ class LLMClient:
                 )
             )
 
-            _record_usage(
+            record_usage(
                 content="[structured_tools_loop]",
                 input_tokens=getattr(response.usage, 'input_tokens', 0),
                 output_tokens=getattr(response.usage, 'output_tokens', 0),
@@ -1330,7 +1330,7 @@ class LLMClient:
             )
 
             usage = response.usage
-            _record_usage(
+            record_usage(
                 content="[structured_tools_loop]",
                 input_tokens=getattr(usage, 'prompt_tokens', 0) if usage else 0,
                 output_tokens=getattr(usage, 'completion_tokens', 0) if usage else 0,

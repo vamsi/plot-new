@@ -237,6 +237,9 @@ async def create_plot(
     from app.services.system_properties import ensure_system_properties
     await ensure_system_properties(auth.db, plot.id)  # returns (props, option_maps) — unused here
 
+    from app.services.crew import create_plot_crew
+    await create_plot_crew(auth.db, plot.id, auth.user_id)
+
     await auth.db.commit()
     plot = await _reload_plot(auth.db, plot.id)
     return plot_to_response(plot)

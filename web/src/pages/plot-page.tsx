@@ -51,6 +51,8 @@ import { useGenerationStore } from '@/stores/generation-store'
 import { GenerationBanner } from '@/components/plot/generation-banner'
 import { RunView } from '@/components/run-panel'
 import { useRunStore } from '@/stores/run-store'
+import { CrewBar, CrewMemberPanel } from '@/components/crew'
+import { useCrewStore } from '@/stores/crew-store'
 import type { Task, Artifact, CommunicationOutput, GenerationDepth } from '@/types'
 
 // =============================================================================
@@ -233,6 +235,14 @@ export function PlotPage() {
   const [commError, setCommError] = useState<string | null>(null)
   const [showCommModal, setShowCommModal] = useState(false)
 
+  // Crew state
+  const crewSelectedRole = useCrewStore(s => s.selectedRole)
+  const selectCrewRole = useCrewStore(s => s.selectRole)
+
+  const handleCrewMemberClick = useCallback((role: string) => {
+    selectCrewRole(crewSelectedRole === role ? null : role)
+  }, [crewSelectedRole, selectCrewRole])
+
   // Run view state
   const [showRunView, setShowRunView] = useState(false)
   const { currentRun, createRun, clearRun } = useRunStore()
@@ -344,6 +354,11 @@ export function PlotPage() {
       setTaskArtifacts([])
     }
   }, [agentContext.taskId])
+
+  // Clear crew store on unmount
+  useEffect(() => {
+    return () => { useCrewStore.getState().clear() }
+  }, [])
 
   // Fade-in animation
   useEffect(() => {
@@ -856,6 +871,22 @@ export function PlotPage() {
                     </Suspense>
                   </div>
                 )}
+              </>
+            )}
+
+            {/* ── Crew Bar + Panel (Bottom) ── */}
+            {plotId && !isMobile && (
+              <>
+                {crewSelectedRole && (
+                  <CrewMemberPanel
+                    plotId={plotId}
+                    role={crewSelectedRole}
+                    onClose={() => selectCrewRole(null)}
+                  />
+                )}
+                <div className="border-t border-border flex-shrink-0">
+                  <CrewBar plotId={plotId} onMemberClick={handleCrewMemberClick} />
+                </div>
               </>
             )}
           </div>

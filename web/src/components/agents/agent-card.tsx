@@ -51,8 +51,8 @@ export const AgentCard = memo(function AgentCard({ agent }: AgentCardProps) {
       )}
 
       <div className="flex items-center justify-between text-xs text-muted-foreground mt-auto">
-        <span>{agent.execution_count} run{agent.execution_count !== 1 ? 's' : ''}</span>
-        <span>Last: {formatRelativeTime(agent.last_executed_at)}</span>
+        <span>{agent.run_count} run{agent.run_count !== 1 ? 's' : ''}</span>
+        <span>Last: {formatRelativeTime(agent.last_run_at)}</span>
       </div>
     </button>
   )

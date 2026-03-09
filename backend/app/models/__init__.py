@@ -34,7 +34,9 @@ from app.models.agent_memory import AgentMemory
 from app.models.notification import Notification, NotificationType
 from app.models.task_comment import TaskComment
 from app.models.comment_reaction import CommentReaction
-from app.models.custom_agent import CustomAgent, AgentExecution
+from app.models.custom_agent import CustomAgent, AgentRun, AgentInvocation
+from app.models.agent_pending_action import AgentPendingAction
+from app.models.agent_memory_entry import AgentMemoryEntry
 from app.models.space import Space
 from app.models.space_section import SpaceSection
 from app.models.space_plot import SpacePlot
@@ -95,7 +97,10 @@ __all__ = [
     "AgentMemory",
     # Custom Agents
     "CustomAgent",
-    "AgentExecution",
+    "AgentRun",
+    "AgentInvocation",
+    "AgentPendingAction",
+    "AgentMemoryEntry",
     # Spaces
     "Space",
     "SpaceSection",

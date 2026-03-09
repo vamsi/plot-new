@@ -83,18 +83,26 @@ async def lifespan(app: FastAPI):
     cleanup_task = asyncio.create_task(_cleanup_expired_previews())
     # Start stale generation job reaper
     reaper_task = asyncio.create_task(_reap_stale_generation_jobs())
+    # Start agent scheduler for cron-triggered agents
+    from app.services.agent_scheduler import scheduler_loop
+    scheduler_task = asyncio.create_task(scheduler_loop())
 
     yield
 
     # Shutdown
     cleanup_task.cancel()
     reaper_task.cancel()
+    scheduler_task.cancel()
     try:
         await cleanup_task
     except asyncio.CancelledError:
         pass
     try:
         await reaper_task
+    except asyncio.CancelledError:
+        pass
+    try:
+        await scheduler_task
     except asyncio.CancelledError:
         pass
     await close_db()

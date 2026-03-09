@@ -83,3 +83,9 @@ async def _safe_dispatch(event_id: UUID, plot_id: UUID, event_type: str):
         await dispatch_notification(event_id, plot_id, event_type)
     except Exception:
         logger.exception("Failed to dispatch event %s (notifications)", event_id)
+
+    try:
+        from app.services.agent_event_dispatcher import dispatch_to_agents
+        await dispatch_to_agents(event_id, plot_id, event_type)
+    except Exception:
+        logger.exception("Failed to dispatch event %s (custom agents)", event_id)

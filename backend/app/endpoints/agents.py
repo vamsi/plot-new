@@ -1,4 +1,4 @@
-"""Custom Agents — CRUD, webhook trigger, test, execution history."""
+"""Custom Agents — CRUD, webhook trigger, test, run history."""
 import asyncio
 import secrets
 from typing import Optional
@@ -12,19 +12,28 @@ from app.core.database import async_session_maker
 from app.endpoints.dependencies import (
     AgentDep,
     AgentWriteDep,
+    PendingActionWriteDep,
+    PlotDep,
+    PlotWriteDep,
     plot_access_filter,
 )
 from app.middlewares.rate_limit import WebhookRateLimiter
-from app.models.custom_agent import CustomAgent, AgentExecution
+from app.models.custom_agent import CustomAgent, AgentRun
 from app.models.plot import Plot
 from app.schemas.agent import (
     AgentCreate,
     AgentUpdate,
     AgentResponse,
-    AgentExecutionResponse,
+    AgentRunResponse,
     AgentTestRequest,
+    AgentPendingActionResponse,
+    CrewMemberResponse,
+    CrewMemberUpdate,
+    CrewTriggerRequest,
+    AgentInvocationResponse,
 )
-from app.services.agent_executor import execute_agent
+from app.services.crew import get_plot_crew, get_crew_with_recent_runs, get_crew_member_by_role
+from app.services.agent_runner import run_agent
 
 webhook_rate_limit = WebhookRateLimiter()
 
@@ -82,25 +91,45 @@ def _agent_to_response(agent: CustomAgent, plot_names: list[str] | None = None) 
         is_enabled=agent.is_enabled if agent.is_enabled is not None else True,
         webhook_url=webhook_url,
         webhook_token=agent.webhook_token,
-        execution_count=agent.execution_count or 0,
-        last_executed_at=agent.last_executed_at,
+        run_count=agent.run_count or 0,
+        last_run_at=agent.last_run_at,
+        max_actions_per_run=agent.max_actions_per_run or 20,
+        max_runs_per_hour=agent.max_runs_per_hour or 30,
+        max_tokens_per_run=agent.max_tokens_per_run or 50000,
+        trigger_config=agent.trigger_config or [],
+        requires_approval=agent.requires_approval or [],
+        next_scheduled_at=agent.next_scheduled_at,
+        role=agent.role or "custom",
+        is_system=agent.is_system or False,
+        plot_id=agent.plot_id,
+        can_be_invoked=agent.can_be_invoked if agent.can_be_invoked is not None else True,
+        invocable_by=agent.invocable_by or [],
+        agent_description=agent.agent_description,
+        max_depth=agent.max_depth or 3,
         created_at=agent.created_at,
         updated_at=agent.updated_at,
     )
 
 
-def _execution_to_response(ex: AgentExecution) -> AgentExecutionResponse:
-    return AgentExecutionResponse(
+def _run_to_response(ex: AgentRun) -> AgentRunResponse:
+    return AgentRunResponse(
         id=ex.id,
         agent_id=ex.agent_id,
         status=ex.status,
         trigger_payload=ex.trigger_payload,
         actions_taken=ex.actions_taken or [],
+        run_steps=ex.run_steps or [],
         result_summary=ex.result_summary,
         error_message=ex.error_message,
         tokens_used=ex.tokens_used or 0,
         started_at=ex.started_at,
         finished_at=ex.finished_at,
+        root_run_id=ex.root_run_id,
+        parent_run_id=ex.parent_run_id,
+        invocation_depth=ex.invocation_depth or 0,
+        invocation_input=ex.invocation_input,
+        invocation_output=ex.invocation_output,
+        token_budget=ex.token_budget,
         created_at=ex.created_at,
         updated_at=ex.updated_at,
     )
@@ -118,7 +147,10 @@ async def list_agents(
     """List agents owned by the user, optionally filtered by plot."""
     query = (
         select(CustomAgent)
-        .where(CustomAgent.created_by_id == auth.user_id)
+        .where(
+            CustomAgent.created_by_id == auth.user_id,
+            CustomAgent.is_system == False,  # noqa: E712  — Exclude crew members
+        )
         .order_by(CustomAgent.created_at.desc())
     )
     result = await auth.db.execute(query)
@@ -208,8 +240,24 @@ async def update_agent(
                 raise HTTPException(status_code=404, detail=f"Plot not found: {pid}")
         update_data["plot_ids"] = [str(pid) for pid in update_data["plot_ids"]]
 
+    # Serialize trigger_config Pydantic models to dicts for JSONB
+    if "trigger_config" in update_data and update_data["trigger_config"] is not None:
+        update_data["trigger_config"] = [
+            tc.model_dump(mode="json", exclude_none=True) if hasattr(tc, "model_dump") else tc
+            for tc in update_data["trigger_config"]
+        ]
+
     for field, value in update_data.items():
         setattr(agent, field, value)
+
+    # Recompute next_scheduled_at when trigger_config or is_enabled changes
+    if "trigger_config" in update_data or "is_enabled" in update_data:
+        from app.services.agent_scheduler import update_next_scheduled_at
+        if agent.is_enabled:
+            await update_next_scheduled_at(auth.db, agent)
+        else:
+            agent.next_scheduled_at = None
+
     await auth.db.commit()
     await auth.db.refresh(agent)
     names = await _resolve_plot_names(auth.db, agent.plot_ids or [])
@@ -221,7 +269,9 @@ async def delete_agent(
     agent: AgentWriteDep,
     auth: AuthContext = Depends(require_auth),
 ) -> dict:
-    """Delete an agent and all its executions."""
+    """Delete an agent and all its runs."""
+    if agent.is_system:
+        raise HTTPException(status_code=400, detail="System crew members cannot be deleted.")
     await auth.db.delete(agent)
     await auth.db.commit()
     return {"deleted": True}
@@ -247,7 +297,7 @@ async def regenerate_webhook(
 
 
 # =============================================================================
-# TEST & EXECUTION
+# TEST & RUN
 # =============================================================================
 
 @router.post("/agents/{agent_id}/test")
@@ -255,35 +305,279 @@ async def test_agent(
     agent: AgentWriteDep,
     data: AgentTestRequest,
     auth: AuthContext = Depends(require_auth),
-) -> AgentExecutionResponse:
-    """Run the agent synchronously for testing. Returns the execution result."""
+) -> AgentRunResponse:
+    """Run the agent synchronously for testing. Returns the run result."""
     try:
-        execution = await asyncio.wait_for(
-            execute_agent(auth.db, agent, data.payload),
+        run = await asyncio.wait_for(
+            run_agent(auth.db, agent, data.payload),
             timeout=120.0,
         )
     except asyncio.TimeoutError:
-        raise HTTPException(status_code=504, detail="Agent execution timed out")
-    return _execution_to_response(execution)
+        raise HTTPException(status_code=504, detail="Agent run timed out")
+    return _run_to_response(run)
 
 
-@router.get("/agents/{agent_id}/executions")
-async def list_executions(
+@router.get("/agents/{agent_id}/runs")
+async def list_runs(
     agent: AgentDep,
     auth: AuthContext = Depends(require_auth),
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
-) -> list[AgentExecutionResponse]:
-    """List execution history for an agent."""
+) -> list[AgentRunResponse]:
+    """List run history for an agent."""
     result = await auth.db.execute(
-        select(AgentExecution)
-        .where(AgentExecution.agent_id == agent.id)
-        .order_by(AgentExecution.created_at.desc())
+        select(AgentRun)
+        .where(AgentRun.agent_id == agent.id)
+        .order_by(AgentRun.created_at.desc())
         .limit(limit)
         .offset(offset)
     )
-    executions = result.scalars().all()
-    return [_execution_to_response(ex) for ex in executions]
+    runs = result.scalars().all()
+    return [_run_to_response(r) for r in runs]
+
+
+# =============================================================================
+# APPROVAL WORKFLOW
+# =============================================================================
+
+@router.get("/agents/{agent_id}/pending-actions")
+async def list_pending_actions(
+    agent: AgentDep,
+    auth: AuthContext = Depends(require_auth),
+    status: Optional[str] = Query("pending"),
+) -> list[AgentPendingActionResponse]:
+    """List pending approval actions for an agent."""
+    from app.models.agent_pending_action import AgentPendingAction
+    query = (
+        select(AgentPendingAction)
+        .where(AgentPendingAction.agent_id == agent.id)
+        .order_by(AgentPendingAction.created_at.desc())
+    )
+    if status:
+        query = query.where(AgentPendingAction.status == status)
+    result = await auth.db.execute(query)
+    actions = result.scalars().all()
+    return [
+        AgentPendingActionResponse(
+            id=a.id,
+            run_id=a.run_id,
+            agent_id=a.agent_id,
+            tool_name=a.tool_name,
+            tool_args=a.tool_args or {},
+            status=a.status,
+            reviewed_by_id=a.reviewed_by_id,
+            reviewed_at=a.reviewed_at,
+            result=a.result,
+            created_at=a.created_at,
+            updated_at=a.updated_at,
+        )
+        for a in actions
+    ]
+
+
+@router.post("/agents/pending-actions/{action_id}/approve")
+async def approve_action(
+    action: PendingActionWriteDep,
+    auth: AuthContext = Depends(require_auth),
+) -> dict:
+    """Approve a pending action and execute it."""
+    from app.models.base import utcnow
+
+    if action.status != "pending":
+        raise HTTPException(status_code=400, detail=f"Action is already {action.status}")
+
+    action.status = "approved"
+    action.reviewed_by_id = auth.user_id
+    action.reviewed_at = utcnow()
+    await auth.db.commit()
+
+    # TODO: Execute the approved tool action in a background task
+    # For now, just mark as approved
+
+    return {"status": "approved", "action_id": str(action.id)}
+
+
+@router.post("/agents/pending-actions/{action_id}/reject")
+async def reject_action(
+    action: PendingActionWriteDep,
+    auth: AuthContext = Depends(require_auth),
+) -> dict:
+    """Reject a pending action."""
+    from app.models.base import utcnow
+
+    if action.status != "pending":
+        raise HTTPException(status_code=400, detail=f"Action is already {action.status}")
+
+    action.status = "rejected"
+    action.reviewed_by_id = auth.user_id
+    action.reviewed_at = utcnow()
+    await auth.db.commit()
+
+    return {"status": "rejected", "action_id": str(action.id)}
+
+
+# =============================================================================
+# CREW ENDPOINTS
+# =============================================================================
+
+@router.get("/plots/{plot_id}/crew")
+async def list_crew(
+    plot: PlotDep,
+    auth: AuthContext = Depends(require_auth),
+) -> list[CrewMemberResponse]:
+    """List crew members for a plot with recent activity."""
+    members_with_runs = await get_crew_with_recent_runs(auth.db, plot.id)
+    result = []
+    for member, runs in members_with_runs:
+        result.append(CrewMemberResponse(
+            id=member.id,
+            name=member.name,
+            role=member.role,
+            icon=member.icon or "\U0001f916",
+            agent_description=member.agent_description,
+            is_enabled=member.is_enabled if member.is_enabled is not None else True,
+            enabled_tools=member.enabled_tools or [],
+            instructions=member.instructions or "",
+            max_actions_per_run=member.max_actions_per_run or 20,
+            max_tokens_per_run=member.max_tokens_per_run or 50000,
+            last_run_at=member.last_run_at,
+            run_count=member.run_count or 0,
+            recent_runs=[_run_to_response(r) for r in runs],
+            created_at=member.created_at,
+            updated_at=member.updated_at,
+        ))
+    return result
+
+
+@router.patch("/plots/{plot_id}/crew/{role}")
+async def update_crew_member(
+    role: str,
+    data: CrewMemberUpdate,
+    plot: PlotWriteDep,
+    auth: AuthContext = Depends(require_auth),
+) -> CrewMemberResponse:
+    """Customize a crew member's instructions, tools, or guardrails."""
+    member = await get_crew_member_by_role(auth.db, plot.id, role)
+    if not member:
+        raise HTTPException(status_code=404, detail=f"Crew member with role '{role}' not found")
+
+    update_data = data.model_dump(exclude_unset=True)
+    for field, value in update_data.items():
+        setattr(member, field, value)
+
+    await auth.db.commit()
+    await auth.db.refresh(member)
+
+    return CrewMemberResponse(
+        id=member.id,
+        name=member.name,
+        role=member.role,
+        icon=member.icon or "\U0001f916",
+        agent_description=member.agent_description,
+        is_enabled=member.is_enabled if member.is_enabled is not None else True,
+        enabled_tools=member.enabled_tools or [],
+        instructions=member.instructions or "",
+        max_actions_per_run=member.max_actions_per_run or 20,
+        max_tokens_per_run=member.max_tokens_per_run or 50000,
+        last_run_at=member.last_run_at,
+        run_count=member.run_count or 0,
+        recent_runs=[],
+        created_at=member.created_at,
+        updated_at=member.updated_at,
+    )
+
+
+@router.post("/plots/{plot_id}/crew/trigger")
+async def trigger_crew(
+    data: CrewTriggerRequest,
+    plot: PlotWriteDep,
+    auth: AuthContext = Depends(require_auth),
+) -> AgentRunResponse:
+    """Manually trigger the plot's Lead (orchestrator) crew member."""
+    lead = await get_crew_member_by_role(auth.db, plot.id, "orchestrator")
+    if not lead:
+        raise HTTPException(status_code=404, detail="Lead crew member not found. Plot may not have crew set up.")
+    if not lead.is_enabled:
+        raise HTTPException(status_code=400, detail="Lead crew member is disabled.")
+
+    try:
+        run = await asyncio.wait_for(
+            run_agent(auth.db, lead, {
+                "trigger": "manual",
+                "task": data.task,
+                "context": data.context,
+                "plot_id": str(plot.id),
+            }),
+            timeout=120.0,
+        )
+    except asyncio.TimeoutError:
+        raise HTTPException(status_code=504, detail="Crew run timed out")
+    return _run_to_response(run)
+
+
+@router.post("/plots/{plot_id}/crew/{role}/trigger")
+async def trigger_crew_member(
+    role: str,
+    data: CrewTriggerRequest,
+    plot: PlotWriteDep,
+    auth: AuthContext = Depends(require_auth),
+) -> AgentRunResponse:
+    """Manually trigger a specific crew member by role."""
+    member = await get_crew_member_by_role(auth.db, plot.id, role)
+    if not member:
+        raise HTTPException(status_code=404, detail=f"Crew member with role '{role}' not found")
+    if not member.is_enabled:
+        raise HTTPException(status_code=400, detail=f"Crew member '{member.name}' is disabled.")
+
+    try:
+        run = await asyncio.wait_for(
+            run_agent(auth.db, member, {
+                "trigger": "manual",
+                "task": data.task,
+                "context": data.context,
+                "plot_id": str(plot.id),
+            }),
+            timeout=120.0,
+        )
+    except asyncio.TimeoutError:
+        raise HTTPException(status_code=504, detail="Crew member run timed out")
+    return _run_to_response(run)
+
+
+@router.get("/agents/{agent_id}/runs/{run_id}/invocations")
+async def list_run_invocations(
+    agent: AgentDep,
+    run_id: UUID = Path(...),
+    auth: AuthContext = Depends(require_auth),
+) -> list[AgentInvocationResponse]:
+    """List invocations made during a specific run."""
+    from app.models.custom_agent import AgentInvocation, AgentRun
+    result = await auth.db.execute(
+        select(AgentInvocation)
+        .where(AgentInvocation.caller_run_id == run_id)
+        .order_by(AgentInvocation.created_at)
+    )
+    invocations = result.scalars().all()
+    return [
+        AgentInvocationResponse(
+            id=inv.id,
+            caller_run_id=inv.caller_run_id,
+            callee_run_id=inv.callee_run_id,
+            callee_agent_id=inv.callee_agent_id,
+            task_description=inv.task_description,
+            context=inv.context or {},
+            result=inv.result,
+            status=inv.status,
+            depth=inv.depth,
+            token_budget=inv.token_budget,
+            tokens_used=inv.tokens_used or 0,
+            timeout_seconds=inv.timeout_seconds or 120,
+            completed_at=inv.completed_at,
+            created_at=inv.created_at,
+            updated_at=inv.updated_at,
+        )
+        for inv in invocations
+    ]
 
 
 # =============================================================================
@@ -296,7 +590,7 @@ async def webhook_trigger(
     webhook_token: str = Path(...),
     payload: dict | None = None,
 ) -> dict:
-    """Public webhook endpoint. Triggers agent execution in the background."""
+    """Public webhook endpoint. Triggers agent run in the background."""
     webhook_rate_limit.check(webhook_token)
 
     async with async_session_maker() as db:
@@ -317,7 +611,7 @@ async def webhook_trigger(
             result = await db.execute(select(CustomAgent).where(CustomAgent.id == agent_id))
             agent = result.scalar_one_or_none()
             if agent and agent.is_enabled:
-                await execute_agent(db, agent, trigger_payload)
+                await run_agent(db, agent, trigger_payload)
 
     background_tasks.add_task(_run_agent, agent_id, payload or {})
 

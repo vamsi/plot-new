@@ -22,12 +22,18 @@ export const AgentForm = memo(function AgentForm({ agent }: AgentFormProps) {
   // Local form state — sync when agent prop changes (e.g. after save)
   const [instructions, setInstructions] = useState(agent.instructions || '')
   const [enabledTools, setEnabledTools] = useState<AgentToolKey[]>(agent.enabled_tools || [])
+  const [maxActions, setMaxActions] = useState(agent.max_actions_per_run ?? 20)
+  const [maxRunsHour, setMaxRunsHour] = useState(agent.max_runs_per_hour ?? 30)
+  const [maxTokens, setMaxTokens] = useState(agent.max_tokens_per_run ?? 50000)
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     setInstructions(agent.instructions || '')
     setEnabledTools(agent.enabled_tools || [])
-  }, [agent.id, agent.instructions, agent.enabled_tools])
+    setMaxActions(agent.max_actions_per_run ?? 20)
+    setMaxRunsHour(agent.max_runs_per_hour ?? 30)
+    setMaxTokens(agent.max_tokens_per_run ?? 50000)
+  }, [agent.id, agent.instructions, agent.enabled_tools, agent.max_actions_per_run, agent.max_runs_per_hour, agent.max_tokens_per_run])
   const [testing, setTesting] = useState(false)
   const [regenerating, setRegenerating] = useState(false)
 
@@ -36,8 +42,12 @@ export const AgentForm = memo(function AgentForm({ agent }: AgentFormProps) {
     if (instructions !== (agent.instructions || '')) return true
     const orig = agent.enabled_tools || []
     if (enabledTools.length !== orig.length) return true
-    return !enabledTools.every((t) => orig.includes(t))
-  }, [instructions, enabledTools, agent.instructions, agent.enabled_tools])
+    if (!enabledTools.every((t) => orig.includes(t))) return true
+    if (maxActions !== (agent.max_actions_per_run ?? 20)) return true
+    if (maxRunsHour !== (agent.max_runs_per_hour ?? 30)) return true
+    if (maxTokens !== (agent.max_tokens_per_run ?? 50000)) return true
+    return false
+  }, [instructions, enabledTools, maxActions, maxRunsHour, maxTokens, agent.instructions, agent.enabled_tools, agent.max_actions_per_run, agent.max_runs_per_hour, agent.max_tokens_per_run])
 
   const handleCopyWebhook = useCallback(() => {
     navigator.clipboard.writeText(agent.webhook_url)
@@ -64,6 +74,9 @@ export const AgentForm = memo(function AgentForm({ agent }: AgentFormProps) {
     if (enabledTools.length !== orig.length || !enabledTools.every((t) => orig.includes(t))) {
       data.enabled_tools = enabledTools
     }
+    if (maxActions !== (agent.max_actions_per_run ?? 20)) data.max_actions_per_run = maxActions
+    if (maxRunsHour !== (agent.max_runs_per_hour ?? 30)) data.max_runs_per_hour = maxRunsHour
+    if (maxTokens !== (agent.max_tokens_per_run ?? 50000)) data.max_tokens_per_run = maxTokens
     const ok = await updateAgent(agent.id, data)
     setSaving(false)
     if (ok) {
@@ -71,17 +84,17 @@ export const AgentForm = memo(function AgentForm({ agent }: AgentFormProps) {
     } else {
       toast.error('Failed to save')
     }
-  }, [agent.id, agent.instructions, agent.enabled_tools, instructions, enabledTools, updateAgent])
+  }, [agent.id, agent.instructions, agent.enabled_tools, agent.max_actions_per_run, agent.max_runs_per_hour, agent.max_tokens_per_run, instructions, enabledTools, maxActions, maxRunsHour, maxTokens, updateAgent])
 
   const handleTest = useCallback(async () => {
     setTesting(true)
-    const execution = await testAgent(agent.id, { event: 'test', timestamp: new Date().toISOString() })
+    const run = await testAgent(agent.id, { event: 'test', timestamp: new Date().toISOString() })
     setTesting(false)
-    if (execution) {
-      if (execution.status === 'completed') {
-        toast.success(`Test completed — ${execution.actions_taken.length} action(s) taken`)
+    if (run) {
+      if (run.status === 'completed') {
+        toast.success(`Test completed — ${run.actions_taken.length} action(s) taken`)
       } else {
-        toast.error(`Test failed: ${execution.error_message || 'Unknown error'}`)
+        toast.error(`Test failed: ${run.error_message || 'Unknown error'}`)
       }
     } else {
       toast.error('Test failed')
@@ -146,6 +159,49 @@ export const AgentForm = memo(function AgentForm({ agent }: AgentFormProps) {
           Choose which tools the agent can use when processing webhook events.
         </p>
         <ToolSelector enabledTools={enabledTools} onChange={setEnabledTools} />
+      </section>
+
+      <Separator />
+
+      {/* Section: Guardrails */}
+      <section className="space-y-3">
+        <h3 className="text-sm font-semibold">Guardrails</h3>
+        <p className="text-xs text-muted-foreground">
+          Set limits on agent actions, runs, and token usage.
+        </p>
+        <div className="grid grid-cols-3 gap-4">
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium">Max actions per run</label>
+            <Input
+              type="number"
+              min={1}
+              max={100}
+              value={maxActions}
+              onChange={(e) => setMaxActions(Math.max(1, Math.min(100, Number(e.target.value) || 1)))}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium">Max runs per hour</label>
+            <Input
+              type="number"
+              min={1}
+              max={200}
+              value={maxRunsHour}
+              onChange={(e) => setMaxRunsHour(Math.max(1, Math.min(200, Number(e.target.value) || 1)))}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium">Max tokens per run</label>
+            <Input
+              type="number"
+              min={1000}
+              max={200000}
+              step={1000}
+              value={maxTokens}
+              onChange={(e) => setMaxTokens(Math.max(1000, Math.min(200000, Number(e.target.value) || 1000)))}
+            />
+          </div>
+        </div>
       </section>
 
       <Separator />

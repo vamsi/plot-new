@@ -519,6 +519,33 @@ AgentWriteDep = Annotated[CustomAgent, Depends(_get_agent_write)]
 
 
 # =============================================================================
+# PENDING ACTION DEPENDENCIES (agent owner only)
+# =============================================================================
+
+async def _get_pending_action_write(
+    action_id: UUID = Path(...),
+    auth: AuthContext = Depends(require_auth),
+):
+    """Validate user owns the agent that created this pending action."""
+    from app.models.agent_pending_action import AgentPendingAction
+    result = await auth.db.execute(
+        select(AgentPendingAction)
+        .join(CustomAgent, AgentPendingAction.agent_id == CustomAgent.id)
+        .where(
+            AgentPendingAction.id == action_id,
+            CustomAgent.created_by_id == auth.user_id,
+        )
+    )
+    action = result.scalar_one_or_none()
+    if not action:
+        raise HTTPException(status_code=404, detail="Pending action not found")
+    return action
+
+
+PendingActionWriteDep = Annotated["AgentPendingAction", Depends(_get_pending_action_write)]
+
+
+# =============================================================================
 # INTEGRATION INSTANCE DEPENDENCIES
 # =============================================================================
 

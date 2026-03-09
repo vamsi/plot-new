@@ -80,7 +80,7 @@ async def test_create_agent_with_plots(client: AsyncClient, test_user: User, tes
     assert "/webhooks/agents/" in data["webhook_url"]
     assert str(test_plot.id) in data["plot_ids"]
     assert data["is_enabled"] is True
-    assert data["execution_count"] == 0
+    assert data["run_count"] == 0
 
 
 @pytest.mark.asyncio

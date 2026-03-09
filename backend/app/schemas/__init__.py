@@ -86,8 +86,9 @@ from app.schemas.agent import (
     AgentCreate,
     AgentUpdate,
     AgentResponse,
-    AgentExecutionResponse,
+    AgentRunResponse,
     AgentTestRequest,
+    AgentPendingActionResponse,
 )
 from app.schemas.space import (
     SpaceCreate,
@@ -198,7 +199,7 @@ __all__ = [
     "AgentCreate",
     "AgentUpdate",
     "AgentResponse",
-    "AgentExecutionResponse",
+    "AgentRunResponse",
     "AgentTestRequest",
     # Space
     "SpaceCreate",

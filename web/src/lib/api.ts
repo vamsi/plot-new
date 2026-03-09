@@ -56,7 +56,10 @@ import type {
   CustomAgent,
   CreateAgentData,
   UpdateAgentData,
-  AgentExecution,
+  AgentRun,
+  CrewMember,
+  CrewMemberUpdate,
+  AgentInvocation,
   Space,
   SpaceListItem,
   SpaceSection,
@@ -2003,19 +2006,58 @@ class ApiClient {
     )
   }
 
-  async testAgent(agentId: string, payload?: Record<string, unknown>): Promise<AgentExecution> {
-    return this.request<AgentExecution>(`/agents/${agentId}/test`, {
+  async testAgent(agentId: string, payload?: Record<string, unknown>): Promise<AgentRun> {
+    return this.request<AgentRun>(`/agents/${agentId}/test`, {
       method: 'POST',
       body: JSON.stringify({ payload: payload || {} }),
     })
   }
 
-  async getAgentExecutions(agentId: string, params?: { limit?: number; offset?: number }): Promise<AgentExecution[]> {
+  async getAgentRuns(agentId: string, params?: { limit?: number; offset?: number }): Promise<AgentRun[]> {
     const query = new URLSearchParams()
     if (params?.limit) query.set('limit', String(params.limit))
     if (params?.offset) query.set('offset', String(params.offset))
     const qs = query.toString()
-    return this.request<AgentExecution[]>(`/agents/${agentId}/executions${qs ? `?${qs}` : ''}`)
+    return this.request<AgentRun[]>(`/agents/${agentId}/runs${qs ? `?${qs}` : ''}`)
+  }
+
+  // ---------------------------------------------------------------------------
+  // Crew
+  // ---------------------------------------------------------------------------
+
+  async getPlotCrew(plotId: string): Promise<CrewMember[]> {
+    return this.request<CrewMember[]>(`/plots/${plotId}/crew`)
+  }
+
+  async updateCrewMember(plotId: string, role: string, data: CrewMemberUpdate): Promise<CrewMember> {
+    return this.request<CrewMember>(`/plots/${plotId}/crew/${role}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    })
+  }
+
+  async triggerPlotCrew(plotId: string, task?: string, context?: Record<string, unknown>): Promise<AgentRun> {
+    return this.request<AgentRun>(`/plots/${plotId}/crew/trigger`, {
+      method: 'POST',
+      body: JSON.stringify({
+        task: task || 'Review the current state of this plot and take appropriate actions.',
+        context: context || {},
+      }),
+    })
+  }
+
+  async triggerCrewMember(plotId: string, role: string, task?: string, context?: Record<string, unknown>): Promise<AgentRun> {
+    return this.request<AgentRun>(`/plots/${plotId}/crew/${role}/trigger`, {
+      method: 'POST',
+      body: JSON.stringify({
+        task: task || `Analyze the current state of this plot and take appropriate actions for your role.`,
+        context: context || {},
+      }),
+    })
+  }
+
+  async getRunInvocations(agentId: string, runId: string): Promise<AgentInvocation[]> {
+    return this.request<AgentInvocation[]>(`/agents/${agentId}/runs/${runId}/invocations`)
   }
 
   // ===========================================================================

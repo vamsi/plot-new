@@ -31,6 +31,9 @@ resend>=2.0.0
 # CLI
 typer>=0.9.0
 
+# Scheduling
+croniter>=1.4.0
+
 # Utils
 python-multipart>=0.0.6
 python-dotenv>=1.0.0

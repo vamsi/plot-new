@@ -4,14 +4,14 @@
 
 import { create } from 'zustand'
 import { api } from '@/lib/api'
-import type { CustomAgent, AgentExecution, CreateAgentData, UpdateAgentData } from '@/types'
+import type { CustomAgent, AgentRun, CreateAgentData, UpdateAgentData } from '@/types'
 
 interface AgentState {
   agents: CustomAgent[]
   agentsLoading: boolean
   selectedAgent: CustomAgent | null
-  executions: AgentExecution[]
-  executionsLoading: boolean
+  runs: AgentRun[]
+  runsLoading: boolean
 
   // Actions
   fetchAgents: (params?: { plot_id?: string }) => Promise<void>
@@ -20,8 +20,8 @@ interface AgentState {
   updateAgent: (agentId: string, data: UpdateAgentData) => Promise<boolean>
   deleteAgent: (agentId: string) => Promise<boolean>
   regenerateWebhook: (agentId: string) => Promise<{ webhook_url: string; webhook_token: string } | null>
-  testAgent: (agentId: string, payload?: Record<string, unknown>) => Promise<AgentExecution | null>
-  fetchExecutions: (agentId: string, params?: { limit?: number; offset?: number }) => Promise<void>
+  testAgent: (agentId: string, payload?: Record<string, unknown>) => Promise<AgentRun | null>
+  fetchRuns: (agentId: string, params?: { limit?: number; offset?: number }) => Promise<void>
   clearSelected: () => void
 }
 
@@ -29,8 +29,8 @@ export const useAgentStore = create<AgentState>((set) => ({
   agents: [],
   agentsLoading: false,
   selectedAgent: null,
-  executions: [],
-  executionsLoading: false,
+  runs: [],
+  runsLoading: false,
 
   fetchAgents: async (params) => {
     set({ agentsLoading: true })
@@ -107,32 +107,32 @@ export const useAgentStore = create<AgentState>((set) => ({
 
   testAgent: async (agentId: string, payload?: Record<string, unknown>) => {
     try {
-      const execution = await api.testAgent(agentId, payload)
-      // Prepend to executions list
+      const run = await api.testAgent(agentId, payload)
+      // Prepend to runs list
       set((state) => ({
-        executions: [execution, ...state.executions],
+        runs: [run, ...state.runs],
         selectedAgent: state.selectedAgent?.id === agentId
-          ? { ...state.selectedAgent, execution_count: (state.selectedAgent.execution_count || 0) + 1, last_executed_at: execution.started_at }
+          ? { ...state.selectedAgent, run_count: (state.selectedAgent.run_count || 0) + 1, last_run_at: run.started_at }
           : state.selectedAgent,
       }))
-      return execution
+      return run
     } catch {
       return null
     }
   },
 
-  fetchExecutions: async (agentId: string, params) => {
-    set({ executionsLoading: true })
+  fetchRuns: async (agentId: string, params) => {
+    set({ runsLoading: true })
     try {
-      const newExecutions = await api.getAgentExecutions(agentId, params)
+      const newRuns = await api.getAgentRuns(agentId, params)
       set((state) => ({
-        executions: params?.offset ? [...state.executions, ...newExecutions] : newExecutions,
-        executionsLoading: false,
+        runs: params?.offset ? [...state.runs, ...newRuns] : newRuns,
+        runsLoading: false,
       }))
     } catch {
-      set({ executionsLoading: false })
+      set({ runsLoading: false })
     }
   },
 
-  clearSelected: () => set({ selectedAgent: null, executions: [] }),
+  clearSelected: () => set({ selectedAgent: null, runs: [] }),
 }))

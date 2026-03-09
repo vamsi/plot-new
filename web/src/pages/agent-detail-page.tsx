@@ -1,5 +1,5 @@
 // =============================================================================
-// AGENT DETAIL PAGE — Agent editor + execution history
+// AGENT DETAIL PAGE — Agent editor + run history
 // =============================================================================
 
 import { useEffect, useCallback, useState } from 'react'
@@ -9,7 +9,7 @@ import { AppLayout } from '@/components/app-layout'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Separator } from '@/components/ui/separator'
-import { AgentForm, ExecutionList } from '@/components/agents'
+import { AgentForm, RunList } from '@/components/agents'
 import { EmojiPickerPopover } from '@/components/emoji-picker-popover'
 import { useAgentStore } from '@/stores/agent-store'
 import { ArrowLeft, Trash2, Loader2, ExternalLink } from 'lucide-react'
@@ -19,10 +19,10 @@ export function AgentDetailPage() {
   const navigate = useNavigate()
   const {
     selectedAgent: agent,
-    executions,
-    executionsLoading,
+    runs,
+    runsLoading,
     fetchAgent,
-    fetchExecutions,
+    fetchRuns,
     updateAgent,
     deleteAgent,
     clearSelected,
@@ -32,10 +32,10 @@ export function AgentDetailPage() {
   useEffect(() => {
     if (agentId) {
       fetchAgent(agentId)
-      fetchExecutions(agentId)
+      fetchRuns(agentId)
     }
     return () => clearSelected()
-  }, [agentId, fetchAgent, fetchExecutions, clearSelected])
+  }, [agentId, fetchAgent, fetchRuns, clearSelected])
 
   const handleIconChange = useCallback(async (emoji: string) => {
     if (!agentId) return
@@ -66,9 +66,9 @@ export function AgentDetailPage() {
 
   const handleLoadMore = useCallback(() => {
     if (agentId) {
-      fetchExecutions(agentId, { limit: 20, offset: executions.length })
+      fetchRuns(agentId, { limit: 20, offset: runs.length })
     }
-  }, [agentId, executions.length, fetchExecutions])
+  }, [agentId, runs.length, fetchRuns])
 
   if (!agent) {
     return (
@@ -147,14 +147,14 @@ export function AgentDetailPage() {
 
         <Separator className="my-6" />
 
-        {/* Execution history */}
+        {/* Run history */}
         <section className="space-y-4">
           <h2 className="text-sm font-semibold">Recent Runs</h2>
-          <ExecutionList
-            executions={executions}
-            loading={executionsLoading}
+          <RunList
+            runs={runs}
+            loading={runsLoading}
             onLoadMore={handleLoadMore}
-            hasMore={executions.length > 0 && executions.length % 20 === 0}
+            hasMore={runs.length > 0 && runs.length % 20 === 0}
           />
         </section>
       </div>

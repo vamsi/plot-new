@@ -1119,12 +1119,32 @@ export type TimelineEntry = TimelineActivity | TimelineComment
 // =============================================================================
 
 export type AgentToolKey =
+  // Read tools
+  | 'get_tasks'
+  | 'get_task_detail'
+  | 'get_plot_summary'
+  // Write tools
   | 'create_task'
   | 'update_task_status'
   | 'update_task_priority'
   | 'update_due_date'
   | 'post_comment'
   | 'update_description'
+  | 'assign_task'
+  | 'update_task_title'
+  | 'add_checklist_item'
+  | 'set_start_date'
+  // Bulk tools
+  | 'bulk_update_status'
+  // Memory tools
+  | 'recall_memory'
+  | 'save_observation'
+  // Output tools
+  | 'send_notification'
+  // Delegation tools
+  | 'invoke_agent'
+  | 'list_available_agents'
+  | 'report_result'
 
 export interface CustomAgent {
   id: string
@@ -1141,24 +1161,116 @@ export interface CustomAgent {
   is_enabled: boolean
   webhook_url: string
   webhook_token: string
-  execution_count: number
-  last_executed_at?: string
+  run_count: number
+  last_run_at?: string
+  // Guardrail fields
+  max_actions_per_run: number
+  max_runs_per_hour: number
+  max_tokens_per_run: number
+  // Trigger config
+  trigger_config: Array<{
+    type: string
+    events?: string[]
+    filters?: Record<string, unknown>
+    cron?: string
+    timezone?: string
+  }>
+  // Approval workflow
+  requires_approval: string[]
+  // Scheduling
+  next_scheduled_at?: string
+  // Hierarchical agent fields
+  role: string
+  is_system: boolean
+  plot_id: string | null
+  can_be_invoked: boolean
+  invocable_by: string[]
+  agent_description: string | null
+  max_depth: number
   created_at: string
   updated_at: string
 }
 
-export interface AgentExecution {
+export interface AgentRunStep {
+  step: number
+  type: 'thinking' | 'tool_call' | 'limit_reached' | 'token_limit_reached' | 'openai_fallback' | 'delegation'
+  content?: string
+  tool?: string
+  args?: Record<string, unknown>
+  result_summary?: string
+  is_error?: boolean
+}
+
+export interface AgentRun {
   id: string
   agent_id: string
   status: 'running' | 'completed' | 'failed'
   trigger_payload?: Record<string, unknown>
   actions_taken: Array<{ action: string; summary: string }>
+  run_steps: AgentRunStep[]
   result_summary?: string
   error_message?: string
   tokens_used: number
   started_at: string
   finished_at?: string
+  // Hierarchy fields
+  root_run_id?: string
+  parent_run_id?: string
+  invocation_depth: number
+  invocation_input?: Record<string, unknown>
+  invocation_output?: Record<string, unknown>
+  token_budget?: number
+  invocations?: AgentInvocation[]
   created_at: string
+}
+
+export interface AgentInvocation {
+  id: string
+  caller_run_id: string
+  callee_run_id?: string
+  callee_agent_id: string
+  task_description: string
+  context: Record<string, unknown>
+  result?: Record<string, unknown>
+  status: 'pending' | 'running' | 'completed' | 'failed' | 'timeout'
+  depth: number
+  token_budget?: number
+  tokens_used: number
+  timeout_seconds: number
+  completed_at?: string
+  created_at: string
+  updated_at: string
+}
+
+export type CrewRole = 'orchestrator' | 'analyst' | 'operator' | 'creator' | 'communicator'
+
+export interface CrewMember {
+  id: string
+  name: string
+  role: CrewRole
+  icon: string
+  agent_description: string | null
+  is_enabled: boolean
+  enabled_tools: AgentToolKey[]
+  instructions: string
+  max_actions_per_run: number
+  max_tokens_per_run: number
+  last_run_at: string | null
+  run_count: number
+  recent_runs: AgentRun[]
+  created_at: string
+  updated_at: string
+}
+
+export interface CrewMemberUpdate {
+  name?: string
+  icon?: string
+  agent_description?: string
+  instructions?: string
+  enabled_tools?: AgentToolKey[]
+  max_actions_per_run?: number
+  max_tokens_per_run?: number
+  is_enabled?: boolean
 }
 
 export interface CreateAgentData {
@@ -1177,6 +1289,16 @@ export interface UpdateAgentData {
   enabled_tools?: AgentToolKey[]
   is_enabled?: boolean
   plot_ids?: string[]
+  max_actions_per_run?: number
+  max_runs_per_hour?: number
+  max_tokens_per_run?: number
+  trigger_config?: Array<{ type: string; events?: string[]; filters?: Record<string, unknown>; cron?: string; timezone?: string }>
+  requires_approval?: string[]
+  role?: string
+  can_be_invoked?: boolean
+  invocable_by?: string[]
+  agent_description?: string
+  max_depth?: number
 }
 
 export interface TimelineResponse {
