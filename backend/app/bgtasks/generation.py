@@ -260,7 +260,7 @@ async def _run_generation(
                 _group_target = get_group_target(classification.output_shape, classification.group_target)
 
                 from app.ai.schemas import OrganizationProposalOutput
-                from app.ai.prompts import ORGANIZATION_PROPOSER_SYSTEM
+                from app.ai.prompts import ORGANIZATION_PROPOSER_SYSTEM, get_custom_property_rules
 
                 with track_usage() as _t_classify:
                     org_proposal = await _fast.generate_structured(
@@ -274,6 +274,7 @@ async def _run_generation(
                             assumptions_block=assumptions_block,
                             shape_guidance=f"OUTPUT SHAPE: {shape_spec.name}\n- Groups represent: {shape_spec.phase_semantics}\n- Task details should emphasize: {shape_spec.task_detail_focus}",
                             option_colors=OPTION_COLORS_STR,
+                            custom_property_rules=get_custom_property_rules(classification.generation_depth),
                         ),
                         user=f"Propose organization for: {prompt}",
                         output_model=OrganizationProposalOutput,
@@ -351,6 +352,7 @@ async def _run_generation(
                                 assumptions_block=_assumptions_block,
                                 shape_guidance=f"OUTPUT SHAPE: {_shape_spec.name}\n- Groups represent: {_shape_spec.phase_semantics}\n- Task details should emphasize: {_shape_spec.task_detail_focus}",
                                 option_colors=OPTION_COLORS_STR,
+                                custom_property_rules=get_custom_property_rules(cls.generation_depth),
                             ),
                             user=f"Propose organization for: {prompt}",
                             output_model=OrganizationProposalOutput,
@@ -464,7 +466,7 @@ async def _run_generation(
                     if task._org_correction:
                         logger.info(f"[BG]   Organization correction: {task._org_correction!r}")
                         task.emit({"type": "status", "message": "Adjusting organization..."})
-                        from app.ai.prompts import ORGANIZATION_PROPOSER_SYSTEM
+                        from app.ai.prompts import ORGANIZATION_PROPOSER_SYSTEM, get_custom_property_rules
                         from app.ai.schemas import OrganizationProposalOutput
                         with track_usage() as _t_correct:
                             org_proposal = await _fast.generate_structured(
@@ -478,6 +480,7 @@ async def _run_generation(
                                     assumptions_block=assumptions_block,
                                     shape_guidance=f"OUTPUT SHAPE: {shape_spec.name}\n- Groups represent: {shape_spec.phase_semantics}\n- Task details should emphasize: {shape_spec.task_detail_focus}",
                                     option_colors=OPTION_COLORS_STR,
+                                    custom_property_rules=get_custom_property_rules(classification.generation_depth),
                                 ),
                                 user=f"Propose organization for: {prompt}\n\nUser correction: {task._org_correction}",
                                 output_model=OrganizationProposalOutput,

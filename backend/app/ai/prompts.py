@@ -111,6 +111,72 @@ def get_artifact_hint_rules(generation_depth: str = "plan") -> str:
 
 
 # =============================================================================
+# CUSTOM PROPERTY RULES (action mode vs content mode)
+# =============================================================================
+
+CUSTOM_PROPERTY_RULES_ACTION = (
+    "CUSTOM PROPERTIES:\n"
+    "Generate 2-5 custom properties that describe TASK METADATA — attributes that apply to ANY action step regardless of domain.\n"
+    "These properties help MANAGE and PRIORITIZE work, not describe domain-specific item attributes.\n"
+    "\n"
+    "ALLOWED TYPES: text, number, select, date, checkbox, url\n"
+    "DO NOT duplicate system properties (status, priority, due_date, assigned_to) or the grouping property.\n"
+    "\n"
+    "GOOD TASK METADATA PROPERTIES (apply universally to any action step):\n"
+    "- Effort (select: Quick Win, Half Day, Full Day, Multi-Day) — how much work this step takes\n"
+    "- Cost Range (select: Free, Under $100, $100-$500, $500-$1K, $1K+) — budget impact\n"
+    "- Risk Level (select: Low, Medium, High) — what happens if this step fails\n"
+    "- Owner Type (select: Me, Partner, Vendor, Team) — who is responsible\n"
+    "- Deadline Flexibility (select: Fixed, Flexible, Anytime) — how rigid is the timing\n"
+    "- Complexity (select: Simple, Moderate, Complex) — skill/coordination required\n"
+    "\n"
+    "BAD (domain-specific item attributes — these do NOT apply to every action step):\n"
+    "- Calories, Prep Time, Cuisine — only for food items, not action steps\n"
+    "- Genre, Author, Page Count — only for books, not action steps\n"
+    "- Distance, Transport Mode — only for travel activities, not logistics steps\n"
+    "\n"
+    "CRITICAL: Every property MUST apply to ALL tasks — not just some. Think: \"Can I meaningfully fill this for every single action step?\"\n"
+    "For select types: provide 3-6 meaningful option labels. Slugs: lowercase, hyphens. Names: human-readable.\n"
+    "If a property only makes sense for SOME tasks, do NOT include it."
+)
+
+CUSTOM_PROPERTY_RULES_CONTENT = (
+    "CUSTOM PROPERTIES:\n"
+    "Generate 2-5 custom properties that describe ITEM ATTRIBUTES — characteristics of the specific items/recommendations in this collection.\n"
+    "These properties help COMPARE, FILTER, and EVALUATE the items, not manage project work.\n"
+    "\n"
+    "ALLOWED TYPES: text, number, select, date, checkbox, url\n"
+    "DO NOT duplicate system properties (status, priority, due_date, assigned_to) or the grouping property.\n"
+    "\n"
+    "GOOD ITEM ATTRIBUTE PROPERTIES (describe every item in the collection):\n"
+    "Meal Plans → Calories (number), Prep Time (number, minutes), Cuisine (select), Dietary (select: Vegan, Vegetarian, Gluten-Free, None)\n"
+    "Reading Lists → Genre (select), Page Count (number), Difficulty (select: Light, Moderate, Dense), Format (select: Book, Article, Paper)\n"
+    "Travel Itineraries → Duration (number, hours), Cost (number), Activity Type (select: Sightseeing, Food, Adventure, Culture), Transport (select)\n"
+    "Workout Plans → Muscle Group (select), Sets (number), Equipment (select: None, Dumbbells, Barbell, Machine), Intensity (select: Low, Medium, High)\n"
+    "Shopping Lists → Price (number), Store (select), Category (select based on context)\n"
+    "\n"
+    "BAD (task management metadata — these describe project work, not items):\n"
+    "- Effort, Risk Level, Owner Type — these are for managing action steps, not describing items\n"
+    "- Complexity, Deadline Flexibility — irrelevant when tasks ARE the recommendations\n"
+    "\n"
+    "CRITICAL: Every property MUST apply to ALL tasks — not just some. Think: \"Can I meaningfully fill this for every single item?\"\n"
+    "For select types: provide 3-6 meaningful option labels. Slugs: lowercase, hyphens. Names: human-readable.\n"
+    "If a property only makes sense for SOME tasks, do NOT include it."
+)
+
+
+def get_custom_property_rules(generation_depth: str = "plan") -> str:
+    """Return mode-appropriate custom property guidance.
+
+    - plan mode → CUSTOM_PROPERTY_RULES_ACTION (task metadata)
+    - curate/produce → CUSTOM_PROPERTY_RULES_CONTENT (item attributes)
+    """
+    if generation_depth in ("curate", "produce"):
+        return CUSTOM_PROPERTY_RULES_CONTENT
+    return CUSTOM_PROPERTY_RULES_ACTION
+
+
+# =============================================================================
 # AGENT 0: ROUTER
 # =============================================================================
 
@@ -321,18 +387,7 @@ RULES FOR TASKS:
 7. grouping_value must match one of the option labels (lowercased, hyphenated) you defined.
 8. Think like a domain expert, not a generic AI.
 
-CUSTOM PROPERTIES:
-- Generate 2-5 contextually relevant custom properties for this plot.
-- Allowed types: text, number, select, date, checkbox, url.
-- Do NOT duplicate system properties (status, priority, due_date, assigned_to) or the grouping property.
-- For select types, provide 3-6 meaningful option labels.
-- Slugs: lowercase + hyphens. Names: human-readable.
-- CRITICAL: Every property MUST apply to ALL tasks — not just some. Think: "Can I meaningfully fill this for every single task?"
-  GOOD: "Budget Range" for a wedding (venue, catering, photographer, decorations — every task has a budget)
-  GOOD: "Effort" for software (every task — coding, testing, design, docs — has an effort level)
-  BAD: "Visited" for a travel plan (only sightseeing, not flight bookings or packing)
-  BAD: "Database Engine" for software (only DB tasks, not design or testing)
-- If a property only makes sense for SOME tasks, do NOT include it."""
+{custom_property_rules}"""
 
 
 # =============================================================================
@@ -382,13 +437,7 @@ Priority order:
 2. Output shape semantics (schedule → time periods, itinerary → days)
 3. Generic intent templates (lowest priority — only if nothing else applies)
 
-Also generate 2-5 contextually relevant custom_properties for the plot.
-ALLOWED TYPES: text, number, select, date, checkbox, url. DO NOT duplicate system properties (status, priority, due_date, assigned_to) or the grouping property.
-For select types: provide 3-6 meaningful option labels. Slugs: lowercase, hyphens. Names: human-readable.
-CRITICAL: Every property MUST apply to ALL tasks — not just some. Think: "Can I meaningfully fill this for every single task?"
-GOOD: "Budget Range" for a wedding (venue, catering, photographer, decorations — every task has a budget)
-BAD: "Visited" for a travel plan (only sightseeing, not flight bookings or packing)
-If a property only makes sense for SOME tasks, do NOT include it."""
+{custom_property_rules}"""
 
 
 # =============================================================================
@@ -632,28 +681,7 @@ TASK DETAIL RULES (for EVERY task)
 CUSTOM PROPERTIES
 ═══════════════════════════════════════
 
-Generate 2-5 contextually relevant custom properties for this plot. These become filterable/sortable columns in the task table.
-
-ALLOWED TYPES: text, number, select, date, checkbox, url
-DO NOT duplicate system properties (status, priority, due_date, assigned_to) or the grouping property.
-
-PROPERTY GUIDELINES:
-- CRITICAL: Every property MUST apply to ALL tasks — not just some. Think: "Can I meaningfully fill this for every single task?"
-- For select types: provide 3-6 meaningful option labels
-- Slugs must be URL-safe (lowercase, hyphens): "story-points", "budget-range", "vendor-name"
-- Names should be human-readable: "Story Points", "Budget Range", "Vendor Name"
-- GOOD: "Effort" for a software project (applies to every coding/testing/design task)
-- GOOD: "Budget Range" for a wedding (venue, catering, photographer, decorations — every task has a budget)
-- BAD: "Database Engine" (only applies to DB tasks, not design or testing tasks)
-- BAD: "Visited" for a travel plan (only sightseeing, not flight bookings or packing)
-- If a property only makes sense for SOME tasks, do NOT include it
-
-DOMAIN EXAMPLES:
-- Wedding/Event → Budget Range (select: Under $1K, $1K-$5K, $5K-$10K, $10K+), Vendor (text), Booking Status (select: Not Started, Contacted, Booked, Confirmed), Guest Impact (select: High, Medium, Low)
-- Software → Story Points (number), Component (select: Frontend, Backend, API, Database, DevOps), Sprint (select: Sprint 1, Sprint 2, Sprint 3), Tech Stack (text)
-- Marketing → Channel (select: Email, Social, Paid, SEO, Content), Target Audience (text), Campaign Budget (number), ROI Metric (text)
-- Learning → Difficulty (select: Beginner, Intermediate, Advanced), Resource Type (select: Video, Article, Book, Course), Time Commitment (number)
-- Personal → Cost (number), Location (text), Category (select based on project context)
+{custom_property_rules}
 
 FOR EACH TASK, you MUST set custom_property_values for EVERY property — no exceptions:
 - Use the property slug as the key

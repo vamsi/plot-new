@@ -22,6 +22,7 @@ from app.models.thread import Thread, Message
 from app.models.property_definition import PropertyDefinition
 from app.models.select_option import SelectOption
 from app.models.property_value import PropertyValue
+from app.models.multi_select_value import MultiSelectValue
 from app.models.enum import ArtifactType, MessageRole, PropertyType
 
 from app.services.events import emit_events_batch
@@ -274,10 +275,11 @@ async def _create_custom_property_defs(
 
 
 
-def _fuzzy_match_option(raw_val: str, opt_map: dict[str, object]) -> object | None:
+def _fuzzy_match_option(raw_val: str, opt_map: dict[str, object], *, strict: bool = False) -> object | None:
     """Try increasingly relaxed matching against a select option map.
 
     opt_map keys are already lowercased labels. Returns option ID or None.
+    When strict=True, skip the first-option fallback to avoid incorrect matches.
     """
     normalized = str(raw_val).lower().strip()
     # 1. Exact match
@@ -293,9 +295,49 @@ def _fuzzy_match_option(raw_val: str, opt_map: dict[str, object]) -> object | No
         if normalized in label or label in normalized:
             return oid
     # 4. First option fallback (better than dropping the value entirely)
-    if opt_map:
+    if not strict and opt_map:
         return next(iter(opt_map.values()))
     return None
+
+
+def _create_select_options_from_labels(
+    labels: list[str],
+    property_def,
+    db,
+    opt_map: dict[str, object],
+    opt_details: dict[str, dict],
+) -> list[dict]:
+    """Create SelectOption records from label strings, populating opt_map and opt_details.
+
+    Returns the list of created option dicts (for the API response).
+    Caller must await db.flush() after this.
+    """
+    created = []
+    for j, label in enumerate(labels[:10]):
+        opt_value = re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-")
+        opt = SelectOption(
+            id=uuid.uuid4(),
+            property_id=property_def.id,
+            value=opt_value,
+            label=label,
+            color=_SELECT_OPTION_COLORS[j % len(_SELECT_OPTION_COLORS)],
+            order=j,
+        )
+        db.add(opt)
+        opt_map[label.lower().strip()] = opt.id
+        opt_map[opt_value] = opt.id
+        opt_details[str(opt.id)] = {
+            "id": str(opt.id), "value": opt_value,
+            "label": label, "color": opt.color,
+        }
+        created.append({
+            "id": str(opt.id),
+            "value": opt_value,
+            "label": label,
+            "color": opt.color,
+            "order": j,
+        })
+    return created
 
 
 def _resolve_property_def(raw_slug, slug_to_propdef):
@@ -3136,7 +3178,7 @@ Keep it under 250 words.""",
                         "plot": plot_info,
                     },
                 }
-                for _, task_obj, _ in temp_to_task
+                for _, task_obj, _, _ in temp_to_task
             ])
         except Exception:
             logger.warning("[Engine] Failed to emit events for generated tasks", exc_info=True)
@@ -3569,6 +3611,11 @@ Keep it under 250 words.""",
                 if str(pv.property_id) == str(property_def.id):
                     has_value = True
                     break
+            if not has_value and ptype == "multi_select":
+                for msv in (t.multi_select_values or []):
+                    if str(msv.property_id) == str(property_def.id):
+                        has_value = True
+                        break
             if not has_value:
                 tasks_to_fill.append(t)
 
@@ -3603,7 +3650,7 @@ Keep it under 250 words.""",
                 if labels:
                     line += f" options: [{', '.join(labels)}]"
             existing_props_lines.append(line)
-        existing_properties = "\n".join(existing_props_lines) if existing_props_lines else "No other custom properties."
+        existing_properties = ("Other properties on this project:\n" + "\n".join(existing_props_lines)) if existing_props_lines else ""
 
         # Build type-specific instructions
         existing_options = list(property_def.options) if hasattr(property_def, 'options') and property_def.options else []
@@ -3622,9 +3669,9 @@ Keep it under 250 words.""",
             property_type=ptype,
             property_description=prop_desc,
             plot_name=plot.name or "",
-            plot_goal=plot.goal or "",
-            plot_summary=(plot.executive_summary or "")[:300] if hasattr(plot, 'executive_summary') else "",
-            intent=getattr(plot, 'intent', '') or "",
+            plot_goal=f"Goal: {plot.goal}" if plot.goal else "",
+            plot_summary=f"Summary: {_summary[:300]}" if (_summary := getattr(plot, 'executive_summary', None) or getattr(plot, 'description', None) or "") else "",
+            intent=getattr(plot, 'intent', None) or "general",
             existing_properties=existing_properties,
             type_instructions=type_instructions,
         )
@@ -3690,33 +3737,37 @@ Keep it under 250 words.""",
                         "label": o.label, "color": o.color,
                     }
             elif result.proposed_options:
-                # Create new options from AI proposals
-                created_options = []
-                for j, label in enumerate(result.proposed_options[:10]):
-                    opt_value = re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-")
-                    opt = SelectOption(
-                        id=uuid.uuid4(),
-                        property_id=property_def.id,
-                        value=opt_value,
-                        label=label,
-                        color=_SELECT_OPTION_COLORS[j % len(_SELECT_OPTION_COLORS)],
-                        order=j,
-                    )
-                    db.add(opt)
-                    opt_map[label.lower().strip()] = opt.id
-                    opt_map[opt_value] = opt.id
-                    opt_details[str(opt.id)] = {
-                        "id": str(opt.id), "value": opt_value,
-                        "label": label, "color": opt.color,
-                    }
-                    created_options.append({
-                        "id": str(opt.id),
-                        "value": opt_value,
-                        "label": label,
-                        "color": opt.color,
-                        "order": j,
-                    })
+                created_options = _create_select_options_from_labels(
+                    result.proposed_options, property_def, db, opt_map, opt_details,
+                )
                 await db.flush()
+            else:
+                # No existing options and no proposed options — try to create from values
+                unique_labels = []
+                seen_lower = set()
+                for fv in result.values:
+                    if fv.value is not None:
+                        label = str(fv.value).strip()
+                        if label and label.lower() not in seen_lower:
+                            seen_lower.add(label.lower())
+                            unique_labels.append(label)
+                if unique_labels:
+                    created_options = _create_select_options_from_labels(
+                        unique_labels, property_def, db, opt_map, opt_details,
+                    )
+                    await db.flush()
+                else:
+                    logger.warning(
+                        f"[AI] Select property {property_def.name} has no options and AI proposed none — skipping fill"
+                    )
+
+        # Build set of existing multi-select entries to avoid duplicate inserts
+        existing_ms_keys: set[tuple] = set()
+        if ptype == "multi_select":
+            for t in tasks_to_fill:
+                for msv in (t.multi_select_values or []):
+                    if str(msv.property_id) == str(property_def.id):
+                        existing_ms_keys.add((t.id, msv.option_id))
 
         # Write values
         values_out = {}
@@ -3733,21 +3784,46 @@ Keep it under 250 words.""",
 
             value_fields = {}
             value_data = {}
+            use_multi_select = False
 
-            if ptype in ("select", "multi_select"):
-                matched_id = _fuzzy_match_option(str(raw_val), opt_map) if opt_map else None
+            if ptype == "select":
+                matched_id = _fuzzy_match_option(str(raw_val), opt_map, strict=True) if opt_map else None
                 if not matched_id:
                     continue
                 value_fields["value_option_id"] = matched_id
                 details = opt_details.get(str(matched_id), {})
                 value_data = {"value": str(matched_id), "option": details}
+            elif ptype == "multi_select":
+                # Split comma-separated values and match each
+                raw_parts = [v.strip() for v in str(raw_val).split(",") if v.strip()]
+                matched_ids = []
+                matched_details = []
+                for part in raw_parts:
+                    mid = _fuzzy_match_option(part, opt_map, strict=True) if opt_map else None
+                    if mid and mid not in matched_ids:
+                        matched_ids.append(mid)
+                        matched_details.append(opt_details.get(str(mid), {}))
+                if not matched_ids:
+                    continue
+                # Create MultiSelectValue junction records (skip existing)
+                for mid in matched_ids:
+                    if (task.id, mid) not in existing_ms_keys:
+                        db.add(MultiSelectValue(
+                            task_id=task.id,
+                            property_id=property_def.id,
+                            option_id=mid,
+                        ))
+                use_multi_select = True
+                value_data = {"value": [str(m) for m in matched_ids], "options": matched_details}
             elif ptype == "text":
                 value_fields["value_text"] = str(raw_val)
                 value_data = {"value": str(raw_val), "text": str(raw_val)}
             elif ptype == "number":
                 try:
                     cleaned = re.sub(r"[^\d.\-]", "", str(raw_val))
-                    num_val = float(cleaned) if cleaned else 0.0
+                    if not cleaned:
+                        continue
+                    num_val = float(cleaned)
                     # Clamp to NUMERIC(12,2) range: ±9,999,999,999.99
                     num_val = max(-9_999_999_999.99, min(9_999_999_999.99, num_val))
                     value_fields["value_number"] = num_val
@@ -3768,20 +3844,26 @@ Keep it under 250 words.""",
                     value_data = {"value": bool_val, "bool": bool_val}
                 except ValueError:
                     continue
+            elif ptype == "url":
+                value_fields["value_text"] = str(raw_val)
+                value_data = {"value": str(raw_val), "url": str(raw_val)}
             else:
                 continue
 
-            pv = PropertyValue(
-                task_id=task.id,
-                property_id=property_def.id,
-                **value_fields,
-            )
-            db.add(pv)
+            if not use_multi_select:
+                pv = PropertyValue(
+                    task_id=task.id,
+                    property_id=property_def.id,
+                    **value_fields,
+                )
+                db.add(pv)
             values_out[str(task.id)] = value_data
 
+        main_committed = False
         try:
             await db.flush()
             await db.commit()
+            main_committed = True
         except Exception as db_err:
             # IntegrityError (concurrent fill), DataError (numeric overflow),
             # or any other DB issue — rollback and continue gracefully.
@@ -3793,21 +3875,22 @@ Keep it under 250 words.""",
                 f"plot_id={plot.id}: {db_err!r}"
             )
 
-        # Record usage — best-effort, never let it fail the request
-        try:
-            await record_llm_usage(
-                db, tracker=tracker,
-                model=fast_llm.model,
-                provider=fast_llm.provider,
-                request_type="ai_property_fill",
-                user_id=user_id, plot_id=plot.id,
-            )
-            await db.commit()
-        except Exception:
+        # Record usage — best-effort, only if main commit succeeded
+        if main_committed:
             try:
-                await db.rollback()
+                await record_llm_usage(
+                    db, tracker=tracker,
+                    model=fast_llm.model,
+                    provider=fast_llm.provider,
+                    request_type="ai_property_fill",
+                    user_id=user_id, plot_id=plot.id,
+                )
+                await db.commit()
             except Exception:
-                pass
+                try:
+                    await db.rollback()
+                except Exception:
+                    pass
 
         return {
             "created_options": created_options,
@@ -3875,6 +3958,13 @@ Keep it under 250 words.""",
             return (
                 "Provide dates in YYYY-MM-DD format.\n"
                 f"{timeline}task dependencies, and logical sequencing."
+            )
+        elif ptype == "url":
+            return (
+                f"Provide a valid URL for \"{prop_name}\".\n"
+                "URLs must include the protocol (e.g., https://). "
+                "Use real, plausible URLs relevant to each task's context.\n"
+                "If no meaningful URL exists for a task, use the most relevant resource link."
             )
         else:
             return f"Provide an appropriate value for \"{prop_name}\" ({ptype})."

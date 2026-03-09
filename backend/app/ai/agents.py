@@ -47,6 +47,7 @@ from app.ai.prompts import (
     COMMUNICATION_SYSTEM,
     get_task_title_rules,
     get_dependency_rules,
+    get_custom_property_rules,
 )
 from app.blocks import block_registry
 from app.ai.domains import get_intent_adapter
@@ -148,6 +149,7 @@ class ArchitectAgent:
             shape_guidance=shape_guidance,
             option_colors=OPTION_COLORS_STR,
             task_title_rules=get_task_title_rules(classification.content_mode),
+            custom_property_rules=get_custom_property_rules(classification.generation_depth),
         )
 
         result = await self.llm.generate_structured(
@@ -402,6 +404,7 @@ class PlannerAgent:
             task_title_rules=get_task_title_rules(classification.content_mode),
             dependency_rules=get_dependency_rules(classification.content_mode),
             artifact_hint_rules=get_artifact_hint_rules(classification.generation_depth),
+            custom_property_rules=get_custom_property_rules(classification.generation_depth),
         )
 
         result = await self.llm.generate_structured(
