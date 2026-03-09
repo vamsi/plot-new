@@ -19,6 +19,7 @@ from app.endpoints import (
     generation_jobs,
     comments,
     spaces,
+    runs,
 )
 from app.ai import endpoints as ai
 from app.ai import preview as ai_preview
@@ -51,6 +52,7 @@ router.include_router(billing.router, tags=["billing"])
 router.include_router(generation_jobs.router, tags=["generation-jobs"])
 router.include_router(comments.router, tags=["comments"])
 router.include_router(spaces.router, tags=["spaces"])
+router.include_router(runs.router, tags=["runs"])
 router.include_router(ai.router, tags=["ai"])
 router.include_router(ai_preview.router, tags=["ai-preview"])
 router.include_router(blocks_api.router, tags=["blocks"])

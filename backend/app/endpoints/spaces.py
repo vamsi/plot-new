@@ -27,7 +27,7 @@ from app.endpoints.dependencies import (
     SpaceWriteDep,
     SpaceSectionWriteDep,
     SpaceCollaboratorWriteDep,
-    _plot_access_filter,
+    plot_access_filter,
 )
 from app.schemas.space import (
     SpaceCreate,
@@ -355,7 +355,7 @@ async def add_plot_to_space(
     result = await auth.db.execute(
         select(Plot).where(
             Plot.id == data.plot_id,
-            *_plot_access_filter(auth.user_id),
+            *plot_access_filter(auth.user_id),
         )
     )
     plot = result.scalar_one_or_none()

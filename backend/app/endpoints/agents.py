@@ -12,7 +12,7 @@ from app.core.database import async_session_maker
 from app.endpoints.dependencies import (
     AgentDep,
     AgentWriteDep,
-    _plot_access_filter,
+    plot_access_filter,
 )
 from app.middlewares.rate_limit import WebhookRateLimiter
 from app.models.custom_agent import CustomAgent, AgentExecution
@@ -154,7 +154,7 @@ async def create_agent(
             plot_result = await auth.db.execute(
                 select(Plot).where(
                     Plot.id == pid,
-                    *_plot_access_filter(auth.user_id),
+                    *plot_access_filter(auth.user_id),
                 )
             )
             if not plot_result.scalar_one_or_none():
@@ -201,7 +201,7 @@ async def update_agent(
             plot_result = await auth.db.execute(
                 select(Plot).where(
                     Plot.id == pid,
-                    *_plot_access_filter(auth.user_id),
+                    *plot_access_filter(auth.user_id),
                 )
             )
             if not plot_result.scalar_one_or_none():

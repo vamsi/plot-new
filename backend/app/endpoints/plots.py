@@ -24,7 +24,7 @@ from app.models.task import Task
 from app.models.property_definition import PropertyDefinition
 from app.models.select_option import SelectOption
 from app.models.property_value import PropertyValue
-from app.endpoints.dependencies import PlotDep, PlotWriteDep, _plot_access_filter
+from app.endpoints.dependencies import PlotDep, PlotWriteDep, plot_access_filter
 from app.services.sample_tasks import generate_sample_tasks
 from app.services.title_generator import generate_plot_title, generate_plot_description
 from app.services.key_generator import generate_plot_key, next_task_sequence
@@ -89,7 +89,7 @@ async def list_plots(
 
     base_filters = [
         Plot.status != "generating",
-        *_plot_access_filter(auth.user_id),
+        *plot_access_filter(auth.user_id),
     ]
 
     if lifecycle:

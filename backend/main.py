@@ -75,6 +75,10 @@ async def lifespan(app: FastAPI):
     from app.bgtasks.artifacts import recover_stale_jobs
     await recover_stale_jobs()
 
+    # Recover stale agentic runs from previous server instance
+    from app.services.run_orchestrator import recover_stale_runs
+    await recover_stale_runs()
+
     # Start background cleanup task for expired preview plots
     cleanup_task = asyncio.create_task(_cleanup_expired_previews())
     # Start stale generation job reaper

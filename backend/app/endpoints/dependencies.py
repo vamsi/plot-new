@@ -38,6 +38,7 @@ from app.models.select_option import SelectOption
 from app.models.integration_instance import IntegrationInstance
 from app.models.task_comment import TaskComment
 from app.models.custom_agent import CustomAgent
+from app.models.plot_run import PlotRun, RunStep
 from app.models.enum import CollaboratorRole
 from app.models.space import Space
 from app.models.space_section import SpaceSection
@@ -107,7 +108,7 @@ async def _resolve_task_id(task_ref: str, db: AsyncSession) -> UUID:
 # PLOT ACCESS FILTERS
 # =============================================================================
 
-def _plot_access_filter(user_id: UUID) -> list:
+def plot_access_filter(user_id: UUID) -> list:
     """WHERE clauses: user is owner OR collaborator OR has access via a space."""
     return [or_(
         Plot.created_by_id == user_id,
@@ -131,7 +132,7 @@ def _plot_access_filter(user_id: UUID) -> list:
     )]
 
 
-def _plot_write_filter(user_id: UUID) -> list:
+def plot_write_filter(user_id: UUID) -> list:
     """Same but requires owner, EDITOR collaborator, or space-derived EDITOR access."""
     return [or_(
         Plot.created_by_id == user_id,
@@ -172,7 +173,7 @@ async def _get_plot(
     result = await auth.db.execute(
         select(Plot).where(
             Plot.id == resolved_id,
-            *_plot_access_filter(auth.user_id),
+            *plot_access_filter(auth.user_id),
         ).options(*plot_property_options())
     )
     plot = result.scalar_one_or_none()
@@ -190,7 +191,7 @@ async def _get_plot_write(
     result = await auth.db.execute(
         select(Plot).where(
             Plot.id == resolved_id,
-            *_plot_write_filter(auth.user_id),
+            *plot_write_filter(auth.user_id),
         ).options(*plot_property_options())
     )
     plot = result.scalar_one_or_none()
@@ -219,7 +220,7 @@ async def _get_task(
         .options(*TASK_EAGER_OPTIONS)
         .where(
             Task.id == resolved_id,
-            *_plot_access_filter(auth.user_id),
+            *plot_access_filter(auth.user_id),
         )
     )
     task = result.scalar_one_or_none()
@@ -240,7 +241,7 @@ async def _get_task_write(
         .options(*TASK_EAGER_OPTIONS)
         .where(
             Task.id == resolved_id,
-            *_plot_write_filter(auth.user_id),
+            *plot_write_filter(auth.user_id),
         )
     )
     task = result.scalar_one_or_none()
@@ -274,7 +275,7 @@ async def _get_thread(
         )
         .where(
             Thread.id == thread_id,
-            *_plot_access_filter(auth.user_id),
+            *plot_access_filter(auth.user_id),
         )
     )
     thread = result.scalar_one_or_none()
@@ -300,7 +301,7 @@ async def _get_thread_write(
         )
         .where(
             Thread.id == thread_id,
-            *_plot_write_filter(auth.user_id),
+            *plot_write_filter(auth.user_id),
         )
     )
     thread = result.scalar_one_or_none()
@@ -336,7 +337,7 @@ def _make_dep_pair(
             query = query.join(join_target, on_clause)
         if eager_options:
             query = query.options(*eager_options)
-        query = query.where(model.id == resource_id, *_plot_access_filter(auth.user_id))
+        query = query.where(model.id == resource_id, *plot_access_filter(auth.user_id))
         result = await auth.db.execute(query)
         obj = result.scalar_one_or_none()
         if not obj:
@@ -352,7 +353,7 @@ def _make_dep_pair(
             query = query.join(join_target, on_clause)
         if eager_options:
             query = query.options(*eager_options)
-        query = query.where(model.id == resource_id, *_plot_write_filter(auth.user_id))
+        query = query.where(model.id == resource_id, *plot_write_filter(auth.user_id))
         result = await auth.db.execute(query)
         obj = result.scalar_one_or_none()
         if not obj:
@@ -488,7 +489,7 @@ async def _get_agent(
     if plot_uuids:
         plot_result = await auth.db.execute(
             select(Plot.id).where(
-                Plot.id.in_(plot_uuids), *_plot_access_filter(auth.user_id)
+                Plot.id.in_(plot_uuids), *plot_access_filter(auth.user_id)
             ).limit(1)
         )
         if plot_result.scalar_one_or_none():
@@ -750,3 +751,36 @@ async def _get_space_collaborator_write(
 
 SpaceCollaboratorDep = Annotated[SpaceCollaborator, Depends(_get_space_collaborator)]
 SpaceCollaboratorWriteDep = Annotated[SpaceCollaborator, Depends(_get_space_collaborator_write)]
+
+
+# =============================================================================
+# RUN DEPENDENCIES
+# =============================================================================
+
+_get_run, _get_run_write = _make_dep_pair(
+    PlotRun,
+    join_chain=[
+        (Plot, PlotRun.plot_id == Plot.id),
+    ],
+    param_name="run_id",
+    not_found_msg="Run not found",
+)
+
+RunDep = Annotated[PlotRun, Depends(_get_run)]
+RunWriteDep = Annotated[PlotRun, Depends(_get_run_write)]
+
+
+# ── Run Step ──
+
+_get_run_step, _get_run_step_write = _make_dep_pair(
+    RunStep,
+    join_chain=[
+        (PlotRun, RunStep.run_id == PlotRun.id),
+        (Plot, PlotRun.plot_id == Plot.id),
+    ],
+    param_name="step_id",
+    not_found_msg="Step not found",
+)
+
+RunStepDep = Annotated[RunStep, Depends(_get_run_step)]
+RunStepWriteDep = Annotated[RunStep, Depends(_get_run_step_write)]

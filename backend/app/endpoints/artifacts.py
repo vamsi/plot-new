@@ -18,7 +18,7 @@ from app.models.artifact import Artifact
 from app.models.task import Task, TaskActivity
 from app.models.plot import Plot
 from app.models.enum import ActivityType
-from app.endpoints.dependencies import TaskDep, TaskWriteDep, ArtifactDep, ArtifactWriteDep, PlotDep, _plot_access_filter, _plot_write_filter
+from app.endpoints.dependencies import TaskDep, TaskWriteDep, ArtifactDep, ArtifactWriteDep, PlotDep, plot_access_filter, plot_write_filter
 from app.schemas import (
     ArtifactCreate,
     ArtifactUpdate,
@@ -118,7 +118,7 @@ async def list_user_artifacts(
         select(Artifact, Task.title.label("task_title"), Task.plot_id, Plot.name.label("plot_name"))
         .join(Task, Artifact.task_id == Task.id)
         .join(Plot, Task.plot_id == Plot.id)
-        .where(*_plot_access_filter(auth.user_id))
+        .where(*plot_access_filter(auth.user_id))
         .order_by(Artifact.created_at.desc())
         .offset(offset)
         .limit(limit)
@@ -297,7 +297,7 @@ async def copy_artifact(
         .join(Plot, Task.plot_id == Plot.id)
         .where(
             Task.id == target_task_id,
-            *_plot_write_filter(auth.user_id),
+            *plot_write_filter(auth.user_id),
         )
     )
     target_task = result.scalar_one_or_none()

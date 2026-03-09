@@ -10,7 +10,7 @@ from app.models.user.user import User
 from app.models.plot import Plot
 from app.models.plot_collaborator import PlotCollaborator
 from app.models.enum import CollaboratorRole
-from app.endpoints.dependencies import _plot_access_filter, _plot_write_filter
+from app.endpoints.dependencies import plot_access_filter, plot_write_filter
 
 
 # =============================================================================
@@ -112,28 +112,28 @@ async def owned_plot(db: AsyncSession, owner: User) -> Plot:
 
 
 async def _plots_visible(db: AsyncSession, user_id: uuid.UUID) -> list[uuid.UUID]:
-    """Return IDs of plots visible to a user via _plot_access_filter."""
+    """Return IDs of plots visible to a user via plot_access_filter."""
     result = await db.execute(
-        select(Plot.id).where(*_plot_access_filter(user_id))
+        select(Plot.id).where(*plot_access_filter(user_id))
     )
     return [row[0] for row in result.all()]
 
 
 async def _plots_writable(db: AsyncSession, user_id: uuid.UUID) -> list[uuid.UUID]:
-    """Return IDs of plots writable by a user via _plot_write_filter."""
+    """Return IDs of plots writable by a user via plot_write_filter."""
     result = await db.execute(
-        select(Plot.id).where(*_plot_write_filter(user_id))
+        select(Plot.id).where(*plot_write_filter(user_id))
     )
     return [row[0] for row in result.all()]
 
 
 # =============================================================================
-# _plot_access_filter tests
+# plot_access_filter tests
 # =============================================================================
 
 
 class TestPlotAccessFilter:
-    """Tests for _plot_access_filter (read access)."""
+    """Tests for plot_access_filter (read access)."""
 
     async def test_owner_has_access(
         self, db: AsyncSession, owner: User, owned_plot: Plot
@@ -185,12 +185,12 @@ class TestPlotAccessFilter:
 
 
 # =============================================================================
-# _plot_write_filter tests
+# plot_write_filter tests
 # =============================================================================
 
 
 class TestPlotWriteFilter:
-    """Tests for _plot_write_filter (write access)."""
+    """Tests for plot_write_filter (write access)."""
 
     async def test_owner_has_write(
         self, db: AsyncSession, owner: User, owned_plot: Plot

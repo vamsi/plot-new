@@ -18,7 +18,7 @@ from sqlalchemy import and_, or_, select
 from app.core.auth_context import AuthContext, require_auth
 from app.models.task import Task, TaskActivity, TaskDependency
 from app.models.plot import Plot
-from app.endpoints.dependencies import PlotDep, PlotWriteDep, TaskDep, TaskWriteDep, _plot_access_filter, TASK_EAGER_OPTIONS
+from app.endpoints.dependencies import PlotDep, PlotWriteDep, TaskDep, TaskWriteDep, plot_access_filter, TASK_EAGER_OPTIONS
 from app.lib.query_helpers import artifact_count_subquery, comment_count_subquery, last_ai_message_subquery
 from app.schemas import (
     TaskCreate,
@@ -390,7 +390,7 @@ async def list_all_user_tasks(
         select(Task, artifact_count_subquery(), Plot.name.label("plot_name"), Plot.key.label("plot_key"))
         .join(Plot, Task.plot_id == Plot.id)
         .options(*TASK_LIST)
-        .where(Task.trashed_at.is_(None), *_plot_access_filter(auth.user_id))
+        .where(Task.trashed_at.is_(None), *plot_access_filter(auth.user_id))
     )
     if status_filter:
         query = query.where(Task.status == status_filter)

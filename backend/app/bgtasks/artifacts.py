@@ -340,7 +340,7 @@ async def count_pending_artifacts(plot_id: str) -> int:
         return total
 
 
-def _classify_error(e: Exception) -> str:
+def classify_error(e: Exception) -> str:
     """Classify an exception into an error code for structured tracking.
 
     Checks exception types first for reliability, then falls back to
@@ -437,7 +437,7 @@ class _TaskContext:
     role: str = ""
 
 
-async def _build_shared_context(
+async def build_shared_context(
     plot_title: str,
     plot_description: str,
     tasks_list: list,
@@ -651,7 +651,7 @@ async def _run_batch(
             # ── Build shared context for cross-artifact consistency ────────
             shared_context = ""
             if task.total > 3:
-                shared_context = await _build_shared_context(
+                shared_context = await build_shared_context(
                     plot_title, plot_description, tasks_list,
                 )
 
@@ -753,7 +753,7 @@ async def _run_batch(
 
                     except Exception as e:
                         failed += 1
-                        error_code = _classify_error(e)
+                        error_code = classify_error(e)
                         logger.error(
                             f"[job={job_id}][artifact={artifact_id}] Failed ({error_code}): {e}",
                             exc_info=True,

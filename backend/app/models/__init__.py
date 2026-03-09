@@ -40,6 +40,7 @@ from app.models.space_section import SpaceSection
 from app.models.space_plot import SpacePlot
 from app.models.space_collaborator import SpaceCollaborator
 from app.models.space_favorite import SpaceFavorite
+from app.models.plot_run import PlotRun, RunStep
 
 __all__ = [
     # Base
@@ -101,4 +102,7 @@ __all__ = [
     "SpacePlot",
     "SpaceCollaborator",
     "SpaceFavorite",
+    # Agentic Runs
+    "PlotRun",
+    "RunStep",
 ]

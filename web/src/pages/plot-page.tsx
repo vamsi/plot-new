@@ -29,7 +29,6 @@ import {
 const ShareDialog = lazy(() => import('@/components/plot/share-dialog').then(m => ({ default: m.ShareDialog })))
 const PlotSettingsDialog = lazy(() => import('@/components/plot-settings/plot-settings-dialog').then(m => ({ default: m.PlotSettingsDialog })))
 const TrashDrawer = lazy(() => import('@/components/plot/trash-drawer').then(m => ({ default: m.TrashDrawer })))
-const GenerateArtifactsDialog = lazy(() => import('@/components/plot/generate-artifacts-dialog').then(m => ({ default: m.GenerateArtifactsDialog })))
 const CommunicationModal = lazy(() => import('@/components/plot/communication-modal').then(m => ({ default: m.CommunicationModal })))
 const ArtifactsGalleryDialog = lazy(() => import('@/components/artifacts/artifacts-gallery-dialog').then(m => ({ default: m.ArtifactsGalleryDialog })))
 import { Logo } from '@/components/icons'
@@ -50,6 +49,8 @@ import { toast } from 'sonner'
 import { MessageCircle } from 'lucide-react'
 import { useGenerationStore } from '@/stores/generation-store'
 import { GenerationBanner } from '@/components/plot/generation-banner'
+import { RunView } from '@/components/run-panel'
+import { useRunStore } from '@/stores/run-store'
 import type { Task, Artifact, CommunicationOutput } from '@/types'
 
 // =============================================================================
@@ -154,13 +155,6 @@ export function PlotPage() {
   const [groupScope, setGroupScope] = useState<{ slug: string; label: string } | null>(null)
   const [prefillMessage, setPrefillMessage] = useState<string | undefined>()
 
-  // Batch artifact generation state
-  const [showBatchProgress, setShowBatchProgress] = useState(false)
-  const [showGenerateDialog, setShowGenerateDialog] = useState(false)
-  const [batchRunning, setBatchRunning] = useState(false)
-  const [batchDone, setBatchDone] = useState(false)
-  const [batchJobId, setBatchJobId] = useState<string | null>(null)
-
   // Generation store — detect active generation jobs for this plot.
   // Polling is managed by AppSidebar globally; we just read the store here.
   const activeGenJob = useGenerationStore(s =>
@@ -177,45 +171,6 @@ export function PlotPage() {
     }
     prevActiveGenJobRef.current = currentId
   }, [activeGenJob?.id, plotId])
-
-  const hasArtifactHints = (plot?.tasks ?? []).some((c: Task) => {
-    const suggestions = c.ai_suggestions || {}
-    const hints = (suggestions as Record<string, unknown>).artifact_hints
-    return Array.isArray(hints) && hints.length > 0
-  })
-
-  // Click handler: if batch is running, just reshow progress; otherwise open dialog
-  const handleGenerateClick = useCallback(() => {
-    if (batchRunning) {
-      setShowBatchProgress(true)
-      return
-    }
-    setShowGenerateDialog(true)
-  }, [batchRunning])
-
-  const handleGenerateArtifacts = useCallback(async (postStatus: 'review' | 'done' | null) => {
-    if (!plotId) return
-    try {
-      const result = await api.startBatchArtifacts(plotId, {
-        post_generation_status: postStatus,
-      })
-      if (result.status === 'no_hints') return
-      setBatchRunning(true)
-      setBatchJobId(result.job_id)
-      setShowBatchProgress(true)
-      // Immediately update generation store so the banner shows
-      useGenerationStore.getState().fetchJobs()
-    } catch (err) {
-      console.error('Failed to start batch artifact generation:', err)
-    }
-  }, [plotId])
-
-  // Stable callback for batch completion — no inline arrow to avoid useEffect loop
-  const handleBatchComplete = useCallback(() => {
-    setBatchRunning(false)
-    setBatchDone(true)
-    if (plotId) useActivePlotStore.getState().fetchPlot(plotId)
-  }, [plotId])
 
   // Outline state
   const viewParam = searchParams.get('view')
@@ -265,6 +220,25 @@ export function PlotPage() {
   const [commLoading, setCommLoading] = useState(false)
   const [commError, setCommError] = useState<string | null>(null)
   const [showCommModal, setShowCommModal] = useState(false)
+
+  // Run view state
+  const [showRunView, setShowRunView] = useState(false)
+  const { currentRun, createRun, clearRun } = useRunStore()
+  const currentRunRef = useRef(currentRun)
+  currentRunRef.current = currentRun
+
+  const handleRun = useCallback(async () => {
+    if (!plotId) return
+    // Show the view immediately — RunView handles loading state
+    setShowRunView(true)
+    // If there's already an active run, nothing more to do
+    const run = currentRunRef.current
+    if (run && !['completed', 'cancelled', 'failed'].includes(run.status)) {
+      return
+    }
+    // Create a new run (plan it) in the background
+    createRun(plotId)
+  }, [plotId, createRun])
 
   const handleCommunicate = useCallback(async (type: string) => {
     if (!plotId) return
@@ -592,10 +566,6 @@ export function PlotPage() {
       }
     },
     onArtifactClick: () => {},
-    showBatchProgress,
-    batchJobId,
-    onBatchClose: () => setShowBatchProgress(false),
-    onBatchComplete: handleBatchComplete,
     groupScope,
     prefillMessage,
     onGroupScopeClear: () => { setGroupScope(null); setPrefillMessage(undefined) },
@@ -653,13 +623,12 @@ export function PlotPage() {
         onExportMarkdown={() => exportPlotAsMarkdown(plot, plot.tasks)}
         onTrash={() => setShowTrash(true)}
         trashCount={trashedTasks.length}
-        showGenerateArtifacts={hasArtifactHints && !showBatchProgress && !batchDone}
-        onGenerateArtifacts={handleGenerateClick}
         onArtifactsGallery={() => setShowArtifactsGallery(true)}
         showInsights={showInsights}
         onToggleInsights={toggleInsights}
         onCommunicate={handleCommunicate}
         onAgents={() => navigate(`/agents?plot_id=${plotId}`)}
+        onRun={handleRun}
         onSaveAsTemplate={async () => {
           if (!plotId) return
           try {
@@ -716,15 +685,6 @@ export function PlotPage() {
         )}
       </Suspense>
 
-      {/* Generate Artifacts Dialog */}
-      <Suspense fallback={null}>
-        <GenerateArtifactsDialog
-          open={showGenerateDialog}
-          onOpenChange={setShowGenerateDialog}
-          onGenerate={handleGenerateArtifacts}
-        />
-      </Suspense>
-
       {/* Artifacts Gallery Dialog */}
       <Suspense fallback={null}>
         {plotId && (
@@ -778,7 +738,12 @@ export function PlotPage() {
         <div className={cn('flex-1 flex overflow-hidden min-w-0', !isMobile && showInsights && 'mr-0')}>
           {/* Content column */}
           <div className="flex-1 flex flex-col overflow-hidden min-w-0">
-            {isInlineTaskOpen ? (
+            {showRunView ? (
+              <RunView onBack={() => {
+                setShowRunView(false)
+                if (currentRun && ['completed', 'cancelled', 'failed'].includes(currentRun.status)) clearRun()
+              }} />
+            ) : isInlineTaskOpen ? (
               <InlineTaskDetail
                 taskId={agentContext.taskId!}
                 refreshKey={taskRefreshKey}

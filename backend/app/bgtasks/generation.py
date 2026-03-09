@@ -1277,7 +1277,7 @@ async def _run_generation(
                 from app.models.artifact import Artifact as ArtifactModel
                 from sqlalchemy import select as sa_select, update as sa_update
                 from app.models.base import utcnow as _utcnow
-                from app.bgtasks.artifacts import _classify_error
+                from app.bgtasks.artifacts import classify_error
 
                 starter_engine = DecompositionEngine()
 
@@ -1455,7 +1455,7 @@ async def _run_generation(
 
                     except Exception as e:
                         starter_artifacts_failed += 1
-                        error_code = _classify_error(e)
+                        error_code = classify_error(e)
                         logger.warning(f"[BG]   Starter artifact {idx + 1}/{len(starter_artifact_hints)}: '{artifact_title}' FAILED ({error_code}): {e}")
                         # Update placeholder to failed
                         if placeholder_id:

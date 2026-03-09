@@ -168,8 +168,6 @@ async def _build_plot_context(db: AsyncSession, plot_id: UUID) -> str:
 
     for i, t in enumerate(tasks, 1):
         parts = [f"{i}. [{t.status}]"]
-        if t.priority:
-            parts.append(f"({t.priority})")
         parts.append(t.title)
         if t.due_date:
             parts.append(f"(due: {t.due_date})")

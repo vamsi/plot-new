@@ -64,6 +64,10 @@ import type {
   SpaceCollaborator,
   CreateSpaceData,
   UpdateSpaceData,
+  PlotRun,
+  PlotRunDetail,
+  CreateRunOpts,
+  RunSSEEvent,
 } from '@/types'
 
 // =============================================================================
@@ -2101,6 +2105,101 @@ class ApiClient {
 
   async removeSpaceCollaborator(spaceId: string, collaboratorId: string): Promise<void> {
     await this.request(`/spaces/${spaceId}/collaborators/${collaboratorId}`, { method: 'DELETE' })
+  }
+
+  // ===========================================================================
+  // AGENTIC RUNS
+  // ===========================================================================
+
+  async createRun(plotId: string, opts?: CreateRunOpts): Promise<PlotRunDetail> {
+    return this.request<PlotRunDetail>(`/plots/${plotId}/runs`, {
+      method: 'POST',
+      body: JSON.stringify(opts || {}),
+    })
+  }
+
+  async listRuns(plotId: string): Promise<PlotRun[]> {
+    return this.request<PlotRun[]>(`/plots/${plotId}/runs`)
+  }
+
+  async getRun(runId: string): Promise<PlotRunDetail> {
+    return this.request<PlotRunDetail>(`/runs/${runId}`)
+  }
+
+  async startRun(runId: string): Promise<PlotRun> {
+    return this.request<PlotRun>(`/runs/${runId}/start`, { method: 'POST' })
+  }
+
+  async cancelRun(runId: string): Promise<PlotRun> {
+    return this.request<PlotRun>(`/runs/${runId}/cancel`, { method: 'POST' })
+  }
+
+  async resumeRun(runId: string): Promise<PlotRun> {
+    return this.request<PlotRun>(`/runs/${runId}/resume`, { method: 'POST' })
+  }
+
+  async approveStep(stepId: string): Promise<void> {
+    await this.request(`/run-steps/${stepId}/approve`, { method: 'POST' })
+  }
+
+  async rejectStep(stepId: string, feedback: string): Promise<void> {
+    await this.request(`/run-steps/${stepId}/reject`, {
+      method: 'POST',
+      body: JSON.stringify({ feedback }),
+    })
+  }
+
+  async retryStep(stepId: string): Promise<void> {
+    await this.request(`/run-steps/${stepId}/retry`, { method: 'POST' })
+  }
+
+  async approveAllSteps(runId: string): Promise<{ approved_count: number }> {
+    return this.request<{ approved_count: number }>(`/runs/${runId}/approve-all`, { method: 'POST' })
+  }
+
+  async toggleAutoApprove(runId: string): Promise<PlotRunDetail> {
+    return this.request<PlotRunDetail>(`/runs/${runId}/toggle-auto-approve`, { method: 'POST' })
+  }
+
+  async streamRun(
+    runId: string,
+    onEvent: (event: RunSSEEvent) => void,
+  ): Promise<void> {
+    const url = `${this.baseUrl}/runs/${runId}/stream`
+    const response = await this.authenticatedFetch(url, { method: 'GET' })
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: 'Run stream failed' }))
+      throw new ApiError(ApiClient.safeDetail(error, 'Run stream failed'), response.status)
+    }
+
+    if (!response.body) {
+      throw new ApiError('No response body for streaming', 500)
+    }
+
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+
+      buffer += decoder.decode(value, { stream: true })
+      const lines = buffer.split('\n')
+      buffer = lines.pop() || ''
+
+      for (const line of lines) {
+        if (line.startsWith('data: ')) {
+          try {
+            const event = JSON.parse(line.slice(6)) as RunSSEEvent
+            onEvent(event)
+          } catch {
+            // Ignore parse errors for partial data
+          }
+        }
+      }
+    }
   }
 }
 

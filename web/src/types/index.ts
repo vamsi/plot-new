@@ -1273,3 +1273,73 @@ export interface UpdateSpaceData {
   cover_image_url?: string
   settings?: Record<string, unknown>
 }
+
+// =============================================================================
+// AGENTIC RUNS
+// =============================================================================
+
+export interface PlotRun {
+  id: string
+  plot_id: string
+  status: string
+  total_steps: number
+  completed_steps: number
+  failed_steps: number
+  max_concurrency: number
+  auto_approve: boolean
+  cancel_requested: boolean
+  started_at?: string
+  finished_at?: string
+  error?: string
+  created_at: string
+  updated_at: string
+}
+
+export interface RunStep {
+  id: string
+  run_id: string
+  task_id: string
+  artifact_type: string
+  artifact_title: string
+  agent_role?: string
+  status: string
+  depends_on_step_ids: string[]
+  artifact_id?: string
+  review_status?: string
+  review_feedback?: string
+  attempt_number: number
+  max_attempts: number
+  error?: string
+  error_code?: string
+  started_at?: string
+  finished_at?: string
+  context_snapshot_length: number
+  created_at: string
+  updated_at: string
+}
+
+export interface PlotRunDetail extends PlotRun {
+  steps: RunStep[]
+  run_plan?: Record<string, unknown>
+}
+
+export interface CreateRunOpts {
+  task_ids?: string[]
+  max_concurrency?: number
+  auto_approve?: boolean
+}
+
+export type RunSSEEventType =
+  | 'run_started'
+  | 'run_completed'
+  | 'run_cancelled'
+  | 'run_paused'
+  | 'step_started'
+  | 'step_completed'
+  | 'step_failed'
+  | 'error'
+
+export interface RunSSEEvent {
+  type: RunSSEEventType
+  data: Record<string, unknown>
+}

@@ -14,7 +14,6 @@ import {
   CheckIcon,
   BoardIcon,
 } from '@/components/icons'
-import { ArtifactProgress } from '@/components/plot'
 import type { Thread, Message as APIMessage, TaskChange, Artifact } from '@/types'
 import { MessageBubble } from './message-bubble'
 import { TypingIndicator } from './typing-indicator'
@@ -31,11 +30,6 @@ interface AgentSidecarProps {
   onArtifactCreated?: () => void
   artifacts?: Artifact[]
   onArtifactClick?: (id: string) => void
-  // Batch artifact progress
-  showBatchProgress?: boolean
-  batchJobId?: string | null
-  onBatchClose?: () => void
-  onBatchComplete?: () => void
   // Group-scoped refinement
   groupScope?: { slug: string; label: string } | null
   prefillMessage?: string
@@ -52,10 +46,6 @@ export function AgentSidecar({
   onArtifactCreated,
   artifacts,
   onArtifactClick,
-  showBatchProgress,
-  batchJobId,
-  onBatchClose,
-  onBatchComplete,
   groupScope,
   prefillMessage,
   onGroupScopeClear,
@@ -628,16 +618,6 @@ export function AgentSidecar({
           <ChevronLeftIcon size={14} />
         </button>
       </header>
-
-      {/* Batch Artifact Progress Banner */}
-      {showBatchProgress && agentContext.plotId && (
-        <ArtifactProgress
-          plotId={agentContext.plotId}
-          jobId={batchJobId}
-          onClose={() => onBatchClose?.()}
-          onComplete={() => onBatchComplete?.()}
-        />
-      )}
 
       {/* Messages */}
       <div className="flex-1 overflow-y-auto min-h-0">

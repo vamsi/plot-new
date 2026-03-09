@@ -1,7 +1,7 @@
 // =============================================================================
 // POST-STATUS PICKER
 // Shared radio-style picker for choosing task status after artifact generation.
-// Used by both GenerateArtifactsDialog (batch) and GenerationConfirmDialog (single).
+// Used by GenerationConfirmDialog (single artifact generation).
 // =============================================================================
 
 import { cn } from '@/lib/utils'
