@@ -291,7 +291,7 @@ async def _run_generation(
                 # Normal flow: TWO PARALLEL calls (classification + organization proposal)
                 # Splitting into parallel calls halves wall-clock time vs one combined call.
                 from app.ai.schemas import OrganizationProposalOutput
-                from app.ai.prompts import ROUTER_SYSTEM, ORGANIZATION_PROPOSER_SYSTEM
+                from app.ai.prompts import ROUTER_SYSTEM, ORGANIZATION_PROPOSER_SYSTEM, get_custom_property_rules
 
                 classify_user_msg = f"Classify this plot:\n\n{prompt}"
                 if team_size:
