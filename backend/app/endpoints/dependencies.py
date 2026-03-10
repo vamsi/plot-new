@@ -37,7 +37,7 @@ from app.models.multi_select_value import MultiSelectValue
 from app.models.select_option import SelectOption
 from app.models.integration_instance import IntegrationInstance
 from app.models.task_comment import TaskComment
-from app.models.custom_agent import CustomAgent
+from app.models.automation import Automation
 from app.models.plot_run import PlotRun, RunStep
 from app.models.enum import CollaboratorRole
 from app.models.space import Space
@@ -467,82 +467,49 @@ CommentWriteDep = Annotated[TaskComment, Depends(_get_comment_write)]
 
 
 # =============================================================================
-# CUSTOM AGENT DEPENDENCIES (user-owned)
+# AUTOMATION DEPENDENCIES (plot-scoped)
 # =============================================================================
 
-async def _get_agent(
-    agent_id: UUID = Path(...),
+async def _get_automation(
+    automation_id: UUID = Path(...),
     auth: AuthContext = Depends(require_auth),
-) -> CustomAgent:
-    """Validate user owns the agent or has access to one of its plots."""
+) -> Automation:
+    """Validate user has access to the automation's plot."""
     result = await auth.db.execute(
-        select(CustomAgent).where(CustomAgent.id == agent_id)
-    )
-    agent = result.scalar_one_or_none()
-    if not agent:
-        raise HTTPException(status_code=404, detail="Agent not found")
-    # Owner always has access
-    if agent.created_by_id == auth.user_id:
-        return agent
-    # If scoped to plots, check if user has access to any of them (single query)
-    plot_uuids = [UUID(str(pid)) for pid in (agent.plot_ids or [])]
-    if plot_uuids:
-        plot_result = await auth.db.execute(
-            select(Plot.id).where(
-                Plot.id.in_(plot_uuids), *plot_access_filter(auth.user_id)
-            ).limit(1)
-        )
-        if plot_result.scalar_one_or_none():
-            return agent
-    raise HTTPException(status_code=404, detail="Agent not found")
-
-
-async def _get_agent_write(
-    agent_id: UUID = Path(...),
-    auth: AuthContext = Depends(require_auth),
-) -> CustomAgent:
-    """Validate user owns the agent (only owner can write)."""
-    result = await auth.db.execute(
-        select(CustomAgent).where(
-            CustomAgent.id == agent_id,
-            CustomAgent.created_by_id == auth.user_id,
-        )
-    )
-    agent = result.scalar_one_or_none()
-    if not agent:
-        raise HTTPException(status_code=404, detail="Agent not found")
-    return agent
-
-
-AgentDep = Annotated[CustomAgent, Depends(_get_agent)]
-AgentWriteDep = Annotated[CustomAgent, Depends(_get_agent_write)]
-
-
-# =============================================================================
-# PENDING ACTION DEPENDENCIES (agent owner only)
-# =============================================================================
-
-async def _get_pending_action_write(
-    action_id: UUID = Path(...),
-    auth: AuthContext = Depends(require_auth),
-):
-    """Validate user owns the agent that created this pending action."""
-    from app.models.agent_pending_action import AgentPendingAction
-    result = await auth.db.execute(
-        select(AgentPendingAction)
-        .join(CustomAgent, AgentPendingAction.agent_id == CustomAgent.id)
+        select(Automation)
+        .join(Plot, Automation.plot_id == Plot.id)
         .where(
-            AgentPendingAction.id == action_id,
-            CustomAgent.created_by_id == auth.user_id,
+            Automation.id == automation_id,
+            *plot_access_filter(auth.user_id),
         )
     )
-    action = result.scalar_one_or_none()
-    if not action:
-        raise HTTPException(status_code=404, detail="Pending action not found")
-    return action
+    automation = result.scalar_one_or_none()
+    if not automation:
+        raise HTTPException(status_code=404, detail="Automation not found")
+    return automation
 
 
-PendingActionWriteDep = Annotated["AgentPendingAction", Depends(_get_pending_action_write)]
+async def _get_automation_write(
+    automation_id: UUID = Path(...),
+    auth: AuthContext = Depends(require_auth),
+) -> Automation:
+    """Validate user owns or has write access to the automation's plot."""
+    result = await auth.db.execute(
+        select(Automation)
+        .join(Plot, Automation.plot_id == Plot.id)
+        .where(
+            Automation.id == automation_id,
+            *plot_write_filter(auth.user_id),
+        )
+    )
+    automation = result.scalar_one_or_none()
+    if not automation:
+        raise HTTPException(status_code=404, detail="Automation not found")
+    return automation
+
+
+AutomationDep = Annotated[Automation, Depends(_get_automation)]
+AutomationWriteDep = Annotated[Automation, Depends(_get_automation_write)]
 
 
 # =============================================================================

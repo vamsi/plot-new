@@ -18,7 +18,7 @@ import {
   DropdownMenuSubContent,
 } from '@/components/ui/dropdown-menu'
 import { Logo } from '@/components/icons'
-import { Star, Send, Settings, Download, Table, FileCode, Archive, BarChart3, Layers, MessageSquare, BookTemplate, MoreHorizontal, Bot, Play, ListChecks, Library, FileEdit } from 'lucide-react'
+import { Star, Send, Settings, Download, Table, FileCode, Archive, BarChart3, Layers, MessageSquare, BookTemplate, MoreHorizontal, Zap, Play, ListChecks, Library, FileEdit } from 'lucide-react'
 import type { GenerationDepth } from '@/types'
 import { useMobile } from '@/hooks/use-mobile'
 
@@ -53,7 +53,7 @@ interface PlotHeaderProps {
   onToggleInsights?: () => void
   onCommunicate?: (type: string) => void
   onSaveAsTemplate?: () => void
-  onAgents?: () => void
+  onAutomations?: () => void
   onRun?: () => void
 }
 
@@ -126,7 +126,7 @@ export const PlotHeader = memo(function PlotHeader({
   onToggleInsights,
   onCommunicate,
   onSaveAsTemplate,
-  onAgents,
+  onAutomations,
   onRun,
 }: PlotHeaderProps) {
   const isMobile = useMobile()
@@ -182,10 +182,10 @@ export const PlotHeader = memo(function PlotHeader({
               <BarChart3 size={14} className="mr-2" />
               Insights
             </DropdownMenuItem>
-            {onAgents && (
-              <DropdownMenuItem onClick={onAgents}>
-                <Bot size={14} className="mr-2" />
-                Agents
+            {onAutomations && (
+              <DropdownMenuItem onClick={onAutomations}>
+                <Zap size={14} className="mr-2" />
+                Automations
               </DropdownMenuItem>
             )}
             {onRun && (
@@ -300,10 +300,10 @@ export const PlotHeader = memo(function PlotHeader({
           <BarChart3 className="size-3.5" />
           <span className="hidden sm:inline">Insights</span>
         </Button>
-        {onAgents && (
-          <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground" onClick={onAgents} aria-label="Agents">
-            <Bot className="size-3.5" />
-            <span className="hidden sm:inline">Agents</span>
+        {onAutomations && (
+          <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground" onClick={onAutomations} aria-label="Automations">
+            <Zap className="size-3.5" />
+            <span className="hidden sm:inline">Automations</span>
           </Button>
         )}
         {onRun && (

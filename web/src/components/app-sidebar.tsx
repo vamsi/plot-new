@@ -41,7 +41,6 @@ import {
   CheckSquare,
   Loader,
   Bell,
-  Bot,
   Layers,
 } from 'lucide-react'
 import { usePWAInstall } from '@/hooks/use-pwa-install'
@@ -92,7 +91,6 @@ export function AppSidebar({ onNavigate, inSheet }: AppSidebarProps = {}) {
   const isArtifacts = location.pathname === '/artifacts'
   const isGenerations = location.pathname === '/generations'
   const isSpaces = location.pathname.startsWith('/spaces')
-  const isAgents = location.pathname.startsWith('/agents')
   const isNotifications = location.pathname === '/notifications'
   const notifUnreadCount = useNotificationStore((s) => s.unreadCount)
   const collapsed = sidebarCollapsed
@@ -275,13 +273,6 @@ export function AppSidebar({ onNavigate, inSheet }: AppSidebarProps = {}) {
               active={isGenerations}
               onClick={() => goTo('/generations')}
               badge={hasActiveJobs || undefined}
-            />
-            <NavItem
-              icon={Bot}
-              label="Agents"
-              collapsed={effectiveCollapsed}
-              active={isAgents}
-              onClick={() => goTo('/agents')}
             />
             <NavItem
               icon={Bell}

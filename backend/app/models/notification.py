@@ -24,6 +24,7 @@ class NotificationType(str, enum.Enum):
     COLLABORATOR_JOINED = "collaborator_joined"         # New collaborator joined the plot
     PLOT_SHARED = "plot_shared"                         # Plot was shared with user (reserved)
     AGENT_REPORT = "agent_report"                       # Agent run report / approval request
+    AUTOMATION_REPORT = "automation_report"             # Automation run report
 
 
 class Notification(BaseModel):

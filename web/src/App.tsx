@@ -31,8 +31,6 @@ const ArtifactListPage = lazy(() => import('@/pages/artifact-list-page').then(m 
 const ArtifactPage = lazy(() => import('@/pages/artifact-page').then(m => ({ default: m.ArtifactPage })))
 const GenerationsPage = lazy(() => import('@/pages/generations-page').then(m => ({ default: m.GenerationsPage })))
 const NotificationsPage = lazy(() => import('@/pages/notifications-page').then(m => ({ default: m.NotificationsPage })))
-const AgentsPage = lazy(() => import('@/pages/agents-page').then(m => ({ default: m.AgentsPage })))
-const AgentDetailPage = lazy(() => import('@/pages/agent-detail-page').then(m => ({ default: m.AgentDetailPage })))
 const SpacesPage = lazy(() => import('@/pages/spaces-page').then(m => ({ default: m.SpacesPage })))
 const SpacePage = lazy(() => import('@/pages/space-page').then(m => ({ default: m.SpacePage })))
 
@@ -146,8 +144,6 @@ function App() {
             <Route path="/artifacts/:artifactId" element={<ArtifactPage />} />
             <Route path="/generations" element={<GenerationsPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
-            <Route path="/agents" element={<AgentsPage />} />
-            <Route path="/agents/:agentId" element={<AgentDetailPage />} />
             <Route path="/spaces" element={<SpacesPage />} />
             <Route path="/spaces/:spaceId" element={<SpacePage />} />
             <Route path="/usage" element={<UsagePage />} />

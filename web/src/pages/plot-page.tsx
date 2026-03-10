@@ -51,8 +51,7 @@ import { useGenerationStore } from '@/stores/generation-store'
 import { GenerationBanner } from '@/components/plot/generation-banner'
 import { RunView } from '@/components/run-panel'
 import { useRunStore } from '@/stores/run-store'
-import { CrewBar, CrewMemberPanel } from '@/components/crew'
-import { useCrewStore } from '@/stores/crew-store'
+import { AutomationsPanel } from '@/components/automations'
 import type { Task, Artifact, CommunicationOutput, GenerationDepth } from '@/types'
 
 // =============================================================================
@@ -235,13 +234,8 @@ export function PlotPage() {
   const [commError, setCommError] = useState<string | null>(null)
   const [showCommModal, setShowCommModal] = useState(false)
 
-  // Crew state
-  const crewSelectedRole = useCrewStore(s => s.selectedRole)
-  const selectCrewRole = useCrewStore(s => s.selectRole)
-
-  const handleCrewMemberClick = useCallback((role: string) => {
-    selectCrewRole(crewSelectedRole === role ? null : role)
-  }, [crewSelectedRole, selectCrewRole])
+  // Automations panel state
+  const [showAutomations, setShowAutomations] = useState(false)
 
   // Run view state
   const [showRunView, setShowRunView] = useState(false)
@@ -354,11 +348,6 @@ export function PlotPage() {
       setTaskArtifacts([])
     }
   }, [agentContext.taskId])
-
-  // Clear crew store on unmount
-  useEffect(() => {
-    return () => { useCrewStore.getState().clear() }
-  }, [])
 
   // Fade-in animation
   useEffect(() => {
@@ -675,7 +664,7 @@ export function PlotPage() {
         showInsights={showInsights}
         onToggleInsights={toggleInsights}
         onCommunicate={handleCommunicate}
-        onAgents={() => navigate(`/agents?plot_id=${plotId}`)}
+        onAutomations={() => setShowAutomations(true)}
         onRun={handleRun}
         onSaveAsTemplate={async () => {
           if (!plotId) return
@@ -744,6 +733,15 @@ export function PlotPage() {
           />
         )}
       </Suspense>
+
+      {/* Automations Panel */}
+      {plotId && (
+        <AutomationsPanel
+          open={showAutomations}
+          onOpenChange={setShowAutomations}
+          plotId={plotId}
+        />
+      )}
 
       {/* Generation Progress Banner — always visible when active */}
       {plotId && <GenerationBanner plotId={plotId} />}
@@ -874,21 +872,6 @@ export function PlotPage() {
               </>
             )}
 
-            {/* ── Crew Bar + Panel (Bottom) ── */}
-            {plotId && !isMobile && (
-              <>
-                {crewSelectedRole && (
-                  <CrewMemberPanel
-                    plotId={plotId}
-                    role={crewSelectedRole}
-                    onClose={() => selectCrewRole(null)}
-                  />
-                )}
-                <div className="border-t border-border flex-shrink-0">
-                  <CrewBar plotId={plotId} onMemberClick={handleCrewMemberClick} />
-                </div>
-              </>
-            )}
           </div>
 
           {/* ── Desktop: Task Detail Panel (Right) ── */}

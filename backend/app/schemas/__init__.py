@@ -82,13 +82,13 @@ from app.schemas.task_comment import (
     ActivityEntry,
     CommentEntry,
 )
-from app.schemas.agent import (
-    AgentCreate,
-    AgentUpdate,
-    AgentResponse,
-    AgentRunResponse,
-    AgentTestRequest,
-    AgentPendingActionResponse,
+from app.schemas.automation import (
+    AutomationCreate,
+    AutomationUpdate,
+    AutomationResponse,
+    AutomationRunResponse,
+    AutomationTestRequest,
+    AutomationTemplateResponse,
 )
 from app.schemas.space import (
     SpaceCreate,
@@ -195,12 +195,13 @@ __all__ = [
     "TimelineResponse",
     "ActivityEntry",
     "CommentEntry",
-    # Agent
-    "AgentCreate",
-    "AgentUpdate",
-    "AgentResponse",
-    "AgentRunResponse",
-    "AgentTestRequest",
+    # Automation
+    "AutomationCreate",
+    "AutomationUpdate",
+    "AutomationResponse",
+    "AutomationRunResponse",
+    "AutomationTestRequest",
+    "AutomationTemplateResponse",
     # Space
     "SpaceCreate",
     "SpaceUpdate",

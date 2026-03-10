@@ -53,13 +53,6 @@ import type {
   TaskComment,
   TimelineResponse,
   ReactionGroup,
-  CustomAgent,
-  CreateAgentData,
-  UpdateAgentData,
-  AgentRun,
-  CrewMember,
-  CrewMemberUpdate,
-  AgentInvocation,
   Space,
   SpaceListItem,
   SpaceSection,
@@ -71,6 +64,10 @@ import type {
   PlotRunDetail,
   CreateRunOpts,
   RunSSEEvent,
+  Automation,
+  AutomationRun,
+  AutomationTemplate,
+  AutomationUpdate,
 } from '@/types'
 
 // =============================================================================
@@ -1967,97 +1964,59 @@ class ApiClient {
   }
 
   // =========================================================================
-  // CUSTOM AGENTS
+  // AUTOMATIONS
   // =========================================================================
 
-  async getAgents(params?: { plot_id?: string }): Promise<CustomAgent[]> {
-    const query = new URLSearchParams()
-    if (params?.plot_id) query.set('plot_id', params.plot_id)
-    const qs = query.toString()
-    return this.request<CustomAgent[]>(`/agents${qs ? `?${qs}` : ''}`)
+  async getAutomations(plotId: string): Promise<Automation[]> {
+    return this.request<Automation[]>(`/plots/${plotId}/automations`)
   }
 
-  async getAgent(agentId: string): Promise<CustomAgent> {
-    return this.request<CustomAgent>(`/agents/${agentId}`)
-  }
-
-  async createAgent(data: CreateAgentData): Promise<CustomAgent> {
-    return this.request<CustomAgent>('/agents', {
+  async createAutomation(plotId: string, data: {
+    template_key: string
+    name?: string
+    icon?: string
+    prompt?: string
+    trigger_type?: string
+    trigger_config?: Record<string, unknown>
+  }): Promise<Automation> {
+    return this.request<Automation>(`/plots/${plotId}/automations`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
   }
 
-  async updateAgent(agentId: string, data: UpdateAgentData): Promise<CustomAgent> {
-    return this.request<CustomAgent>(`/agents/${agentId}`, {
+  async getAutomation(automationId: string): Promise<Automation> {
+    return this.request<Automation>(`/automations/${automationId}`)
+  }
+
+  async updateAutomation(automationId: string, data: AutomationUpdate): Promise<Automation> {
+    return this.request<Automation>(`/automations/${automationId}`, {
       method: 'PATCH',
       body: JSON.stringify(data),
     })
   }
 
-  async deleteAgent(agentId: string): Promise<void> {
-    return this.request<void>(`/agents/${agentId}`, { method: 'DELETE' })
+  async deleteAutomation(automationId: string): Promise<void> {
+    return this.request<void>(`/automations/${automationId}`, { method: 'DELETE' })
   }
 
-  async regenerateAgentWebhook(agentId: string): Promise<{ webhook_url: string; webhook_token: string }> {
-    return this.request<{ webhook_url: string; webhook_token: string }>(
-      `/agents/${agentId}/regenerate-webhook`,
-      { method: 'POST' }
-    )
-  }
-
-  async testAgent(agentId: string, payload?: Record<string, unknown>): Promise<AgentRun> {
-    return this.request<AgentRun>(`/agents/${agentId}/test`, {
+  async testAutomation(automationId: string, payload?: Record<string, unknown>): Promise<AutomationRun> {
+    return this.request<AutomationRun>(`/automations/${automationId}/test`, {
       method: 'POST',
       body: JSON.stringify({ payload: payload || {} }),
     })
   }
 
-  async getAgentRuns(agentId: string, params?: { limit?: number; offset?: number }): Promise<AgentRun[]> {
+  async getAutomationRuns(automationId: string, params?: { limit?: number; offset?: number }): Promise<AutomationRun[]> {
     const query = new URLSearchParams()
     if (params?.limit) query.set('limit', String(params.limit))
     if (params?.offset) query.set('offset', String(params.offset))
     const qs = query.toString()
-    return this.request<AgentRun[]>(`/agents/${agentId}/runs${qs ? `?${qs}` : ''}`)
+    return this.request<AutomationRun[]>(`/automations/${automationId}/runs${qs ? `?${qs}` : ''}`)
   }
 
-  // ---------------------------------------------------------------------------
-  // Crew
-  // ---------------------------------------------------------------------------
-
-  async getPlotCrew(plotId: string): Promise<CrewMember[]> {
-    return this.request<CrewMember[]>(`/plots/${plotId}/crew`)
-  }
-
-  async updateCrewMember(plotId: string, role: string, data: CrewMemberUpdate): Promise<CrewMember> {
-    return this.request<CrewMember>(`/plots/${plotId}/crew/${role}`, {
-      method: 'PATCH',
-      body: JSON.stringify(data),
-    })
-  }
-
-  async triggerPlotCrew(plotId: string, task?: string, context?: Record<string, unknown>): Promise<AgentRun> {
-    return this.request<AgentRun>(`/plots/${plotId}/crew/trigger`, {
-      method: 'POST',
-      body: JSON.stringify({
-        task: task || 'Review the current state of this plot and take appropriate actions.',
-        context: context || {},
-      }),
-    })
-  }
-
-  async triggerCrewMember(plotId: string, role: string, task?: string, context?: Record<string, unknown>): Promise<AgentRun> {
-    return this.request<AgentRun>(`/plots/${plotId}/crew/${role}/trigger`, {
-      method: 'POST',
-      body: JSON.stringify({
-        task: task || `Analyze the current state of this plot and take appropriate actions for your role.`,
-        context: context || {},
-      }),
-    })
-  }
-
-  async getRunInvocations(agentId: string, runId: string): Promise<AgentInvocation[]> {
-    return this.request<AgentInvocation[]>(`/agents/${agentId}/runs/${runId}/invocations`)
+  async getAutomationTemplates(): Promise<AutomationTemplate[]> {
+    return this.request<AutomationTemplate[]>('/automations/templates')
   }
 
   // ===========================================================================

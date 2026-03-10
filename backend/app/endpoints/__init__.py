@@ -2,7 +2,7 @@
 from fastapi import APIRouter
 
 from app.endpoints import (
-    agents,
+    automations,
     auth,
     users,
     plots,
@@ -38,7 +38,7 @@ router.include_router(public.router, prefix="/public", tags=["public"])
 # PLOT-SCOPED ROUTES (plot-first architecture)
 # =============================================================================
 
-router.include_router(agents.router, tags=["agents"])
+router.include_router(automations.router, tags=["automations"])
 router.include_router(plots.router, tags=["plots"])
 router.include_router(properties.router, tags=["properties"])
 router.include_router(tasks.router, tags=["tasks"])
